@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-30
+
 ### Added
 - **Shared block fields across languages.** `translate: false` in a block's
   `schema.yaml` now works like in page fields: on a translation the value
@@ -615,6 +617,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.13.0]: https://github.com/lexislav/station0/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/lexislav/station0/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/lexislav/station0/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/lexislav/station0/compare/v0.10.3...v0.11.0
