@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
+### Added
+- **Multilingual collections.** On a multilingual site a collection item can
+  have a translation next to it (`item.en.txt`), merged over `item.txt` like
+  page translations. `collection()`, `collection_item()` and
+  `render_collection_item()` read in the request's language; in the default
+  `404` fallback mode untranslated items are left out. Mark shared schema
+  fields with `translate: false` (prices, images…); `Sort` is always shared.
+  Visibility and computed titles work per language. The admin item form gets
+  language tabs (`?lang=en`) and "Delete translation", the item list
+  translation badges. Events `collection.item.saved` carry `lang`; deleting a
+  translation fires `collection.item.translation.deleted`. PHP:
+  `CollectionRepository::in('en')`, `saveTranslation()`, `deleteTranslation()`.
+  Sites without `languages` are unchanged.
+
+### Security
+- `/media` no longer serves a collection item's translation source
+  (`item.en.txt`) or `ITEM.TXT` on case-insensitive file systems, and an
+  upload to a collection item can no longer take the name `item.txt`.
+
 ## [0.11.1] - 2026-11-27
 
 ### Fixed
@@ -569,6 +590,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.12.0]: https://github.com/lexislav/station0/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/lexislav/station0/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/lexislav/station0/compare/v0.10.3...v0.11.0
 [0.10.3]: https://github.com/lexislav/station0/compare/v0.10.2...v0.10.3

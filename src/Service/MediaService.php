@@ -74,8 +74,8 @@ final class MediaService
     public const ROOT_TOKEN       = '~';
     public const COLLECTIONS_TOKEN = '_collections';
 
-    /** Filename of a collection item's content source (never a servable asset). */
-    private const CONTENT_SOURCE_FILE = 'item.txt';
+    /** A collection item's content source — `item.txt` and its translations (`item.en.txt`), any case; never a servable asset. */
+    private const CONTENT_SOURCE_PATTERN = '/^item(\.[a-z0-9-]+)?\.txt$/i';
 
     public function __construct(
         private readonly ContentRepository $content,
@@ -265,6 +265,10 @@ final class MediaService
                 @mkdir($targetDir, 0775, true);
             }
             $ext  = strtolower(pathinfo($clientName, PATHINFO_EXTENSION));
+            // Never take the name of the item's source or a translation of it.
+            if (preg_match(self::CONTENT_SOURCE_PATTERN, Slug::filename($clientName))) {
+                $clientName = 'file-' . $clientName;
+            }
             $name = $this->resolveFilename($targetDir, $clientName, $ext);
         } else {
             throw new \RuntimeException('Unsupported file type: ' . ($mime ?: 'unknown'));
@@ -349,8 +353,10 @@ final class MediaService
             // Never serve an item's content source file — same reasoning as the
             // page-branch guard below. Collection item files are always named
             // `item.txt` (see CollectionRepository), so this blocks disclosure of
-            // raw front matter and the body of unpublished items.
-            if ($file === self::CONTENT_SOURCE_FILE) {
+            // raw front matter and the body of unpublished items — and of its
+            // translations (`item.en.txt`, see Languages). Case-insensitive
+            // file systems would serve `ITEM.TXT` too.
+            if (preg_match(self::CONTENT_SOURCE_PATTERN, $file)) {
                 return null;
             }
             $collection = $parts[1];

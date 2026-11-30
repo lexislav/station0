@@ -236,8 +236,7 @@ renders them through `admin/templates/_select_options.twig` (server) and
 
 ## Multilingual content (`languages`)
 
-Reference: `docs/multilingual.md`. Pages only (collections single-language
-for now). Off unless `'languages' => ['cs' => [...], 'en' => [...]]` lists
+Reference: `docs/multilingual.md`. Pages and collection items. Off unless `'languages' => ['cs' => [...], 'en' => [...]]` lists
 two or more; first = default, no prefix; others under `/{code}`.
 `languageFallback`: `404` (default) | `content`.
 
@@ -297,6 +296,26 @@ two or more; first = default, no prefix; others under `/{code}`.
   translation only, event `page.translation.deleted`); `page.saved` gets
   `lang`. Partials `pages/_language_tabs.twig`, `_language_badges.twig`;
   `_visibility_fields.twig` hides listing / cascade with `translation`.
+- **Collections:** `item.en.txt` next to `item.txt`, merged by
+  `CollectionRepository` (constructed with `Languages`) like pages:
+  `in($lang, $withFallback)` views share `$parsedCache` / `$translationsOf`,
+  `language()` = fixed or `Languages::current()`, `'404'` mode hides
+  untranslated items from `items()` / `find()`. Shared = `SHARED_KEYS`
+  (`sort`) + schema fields with `translate: false` (`sharedFields($name)`).
+  `CollectionItem`: `lang`, `translated`, `translationFile`, `translations`.
+  `save()` of an item read in another language → `saveTranslation()`
+  (computed title from the merged fields; `editable` compares against the
+  merged stored state, default file for a new translation);
+  `deleteTranslation()`; `rename()` / `delete()` carry them; `mtimeOf()`
+  counts the translation (used by `render_collection_item()`, which sets
+  `Page::$lang` for the cache key). Admin: `?lang=` on
+  `/collections/{name}/{slug}/edit|update|delete` (slug/sort hidden,
+  shared fields posted as hidden inputs and ignored), `_language_tabs.twig`
+  / `_language_badges.twig` take `editUrl` (+ `kind: 'item'`). Events:
+  `collection.item.saved` + `lang`, `collection.item.translation.deleted`.
+  `MediaService` refuses `item(.<code>)?.txt` (any case) for serving and as
+  an upload name. `VisibilityHorizon` and `collections:retitle` walk every
+  language.
 - **Tests:** `tests/Multilingual/` (`TestSite::configure()` sets config).
 
 ## Page visibility
@@ -592,6 +611,8 @@ fields:
     label: Background Image
 ```
 Supported field types: `text`, `textarea`, `image`, `number`, `select`, `boolean`, `color`. Schema is optional — without it, items are free-form (title + body only).
+Multilingual sites: `item.en.txt` translations, `translate: false` on shared
+fields (see "Multilingual content").
 
 ### Computed title (`title` in `_collection.yaml`)
 

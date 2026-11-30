@@ -281,30 +281,39 @@ switch ($command) {
         // their own (none, or the slug fallback) are filled in.
         $dryRun = in_array('--dry-run', $args, true);
         $given  = array_values(array_filter($args, fn ($a) => !str_starts_with($a, '--')));
-        $repo   = new CollectionRepository($config['paths']['content'] . '/collections');
+        $languages = \Station0\Service\Languages::fromConfig($config);
+        $base   = new CollectionRepository($config['paths']['content'] . '/collections', $languages);
         $changed = 0;
-        foreach ($given ?: $repo->names() as $name) {
-            $spec = $repo->titleSpec($name);
+        foreach ($given ?: $base->names() as $name) {
+            $spec = $base->titleSpec($name);
             if ($spec === null) {
                 if ($given !== []) {
                     fwrite(STDERR, "  {$name}: kolekce nemá vzor titulku (title v _collection.yaml)\n");
                 }
                 continue;
             }
-            foreach ($repo->items($name, true) as $item) {
-                $before = $item->title;
-                if ($spec['input'] === 'editable' && $before !== '' && $before !== $item->slug) {
-                    continue;
-                }
-                $after = (string) $repo->computeTitle($item);
-                if ($after === '' || $after === $before) {
-                    continue;
-                }
-                $changed++;
-                echo ($dryRun ? '[dry] ' : '') . "{$name}/{$item->slug}: \"{$before}\" → \"{$after}\"\n";
-                if (!$dryRun) {
-                    $item->title = '';   // save() fills in the computed title
-                    $repo->save($item);
+            // Every language: each translation builds its title from its own fields.
+            foreach ($languages->codes() ?: [''] as $code) {
+                $repo = $base->in($code, true);
+                foreach ($repo->items($name, true) as $item) {
+                    if (!$item->translated) {
+                        continue;
+                    }
+                    $before = $item->title;
+                    if ($spec['input'] === 'editable' && $before !== '' && $before !== $item->slug) {
+                        continue;
+                    }
+                    $after = (string) $repo->computeTitle($item);
+                    if ($after === '' || $after === $before) {
+                        continue;
+                    }
+                    $changed++;
+                    $label = $languages->isDefault($code) ? '' : " [{$code}]";
+                    echo ($dryRun ? '[dry] ' : '') . "{$name}/{$item->slug}{$label}: \"{$before}\" → \"{$after}\"\n";
+                    if (!$dryRun) {
+                        $item->title = '';   // save() fills in the computed title
+                        $repo->save($item);
+                    }
                 }
             }
         }
@@ -318,7 +327,7 @@ switch ($command) {
     case 'task:run':
     case 'task:worker':
         $pages       = new ContentRepository($config['paths']['content'] . '/pages', $config['paths']['templates']);
-        $collections = new CollectionRepository($config['paths']['content'] . '/collections');
+        $collections = new CollectionRepository($config['paths']['content'] . '/collections', \Station0\Service\Languages::fromConfig($config));
         $tasks = new TaskRegistry(
             $config['paths']['tasks'] ?? $siteRoot . '/tasks',
             $config['paths']['logs'] . '/tasks',

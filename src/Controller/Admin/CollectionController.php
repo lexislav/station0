@@ -13,6 +13,7 @@ use Station0\Service\CollectionItem;
 use Station0\Service\CollectionRepository;
 use Station0\Service\FieldOptions;
 use Station0\Service\FileCache;
+use Station0\Service\Languages;
 use Station0\Service\MediaService;
 use Station0\Service\ThumbService;
 use Station0\Support\Events;
@@ -33,7 +34,38 @@ final class CollectionController
         private readonly ?NavGroups $groups = null,
         private readonly ?ThumbService $thumbs = null,
         private readonly ?Events $events = null,
+        private readonly ?Languages $languages = null,
     ) {}
+
+    // ─── Languages ───
+
+    /**
+     * Translation being edited (`?lang=en`): a non-default site language, or
+     * null for the default one.
+     */
+    private function editLang(Request $request): ?string
+    {
+        $lang = (string) ($request->getQueryParams()['lang'] ?? '');
+        return $this->languages !== null && $this->languages->has($lang) && !$this->languages->isDefault($lang)
+            ? $lang
+            : null;
+    }
+
+    /** The repository as the editor sees it: in $lang with the default text as fallback. */
+    private function repoFor(?string $lang): CollectionRepository
+    {
+        return $lang === null ? $this->collections->in('') : $this->collections->in($lang, true);
+    }
+
+    /** View data for the language tabs and the translation form. */
+    private function languageData(string $name, ?string $lang): array
+    {
+        return [
+            'editLang'      => $lang,
+            'editLanguages' => $this->languages?->all() ?? [],
+            'sharedFields'  => $lang === null ? [] : $this->collections->sharedFields($name),
+        ];
+    }
 
     // ─── Collection list ───
 
@@ -72,7 +104,7 @@ final class CollectionController
             return $this->forbidden($response);
         }
         $schema = $this->collections->schema($name);
-        $items  = $this->collections->items($name, true);
+        $items  = $this->collections->in('')->items($name, true);
 
         return $this->twig->render($response, '@admin/collections/items.twig', [
             ...$this->navContext($name),
@@ -165,8 +197,9 @@ final class CollectionController
             return $this->forbidden($response);
         }
         $slug = (string) ($args['slug'] ?? '');
+        $lang = $this->editLang($request);
 
-        $item = $this->collections->find($name, $slug);
+        $item = $this->repoFor($lang)->find($name, $slug);
         if ($item === null) {
             return $response->withStatus(404);
         }
@@ -180,7 +213,8 @@ final class CollectionController
             'schema'          => $schema,
             'fields'          => $this->fieldOptions->resolveFields(FieldSchema::normalize($schema['fields'] ?? [])),
             'item'            => $item,
-            ...$this->titleContext($name, $item),
+            ...$this->titleContext($name, $item, $lang),
+            ...$this->languageData($name, $lang),
             'csrf'            => $this->csrfFields($request),
         ]);
     }
@@ -194,8 +228,11 @@ final class CollectionController
             return $this->forbidden($response);
         }
         $slug = (string) ($args['slug'] ?? '');
+        if (($lang = $this->editLang($request)) !== null) {
+            return $this->updateTranslation($request, $response, $name, $slug, $lang);
+        }
 
-        $item = $this->collections->find($name, $slug);
+        $item = $this->collections->in('')->find($name, $slug);
         if ($item === null) {
             return $response->withStatus(404);
         }
@@ -233,6 +270,49 @@ final class CollectionController
         return $this->redirectToItems($response, $name);
     }
 
+    /**
+     * Save a translation (`?lang=en`): title, body, the translatable fields
+     * and the translation's own visibility. Slug, sort and `translate: false`
+     * fields belong to the item and are edited in the default language.
+     */
+    private function updateTranslation(Request $request, Response $response, string $name, string $slug, string $lang): Response
+    {
+        $repo = $this->repoFor($lang);
+        $item = $repo->find($name, $slug);
+        if ($item === null) {
+            return $response->withStatus(404);
+        }
+        $created = !$item->translated;
+        $data    = (array) $request->getParsedBody();
+        $schema  = $this->collections->schema($name);
+
+        $item->title = trim((string) ($data['title'] ?? $item->title));
+        $item->body  = trim((string) ($data['body'] ?? ''));
+        $shared      = array_flip($this->collections->sharedFields($name));
+        foreach ($this->extractExtraFields($data, $schema) as $key => $value) {
+            if (!isset($shared[strtolower((string) $key)])) {
+                $item->extra[$key] = $value;
+            }
+        }
+
+        $errorKey = $this->applyVisibility($item, $data) ?? $this->resolveTitle($item);
+        if ($errorKey !== null) {
+            return $this->invalidForm($request, $response, $item, false, $errorKey, $lang);
+        }
+
+        $repo->saveTranslation($item);
+        $this->cache->flush();
+        $this->events?->dispatch('collection.item.saved', [
+            'collection' => $name, 'slug' => $item->slug, 'title' => $item->title, 'created' => false,
+            'lang' => $lang, 'translation_created' => $created,
+        ]);
+
+        return $response->withStatus(302)->withHeader(
+            'Location',
+            $this->adminPath . '/collections/' . $name . '/' . $item->slug . '/edit?lang=' . rawurlencode($lang),
+        );
+    }
+
     // ─── Delete ───
 
     public function delete(Request $request, Response $response, array $args): Response
@@ -243,7 +323,25 @@ final class CollectionController
         }
         $slug = (string) ($args['slug'] ?? '');
 
-        $item    = $this->collections->find($name, $slug);
+        // `?lang=en` deletes that translation only; the item stays.
+        if (($lang = $this->editLang($request)) !== null) {
+            $item = $this->collections->in('')->find($name, $slug);
+            if ($item === null) {
+                return $response->withStatus(404);
+            }
+            if ($this->collections->deleteTranslation($item, $lang)) {
+                $this->cache->flush();
+                $this->events?->dispatch('collection.item.translation.deleted', [
+                    'collection' => $name, 'slug' => $slug, 'title' => $item->title, 'lang' => $lang,
+                ]);
+            }
+            return $response->withStatus(302)->withHeader(
+                'Location',
+                $this->adminPath . '/collections/' . $name . '/' . $slug . '/edit',
+            );
+        }
+
+        $item    = $this->collections->in('')->find($name, $slug);
         $deleted = $this->collections->delete($name, $slug);
         $this->cache->flush();
         if ($deleted && $item !== null) {
@@ -357,7 +455,7 @@ final class CollectionController
      * Computed-title data for the item form: the spec, the labels of the
      * fields it uses, and whether an existing item still follows it.
      */
-    private function titleContext(string $name, ?CollectionItem $item): array
+    private function titleContext(string $name, ?CollectionItem $item, ?string $lang = null): array
     {
         $spec = $this->collections->titleSpec($name);
         if ($spec === null) {
@@ -371,7 +469,7 @@ final class CollectionController
             'titleSpec'   => $spec + [
                 'labels' => array_map(fn (string $f) => $labels[$f] ?? $f, $spec['fields']),
             ],
-            'titleInSync' => $item === null || $item->filePath === '' || $this->collections->titleInSync($item),
+            'titleInSync' => $item === null || $item->filePath === '' || $this->repoFor($lang)->titleInSync($item),
         ];
     }
 
@@ -393,7 +491,7 @@ final class CollectionController
     }
 
     /** Re-render the item form with the posted values and an error (422). */
-    private function invalidForm(Request $request, Response $response, CollectionItem $item, bool $isNew, string $errorKey): Response
+    private function invalidForm(Request $request, Response $response, CollectionItem $item, bool $isNew, string $errorKey, ?string $lang = null): Response
     {
         $name   = $item->collection;
         $schema = $this->collections->schema($name);
@@ -405,7 +503,8 @@ final class CollectionController
             'fields'          => $this->fieldOptions->resolveFields(FieldSchema::normalize($schema['fields'] ?? [])),
             'item'            => $item,
             'isNew'           => $isNew,
-            ...$this->titleContext($name, $item),
+            ...$this->titleContext($name, $item, $lang),
+            ...($isNew ? [] : $this->languageData($name, $lang)),
             'errorKey'        => $errorKey,
             'csrf'            => $this->csrfFields($request),
         ]);

@@ -501,10 +501,9 @@ final class Bootstrap
                     );
                     $page->urlPath  = $virtualPath;
                     $page->filePath = $item->filePath;
-                    $mtime = $item->filePath && is_file($item->filePath)
-                        ? (int) filemtime($item->filePath)
-                        : 0;
-                    return $renderer->render($page, $mtime);
+                    // Cached per language; the translation file's mtime counts too.
+                    $page->lang     = $item->lang;
+                    return $renderer->render($page, CollectionRepository::mtimeOf($item));
                 },
                 ['is_safe' => ['html']]
             ));
@@ -780,8 +779,9 @@ final class Bootstrap
             $c->get('lang'),
         ));
 
-        $container->set(CollectionRepository::class, fn () => new CollectionRepository(
-            $config['paths']['content'] . '/collections'
+        $container->set(CollectionRepository::class, fn ($c) => new CollectionRepository(
+            $config['paths']['content'] . '/collections',
+            $c->get(Languages::class),
         ));
 
         $container->set(NavGroups::class, fn ($c) => new NavGroups(
@@ -821,6 +821,7 @@ final class Bootstrap
             $c->get(NavGroups::class),
             $c->get(ThumbService::class),
             $c->get(Events::class),
+            $c->get(Languages::class),
         ));
 
         $container->set(ThumbService::class, fn ($c) => self::thumbService(
