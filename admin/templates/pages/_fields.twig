@@ -5,9 +5,18 @@
 
   Params: fields — normalized field defs ({name, type, label, …, item_fields})
           values — current values keyed by field name (missing ⇒ field default)
+          lockShared — translation tab: `translate: false` fields come from the
+                       default language (Station0\Support\BlockMerge) and are
+                       shown read-only; lists with shared subfields keep the
+                       default's items (no add / remove)
 #}
+{% set _lock = lockShared ?? false %}
 {% for field in fields %}
     {% set _value = values[field.name] is defined ? values[field.name] : (field.default ?? '') %}
+    {% set _shared = _lock and field.translate is defined and field.translate is same as(false) %}
+    {% set _sharedSub = _lock and not _shared and field.type == 'list'
+        and (field.item_fields|default([]))|filter(sf => sf.translate is defined and sf.translate is same as(false))|length > 0 %}
+    {% if _shared %}<div class="field-shared" inert title="{{ t.lang_shared_field }}">{% endif %}
 
     {% if field.type == 'text' %}
         <div class="field">
@@ -104,13 +113,15 @@
         {% set hasFile  = (field.item_fields|default([]))|filter(sf => sf.type == 'file')|length > 0 %}
         <div class="field">
             <label>{{ field.label }}</label>
-            <div class="list-field{% if hasImage %} list-field--images{% elseif hasFile %} list-field--files{% endif %}"
+            <div class="list-field{% if hasImage %} list-field--images{% elseif hasFile %} list-field--files{% endif %}{% if _sharedSub %} list-field--shared{% endif %}"
                  data-field="{{ field.name }}"
                  data-item-fields="{{ field.item_fields|json_encode|e('html_attr') }}">
                 {% for item in _value is iterable ? _value : [] %}
                     <div class="list-item">
                         {% for subfield in field.item_fields %}
-                            <div class="field{% if subfield.type == 'image' %} field--img{% endif %}">
+                            {% set _subShared = _sharedSub and subfield.translate is defined and subfield.translate is same as(false) %}
+                            <div class="field{% if subfield.type == 'image' %} field--img{% endif %}{% if _subShared %} field-shared{% endif %}"
+                                 {% if _subShared %}inert title="{{ t.lang_shared_field }}"{% endif %}>
                                 {% if subfield.type == 'image' %}
                                     {% set _fname = attribute(item, subfield.name)|default('') %}
                                     {% set _isUrl = _fname starts with 'http' or _fname starts with '/' %}
@@ -182,7 +193,17 @@
                     <button type="button" class="btn btn-sm list-item-add">{{ t.block_list_item_add }}</button>
                 {% endif %}
             </div>
+            {% if _sharedSub %}<p class="hint">{{ t.lang_shared_list }}</p>{% endif %}
         </div>
 
     {% endif %}
+    {% if _shared %}<p class="hint field-shared-hint">{{ t.lang_shared_field }}</p></div>{% endif %}
 {% endfor %}
+{% if _lock %}
+<style>
+.field-shared { opacity: .6; }
+.field-shared-hint { margin-top: -.5rem; }
+.list-field--shared .list-item-btns, .list-field--shared .list-item-add,
+.list-field--shared .gallery-uploader, .list-field--shared .files-uploader { display: none; }
+</style>
+{% endif %}

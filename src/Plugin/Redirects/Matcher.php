@@ -87,19 +87,23 @@ final class Matcher
 
     /**
      * Rules leading to a page: static targets and auto subtree rules covering it.
+     * With $lang: that language's `lang` rules, $path = the page's public
+     * path in it (translated slugs).
      *
      * @return list<array{rule: array, via: ?string}>
      */
-    public function incoming(string $path): array
+    public function incoming(string $path, string $lang = ''): array
     {
-        $path = Rules::normalizePath($path);
+        $path      = Rules::normalizePath($path);
+        $byTarget  = $lang === '' ? $this->set['byTarget'] : ($this->set['langByTarget'][$lang] ?? []);
+        $bySubtree = $lang === '' ? $this->set['bySubtree'] : ($this->set['langBySubtree'][$lang] ?? []);
         $out  = [];
-        foreach ($this->set['byTarget'][$path] ?? [] as $i) {
+        foreach ($byTarget[$path] ?? [] as $i) {
             $out[] = ['rule' => $this->set['rules'][$i], 'via' => null];
         }
         // Auto subtree rules whose target prefix is this page or an ancestor.
         for ($prefix = $path; $prefix !== '/' && $prefix !== ''; $prefix = rtrim(dirname($prefix), '/') ?: '/') {
-            foreach ($this->set['bySubtree'][$prefix] ?? [] as $i) {
+            foreach ($bySubtree[$prefix] ?? [] as $i) {
                 $rule = $this->set['rules'][$i];
                 $old  = Rules::subtree($rule)[0];
                 $out[] = ['rule' => $rule, 'via' => $old . substr($path, strlen($prefix))];

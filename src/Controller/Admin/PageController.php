@@ -19,6 +19,7 @@ use Station0\Service\PageFields;
 use Station0\Service\PageRenderer;
 use Station0\Service\TemplateBlocks;
 use Station0\Support\Events;
+use Station0\Support\BlockMerge;
 use Station0\Support\FieldSchema;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
@@ -510,7 +511,26 @@ final class PageController
             return $response->withStatus(404);
         }
 
-        return $this->renderEditForm($request, $response, $page, $lang);
+        // `?from=default` on a translation: the form starts from the default
+        // text (nothing is stored until it is saved).
+        $extra = [];
+        if ($lang !== null && $page->translated && ($request->getQueryParams()['from'] ?? '') === 'default'
+            && ($default = $this->content->in('')->find($urlPath)) !== null) {
+            $page->title     = $default->title;
+            $page->metatitle = $default->metatitle;
+            $page->body      = $default->body;
+            foreach ($this->translatableFields($page->template) as $field) {
+                $key = strtolower((string) $field['name']);
+                if (array_key_exists($key, $default->extra)) {
+                    $page->extra[$key] = $default->extra[$key];
+                } else {
+                    unset($page->extra[$key]);
+                }
+            }
+            $extra['fromDefault'] = true;
+        }
+
+        return $this->renderEditForm($request, $response, $page, $lang, $extra);
     }
 
     /**
@@ -788,9 +808,21 @@ final class PageController
         // A translation edits only the fields that differ per language.
         $fields = $lang === null ? $this->pageFields->definitions($page->template) : $this->translatableFields($page->template);
 
+        // Translation: blocks whose `translate: false` fields come from the
+        // default body (same index and type, see BlockMerge) — locked in the form.
+        $sharedBlocks = [];
+        if ($lang !== null && ($default = $this->content->in('')->find($page->urlPath)) !== null) {
+            $sharedBlocks = array_keys(BlockMerge::matched(
+                $default->body,
+                $page->body,
+                static fn (string $type): array => $blockTypesMap[$type]['fields'] ?? [],
+            ));
+        }
+
         return [
             'blockTypes'    => $blockTypes,
             'blockTypesMap' => $blockTypesMap,
+            'sharedBlocks'  => $sharedBlocks,
             'builder'       => $this->templateBlocks->builderEnabled($page->template),
             'pageFields'    => $this->fieldOptions->resolveFields($fields),
             'fieldValues'   => $this->pageFields->values($page, $fields),

@@ -199,6 +199,10 @@ form. A new page shows "Available after the first save".
 In the Structure tree, a badge shows how many redirects lead to each page
 (`↪ 2`). It turns red (`↪ ✕`) when a force rule blocks the page.
 
+On a multilingual site both also count the `lang:` rules leading to the
+page's public path in each language it is translated into
+(`/en/company` → `/about-us/team`, shown with the prefix and a language tag).
+
 Rules with captured targets (`/articles/{slug}`, `$1`) can't be attributed to
 a single page. They appear only in the Redirects tab.
 

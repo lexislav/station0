@@ -85,7 +85,9 @@ Global, outermost first (Slim runs the last-added first):
    folder path (`ContentRepository::resolvePublicPath()`),
    `Languages::setCurrent()`, refreshes the `lang` / `languages` Twig
    globals, request attributes `station0.lang` / `station0.langPrefix` /
-   `station0.publicPath` (unprefixed path as requested)
+   `station0.publicPath` (unprefixed path as requested); with
+   `languageDetect` a 302 from `/` to the best `Accept-Language` match
+   (`detect()`, `Languages::negotiate()`; not for same-host Referers)
 4. `Guard` (CSRF — every POST/PUT/PATCH/DELETE, public routes included)
 5. `VisitorMiddleware` — loads the public-site visitor (pass cookie), `visitor` Twig global, writes pass cookies
 6. `CsrfTwigGlobalMiddleware` — `csrf` Twig global
@@ -296,6 +298,25 @@ two or more; first = default, no prefix; others under `/{code}`.
   translation only, event `page.translation.deleted`); `page.saved` gets
   `lang`. Partials `pages/_language_tabs.twig`, `_language_badges.twig`;
   `_visibility_fields.twig` hides listing / cascade with `translation`.
+  `?from=default` on a translated tab reloads the form with the default text
+  (`fromDefault`, pages + collection items). Tree filter "Not translated:
+  <lang>" is client-side JS in `pages/list.twig` on `.badge-lang.missing[data-lang]`.
+- **Shared block fields:** `Station0\Support\BlockMerge` — block schema
+  fields with `translate: false` (top level, or `list` item subfields: the
+  list then follows the default's length/order) come from the default
+  body's block at the same index and type. `mergeBody()` on read
+  (`ContentRepository` / `CollectionRepository` `mergeTranslation()`, via the
+  `blockFields` closure from `Bootstrap::blockFields()`), `stripBody()` in
+  `saveTranslation()`, `matched()` → `sharedBlocks` in
+  `PageController::editorData()` → `_fields.twig` `lockShared` (inert
+  shared fields, `list-field--shared`). Markdown bodies are left alone.
+- **Admin select labels:** `FieldOptions` `$labelLang` =
+  `Bootstrap::adminContentLanguage()` (`admin_locale` when it is a
+  non-default site language): offered set + values from `in('')`, labels from
+  `in($labelLang, true)`.
+- **Redirects panel:** `Compiler` `langByTarget` / `langBySubtree` (VERSION 3),
+  `Matcher::incoming($publicPath, $lang)`, `Redirects\Plugin::incoming()`
+  merges neutral + per-translation `lang` rules for the panel and badge.
 - **Collections:** `item.en.txt` next to `item.txt`, merged by
   `CollectionRepository` (constructed with `Languages`) like pages:
   `in($lang, $withFallback)` views share `$parsedCache` / `$translationsOf`,

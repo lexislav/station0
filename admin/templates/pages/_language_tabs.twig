@@ -18,8 +18,11 @@
 </nav>
 {% if editLang and not page.translated %}
     <p class="notice lang-untranslated">{% set current = languages|filter(l => l.code == editLang)|first %}{{ attribute(t, 'lang_untranslated_notice' ~ suffix)|format(current ? current.label : editLang) }}</p>
+{% elseif editLang and (fromDefault ?? false) %}
+    <p class="notice lang-untranslated">{{ t.lang_from_default_notice }}</p>
 {% elseif editLang %}
-    <p class="hint">{{ attribute(t, 'lang_translation_hint' ~ suffix) }}</p>
+    <p class="hint">{{ attribute(t, 'lang_translation_hint' ~ suffix) }}
+        · <a href="{{ editUrl }}?lang={{ editLang }}&amp;from=default">{{ t.lang_from_default }}</a></p>
 {% endif %}
 <style>
 .lang-tabs { display: flex; gap: .25rem; margin: 0 0 1rem; border-bottom: 1px solid #dde1e6; }

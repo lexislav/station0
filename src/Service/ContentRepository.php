@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Service;
 
 use Psr\Log\LoggerInterface;
+use Station0\Support\BlockMerge;
 use Station0\Support\FrontMatter;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
@@ -114,6 +115,13 @@ final class ContentRepository
          * @var (\Closure(string): list<string>)|null
          */
         private readonly ?\Closure $sharedFields = null,
+        /**
+         * Normalized schema fields of a block type, for block fields shared
+         * across languages (`translate: false`, see BlockMerge).
+         *
+         * @var (\Closure(string): list<array<string, mixed>>)|null
+         */
+        private readonly ?\Closure $blockFields = null,
     ) {
         if (!is_dir($this->pagesDir)) {
             @mkdir($this->pagesDir, 0775, true);
@@ -403,8 +411,14 @@ final class ContentRepository
             }
         }
 
+        // Shared block fields stay in the default file (see BlockMerge).
+        $body = $page->body;
+        if ($this->blockFields !== null) {
+            $body = BlockMerge::stripBody($this->parseFrontMatterFromFile($page->filePath)[1], $body, $this->blockFields);
+        }
+
         $tmp = $file . '.tmp.' . bin2hex(random_bytes(4));
-        file_put_contents($tmp, FrontMatter::serialize($fields, $page->body));
+        file_put_contents($tmp, FrontMatter::serialize($fields, $body));
         rename($tmp, $file);
         unset($this->parsedCache[$file], $this->translationsOf[$page->filePath]);
         $this->slugMaps = [];
@@ -945,7 +959,10 @@ final class ContentRepository
                 $meta[$key] = $value;
             }
         }
-        return [$meta, trim($tBody) !== '' ? $tBody : $body, $slug];
+        if (trim($tBody) === '') {
+            return [$meta, $body, $slug];
+        }
+        return [$meta, $this->blockFields !== null ? BlockMerge::mergeBody($body, $tBody, $this->blockFields) : $tBody, $slug];
     }
 
     /** A translation's `Slug:`, sanitized; null when absent or empty. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Support\BlockMerge;
 use Station0\Support\FieldSchema;
 use Station0\Support\FrontMatter;
 use Station0\Support\Placeholders;
@@ -95,6 +96,8 @@ final class CollectionRepository
     public function __construct(
         private readonly string $collectionsDir,
         private readonly ?Languages $languages = null,
+        /** @var (\Closure(string): list<array<string, mixed>>)|null block schema fields, see BlockMerge */
+        private readonly ?\Closure $blockFields = null,
     ) {
         if (!is_dir($this->collectionsDir)) {
             @mkdir($this->collectionsDir, 0775, true);
@@ -415,8 +418,14 @@ final class CollectionRepository
             }
         }
 
+        // Shared block fields stay in item.txt (see BlockMerge).
+        $body = $item->body;
+        if ($this->blockFields !== null) {
+            $body = BlockMerge::stripBody($this->parseFrontMatterFromFile($item->filePath)[1], $body, $this->blockFields);
+        }
+
         $tmp = $file . '.tmp.' . bin2hex(random_bytes(4));
-        file_put_contents($tmp, FrontMatter::serialize($fields, $item->body));
+        file_put_contents($tmp, FrontMatter::serialize($fields, $body));
         rename($tmp, $file);
         unset($this->parsedCache[$file], $this->translationsOf[$item->filePath]);
 
@@ -607,7 +616,10 @@ final class CollectionRepository
                 $meta[$key] = $value;
             }
         }
-        return [$meta, trim($tBody) !== '' ? $tBody : $body];
+        if (trim($tBody) === '') {
+            return [$meta, $body];
+        }
+        return [$meta, $this->blockFields !== null && $body !== '' ? BlockMerge::mergeBody($body, $tBody, $this->blockFields) : $tBody];
     }
 
     /** @return list<string> the default language + every language with a translation file */

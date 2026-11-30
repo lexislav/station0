@@ -168,6 +168,47 @@ final class Languages
     }
 
     /**
+     * Best site language for an `Accept-Language` header, by q-value: an
+     * exact code first, then the primary subtag (`en-GB` ⇒ `en`, `en` ⇒
+     * `en-gb`). Null when nothing matches or the site is not multilingual.
+     */
+    public function negotiate(string $acceptLanguage): ?string
+    {
+        if (!$this->enabled()) {
+            return null;
+        }
+        $ranges = [];
+        foreach (explode(',', strtolower($acceptLanguage)) as $pos => $part) {
+            $bits  = array_map('trim', explode(';', $part));
+            $range = $bits[0];
+            $q     = 1.0;
+            foreach (array_slice($bits, 1) as $param) {
+                if (preg_match('/^q=([0-9.]+)$/', $param, $m)) {
+                    $q = (float) $m[1];
+                }
+            }
+            if ($range === '' || $range === '*' || $q <= 0 || !preg_match('/^[a-z]{1,8}(-[a-z0-9]{1,8})*$/', $range)) {
+                continue;
+            }
+            $ranges[] = [$range, $q, $pos];
+        }
+        usort($ranges, fn (array $a, array $b) => [$b[1], $a[2]] <=> [$a[1], $b[2]]);
+
+        foreach ($ranges as [$range]) {
+            if (isset($this->languages[$range])) {
+                return $range;
+            }
+            $primary = explode('-', $range)[0];
+            foreach (array_keys($this->languages) as $code) {
+                if ($code === $primary || explode('-', $code)[0] === $primary) {
+                    return $code;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * Name of the translation file next to a content file:
      * `/x/page.txt` + `en` ⇒ `/x/page.en.txt`.
      */

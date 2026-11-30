@@ -48,7 +48,7 @@
 </p>
 
 {% if not isNew %}
-    {% include '@admin/pages/_language_tabs.twig' with {page: item, editKey: '', editUrl: editUrl, kind: 'item', editLang: editLang, languages: editLanguages ?? [], app: app, t: t} only %}
+    {% include '@admin/pages/_language_tabs.twig' with {page: item, editKey: '', editUrl: editUrl, kind: 'item', editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
 {% endif %}
 
 <form method="post"

@@ -55,6 +55,8 @@ final class LanguageMiddleware implements MiddlewareInterface
         private readonly ?Twig $twig = null,
         /** Resolves translated slugs; null = slugs are folder names in every language. */
         private readonly ?ContentRepository $pages = null,
+        /** `languageDetect`: send first visits of `/` to the browser's language (see detect()). */
+        private readonly bool $detect = false,
     ) {}
 
     /**
@@ -78,6 +80,15 @@ final class LanguageMiddleware implements MiddlewareInterface
             return $handler->handle($request);
         }
 
+        if ($this->detect && $request->getUri()->getPath() === '/') {
+            return $this->detect($request, $handler);
+        }
+        return $this->route($request, $handler);
+    }
+
+    /** Strip the language prefix, resolve translated slugs, set the current language. */
+    private function route(Request $request, Handler $handler): Response
+    {
         $uri  = $request->getUri();
         $path = $uri->getPath();
         [$lang, $inner] = $this->languages->split($path);
@@ -110,6 +121,45 @@ final class LanguageMiddleware implements MiddlewareInterface
             ->withAttribute(self::ATTR_PREFIX, $this->languages->prefix($lang))
             ->withAttribute(self::ATTR_PUBLIC_PATH, rawurldecode($public))
             ->withAttribute(self::ATTR_LOCALIZE, fn (string $path): string => $this->localizePath($path, $lang)));
+    }
+
+    /**
+     * `/` only (GET / HEAD): 302 to the home page in the best `Accept-Language`
+     * match when that is not the default language and the home page is live
+     * in it. A visit from the site itself (Referer on the same host — the
+     * language switcher) is never redirected, so choosing the default
+     * language sticks. Both answers carry `Vary: Accept-Language`.
+     */
+    private function detect(Request $request, Handler $handler): Response
+    {
+        $redirect = null;
+        if (in_array($request->getMethod(), ['GET', 'HEAD'], true) && !$this->fromThisSite($request)) {
+            $best = $this->languages->negotiate($request->getHeaderLine('Accept-Language'));
+            if ($best !== null && !$this->languages->isDefault($best)) {
+                $home = $this->pages?->in($best)->find('/');
+                if ($this->pages === null || ($home !== null && $home->isLive())) {
+                    $query    = $request->getUri()->getQuery();
+                    $redirect = $this->languages->url('/', $best) . ($query !== '' ? '?' . $query : '');
+                }
+            }
+        }
+        if ($redirect !== null) {
+            return (new \Slim\Psr7\Response(302))
+                ->withHeader('Location', $redirect)
+                ->withHeader('Vary', 'Accept-Language')
+                ->withHeader('Cache-Control', 'private, no-store');
+        }
+        return $this->route($request, $handler)->withAddedHeader('Vary', 'Accept-Language');
+    }
+
+    private function fromThisSite(Request $request): bool
+    {
+        $referer = $request->getHeaderLine('Referer');
+        if ($referer === '') {
+            return false;
+        }
+        $host = parse_url($referer, PHP_URL_HOST);
+        return is_string($host) && strcasecmp($host, $request->getUri()->getHost()) === 0;
     }
 
     private function localizePath(string $path, string $lang): string

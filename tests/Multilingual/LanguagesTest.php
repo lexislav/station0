@@ -82,4 +82,18 @@ final class LanguagesTest extends TestCase
         self::assertSame(Languages::FALLBACK_CONTENT, $l->fallback());
         self::assertSame(Languages::FALLBACK_404, (new Languages(['cs', 'en'], 'weird'))->fallback());
     }
+
+    public function testNegotiate(): void
+    {
+        $l = new Languages(['cs' => [], 'en' => [], 'de-at' => []]);
+        self::assertSame('en', $l->negotiate('en-GB,en;q=0.9,cs;q=0.8'));
+        self::assertSame('cs', $l->negotiate('fr, cs;q=0.5, en;q=0.4'));
+        self::assertSame('en', $l->negotiate('cs;q=0.3, en;q=0.7'), 'q-value order, not header order');
+        self::assertSame('de-at', $l->negotiate('de'), 'primary subtag of a site code');
+        self::assertSame('cs', $l->negotiate('cs-CZ'));
+        self::assertNull($l->negotiate('fr, *;q=0.1'));
+        self::assertNull($l->negotiate('en;q=0'));
+        self::assertNull($l->negotiate(''));
+        self::assertNull((new Languages(['cs' => []]))->negotiate('cs'));
+    }
 }

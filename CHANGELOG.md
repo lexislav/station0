@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Shared block fields across languages.** `translate: false` in a block's
+  `schema.yaml` now works like in page fields: on a translation the value
+  comes from the default body's block at the same position (same type).
+  `list` items with `translate: false` subfields follow the default list, so
+  a gallery's photos are shared and only the captions are translated; a
+  photo added later appears in every language. Shared values are not stored
+  in translation files, and the admin shows them read-only on a translation
+  tab. Works for collection item bodies too.
+- **`languageDetect`** (opt-in): a first visit of `/` is sent (302, `Vary:
+  Accept-Language`) to the home page in the browser's preferred site
+  language. Visits from the site itself (the language switcher) are never
+  redirected. `Languages::negotiate()` does the matching.
+- **Admin helpers for translators:** a "Not translated: <language>" filter
+  above the page tree; "Start from the default text" on a translated tab
+  (`?from=default`, pages and collection items).
+- **`options_from` labels in the admin language:** select options from pages
+  and collections are labelled in `admin_locale` when it is a site language.
+- **Redirects panel and badges** list the `lang:` rules leading to a page's
+  translated URLs too (`/en/company`, with a language tag).
+
+### Changed
+- The redirect rules cache format changed (`Compiler::VERSION` 3); it is
+  rebuilt automatically.
+
 ## [0.12.0] - 2026-11-30
 
 ### Added

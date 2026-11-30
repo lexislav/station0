@@ -242,6 +242,26 @@ final class TranslatedSlugsTest extends TestCase
         self::assertSame('/o-nas/tym', $this->get($this->reboot(null), '/old-team')->getHeaderLine('Location'));
     }
 
+    public function testPanelAndBadgeListLanguageRules(): void
+    {
+        $app = $this->app(Role::ADMIN, ['redirects' => []], function (TestSite $site): void {
+            $site->write('site/content/_redirects.yaml', "- from: /company\n  to: /about-us/team\n  lang: en\n"
+                . "- from: /crew/{path*}\n  to: /about-us/team/{path}\n  lang: en\n  auto: '2026-11-30'\n"
+                . "- from: /old-team\n  to: /o-nas/tym\n"
+                . "- from: /firma\n  to: /about-us/team\n");
+        });
+        $edit = (string) $this->get($app, '/admin/pages/o-nas/tym/edit')->getBody();
+        self::assertStringContainsString('<code>/old-team</code>', $edit);
+        self::assertStringContainsString('<code>/en/company</code>', $edit);
+        self::assertStringNotContainsString('<code>/firma</code>', $edit, 'a neutral rule matches folder paths, not public ones');
+        self::assertStringContainsString('title="lang: en">EN</span>', $edit);
+        self::assertStringContainsString('↪ 3', (string) $this->get($this->reboot(Role::ADMIN), '/admin/pages')->getBody());
+
+        // Subtree rules in a language cover the descendants' public paths.
+        $edit = (string) $this->get($this->reboot(Role::ADMIN), '/admin/pages/o-nas/tym/edit?lang=en')->getBody();
+        self::assertStringContainsString('<code>/en/company</code>', $edit);
+    }
+
     public function testNotFoundLogKeepsTheLanguage(): void
     {
         $app = $this->app(null, ['redirects' => []]);

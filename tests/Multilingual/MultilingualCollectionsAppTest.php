@@ -109,7 +109,7 @@ final class MultilingualCollectionsAppTest extends TestCase
 
         // The item list shows the translation status.
         $list = (string) $this->get($this->reboot(Role::ADMIN), '/admin/collections/products')->getBody();
-        self::assertMatchesRegularExpression('#class="badge-lang" href="/admin/collections/products/stool/edit\?lang=en"#', $list);
+        self::assertMatchesRegularExpression('#class="badge-lang" data-lang="en" href="/admin/collections/products/stool/edit\?lang=en"#', $list);
         self::assertStringContainsString('Stolička', $list, 'list in the default language');
 
         // Delete just the translation.

@@ -15,7 +15,8 @@
         {% for item in data.incoming %}
             {% set r = item.rule %}
             <li data-id="{{ r.id }}">
-                <code>{{ item.via ?? r.from }}</code>
+                <code>{{ item.lang ? '/' ~ item.lang : '' }}{{ item.via ?? r.from }}</code>
+                {% if item.lang %}<span class="tag subtle" title="lang: {{ item.lang }}">{{ item.lang|upper }}</span>{% endif %}
                 {% if item.via %}<span class="muted">{{ t.redirects_panel_via }} <code>{{ r.from }}</code></span>{% endif %}
                 <span class="tag subtle">{{ r.status }}</span>
                 {% if r.auto %}<span class="tag" title="{{ r.note }}">{{ t.redirects_auto }} {{ r.auto }}</span>{% endif %}

@@ -281,7 +281,17 @@ a.badge-group:hover { background: #f0f2f5; }
         <h1 id="view-title">{{ t.pages_title }}</h1>
         {% if currentView != 'streams' %}<a class="btn primary" href="{{ app.adminPath }}/pages/new">{{ t.pages_new }}</a>{% endif %}
     {% endif %}
+    {% if (languages ?? [])|length > 1 %}
+        {# Translation filter (client-side): pages missing a language, with their ancestors as context. #}
+        <select id="lang-filter" aria-label="{{ t.lang_filter }}">
+            <option value="">{{ t.lang_filter_all }}</option>
+            {% for l in languages|filter(l => not l.default) %}
+                <option value="{{ l.code }}">{{ t.lang_filter_untranslated|format(l.label) }}</option>
+            {% endfor %}
+        </select>
+    {% endif %}
 </div>
+<p class="muted" id="lang-filter-empty" hidden>{{ t.lang_filter_none }}</p>
 
 {# ── Tree node macro ─────────────────────────────────────────────────────────
    Renders one page row. Stream pages show inline child previews instead of
@@ -509,6 +519,43 @@ a.badge-group:hover { background: #f0f2f5; }
 </div>
 {% endif %}
 
+{% if (languages ?? [])|length > 1 %}
+<style>
+#lang-filter { margin-left: auto; padding: .4rem .6rem; border: 1px solid var(--border, #dde1e6); border-radius: var(--radius, 6px); font: inherit; font-size: .9rem; background: #fff; }
+.lang-filter-hidden { display: none !important; }
+.lang-filter-context > .page-row, .lang-filter-context > .stream-record-row { opacity: .45; }
+</style>
+<script>
+// "Untranslated in <lang>": rows whose own badge for that language is missing,
+// plus their ancestors (dimmed) so the tree keeps its shape.
+(function () {
+    var select = document.getElementById('lang-filter');
+    var empty  = document.getElementById('lang-filter-empty');
+    if (!select) return;
+    var KEY = 'station0.langFilter';
+    function apply() {
+        var code = select.value;
+        var rows = document.querySelectorAll('li[data-url], li.stream-preview-row');
+        var shown = 0;
+        rows.forEach(function (li) {
+            li.classList.remove('lang-filter-hidden', 'lang-filter-context');
+            if (!code) return;
+            var sel = '.badge-lang.missing[data-lang="' + code + '"]';
+            var own = li.querySelector(':scope > .page-row ' + sel + ', :scope > .stream-record-row ' + sel)
+                || (li.classList.contains('stream-preview-row') && li.querySelector(sel));
+            if (own) { shown++; return; }
+            li.classList.add(li.querySelector(sel) ? 'lang-filter-context' : 'lang-filter-hidden');
+        });
+        empty.hidden = !code || shown > 0;
+        try { sessionStorage.setItem(KEY, code); } catch (e) {}
+    }
+    try { select.value = sessionStorage.getItem(KEY) || ''; } catch (e) {}
+    if (!select.value) select.value = '';
+    select.addEventListener('change', apply);
+    apply();
+})();
+</script>
+{% endif %}
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script>
 (() => {

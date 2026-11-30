@@ -201,7 +201,7 @@ final class MultilingualAppTest extends TestCase
 
         // The tree shows the translation status.
         $list = (string) $this->get($this->reboot(Role::ADMIN), '/admin/pages')->getBody();
-        self::assertMatchesRegularExpression('#class="badge-lang" href="/admin/pages/quiet/edit\?lang=en"#', $list);
+        self::assertMatchesRegularExpression('#class="badge-lang" data-lang="en" href="/admin/pages/quiet/edit\?lang=en"#', $list);
 
         // Delete just the translation.
         $app = $this->reboot(Role::ADMIN);

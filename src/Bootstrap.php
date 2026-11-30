@@ -123,6 +123,7 @@ final class Bootstrap
             $config['adminPath'],
             $container->get(Twig::class),
             $container->get(ContentRepository::class),
+            (bool) ($config['languageDetect'] ?? false),
         ));
 
         $app->addErrorMiddleware($config['debug'], true, true, $container->get(Logger::class));
@@ -551,6 +552,7 @@ final class Bootstrap
             $c->get(Languages::class),
             // `translate: false` page fields; resolved on use (TemplateBlocks needs Twig).
             fn (string $template): array => $c->get(TemplateBlocks::class)->sharedFields($template),
+            self::blockFields($c),
         ));
 
         $container->set(BlockRegistry::class, fn ($c) => new BlockRegistry(
@@ -782,6 +784,7 @@ final class Bootstrap
         $container->set(CollectionRepository::class, fn ($c) => new CollectionRepository(
             $config['paths']['content'] . '/collections',
             $c->get(Languages::class),
+            self::blockFields($c),
         ));
 
         $container->set(NavGroups::class, fn ($c) => new NavGroups(
@@ -797,6 +800,7 @@ final class Bootstrap
         $container->set(FieldOptions::class, fn ($c) => new FieldOptions(
             $c->get(CollectionRepository::class),
             $c->get(ContentRepository::class),
+            self::adminContentLanguage($config, $c->get(Languages::class)),
         ));
 
         $container->set(MediaService::class, fn ($c) => new MediaService(
@@ -1090,6 +1094,29 @@ final class Bootstrap
                 return $result instanceof \Psr\Http\Message\ResponseInterface ? $result : $ctx->back();
             })->setName('action.' . $action['name']);
         }
+    }
+
+    /**
+     * The admin's interface language (`admin_locale`) when it is also a
+     * content language of the site, else '' (the default content language).
+     */
+    private static function adminContentLanguage(array $config, Languages $languages): string
+    {
+        $locale = strtolower((string) ($config['admin_locale'] ?? 'en'));
+        return $languages->has($locale) && !$languages->isDefault($locale) ? $locale : '';
+    }
+
+    /**
+     * Normalized schema fields of a block type, for block fields shared across
+     * languages (BlockMerge). Resolved on use: BlockRegistry needs Twig.
+     *
+     * @return \Closure(string): list<array<string, mixed>>
+     */
+    private static function blockFields(\Psr\Container\ContainerInterface $c): \Closure
+    {
+        return static fn (string $type): array => \Station0\Support\FieldSchema::normalize(
+            (array) ($c->get(BlockRegistry::class)->schema($type)['fields'] ?? []),
+        );
     }
 
     /**
