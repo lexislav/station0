@@ -21,7 +21,7 @@
 
         {# ── Structured block: schema-driven fields ── #}
         {% elseif schema is not null %}
-            {% include '@admin/pages/_fields.twig' with {fields: schema.fields, values: block} %}
+            {% include '@admin/pages/_fields.twig' with {fields: schema.fields, values: block, lockShared: lockShared ?? false} %}
         {% endif %}
 
     </div>{# /.block-fields #}

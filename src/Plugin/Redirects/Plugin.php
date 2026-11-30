@@ -148,7 +148,7 @@ final class Plugin extends BasePlugin
                 return [
                     'new'      => false,
                     'path'     => $page->urlPath,
-                    'incoming' => $matcher->incoming($page->urlPath),
+                    'incoming' => self::incoming($r, $page),
                     'blocking' => $matcher->blocking($page->urlPath),
                     'shadowed' => $matcher->shadowed($page->urlPath),
                     'isAdmin'  => (bool) ($user['isAdmin'] ?? false),
@@ -159,12 +159,39 @@ final class Plugin extends BasePlugin
             if ($matcher->blocking($page->urlPath) !== []) {
                 return ['label' => '↪ ✕', 'title' => 'A force redirect makes this page unreachable', 'tone' => 'danger'];
             }
-            $n = count($matcher->incoming($page->urlPath));
+            $n = count(self::incoming($r, $page));
             return $n > 0 ? ['label' => '↪ ' . $n, 'title' => $n . ' redirect(s) lead here'] : null;
         }, 'editor');
 
         // ── Console ───────────────────────────────────────────────────────
         Console::register($r);
+    }
+
+    /**
+     * Rules leading to a page: neutral ones (folder path) and, on a
+     * multilingual site, the `lang` rules of every language the page is
+     * translated into (its public path there). Entries carry `lang`.
+     *
+     * @return list<array{rule: array, via: ?string, lang: ?string}>
+     */
+    public static function incoming(Registrar $r, Page $page): array
+    {
+        $matcher = $r->get(Store::class)->matcher();
+        $out     = array_map(fn (array $e) => $e + ['lang' => null], $matcher->incoming($page->urlPath));
+        $languages = $r->get(Languages::class);
+        foreach ($page->translations as $code) {
+            if ($languages->isDefault($code)) {
+                continue;
+            }
+            $translated = $r->get(ContentRepository::class)->in($code)->find($page->urlPath);
+            if ($translated === null || !$translated->translated) {
+                continue;
+            }
+            foreach ($matcher->incoming($translated->publicPath, $code) as $e) {
+                $out[] = $e + ['lang' => $code];
+            }
+        }
+        return $out;
     }
 
     /** Sources no rule may take: the admin, thumbnails, member sign-in, site actions. */

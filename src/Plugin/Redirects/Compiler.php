@@ -16,13 +16,15 @@ namespace Station0\Plugin\Redirects;
  *   bySubtree    auto subtree target prefix ⇒ indexes  (admin: "via /old/…")
  *   byFrom       exact source ⇒ indexes                (admin: force / shadowed)
  *   lang         code ⇒ {exact, exactCi, regex} of the rules with `lang`
+ *   langByTarget, langBySubtree   code ⇒ the same admin indexes for `lang`
+ *                rules (targets are public paths in that language)
  *                (public paths; left out of every other map)
  *
  * First match wins in file order; exact rules before patterns / regexes.
  */
 final class Compiler
 {
-    public const VERSION = 2;
+    public const VERSION = 3;
 
     /** @param list<array> $rules normalized, valid rules in file order */
     public static function compile(array $rules): array
@@ -32,6 +34,7 @@ final class Compiler
             'exact' => [], 'exactCi' => [], 'regex' => null,
             'forceExact' => [], 'forceExactCi' => [], 'forceRegex' => null, 'hasForce' => false,
             'byTarget' => [], 'bySubtree' => [], 'byFrom' => [], 'lang' => [],
+            'langByTarget' => [], 'langBySubtree' => [],
         ];
         $alternatives = ['' => [], 'force' => []];
         $langAlternatives = [];
@@ -52,6 +55,12 @@ final class Compiler
                     $langAlternatives[$rule['lang']][] = ($rule['caseless'] ? '(?i:' . $body . ')' : $body) . '(*MARK:' . $i . ')';
                 }
                 unset($maps);
+                if (($target = Rules::staticTarget($rule)) !== null) {
+                    $set['langByTarget'][$rule['lang']][$target][] = $i;
+                }
+                if ($rule['auto'] !== null && ($subtree = Rules::subtree($rule)) !== null) {
+                    $set['langBySubtree'][$rule['lang']][$subtree[1]][] = $i;
+                }
                 continue;
             }
             $p = $rule['force'] ? 'force' : '';
@@ -96,7 +105,8 @@ final class Compiler
     {
         $force = array_filter($set['rules'], fn (array $rule) => $rule['force']);
         return ['rules' => $force, 'exact' => [], 'exactCi' => [], 'regex' => null,
-            'byTarget' => [], 'bySubtree' => [], 'byFrom' => [], 'lang' => []]
+            'byTarget' => [], 'bySubtree' => [], 'byFrom' => [], 'lang' => [],
+            'langByTarget' => [], 'langBySubtree' => []]
             + array_intersect_key($set, array_flip(['v', 'forceExact', 'forceExactCi', 'forceRegex', 'hasForce']));
     }
 

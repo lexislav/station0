@@ -206,6 +206,16 @@ final class CollectionController
 
         $schema = $this->collections->schema($name);
 
+        // `?from=default` on a translation: start from the default text (not stored until saved).
+        $fromDefault = false;
+        if ($lang !== null && $item->translated && ($request->getQueryParams()['from'] ?? '') === 'default'
+            && ($default = $this->collections->in('')->find($name, $slug)) !== null) {
+            $item->title = $default->title;
+            $item->body  = $default->body;
+            $item->extra = $default->extra;
+            $fromDefault = true;
+        }
+
         return $this->twig->render($response, '@admin/collections/form.twig', [
             ...$this->navContext($name),
             'collectionName'  => $name,
@@ -215,6 +225,7 @@ final class CollectionController
             'item'            => $item,
             ...$this->titleContext($name, $item, $lang),
             ...$this->languageData($name, $lang),
+            'fromDefault'     => $fromDefault,
             'csrf'            => $this->csrfFields($request),
         ]);
     }

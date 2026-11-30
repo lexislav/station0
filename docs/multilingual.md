@@ -5,7 +5,8 @@ page keeps its folder, assets and sub-pages. A translation is one more file
 next to the page's content file.
 
 It covers **pages** (including translated slugs) and **collection items**
-(since 0.12). Per-block shared fields come later (see `TODO/`).
+(since 0.12), with shared fields in page fields, collection schemas and
+blocks (since 0.13).
 
 ## Turning it on
 
@@ -16,6 +17,7 @@ It covers **pages** (including translated slugs) and **collection items**
     'en' => ['label' => 'English', 'locale' => 'en_GB'],
 ],
 'languageFallback' => '404',   // '404' (default) | 'content'
+'languageDetect'   => false,   // true: send first visits of / to the browser's language (0.13)
 ```
 
 - The **first** language is the default. It has no URL prefix: `/about`.
@@ -71,6 +73,39 @@ fields:
     translate: false    # one value for every language
 ```
 
+### Shared block fields *(0.13)*
+
+A block's `schema.yaml` can mark fields `translate: false` too. A translated
+body keeps its own block list; each block is matched to the default body's
+block **at the same position and of the same type**, and then:
+
+- a `translate: false` field comes from the default block;
+- a `list` field whose item has `translate: false` subfields follows the
+  default list — same items in the same order, shared subfields from the
+  default item, the other subfields from the translated item at that
+  position (or the default item when the translation has fewer items).
+
+```yaml
+# site/templates/blocks/gallery/schema.yaml
+fields:
+  title:   { type: text, label: Title }
+  columns: { type: number, label: Columns, translate: false }
+  images:
+    type: list
+    item:
+      src: { type: image, label: Image, translate: false }   # one set of photos
+      alt: { type: text, label: Alt text }                   # captions per language
+```
+
+A photo added to the gallery in the default language shows up in every
+translation (with the default caption until it is translated). A block whose
+type differs at that position, or that has no default counterpart, is used
+as it is — keep the block order of a translation the same as the default's.
+Saving a translation does not store the shared values in it. In the admin,
+shared fields of matched blocks are read-only on a translation tab, and a
+list with shared subfields cannot get or lose items there. Collection item
+bodies merge the same way (no block editor for them in the admin).
+
 A translation file is never a page of its own. A folder that holds only
 `page.en.txt` is not a page. A translation file is never served from `/media`.
 
@@ -118,6 +153,23 @@ as structure: its status and `Access:` still apply to them.
 Members-only access, inheritance and previews work the same in every
 language, on unprefixed paths. A signed-in editor can preview a draft
 translation at its URL.
+
+## Language detection *(0.13)*
+
+`'languageDetect' => true` sends a visitor who opens `/` to `/en` when
+English is the best match of their browser's `Accept-Language` among the
+site's languages. Only `/` (GET / HEAD), and only when:
+
+- the best match is not the default language,
+- the home page is live in that language (with `'404'` fallback: translated),
+- the visit does not come from the site itself (`Referer` on the same host) —
+  so a visitor who picks the default language in the switcher stays there.
+
+The redirect is a 302 with `Vary: Accept-Language` and
+`Cache-Control: private, no-store`; the home page itself also gets
+`Vary: Accept-Language` while detection is on. Other URLs are never
+redirected. The query string is kept (`/?utm=x` → `/en?utm=x`).
+Off by default: a page cache or CDN in front of the site must honour `Vary`.
 
 ## Templates
 
@@ -229,6 +281,16 @@ site/content/collections/products/
 - **Delete translation** removes only that file. Deleting the page removes
   every translation with it.
 - The page tree shows a badge per language. A dashed badge means not translated yet.
+  A **filter** above the tree ("Not translated: English") shows only the
+  pages missing that translation, with their ancestors dimmed for context
+  (in the browser, remembered for the session).
+- An untranslated tab already starts from the default text. On a translated
+  tab, **Start from the default text** (`?from=default`) reloads the form with
+  the default-language title, body and translatable fields; nothing changes
+  until it is saved.
+- Select fields with `options_from: pages` / `collection(s)` label their
+  options in the admin's language (`admin_locale`) when that is one of the
+  site's languages; values and the offered pages / items don't change.
 - **Collection items** get the same tabs (`/admin/collections/{name}/{slug}/edit?lang=en`).
   A translation tab edits the title, body, translatable fields and the
   translation's visibility. Slug, sort and `translate: false` fields stay on
@@ -254,7 +316,9 @@ site/content/collections/products/
     `/about-us/{path*}` → `/who-we-are/{path}` with `lang: en`.
   - The 404 log records the visited path with its prefix (`/en/x`), so misses
     per language stay apart. A rule created from such an entry gets `lang`.
-  - The page panel and badges list neutral rules only.
+  - The page panel and badges list the neutral rules that lead to the page
+    and the `lang` rules of each language it is translated into (shown with
+    the prefix, `/en/company`, and a language tag).
 - **`thumbs:warm`** fetches every live page in every language.
 - **Events / task hooks.** `page.saved` from a translation tab carries `lang`
   (and `translation_created`). Deleting a translation fires
@@ -273,9 +337,7 @@ site/content/collections/products/
 
 ## Limits of this release
 
-- `options_from: collection:…` labels in the admin use default-language titles.
-- Blocks are translated as a whole body. A `translate: false` field inside a
-  block is not shared yet.
-- `options_from: pages` stores folder paths and labels them with
-  default-language titles.
-- No `Accept-Language` redirect from `/`.
+- Blocks are matched by position: reordering blocks in a translation pairs
+  them with different default blocks (types must match for sharing).
+- `options_from: pages` stores folder paths (not public paths).
+- No side-by-side view of the default text and the translation in the admin.

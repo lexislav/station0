@@ -283,7 +283,7 @@
                 {% endif %}
             {% endfor %}
         </p>
-        {% include '@admin/pages/_language_tabs.twig' with {page: page, editKey: editKey, editLang: editLang, languages: editLanguages ?? []} only %}
+        {% include '@admin/pages/_language_tabs.twig' with {page: page, editKey: editKey, editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
     {% endif %}
 
     <div class="field">
@@ -362,7 +362,7 @@
     <div class="page-builder">
         <div id="block-list">
             {% for i, block in blocks %}
-                {% include '@admin/pages/_block_item.twig' with {block: block, id: i} %}
+                {% include '@admin/pages/_block_item.twig' with {block: block, id: i, lockShared: i in (sharedBlocks ?? [])} %}
             {% endfor %}
         </div>
         <div class="block-add-bar">

@@ -48,6 +48,13 @@ final class FieldOptions
     public function __construct(
         private readonly ?CollectionRepository $collections = null,
         private readonly ?ContentRepository $pages = null,
+        /**
+         * Multilingual sites: language the option labels are read in (the
+         * admin's interface language when it is a site language); '' =
+         * default. Which items / pages are offered, and their values, never
+         * depend on it.
+         */
+        private readonly string $labelLang = '',
     ) {}
 
     /**
@@ -226,8 +233,10 @@ final class FieldOptions
         if ($name === '' || $this->collections === null) {
             return [];
         }
+        $labels = $this->labelLang !== '' ? $this->collections->in($this->labelLang, true) : null;
         $out = [];
-        foreach ($this->collections->items($name) as $item) {
+        foreach ($this->collections->in('')->items($name) as $item) {
+            $item  = $labels?->find($name, $item->slug) ?? $item;
             $out[] = [
                 'value'  => $qualified ? $item->collection . '/' . $item->slug : $item->slug,
                 'fields' => [
@@ -285,14 +294,21 @@ final class FieldOptions
             fn (string $t) => $t !== '',
         ));
 
-        $all    = $this->pages->all(false);
+        $all    = $this->pages->in('')->all(false);
+        $labels = [];
+        if ($this->labelLang !== '') {
+            foreach ($this->pages->in($this->labelLang, true)->all() as $translated) {
+                $labels[$translated->urlPath] = $translated;
+            }
+        }
         $titles = [];
         foreach ($all as $page) {
-            $titles[$page->urlPath] = $page->title;
+            $titles[$page->urlPath] = ($labels[$page->urlPath] ?? $page)->title;
         }
 
         $out = [];
         foreach ($all as $page) {
+            $page = $labels[$page->urlPath] ?? $page;
             if ($parent !== '' && $parent !== '/' && !str_starts_with($page->urlPath, $parent . '/')) {
                 continue;
             }
