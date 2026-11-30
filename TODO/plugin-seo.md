@@ -4,7 +4,7 @@ status: open
 priority: medium
 area: plugin
 created: 2026-10-27
-related: [docs/plugins.md, docs/redirects.md, docs/visibility.md, src/Plugin/Registrar.php, src/Service/AccessPolicy.php, src/Service/ThumbService.php, TODO/content-redirects-on-delete.md]
+related: [docs/plugins.md, docs/redirects.md, docs/visibility.md, docs/multilingual.md, src/Service/Languages.php, src/Plugin/Registrar.php, src/Service/AccessPolicy.php, src/Service/ThumbService.php, TODO/content-redirects-on-delete.md]
 ---
 
 ## Problem
@@ -119,8 +119,10 @@ reads it), status codes and visibility, preview `noindex`, `AccessPolicy`.
   → first image in the body → site default. Always go through
   `|thumb(1200, 630, 'cover')` so the size is known and the file is small.
   Never use members-only media (`AccessPolicy::mediaRequiresMember()`).
-- `<html lang>` is the template's job, but expose `seo.locale` (option
-  `locale`, default from `admin_locale`) for it to use.
+- `<html lang>` is the template's job, but expose `seo.locale`: the
+  current content language's `locale` (`Languages::locale()`) on a
+  multilingual site, else option `locale` (default from `admin_locale`).
+  See section 10 for the rest of the language handling.
 - Verification tags from options (`google-site-verification`,
   `msvalidate.01`, `facebook-domain-verification`…), as a generic
   `meta: {name: content}` map.
@@ -302,9 +304,78 @@ reads it), status codes and visibility, preview `noindex`, `AccessPolicy`.
   publishing, previews (never index a preview, never include gated content
   anywhere: sitemap, llms, Markdown, OG image, JSON-LD).
 - Works when `baseUrl` has a subpath, or say clearly that it is unsupported.
-- Multilingual (`hreflang`, per-language sitemaps): Station0 has no
-  multi-language content model yet. Design the resolver so `alternates` can
-  be added later; do not build it now.
+- Multilingual: see section 10. A site without `languages` must produce
+  exactly the single-language output.
+
+### 10. Multilingual sites
+
+Station0 has multilingual pages and collections since 0.11–0.13
+(`docs/multilingual.md`): the default language unprefixed, others under
+`/{code}`, translated slugs, `translations(page)`, `url()`,
+`languageFallback` (`404` | `content`), optional `languageDetect` on `/`.
+The skeleton's `layout.twig` already prints `<link rel="alternate"
+hreflang>` from `translations(page)` — the plugin's head output replaces
+that (the skeleton drops its own tags when it enables `seo`, or the plugin
+skips them with option `hreflang: false`; never both).
+
+- **Canonical per language:** each translation is canonical to itself —
+  `baseUrl` + its public path in that language (`Page::$publicPath` with the
+  prefix, i.e. `url(page, lang)`), never to the default-language URL. A
+  non-canonical public path already 301s (`PageController`).
+- **Untranslated pages in `content` fallback mode** (`/en/x` serving the
+  default text, `page.translated` false): canonical → the default-language
+  URL, `noindex`, left out of the sitemap and of every `hreflang` set. In
+  `404` mode they don't exist, nothing to do.
+- **hreflang:** `<link rel="alternate" hreflang="{code}">` for every
+  language the page is live **and translated** in and public for an
+  anonymous visitor (same rules as the sitemap; `translations(page)` +
+  `AccessPolicy`), including the page itself, absolute URLs, reciprocal by
+  construction (one resolver). `hreflang` value from the language code,
+  region kept (`pt-br` → `pt-BR`). `x-default` → the default-language URL,
+  or `/` (the detecting URL) for the home page when `languageDetect` is on.
+  No alternates when only one language qualifies.
+- **Sitemap:** every language URL is its own `<url>`; each carries
+  `xhtml:link rel="alternate" hreflang` siblings (+ `x-default`) by the same
+  rules. Option `sitemap.perLanguage: true` → a sitemap index with
+  `/sitemap-{code}.xml` files instead. `lastmod` per translation: the
+  translation's `Updated:` (else its file mtime), not the default file's.
+  Collection-driven URLs added by hooks pass their language too.
+- **Per-language text:** title pattern, site name, default description,
+  organization name — options accept a string or a map keyed by language
+  code (`title: {cs: "{title} · Studio", en: "{title} · Studio EN"}`),
+  falling back to the default language. Plugin UI strings stay admin
+  strings (`lang/{en,cs}.php`); site-facing text never uses them.
+- **Plugin page fields:** `Seo_title`, `Seo_description`, `Seo_image_alt`
+  and `Seo_noindex` are translatable (stored in `page.en.txt`, edited on the
+  translation tab); `Seo_canonical` override and `Seo_cascade` are shared
+  (`translate: false`). `noindex` inheritance reads each language's own
+  value up the tree.
+- **Open Graph:** `og:locale` = current language's `locale`
+  (`en_GB` form), `og:locale:alternate` for the other qualifying
+  translations. OG image from the shared hero (a `translate: false` field)
+  unless the translation has its own.
+- **JSON-LD:** `inLanguage` on `WebPage` / `Article` = the current
+  language; `WebSite.inLanguage` = all site languages. `@id`s use the
+  per-language canonical, so each translation is its own `WebPage` (linked
+  with `workTranslation` / `translationOfWork` to the default one —
+  optional, behind an option).
+- **llms.txt / `.md` versions:** `/llms.txt` lists the default language and
+  links each section's other languages; `/en/llms.txt` per language behind
+  option `llms.perLanguage`. `.md` versions exist per language
+  (`/en/about.md`) with the same access / translated rules; the `<link
+  rel="alternate" type="text/markdown">` points to the current language's.
+- **robots.txt** stays one file at the root (no language prefix);
+  `Sitemap:` lines list the index or every per-language sitemap.
+- **Language detection:** `/` with `languageDetect` answers 302 + `Vary:
+  Accept-Language`; the plugin must not add a canonical / sitemap entry for
+  the redirect itself, and the audit warns when a cache in front ignores
+  `Vary` (header check on a fetched `/`).
+- **Audit:** translations missing a description where the default has one;
+  `hreflang` sets that would be non-reciprocal (should be impossible, test
+  it); `languageFallback: content` with untranslated pages indexed;
+  translated slugs that collide with a language code.
+- **Redirects plugin:** old translated URLs are its job (`lang:` rules);
+  the sitemap lists only current public paths.
 
 ## Proposed fix (phasing)
 
@@ -313,6 +384,10 @@ reads it), status codes and visibility, preview `noindex`, `AccessPolicy`.
 2. **Plugin MVP** — head (title, description, canonical, robots, OG/Twitter),
    page form section, sitemap, robots.txt with AI policy, TDM. Enough to
    replace hand-written head markup on a real site. Skeleton enables `seo`.
+   Multilingual canonical, `hreflang` (+ `x-default`), sitemap alternates,
+   `og:locale` and per-language options belong here, not later: a
+   multilingual site can't switch from the skeleton's `hreflang` tags
+   without them.
 3. **Structured data** — `@graph`, Organization/WebSite, BreadcrumbList,
    template mapping, Article/Product/Event, FAQ block.
 4. **AI** — llms.txt, llms-full.txt, `.md` page versions, alternate links.
@@ -339,6 +414,13 @@ Pitfalls:
 - Core: `head_tags()` exists without plugins (empty string); `pageFields`
   renders inside the page form and round-trips through `FrontMatter`; tests
   in `tests/Plugin/` cover both.
+- Multilingual (`TestSite::configure(['languages' => …])`): per-language
+  canonical and `hreflang` sets (reciprocal, `x-default`, untranslated /
+  draft / members-only translations left out), `content` fallback pages
+  `noindex` + canonical to the default, sitemap alternates and per-language
+  `lastmod`, translatable `Seo_*` fields, `og:locale`, per-language option
+  maps, `.md` routes under a prefix; a single-language site's output is
+  unchanged.
 - Plugin: `tests/Plugin/Seo/` covers head output (absolute canonical, OG
   image via thumb with dimensions, noindex inheritance), sitemap inclusion
   (draft / scheduled / expired / under a hidden parent / members-only /
