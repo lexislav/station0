@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Multilingual collections.** On a multilingual site a collection item can
+  have a translation next to it (`item.en.txt`), merged over `item.txt` like
+  page translations. `collection()`, `collection_item()` and
+  `render_collection_item()` read in the request's language; in the default
+  `404` fallback mode untranslated items are left out. Mark shared schema
+  fields with `translate: false` (prices, images…); `Sort` is always shared.
+  Visibility and computed titles work per language. The admin item form gets
+  language tabs (`?lang=en`) and "Delete translation", the item list
+  translation badges. Events `collection.item.saved` carry `lang`; deleting a
+  translation fires `collection.item.translation.deleted`. PHP:
+  `CollectionRepository::in('en')`, `saveTranslation()`, `deleteTranslation()`.
+  Sites without `languages` are unchanged.
+
+### Security
+- `/media` no longer serves a collection item's translation source
+  (`item.en.txt`) or `ITEM.TXT` on case-insensitive file systems, and an
+  upload to a collection item can no longer take the name `item.txt`.
+
 ## [0.11.1] - 2026-11-27
 
 ### Fixed

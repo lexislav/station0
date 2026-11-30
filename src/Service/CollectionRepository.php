@@ -47,6 +47,14 @@ use Symfony\Component\Yaml\Yaml;
  *   title:
  *     from: "{brand} – {model}"
  *     input: editable                   # editable | readonly | hidden
+ *
+ * Translations (multilingual sites, see Languages): `item.en.txt` next to
+ * `item.txt` holds the English text of the item. buildItem() merges it over
+ * the default file for the repository's language (see in()) — translated
+ * keys win, the rest falls back; SHARED_KEYS and schema fields marked
+ * `translate: false` always come from item.txt. In '404' fallback mode an
+ * untranslated item does not exist in that language (left out of items(),
+ * null from find()).
  */
 final class CollectionRepository
 {
@@ -56,6 +64,9 @@ final class CollectionRepository
     /** Title input modes of a computed title; the first is the default. */
     public const TITLE_INPUTS = ['readonly', 'editable', 'hidden'];
 
+    /** Keys that describe the item's place in the collection: never read from a translation. */
+    public const SHARED_KEYS = ['sort'];
+
     /** Visibility keys a collection schema may claim as its own fields → their front-matter spelling. */
     private const VISIBILITY_KEYS = ['status' => 'Status', 'publishat' => 'PublishAt', 'expireat' => 'ExpireAt'];
 
@@ -64,11 +75,99 @@ final class CollectionRepository
     /** @var array<string, list<string>> collection → visibility keys claimed by its schema */
     private array $claimedCache = [];
 
-    public function __construct(private readonly string $collectionsDir)
-    {
+    /** Fixed language of this instance (see in()); null = the request's current language. */
+    private ?string $lang = null;
+
+    /** Untranslated items serve the default text even in '404' fallback mode (admin editing). */
+    private bool $forceFallback = false;
+
+    /** @var array<string, self> */
+    private array $languageViews = [];
+
+    /**
+     * Languages each item file exists in (default + translation files).
+     * Shared with the in() views, like $parsedCache.
+     *
+     * @var array<string, list<string>>
+     */
+    private array $translationsOf = [];
+
+    public function __construct(
+        private readonly string $collectionsDir,
+        private readonly ?Languages $languages = null,
+    ) {
         if (!is_dir($this->collectionsDir)) {
             @mkdir($this->collectionsDir, 0775, true);
         }
+    }
+
+    // ─────────────────── Languages ───────────────────
+
+    /**
+     * This repository in a fixed language ('' = the default one). With
+     * $withFallback, items without a translation are returned with the
+     * default text (CollectionItem::$translated false) instead of being
+     * left out — what the admin edits. Not multilingual ⇒ $this.
+     */
+    public function in(string $lang, bool $withFallback = false): self
+    {
+        if ($this->languages === null || !$this->languages->enabled()) {
+            return $this;
+        }
+        $lang = $this->languages->has($lang) ? $lang : $this->languages->default();
+        $key  = $lang . ($withFallback ? '+' : '');
+        if (!isset($this->languageViews[$key])) {
+            $view = clone $this;
+            $view->lang          = $lang;
+            $view->forceFallback = $withFallback;
+            $view->languageViews = [];
+            // One parse cache for every view: a write through any of them is seen by all.
+            $view->parsedCache    = &$this->parsedCache;
+            $view->claimedCache   = &$this->claimedCache;
+            $view->translationsOf = &$this->translationsOf;
+            $this->languageViews[$key] = $view;
+        }
+        return $this->languageViews[$key];
+    }
+
+    /** Language this repository reads in; '' when the site is not multilingual. */
+    public function language(): string
+    {
+        if ($this->languages === null || !$this->languages->enabled()) {
+            return '';
+        }
+        return $this->lang ?? $this->languages->current();
+    }
+
+    /** True when reading a non-default language. */
+    private function translating(): bool
+    {
+        $lang = $this->language();
+        return $lang !== '' && !$this->languages->isDefault($lang);
+    }
+
+    /** Untranslated items are left out in this language. */
+    private function hidesUntranslated(): bool
+    {
+        return $this->translating() && !$this->forceFallback
+            && $this->languages->fallback() === Languages::FALLBACK_404;
+    }
+
+    /**
+     * Schema fields of a collection shared by all languages
+     * (`translate: false`), lower-cased.
+     *
+     * @return list<string>
+     */
+    public function sharedFields(string $name): array
+    {
+        $out = [];
+        foreach (FieldSchema::normalize($this->schema($name)['fields'] ?? []) as $field) {
+            if (($field['translate'] ?? true) === false && ($field['name'] ?? '') !== '') {
+                $out[] = strtolower((string) $field['name']);
+            }
+        }
+        return $out;
     }
 
     // ─────────────────── Collections ───────────────────
@@ -212,6 +311,9 @@ final class CollectionRepository
 
         foreach (glob(rtrim($dir, '/') . '/*/item.txt') ?: [] as $file) {
             $item = $this->buildItem($name, $file);
+            if ($this->hidesUntranslated() && !$item->translated) {
+                continue;
+            }
             if (!$includeUnpublished && !$item->isLive()) {
                 continue;
             }
@@ -239,7 +341,8 @@ final class CollectionRepository
         if (!is_file($file)) {
             return null;
         }
-        return $this->buildItem($name, $file);
+        $item = $this->buildItem($name, $file);
+        return $this->hidesUntranslated() && !$item->translated ? null : $item;
     }
 
     /**
@@ -248,6 +351,13 @@ final class CollectionRepository
      */
     public function save(CollectionItem $item, ?string $targetFilePath = null): void
     {
+        // An item read in another language saves its translation file only.
+        if ($item->lang !== '' && $this->languages !== null && !$this->languages->isDefault($item->lang)
+            && $item->filePath !== '' && $targetFilePath === null) {
+            $this->saveTranslation($item);
+            return;
+        }
+
         $filePath = $targetFilePath ?? $item->filePath;
         if (!$filePath) {
             if ($item->collection === '' || Slug::sanitize($item->slug) === '') {
@@ -269,7 +379,64 @@ final class CollectionRepository
         rename($tmp, $filePath);
 
         $item->filePath = $filePath;
-        unset($this->parsedCache[$filePath]);
+        unset($this->parsedCache[$filePath], $this->translationsOf[$filePath]);
+    }
+
+    /**
+     * Write the item's text in its language ($item->lang) to the translation
+     * file next to item.txt: title, visibility (status + dates), body and the
+     * translatable fields. Sort and `translate: false` fields stay in item.txt.
+     * A computed title is built from the merged fields of that language.
+     */
+    public function saveTranslation(CollectionItem $item): void
+    {
+        if ($item->filePath === '' || $item->lang === '' || $this->languages === null
+            || $this->languages->isDefault($item->lang) || !$this->languages->has($item->lang)) {
+            throw new \RuntimeException('Not a translation.');
+        }
+        $file = Languages::translationFile($item->filePath, $item->lang);
+
+        $this->applyComputedTitle($item, $item->filePath, $item->lang);
+
+        $shared = array_flip([...self::SHARED_KEYS, ...$this->sharedFields($item->collection)]);
+        $fields = [
+            'Title'     => $item->title,
+            'Status'    => $item->status,
+            'Published' => $item->isPublished() ? 'true' : 'false',
+            'PublishAt' => $item->publishAt,
+            'ExpireAt'  => $item->expireAt,
+        ];
+        foreach ($this->claimedVisibilityKeys($item->collection) as $key) {
+            unset($fields[self::VISIBILITY_KEYS[$key]]);
+        }
+        foreach ($item->extra as $k => $v) {
+            if (!isset($shared[strtolower((string) $k)])) {
+                $fields[ucfirst((string) $k)] = $v;
+            }
+        }
+
+        $tmp = $file . '.tmp.' . bin2hex(random_bytes(4));
+        file_put_contents($tmp, FrontMatter::serialize($fields, $item->body));
+        rename($tmp, $file);
+        unset($this->parsedCache[$file], $this->translationsOf[$item->filePath]);
+
+        $item->translationFile = $file;
+        $item->translated      = true;
+        if (!in_array($item->lang, $item->translations, true)) {
+            $item->translations[] = $item->lang;
+        }
+    }
+
+    /** Remove one translation of an item. True when a file was deleted. */
+    public function deleteTranslation(CollectionItem $item, string $lang): bool
+    {
+        if ($item->filePath === '' || $this->languages === null || !$this->languages->has($lang)
+            || $this->languages->isDefault($lang)) {
+            return false;
+        }
+        $file = Languages::translationFile($item->filePath, $lang);
+        unset($this->parsedCache[$file], $this->translationsOf[$item->filePath]);
+        return is_file($file) && @unlink($file);
     }
 
     /**
@@ -283,7 +450,7 @@ final class CollectionRepository
         }
 
         $deleted = @unlink($item->filePath);
-        unset($this->parsedCache[$item->filePath]);
+        $this->forgetDir(dirname($item->filePath));
 
         if ($deleted) {
             $dir = dirname($item->filePath);
@@ -330,21 +497,26 @@ final class CollectionRepository
 
         $item->slug     = $newSlug;
         $item->filePath = $newDir . '/item.txt';
+        $item->translationFile = $item->translationFile !== null ? $newDir . '/' . basename($item->translationFile) : null;
 
-        foreach (array_keys($this->parsedCache) as $key) {
-            if (str_starts_with($key, $oldDir . '/')) {
-                unset($this->parsedCache[$key]);
-            }
-        }
+        $this->forgetDir($oldDir);
     }
 
-    /** File mtime for cache invalidation. */
+    /** File mtime for cache invalidation (the translation file counts too). */
     public function mtime(string $name, string $slug): int
     {
         $item = $this->find($name, $slug);
-        return ($item && $item->filePath && is_file($item->filePath))
-            ? (int) filemtime($item->filePath)
-            : 0;
+        return $item !== null ? self::mtimeOf($item) : 0;
+    }
+
+    /** Latest mtime of the item's file and its translation file in the item's language. */
+    public static function mtimeOf(CollectionItem $item): int
+    {
+        $mtime = $item->filePath !== '' && is_file($item->filePath) ? (int) filemtime($item->filePath) : 0;
+        if ($item->translationFile !== null && is_file($item->translationFile)) {
+            $mtime = max($mtime, (int) filemtime($item->translationFile));
+        }
+        return $mtime;
     }
 
     /**
@@ -379,6 +551,18 @@ final class CollectionRepository
         [$meta, $body] = $this->parseFrontMatterFromFile($filePath);
         $slug = basename(dirname($filePath));
 
+        $lang         = $this->language();
+        $translated   = true;
+        $translation  = null;
+        $translations = $lang !== '' ? $this->translationsOf($filePath) : [];
+        if ($this->translating()) {
+            $translation = Languages::translationFile($filePath, $lang);
+            $translated  = in_array($lang, $translations, true);
+            if ($translated) {
+                [$meta, $body] = $this->mergeTranslation($collectionName, $meta, $body, $this->parseFrontMatterFromFile($translation));
+            }
+        }
+
         // A schema field named e.g. `status` stays a schema field; visibility
         // then falls back to the Published flag for that collection.
         $claimed    = $this->claimedVisibilityKeys($collectionName);
@@ -395,8 +579,64 @@ final class CollectionRepository
             publishAt:  Visibility::datetimeFromMeta($visibility, 'publishat'),
             expireAt:   Visibility::datetimeFromMeta($visibility, 'expireat'),
         );
-        $item->filePath = $filePath;
+        $item->filePath        = $filePath;
+        $item->lang            = $lang;
+        $item->translated      = $translated;
+        $item->translationFile = $translated ? $translation : null;
+        $item->translations    = $translations;
         return $item;
+    }
+
+    /**
+     * Translation over the default file: its keys win except SHARED_KEYS and
+     * `translate: false` fields; an empty translated body keeps the default one.
+     *
+     * @param array{array<string, mixed>, string} $translation parsed translation file
+     * @return array{array<string, mixed>, string}
+     */
+    private function mergeTranslation(string $collection, array $meta, string $body, array $translation): array
+    {
+        [$tMeta, $tBody] = $translation;
+        $shared = array_flip([...self::SHARED_KEYS, ...$this->sharedFields($collection)]);
+        // Status and its legacy mirror travel together.
+        if (array_key_exists('status', $tMeta) || array_key_exists('published', $tMeta)) {
+            unset($meta['status'], $meta['published']);
+        }
+        foreach ($tMeta as $key => $value) {
+            if (!isset($shared[$key])) {
+                $meta[$key] = $value;
+            }
+        }
+        return [$meta, trim($tBody) !== '' ? $tBody : $body];
+    }
+
+    /** @return list<string> the default language + every language with a translation file */
+    private function translationsOf(string $filePath): array
+    {
+        if (!isset($this->translationsOf[$filePath])) {
+            $found = [$this->languages->default()];
+            foreach ($this->languages->codes() as $code) {
+                if (!$this->languages->isDefault($code) && is_file(Languages::translationFile($filePath, $code))) {
+                    $found[] = $code;
+                }
+            }
+            $this->translationsOf[$filePath] = $found;
+        }
+        return $this->translationsOf[$filePath];
+    }
+
+    /** Drop cached parses / translation lists of everything in $dir (renamed, deleted). */
+    private function forgetDir(string $dir): void
+    {
+        $prefix = rtrim($dir, '/') . '/';
+        foreach ([&$this->parsedCache, &$this->translationsOf] as &$cache) {
+            foreach (array_keys($cache) as $key) {
+                if (str_starts_with($key, $prefix)) {
+                    unset($cache[$key]);
+                }
+            }
+        }
+        unset($cache);
     }
 
     // ─────────────────── Front matter (same as ContentRepository) ───────────────────
@@ -449,7 +689,7 @@ final class CollectionRepository
      * reference, so this works for the admin form and for tasks alike.
      * An empty result keeps the current title (or the slug).
      */
-    private function applyComputedTitle(CollectionItem $item, string $filePath): void
+    private function applyComputedTitle(CollectionItem $item, string $filePath, string $lang = ''): void
     {
         $spec = $this->titleSpec($item->collection);
         if ($spec === null) {
@@ -459,7 +699,7 @@ final class CollectionRepository
         $title    = trim($item->title);
 
         if ($spec['input'] === 'editable' && $title !== '') {
-            $previous = $this->storedTitleState($spec['from'], $item, $filePath);
+            $previous = $this->storedTitleState($spec['from'], $item, $filePath, $lang);
             $followed = $previous !== null && $previous['inSync'] && $title === $previous['title'];
             if (!$followed) {
                 $item->title = $title;
@@ -471,17 +711,24 @@ final class CollectionRepository
     }
 
     /**
-     * Title stored in $filePath and whether it matched the pattern then.
+     * Title stored in $filePath (in $lang: its translation merged over it)
+     * and whether it matched the pattern then.
      *
      * @return array{title: string, inSync: bool}|null null for a new item
      */
-    private function storedTitleState(string $from, CollectionItem $item, string $filePath): ?array
+    private function storedTitleState(string $from, CollectionItem $item, string $filePath, string $lang = ''): ?array
     {
         $raw = is_file($filePath) ? @file_get_contents($filePath) : false;
         if ($raw === false) {
             return null;
         }
         [$meta] = FrontMatter::parse($raw);
+        // A new translation starts from the default text: a title left as the
+        // default one (while that followed the pattern) follows the fields.
+        $tFile = $lang !== '' ? Languages::translationFile($filePath, $lang) : '';
+        if ($tFile !== '' && is_file($tFile) && ($tRaw = @file_get_contents($tFile)) !== false) {
+            [$meta] = $this->mergeTranslation($item->collection, $meta, '', FrontMatter::parse($tRaw));
+        }
         $title  = trim((string) ($meta['title'] ?? ''));
         unset($meta['title']);
         return [

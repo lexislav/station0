@@ -1,11 +1,14 @@
-{# Language tabs on the page edit form (multilingual sites, see Station0\Service\Languages).
-   Usage: {% include '@admin/pages/_language_tabs.twig' with {page, editKey, editLang, languages} only %} #}
+{# Language tabs on the page / collection item edit form (multilingual sites, see Station0\Service\Languages).
+   Usage: {% include '@admin/pages/_language_tabs.twig' with {page, editKey, editLang, languages} only %}
+   Collection items: {page: item, editUrl: '<admin>/collections/<name>/<slug>/edit', kind: 'item', …} #}
+{% set editUrl = editUrl ?? (app.adminPath ~ '/pages/' ~ editKey ~ '/edit') %}
+{% set suffix = (kind ?? '') == 'item' ? '_item' : '' %}
 {% if languages|length > 1 %}
 <nav class="lang-tabs" aria-label="{{ t.lang_tabs }}">
     {% for l in languages %}
         {% set active = l.default ? not editLang : editLang == l.code %}
         {% set exists = l.default or l.code in page.translations %}
-        <a href="{{ app.adminPath }}/pages/{{ editKey }}/edit{{ l.default ? '' : '?lang=' ~ l.code }}"
+        <a href="{{ editUrl }}{{ l.default ? '' : '?lang=' ~ l.code }}"
            class="lang-tab{{ active ? ' active' : '' }}{{ exists ? '' : ' missing' }}"
            {% if active %}aria-current="page"{% endif %}
            title="{{ exists ? l.label : t.lang_not_translated|format(l.label) }}">
@@ -14,9 +17,9 @@
     {% endfor %}
 </nav>
 {% if editLang and not page.translated %}
-    <p class="notice lang-untranslated">{% set current = languages|filter(l => l.code == editLang)|first %}{{ t.lang_untranslated_notice|format(current ? current.label : editLang) }}</p>
+    <p class="notice lang-untranslated">{% set current = languages|filter(l => l.code == editLang)|first %}{{ attribute(t, 'lang_untranslated_notice' ~ suffix)|format(current ? current.label : editLang) }}</p>
 {% elseif editLang %}
-    <p class="hint">{{ t.lang_translation_hint }}</p>
+    <p class="hint">{{ attribute(t, 'lang_translation_hint' ~ suffix) }}</p>
 {% endif %}
 <style>
 .lang-tabs { display: flex; gap: .25rem; margin: 0 0 1rem; border-bottom: 1px solid #dde1e6; }

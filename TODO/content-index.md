@@ -4,7 +4,7 @@ status: open
 priority: high
 area: content
 created: 2026-10-27
-related: [content-search.md, content-multilingual-collections.md, plugin-content-api.md, src/Service/ContentRepository.php, src/Service/CollectionRepository.php, src/Plugin/Redirects/Compiler.php]
+related: [content-search.md, plugin-content-api.md, src/Service/ContentRepository.php, src/Service/CollectionRepository.php, src/Plugin/Redirects/Compiler.php]
 ---
 
 ## Problem

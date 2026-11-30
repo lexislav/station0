@@ -27,6 +27,18 @@ final class CollectionItem
     /** Editorial status: draft | published | archived */
     public string $status;
 
+    /** Language the item was read in ('' = not a multilingual site). */
+    public string $lang = '';
+
+    /** False when read in a language without a translation file (default text shown). */
+    public bool $translated = true;
+
+    /** Translation file merged over item.txt (`item.en.txt`), null for the default language. */
+    public ?string $translationFile = null;
+
+    /** @var list<string> languages the item exists in (default + translation files) */
+    public array $translations = [];
+
     public function __construct(
         /** Name of the parent collection directory, e.g. "banners" */
         public string $collection,

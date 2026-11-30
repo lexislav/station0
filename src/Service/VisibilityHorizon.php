@@ -80,11 +80,19 @@ final class VisibilityHorizon
             }
         }
         if ($this->collections !== null) {
-            foreach ($this->collections->names() as $name) {
-                foreach ($this->collections->items($name, true) as $item) {
-                    $next = self::min($next, Visibility::nextTransition(
-                        $item->status, $item->publishAt, $item->expireAt, null, $now,
-                    ));
+            $views = [$this->collections->in('')];
+            foreach ($this->languages?->codes() ?? [] as $code) {
+                if (!$this->languages->isDefault($code)) {
+                    $views[] = $this->collections->in($code);
+                }
+            }
+            foreach ($views as $collections) {
+                foreach ($collections->names() as $name) {
+                    foreach ($collections->items($name, true) as $item) {
+                        $next = self::min($next, Visibility::nextTransition(
+                            $item->status, $item->publishAt, $item->expireAt, null, $now,
+                        ));
+                    }
                 }
             }
         }

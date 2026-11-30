@@ -4,7 +4,7 @@ status: open
 priority: low
 area: content
 created: 2026-11-15
-related: [content-multilingual-collections.md, docs/multilingual.md, src/Service/ContentRepository.php, src/Service/FieldOptions.php]
+related: [docs/multilingual.md, src/Service/ContentRepository.php, src/Service/FieldOptions.php]
 ---
 
 ## Problem
@@ -12,7 +12,8 @@ Gaps left after translated slugs (`docs/multilingual.md` → "Limits"):
 - **Blocks translate as a whole body.** A `translate: false` field inside a
   block (an image in a gallery) has to be repeated in every translation.
 - **No `Accept-Language` redirect from `/`.**
-- **`options_from: pages`** labels use default-language titles.
+- **`options_from: pages`** and **`options_from: collection(s)`** labels use
+  default-language titles.
 - **Admin:** no translation-status filter in the tree, no "copy from
   default" button, no side-by-side view. Redirect rules with `lang:` are
   not listed in the page panel or counted in the badges.
@@ -28,8 +29,8 @@ happens when the translated block list differs in length or order. An
   when the types differ at that index.
 - `/` (only `/`, GET, no Referer from the site): 302 to the best
   `Accept-Language` match, with `Vary: Accept-Language` and opt-in config.
-- `options_from: pages`: label in the admin's interface language when it is
-  a site language.
+- `options_from: pages` / `collection(s)`: label in the admin's interface
+  language when it is a site language.
 - Admin: filter "untranslated in <lang>", "copy from default" on an
   untranslated tab, `lang:` rules in the redirects panel (via `publicPath`).
 

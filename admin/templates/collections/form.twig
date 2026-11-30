@@ -35,6 +35,10 @@
 {# isNew: a create form; `item` may then still hold the posted values (validation error). #}
 {% set isNew = isNew ?? (item is null) %}
 {% set ts = titleSpec ?? null %}
+{# editLang: the translation being edited (`?lang=en`), null = default language. #}
+{% set editLang = isNew ? null : (editLang ?? null) %}
+{% set sharedFields = sharedFields ?? [] %}
+{% set editUrl = isNew ? '' : app.adminPath ~ '/collections/' ~ collectionName ~ '/' ~ item.slug ~ '/edit' %}
 <div class="page-header">
     <h1 id="item-heading">{{ isNew ? t.collections_new_item : item.title }}</h1>
 </div>
@@ -43,9 +47,13 @@
     <a href="{{ app.adminPath }}/collections/{{ collectionName }}">← {{ collectionLabel }}</a>
 </p>
 
+{% if not isNew %}
+    {% include '@admin/pages/_language_tabs.twig' with {page: item, editKey: '', editUrl: editUrl, kind: 'item', editLang: editLang, languages: editLanguages ?? [], app: app, t: t} only %}
+{% endif %}
+
 <form method="post"
       action="{{ not isNew
-          ? app.adminPath ~ '/collections/' ~ collectionName ~ '/' ~ item.slug ~ '/update'
+          ? app.adminPath ~ '/collections/' ~ collectionName ~ '/' ~ item.slug ~ '/update' ~ (editLang ? '?lang=' ~ editLang : '')
           : app.adminPath ~ '/collections/' ~ collectionName ~ '/create' }}"
       class="collection-form"
       id="collection-form">
@@ -89,6 +97,7 @@
     </div>
     {% endif %}
 
+    {% if not editLang %}{# slug / sort: default language only #}
     <div class="meta-row">
         <div class="field">
             <label for="f-slug">{{ t.page_field_slug }}</label>
@@ -99,11 +108,12 @@
             <input type="number" id="f-sort" name="sort" value="{{ item and item.sort is not null ? item.sort : '' }}" style="width:90px;" placeholder="—">
         </div>
     </div>
+    {% endif %}
 
     {% include '@admin/_visibility_fields.twig' with {
         entry: item ?? {status: 'published', publishAt: null, expireAt: null},
         isPage: false,
-        isNew: isNew,
+        isNew: isNew or (editLang and not item.translated),
     } only %}
 
     {# ── Schema-defined extra fields ── #}
@@ -115,7 +125,11 @@
             {% set flabel = field.label ?? fname %}
             {% set fvalue = item and item.extra[fname] is defined ? item.extra[fname] : (field.default ?? '') %}
 
-            {% if ftype == 'textarea' %}
+            {% if editLang and fname|lower in sharedFields %}
+                {# `translate: false`: edited in the default language; kept for the title preview. #}
+                <input type="hidden" name="{{ fname }}" value="{{ fvalue is iterable ? '' : fvalue }}" data-shared>
+
+            {% elseif ftype == 'textarea' %}
                 <div class="field">
                     <label for="f-{{ fname }}">{{ flabel }}</label>
                     <textarea id="f-{{ fname }}" name="{{ fname }}" rows="4">{{ fvalue }}</textarea>
@@ -216,8 +230,20 @@
     <div class="form-actions">
         <button type="submit" class="btn btn-primary">{{ t.page_save }}</button>
         <a href="{{ app.adminPath }}/collections/{{ collectionName }}" class="btn">{{ t.page_cancel }}</a>
+        {% if editLang and item.translated %}
+            <button type="submit" class="btn danger" form="delete-translation-form">{{ t.lang_delete_translation }}</button>
+        {% endif %}
     </div>
 </form>
+
+{% if editLang and item.translated %}
+<form method="post" id="delete-translation-form" hidden
+      action="{{ app.adminPath }}/collections/{{ collectionName }}/{{ item.slug }}/delete?lang={{ editLang }}"
+      onsubmit="return confirm({{ t.lang_delete_translation_confirm_item|json_encode }})">
+    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+</form>
+{% endif %}
 
 {% include '@admin/_plugin_panels.twig' with {kind: 'collectionItem', entity: isNew ? null : item} %}
 

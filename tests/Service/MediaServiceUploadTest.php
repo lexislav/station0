@@ -119,6 +119,17 @@ final class MediaServiceUploadTest extends TestCase
         self::assertSame('a.txt', $result['filename']);
     }
 
+    public function testCollectionUploadNeverTakesTheItemSourceName(): void
+    {
+        // A new item's directory may not hold item.txt yet; a translation
+        // name (`item.en.txt`) must never be produced either.
+        foreach (['item.txt', 'ITEM.TXT', 'item.en.txt'] as $name) {
+            $result = $this->make()->storeForCollection('banners', 'sale', $this->upload($name, "notes\n"));
+            self::assertDoesNotMatchRegularExpression('/^item(\.[a-z0-9-]+)?\.txt$/i', $result['filename'], $name);
+        }
+        self::assertFileDoesNotExist($this->collectionsDir . '/banners/sale/item.txt');
+    }
+
     public function testAllowedDocumentWithUnlistedSniffedMimeIsAccepted(): void
     {
         // Office Open XML sniffs as application/zip; the extension decides.

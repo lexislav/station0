@@ -26,6 +26,10 @@ use Station0\Support\Events;
  *   collection.item.saved    collection, slug, title, created (bool), previous_slug (after a rename)
  *   collection.item.deleted  collection, slug, title
  *
+ * Multilingual sites: saves from a translation tab add `lang` and
+ * `translation_created`; deleting one translation fires
+ * `page.translation.deleted` / `collection.item.translation.deleted` (+ `lang`).
+ *
  * Every payload also carries `event` (its name). The admin dispatches into
  * Station0\Support\Events; TaskHooks is one listener of it (wired in
  * Bootstrap), plugins may be others. Hook runs start via

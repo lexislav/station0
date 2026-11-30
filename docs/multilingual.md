@@ -4,8 +4,8 @@ Station0 (≥ 0.11) can serve one content tree in several languages. Each
 page keeps its folder, assets and sub-pages. A translation is one more file
 next to the page's content file.
 
-This release covers **pages**, including translated slugs. Collections and
-per-block shared fields come later (see `TODO/`).
+It covers **pages** (including translated slugs) and **collection items**
+(since 0.12). Per-block shared fields come later (see `TODO/`).
 
 ## Turning it on
 
@@ -170,6 +170,53 @@ the key itself. A one-language site reads `site/lang/default.yaml`.
 
 `t('…')` (a function) is separate from the admin's `t.key` global.
 
+## Collections
+
+Collection items translate the same way as pages:
+
+```
+site/content/collections/products/
+  _collection.yaml
+  chair/
+    item.txt        ← default language
+    item.en.txt     ← English: only what differs
+    chair.jpg
+```
+
+- `item.en.txt` is merged over `item.txt`. Translated keys win; the rest
+  comes from `item.txt`. An empty translated body keeps the default body.
+- **Shared fields.** `Sort` and schema fields with `translate: false` are
+  always read from `item.txt`. Use it for prices, images, numbers, selects:
+
+  ```yaml
+  # _collection.yaml
+  fields:
+    subtitle: { type: text, label: Subtitle }
+    price:    { type: number, label: Price, translate: false }
+    photo:    { type: image, label: Photo, translate: false }
+  ```
+- **Visibility per translation.** `Status`, `PublishAt` and `ExpireAt` in a
+  translation apply to that language only; absent ⇒ inherited.
+- **Fallback.** `languageFallback: '404'` (default): an untranslated item does
+  not exist in that language — `collection()` leaves it out and
+  `collection_item()` returns `null`. `'content'`: it shows the default text.
+- **Computed title** (`title:` in `_collection.yaml`) is built per language
+  from that language's fields, shared ones included. `editable` mode: a new
+  translation whose title is left as the default one follows the pattern.
+  `collections:retitle` recomputes every translation too.
+- **Twig.** `collection()`, `collection_item()` and `render_collection_item()`
+  read in the request's language — nothing to change in templates. Items
+  carry `lang`, `translated`, `translations` (codes) and `translationFile`.
+  `render_collection_item()` caches per language.
+- **PHP** (site tasks, actions): `$task->collections()->in('en')` reads in
+  English; `in('en', true)` keeps untranslated items with the default text.
+  `save()` on an item read in another language writes its translation file;
+  `deleteTranslation($item, 'en')` removes one.
+- `/media` never serves `item.txt` or `item.<code>.txt` (any case), and an
+  upload never takes those names.
+- Uploaded assets are shared by all languages (they live in the item folder).
+- Collections have no URL, so there are no translated slugs.
+
 ## Admin
 
 - The page edit form has **language tabs**. The default tab is the usual
@@ -182,6 +229,11 @@ the key itself. A one-language site reads `site/lang/default.yaml`.
 - **Delete translation** removes only that file. Deleting the page removes
   every translation with it.
 - The page tree shows a badge per language. A dashed badge means not translated yet.
+- **Collection items** get the same tabs (`/admin/collections/{name}/{slug}/edit?lang=en`).
+  A translation tab edits the title, body, translatable fields and the
+  translation's visibility. Slug, sort and `translate: false` fields stay on
+  the default tab. **Delete translation** removes `item.en.txt` only. The
+  item list shows a badge per language.
 
 ## Other parts of the system
 
@@ -206,7 +258,9 @@ the key itself. A one-language site reads `site/lang/default.yaml`.
 - **`thumbs:warm`** fetches every live page in every language.
 - **Events / task hooks.** `page.saved` from a translation tab carries `lang`
   (and `translation_created`). Deleting a translation fires
-  `page.translation.deleted` with `lang`.
+  `page.translation.deleted` with `lang`. Collections: `collection.item.saved`
+  with `lang` / `translation_created`, `collection.item.translation.deleted`
+  with `lang`.
 - **Site actions** can be posted to under a prefix (`/en/contact/send`).
   The language is then current for the handler. `$ctx->redirect('/contact')`
   goes to `/en/contact`, and `back()` keeps the referring URL. The request
@@ -219,7 +273,7 @@ the key itself. A one-language site reads `site/lang/default.yaml`.
 
 ## Limits of this release
 
-- Collections are single-language.
+- `options_from: collection:…` labels in the admin use default-language titles.
 - Blocks are translated as a whole body. A `translate: false` field inside a
   block is not shared yet.
 - `options_from: pages` stores folder paths and labels them with
