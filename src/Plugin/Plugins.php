@@ -257,6 +257,12 @@ final class Plugins
         return $out;
     }
 
+    /** Public paths the plugins declared with Registrar::reservePaths(). @return list<string> */
+    public function reservedPaths(): array
+    {
+        return array_values(array_unique(array_map(fn (array $e) => $e[1], $this->all('reservedPaths'))));
+    }
+
     /** Does a content target (`page:/blog`, `page@article`, `collectionItem:x`) cover the entity? */
     public static function targets(string $target, string $kind, Page|CollectionItem|null $entity): bool
     {

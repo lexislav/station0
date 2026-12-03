@@ -150,7 +150,8 @@ Route middleware:
 | `Plugins` | `src/Plugin/Plugins.php` | Loads enabled plugins from `plugins` config, aggregates their declarations, notFound chain, target matching |
 | `Registrar` | `src/Plugin/Registrar.php` | What a plugin's `register()` declares; `get()` = container access at runtime |
 | `BasePlugin` | `src/Plugin/BasePlugin.php` | Options merged over `defaults()`, checked in `configure()`, `config()` |
-| `TwigExtension` (plugin) | `src/Plugin/TwigExtension.php` | Plugin Twig functions/filters/globals + `plugin_nav()`, `plugin_panels()`, `plugin_badges()` |
+| `TwigExtension` (plugin) | `src/Plugin/TwigExtension.php` | Plugin Twig functions/filters/globals + `head_tags()`, `plugin_nav()`, `plugin_panels()`, `plugin_badges()` |
+| `PluginFields` | `src/Plugin/PluginFields.php` | Plugin page-field sections (`Registrar::pageFields()`): form sections, apply, prefixed storage, `values()` / `resolved()` |
 | `Migrations` | `src/Plugin/Migrations.php` | Plugin SQLite migrations, once each, tracked in `station0_migrations` |
 | `Redirects\Store` / `Matcher` / `Redirector` | `src/Plugin/Redirects/` | Redirect manager: rules file + compile, lookup, 404/410 + force responses |
 
@@ -922,7 +923,14 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   in `layout.twig`, `data-nav="plugin-{name}"`), `contentPanel` / `contentBadge`,
   `command` (bin/console default branch, builds `Bootstrap::container()`),
   `migration` (applied in the `PDO` factory, `station0_migrations`),
-  `translations` (under core keys in `lang`).
+  `translations` (under core keys in `lang`), `head` (core Twig function
+  `head_tags()` in `TwigExtension::headTags()`, always defined; context from
+  the template + `CurrentRequest`, set by a middleware only when some plugin
+  declares `head`), `pageFields` (`PluginFields`: sections in
+  `pages/edit.twig` posted in the same `fields` JSON, stored as
+  `{prefix}_{name}` in `Page::$extra`, `translate: false` keys added to
+  `ContentRepository`'s shared fields; pages only), `reservePaths`
+  (`Plugins::reservedPaths()` → `Redirects\Plugin::reservedPrefixes()`).
 - **Panels:** `@admin/_plugin_panels.twig` after the page / collection-item
   edit `<form>` (not inside — self-contained, act via the plugin's admin routes
   with `station0.post()`); `data(?entity, $user)` null ⇒ hidden; new entity ⇒

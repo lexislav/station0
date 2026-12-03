@@ -10,13 +10,14 @@ use Station0\Service\Page;
 use Twig\Environment;
 use Twig\Extension\AbstractExtension;
 use Twig\Extension\GlobalsInterface;
+use Twig\Markup;
 use Twig\TwigFilter;
 use Twig\TwigFunction;
 
 /**
- * Plugins in Twig: their own functions / filters / globals, plus the admin
- * hooks plugin_nav(), plugin_panels() and plugin_badges(). With no plugins
- * enabled the admin hooks return [] right away.
+ * Plugins in Twig: their own functions / filters / globals, the public
+ * `head_tags()` slot, plus the admin hooks plugin_nav(), plugin_panels() and
+ * plugin_badges(). With no plugins enabled they return '' / [] right away.
  */
 final class TwigExtension extends AbstractExtension implements GlobalsInterface
 {
@@ -26,6 +27,7 @@ final class TwigExtension extends AbstractExtension implements GlobalsInterface
     /**
      * @param \Closure(string $role): bool $can   current admin user has the role (admin always does)
      * @param \Closure(): array            $user  current admin user for panel data callbacks
+     * @param ?\Closure(): ?\Psr\Http\Message\ServerRequestInterface $request  request being handled (head_tags())
      */
     public function __construct(
         private readonly Plugins $plugins,
@@ -33,6 +35,7 @@ final class TwigExtension extends AbstractExtension implements GlobalsInterface
         private readonly \Closure $user,
         private readonly string $adminPath = '/admin',
         private readonly ?LoggerInterface $logger = null,
+        private readonly ?\Closure $request = null,
     ) {}
 
     public function getFunctions(): array
@@ -41,6 +44,7 @@ final class TwigExtension extends AbstractExtension implements GlobalsInterface
             new TwigFunction('plugin_nav', $this->nav(...)),
             new TwigFunction('plugin_panels', $this->panels(...), ['needs_environment' => true]),
             new TwigFunction('plugin_badges', $this->badges(...)),
+            new TwigFunction('head_tags', $this->headTags(...), ['needs_context' => true, 'is_safe' => ['html']]),
         ];
         foreach ($this->plugins->all('twigFunctions') as [, $f]) {
             $functions[] = new TwigFunction($f['name'], $f['callable'], $f['options']);
@@ -64,6 +68,45 @@ final class TwigExtension extends AbstractExtension implements GlobalsInterface
             $globals[$name] = $value;
         }
         return $globals;
+    }
+
+    /**
+     * `{{ head_tags() }}` in a site layout's `<head>`: every plugin's
+     * Registrar::head() output, one per line, in plugin order ('' without).
+     *
+     * @param array<string, mixed> $context the calling template's context
+     */
+    public function headTags(array $context): Markup
+    {
+        $contributors = $this->plugins->all('head');
+        if ($contributors === []) {
+            return new Markup('', 'UTF-8');
+        }
+        $request = $this->request !== null ? ($this->request)() : null;
+        $page    = ($context['page'] ?? null) instanceof Page ? $context['page'] : null;
+        $data    = [
+            'page'    => $page,
+            'fields'  => is_array($context['fields'] ?? null) ? $context['fields'] : [],
+            'status'  => is_int($context['status'] ?? null) ? $context['status'] : 200,
+            'preview' => (bool) ($context['preview'] ?? false),
+            'path'    => $request !== null ? $request->getUri()->getPath() : ($page?->urlPath ?? (string) ($context['urlPath'] ?? '')),
+            'lang'    => is_string($context['lang'] ?? null) ? $context['lang'] : '',
+            'request' => $request,
+            'vars'    => $context,
+        ];
+        $out = [];
+        foreach ($contributors as [$plugin, $fn]) {
+            try {
+                $html = $fn($data);
+            } catch (\Throwable $e) {
+                $this->logger?->error(sprintf("Plugin '%s' head contributor failed: %s", $plugin, $e->getMessage()));
+                continue;
+            }
+            if (is_string($html) && trim($html) !== '') {
+                $out[] = trim($html);
+            }
+        }
+        return new Markup(implode("\n", $out), 'UTF-8');
     }
 
     /** @return list<array{id: string, label: string, url: string, icon: ?string, plugin: string}> */

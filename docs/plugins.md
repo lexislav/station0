@@ -164,6 +164,9 @@ Extend `Station0\Plugin\BasePlugin` for `defaults()`, `configure()` and
 | `command(name, fn (array $args): ?int, help)` | `php vendor/bin/console {name} …`. It gets the arguments after the name and returns the exit code (`null` = 0) |
 | `migration(id, sql)` | SQLite schema change, applied once (see below) |
 | `translations(['en' => […], 'cs' => […]])` | merged into the admin's `t`. Core keys win, so prefix yours (`hello_…`) |
+| `head(fn (array $context): ?string)` | markup for the public `<head>`, printed by `{{ head_tags() }}` (see below) |
+| `pageFields(target, id, label, schema, role = null)` | a section of fields in the page edit form, saved with the page (see below) |
+| `reservePaths('/robots.txt', …)` | public paths the plugin answers. The redirect manager refuses rules from them |
 
 `$r->adminUrl('/x')` returns `{adminPath}/{name}/x`.
 
@@ -182,6 +185,89 @@ uses this to add its middleware only when force rules exist:
 ```php
 $r->middleware(ForceRedirects::class, fn () => $r->get(RuleSet::class)->hasForce());
 ```
+
+### Head tags
+
+`head_tags()` is a core Twig function, so a site layout can always call it,
+whether or not a plugin contributes anything:
+
+```twig
+<head>
+    <meta charset="utf-8">
+    <title>{% block title %}{{ app.name }}{% endblock %}</title>
+    {{ head_tags() }}
+</head>
+```
+
+Without contributors it prints nothing. Each `head()` contributor returns
+HTML, and the outputs are joined one per line in plugin order:
+
+```php
+$r->head(function (array $c): ?string {
+    if ($c['page'] === null || $c['status'] !== 200) {
+        return null;                                   // error pages: nothing
+    }
+    $url = 'https://example.com' . $c['page']->publicPath;
+    return '<link rel="canonical" href="' . htmlspecialchars($url, ENT_QUOTES) . '">';
+});
+```
+
+`$context` holds `page` (`?Page`; null on 404/410 pages), `fields` (the
+template's page fields), `status` (200, or the error page's 404 / 410),
+`preview` (a non-live page shown to an editor), `path` (the request path),
+`lang`, `request` (the PSR-7 request, as the plugin middleware passed it on;
+null in the console) and `vars` (the calling template's whole context).
+**Escape every value** — the output is printed as is. A contributor that
+throws is logged and left out; the page still renders.
+
+### Page fields
+
+Values that belong to the page itself (an SEO description, a share image, a
+`noindex` switch) are declared as a section of the page edit form. They are
+saved with the page, get the page's media upload, and are edited per
+language like template page fields:
+
+```php
+$r->pageFields('page', 'meta', 'seo_section_label', [
+    'description' => ['type' => 'textarea', 'label' => 'Description'],
+    'image'       => ['type' => 'image', 'label' => 'Share image'],
+    'noindex'     => ['type' => 'boolean', 'label' => 'Hide from search engines'],
+    'canonical'   => ['type' => 'text', 'label' => 'Canonical URL', 'translate' => false],
+], 'editor');
+```
+
+- **Schema.** Dict form with the same types as a template's `fields:`
+  (`text`, `textarea`, `image`, `file`, `number`, `select` incl.
+  `options_from`, `boolean`, `color`, `list`). Field names are
+  `[A-Za-z][A-Za-z0-9_]*`, unique within the plugin (case-insensitive).
+- **Storage.** Front matter under the plugin's prefix: field `description` of
+  plugin `seo` is stored as `Seo_description` (`seo_description` in
+  `Page::$extra`; `PluginFields::prefix()`), so it cannot clash with page
+  metadata. Don't give template page fields names that start with an enabled
+  plugin's prefix.
+- **Reading.** `$r->get(PluginFields::class)->values('seo', $page)` returns
+  the typed values keyed by your own field names (`description`, …);
+  `resolved()` also turns `image` / `file` references into `/media` URLs.
+  Template page fields (`fields`, `page_fields()`) stay template-only.
+- **Targets** as for panels, pages only: `page`, `page:/blog`,
+  `page@article`. The new-page form has no path yet, so it shows only
+  `page` and `page@template` sections; on save, only the fields of
+  sections that target the page are written.
+- **Languages.** Fields are translatable unless they say `translate:
+  false`; those are edited in the default language only and shared by every
+  translation, like template page fields.
+- **Roles.** `role` hides the section from users without that role, and
+  their saves leave its values alone. Admin always passes.
+- Collection items are not supported yet.
+
+### Reserved paths
+
+A plugin that answers root files (`/robots.txt`, `/sitemap.xml`,
+`/llms.txt`) declares them with `reservePaths()`. The redirect manager then
+refuses rules from these paths (and below), so a force rule cannot hide
+them. A **physical file wins** over a plugin route: the web server (and the
+skeleton's `php -S` router) serves `public/robots.txt` before PHP runs, so
+remove the static file when a plugin should generate it.
 
 ### Content panels
 
@@ -295,4 +381,5 @@ and `||`. Dev installs (`dev-main`) skip the check.
 - Moving existing features (tasks, actions, members-only access,
   thumbnails) into plugins.
 - Plugin-provided block types. Blocks stay site templates.
-- Panels that join the page form's save.
+- Panels that join the page form's save (use page fields).
+- Plugin fields on collection items.

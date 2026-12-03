@@ -194,11 +194,12 @@ final class Plugin extends BasePlugin
         return $out;
     }
 
-    /** Sources no rule may take: the admin, thumbnails, member sign-in, site actions. */
+    /** Sources no rule may take: the admin, thumbnails, member sign-in, site actions, plugin files (`/robots.txt`). */
     public static function reservedPrefixes(ContainerInterface $c): array
     {
         $reserved = [$c->get('config')['adminPath'], '/thumb'];
         try {
+            array_push($reserved, ...$c->get(\Station0\Plugin\Plugins::class)->reservedPaths());
             $reserved[] = $c->get(AccessPolicy::class)->loginPath();
             foreach ($c->get(ActionRegistry::class)->all() as $action) {
                 $reserved[] = $action['path'];

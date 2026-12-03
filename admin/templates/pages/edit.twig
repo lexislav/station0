@@ -350,6 +350,19 @@
             {% include '@admin/pages/_fields.twig' with {fields: pageFields, values: fieldValues} %}
         </div>
     </fieldset>
+    {% endif %}
+
+    {# ── Plugin fields – sections declared by plugins (Registrar::pageFields) ── #}
+    {% for section in pluginFieldSections ?? [] %}
+    <fieldset class="page-fields plugin-fields" id="plugin-fields-{{ section.plugin }}-{{ section.id }}" data-plugin="{{ section.plugin }}">
+        <legend>{{ attribute(t, section.label) ?? section.label }}</legend>
+        <div class="block-fields">
+            {% include '@admin/pages/_fields.twig' with {fields: section.fields, values: section.values} %}
+        </div>
+    </fieldset>
+    {% endfor %}
+
+    {% if pageFields is not empty or (pluginFieldSections ?? []) is not empty %}
     {# Serialised field values (JSON) – filled by JS before submit #}
     <input type="hidden" name="fields" id="fields-field">
     {% endif %}
@@ -424,7 +437,8 @@ const i18n = {{ {
     // Both are absent when the template turns the page builder off.
     const bodyField  = document.getElementById('body-field');
     const blockList  = document.getElementById('block-list');
-    const pageFieldsEl = document.getElementById('page-fields');
+    // Template page fields + plugin field sections: all posted as one JSON object.
+    const pageFieldsEls = document.querySelectorAll('.page-fields');
     const fieldsField  = document.getElementById('fields-field');
     const schemas    = JSON.parse(document.getElementById('block-schemas').textContent);
 
@@ -1056,8 +1070,10 @@ const i18n = {{ {
             syncTextEditors();
             bodyField.value = jsyaml.dump(collectBlocks(), { lineWidth: -1 });
         }
-        if (pageFieldsEl && fieldsField) {
-            fieldsField.value = JSON.stringify(collectFields(pageFieldsEl));
+        if (pageFieldsEls.length && fieldsField) {
+            const values = {};
+            pageFieldsEls.forEach(el => collectFields(el, values));
+            fieldsField.value = JSON.stringify(values);
         }
     });
 
