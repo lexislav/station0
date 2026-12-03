@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.5] - 2026-12-03
+
+### Changed
+- **No session for anonymous page views; cacheable pages.** The PHP session
+  is no longer started on every request (`Support\Session`): only for a
+  request with the session (or admin remember) cookie, the admin, member
+  sign-in routes, unsafe methods, site actions and when a template prints a
+  CSRF token (`csrf.name` / `csrf.value` — the `csrf` global is lazy; the
+  form still posts back fine). PHP's cache limiter is off.
+  - Anonymous pages that used no session: no `Set-Cookie`,
+    `Cache-Control: public, max-age=0, must-revalidate`, `Vary: Cookie`,
+    `Last-Modified` (newest of the page, every page / collection item the
+    render read, templates, site strings, last content-cache flush) and an
+    empty `304` on `If-Modified-Since`.
+  - Form pages, signed-in visitors (admin, member, pass) and responses that
+    set a pass cookie: `Cache-Control: private, no-store`. Other responses
+    that used the session and set no header of their own: the same.
+  - `'httpCache' => false` in `site/config.php` sends `no-cache` without a
+    validator instead.
+  - `Guard::class` in the container is now `Middleware\SessionGuard`
+    (`tokenPair()`); `Members` and `RoleMiddleware` accept an Auth closure.
+    `FileCache::flushedAt()`, `ContentRepository` /
+    `CollectionRepository::newestRead()`. Docs: `docs/routing.md`
+    ("HTTP caching").
+
+### Upgrade notes
+- A layout that prints `{{ csrf.name }}` on every page (e.g. a sign-out
+  form) makes every page private; wrap it in `{% if visitor.authenticated %}`.
+- Templates showing the time or outside data: set `'httpCache' => false`
+  or run `cache:clear` when it changes.
+
 ## [0.15.4] - 2026-12-03
 
 ### Changed
@@ -736,6 +767,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.15.5]: https://github.com/lexislav/station0/compare/v0.15.4...v0.15.5
 [0.15.4]: https://github.com/lexislav/station0/compare/v0.15.3...v0.15.4
 [0.15.3]: https://github.com/lexislav/station0/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/lexislav/station0/compare/v0.15.1...v0.15.2

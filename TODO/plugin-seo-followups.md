@@ -56,7 +56,8 @@ reviewable. Pick them up one at a time, as sites ask for them.
 - `image:image` entries for block and Markdown images.
 - A sitemap index above 50,000 URLs or 10 MB. Option `sitemap.perLanguage`
   → `/sitemap-{code}.xml`.
-- `Last-Modified` / `ETag` and a 304 on conditional requests.
+- `Last-Modified` / `ETag` and a 304 on conditional requests for
+  `sitemap.xml` (pages have them in core since 0.15.5, `PageCache`).
 - A hook so other plugins and site code can add URLs (collection-driven
   pages, action pages), with their language.
 - `seo:sitemap --write` for a static `public/sitemap.xml`.

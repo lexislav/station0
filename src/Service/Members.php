@@ -25,9 +25,15 @@ final class Members
 
     public function __construct(
         private readonly PDO $pdo,
-        private readonly ?Auth $auth,
+        /** Auth, or a closure building it — Auth starts the session, so only on use. */
+        private readonly Auth|\Closure|null $auth,
         private readonly array $rolesMap,
     ) {}
+
+    private function auth(): ?Auth
+    {
+        return $this->auth instanceof \Closure ? ($this->auth)() : $this->auth;
+    }
 
     /** @return array{id:int, email:string, username:?string, roles:list<string>, active:bool}|null */
     public function findByEmail(string $email): ?array
@@ -82,7 +88,8 @@ final class Members
      */
     public function create(string $email, string $password, ?string $username = null, string $role = 'member'): int
     {
-        if ($this->auth === null) {
+        $auth = $this->auth();
+        if ($auth === null) {
             throw new \RuntimeException('Members::create needs the auth service.');
         }
         if (!isset($this->rolesMap[$role])) {
@@ -93,23 +100,24 @@ final class Members
         }
         $username = $username !== null && trim($username) !== '' ? mb_substr(trim($username), 0, 100) : null;
         try {
-            $id = $this->auth->admin()->createUserWithUniqueUsername(trim($email), $password, $username);
+            $id = $auth->admin()->createUserWithUniqueUsername(trim($email), $password, $username);
         } catch (DuplicateUsernameException) {
-            $id = $this->auth->admin()->createUser(trim($email), $password, null);
+            $id = $auth->admin()->createUser(trim($email), $password, null);
         }
-        $this->auth->admin()->addRoleForUserById($id, $this->rolesMap[$role]);
+        $auth->admin()->addRoleForUserById($id, $this->rolesMap[$role]);
         return (int) $id;
     }
 
     public function setPassword(int $id, string $password): void
     {
-        if ($this->auth === null) {
+        $auth = $this->auth();
+        if ($auth === null) {
             throw new \RuntimeException('Members::setPassword needs the auth service.');
         }
         if (mb_strlen($password) < self::MIN_PASSWORD) {
             throw new \InvalidArgumentException('Password too short.');
         }
-        $this->auth->admin()->changePasswordForUserById($id, $password);
+        $auth->admin()->changePasswordForUserById($id, $password);
     }
 
     /** @return array{id:int, email:string, username:?string, roles:list<string>, active:bool} */

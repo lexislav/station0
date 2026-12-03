@@ -56,6 +56,10 @@ trait BootsApp
         $container = Bootstrap::container($config, $roles, dirname(__DIR__, 2), Bootstrap::plugins($config, $logger), $logger);
         $container->set(Auth::class, (new \ReflectionClass(Auth::class))->newInstanceWithoutConstructor());
         $this->signIn($role);
+        if ($role !== null) {
+            // A signed-in user's requests carry the session cookie.
+            $container->get(\Station0\Support\Session::class)->start();
+        }
 
         return Bootstrap::app($container);
     }

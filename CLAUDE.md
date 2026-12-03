@@ -63,6 +63,24 @@ YAML. Keys are lower-cased on read. Serializing omits `null` / `''` / `[]`.
 
 **Caching:** `FileCache` (SHA-1 keyed `.cache` files in `writable/cache/`). Invalidated on page save, `cache:clear`, or when a scheduled PublishAt / ExpireAt passes (`VisibilityHorizon`).
 
+**Sessions & HTTP caching (0.15.5):** `Support\Session` (container) — no
+`session_start()` per request; `configure()` in `createApp()` (name, cookie
+params, `session_cache_limiter('')`), `start()` on use: `SessionMiddleware`
+(cookie / admin / loginPath), `SessionGuard` (unsafe methods, `tokenPair()`
+for a rendered `csrf`), site actions, the `Auth` factory (Delight starts
+sessions itself — `Members`, `RoleMiddleware` take an Auth closure so public
+requests never build it; `canPreview` / `action_state()` return early
+without a session). CLI: `start()` only marks it used. `PageController` →
+`Service\PageCache::respond()` after the render: session used or
+`Visitor::isAuthenticated()` ⇒ `private, no-store`; else `public,
+max-age=0, must-revalidate`, `Vary: Cookie`, `Last-Modified` = max(page
+mtime, `ContentRepository` / `CollectionRepository::newestRead()` (files
+parsed this request + their parent folder), templates + lang dirs,
+`FileCache::flushedAt()` (`.flushed` marker)), 304 on `If-Modified-Since`.
+`httpCache: false` ⇒ `no-cache`. Reference: `docs/routing.md`. Tests:
+`tests/Routing/PublicCacheAppTest.php` (BootsApp starts the session for a
+signed-in role).
+
 **First-run setup:** `AuthMiddleware` detects empty `users` table → redirects to `/admin/setup`. `SetupController` creates the first admin account and logs them in. Once any user exists, `/admin/setup` redirects to `/admin/login`.
 
 ## PHP namespace & package
@@ -80,7 +98,10 @@ Global, outermost first (Slim runs the last-added first):
    `X-Content-Type-Options: nosniff` (outermost, so error pages get them too;
    headers a controller set are kept)
 2. `ErrorMiddleware`
-3. `LanguageMiddleware` — multilingual sites only: strips `/{lang}` from the
+3. `SessionMiddleware` — starts the session only for a session / admin remember cookie, the admin
+   and `access.loginPath`; afterwards `Cache-Control: private, no-store` on responses of a request
+   that used it (unless set). Everything else starts it on use: `Support\Session::start()`
+4. `LanguageMiddleware` — multilingual sites only: strips `/{lang}` from the
    path (not admin / `/media` / `/thumb`), resolves translated slugs to the
    folder path (`ContentRepository::resolvePublicPath()`),
    `Languages::setCurrent()`, refreshes the `lang` / `languages` Twig
@@ -89,13 +110,16 @@ Global, outermost first (Slim runs the last-added first):
    (raw path, `Support\RequestPath::raw()` keeps a leading `//`); with
    `languageDetect` a 302 from `/` to the best `Accept-Language` match
    (`detect()`, `Languages::negotiate()`; not for same-host Referers)
-4. `Guard` (CSRF — every POST/PUT/PATCH/DELETE, public routes included)
-5. `VisitorMiddleware` — loads the public-site visitor (pass cookie), `visitor` Twig global, writes pass cookies
-6. `CsrfTwigGlobalMiddleware` — `csrf` Twig global
-7. Plugin middleware (`Registrar::middleware()`), first declared outermost;
+5. `SessionGuard` (Slim CSRF `Guard` subclass, container id `Guard::class` — every POST/PUT/PATCH/DELETE,
+   public routes included; starts the session for unsafe methods; safe methods without a session: no token)
+6. `VisitorMiddleware` — loads the public-site visitor (pass cookie), `visitor` Twig global, writes pass cookies
+   (a response setting one → `private, no-store`)
+7. `CsrfTwigGlobalMiddleware` — `csrf` Twig global, lazy (`Support\CsrfToken`: reading
+   `csrf.name` / `csrf.value` calls `SessionGuard::tokenPair()`, which starts the session)
+8. Plugin middleware (`Registrar::middleware()`), first declared outermost;
    only those whose boot-time `when` returned true
-8. `TwigMiddleware`
-9. `RoutingMiddleware`
+9. `TwigMiddleware`
+10. `RoutingMiddleware`
 
 Route middleware:
 
@@ -123,7 +147,9 @@ Route middleware:
 | `FrontMatter` | `src/Support/FrontMatter.php` | Front-matter codec (pages + collection items); single-line values verbatim, YAML blocks for multi-line / arrays |
 | `FieldSchema` | `src/Support/FieldSchema.php` | `normalize()` dict-form schema fields → list form (`name`, `item` → `item_fields`) |
 | `UserRepository` | `src/Service/UserRepository.php` | Wrapper around Delight\Auth |
-| `FileCache` | `src/Service/FileCache.php` | File-based cache (get/set/flush) |
+| `FileCache` | `src/Service/FileCache.php` | File-based cache (get/set/flush; `flushedAt()`) |
+| `Session` | `src/Support/Session.php` | Lazily started PHP session (see "Sessions & HTTP caching") |
+| `PageCache` | `src/Service/PageCache.php` | Cache-Control / Last-Modified / 304 of public pages |
 | `MediaService` | `src/Service/MediaService.php` | Page-local asset storage + ref resolution; also serves collection assets via `_collections/` prefix |
 | `AssetController` | `src/Controller/AssetController.php` | Serves `/media/{path:.+}` and `/thumb/{spec}/{sig}/{path:.+}` |
 | `ThumbService` | `src/Service/ThumbService.php` | `\|thumb` / `\|thumb_srcset` Twig filters: signed thumbnail URLs, lazy GD generation into `cache/thumbs/` |
@@ -902,7 +928,7 @@ return [
 ```
 
 - `ActionContext`: `input()` (trimmed; read passwords from `request()->getParsedBody()`), `ip()`, `state($ns = action name)` → `ActionState` (`get/set/forget/flash/clear`, session-backed), `visitor()`, `members()`, `throttle()`, `pages()`, `collections()`, `mail()`, `log()`, `config('a.b')`, `redirect()` (local paths only), `back()`, `render()`, `json()`. Returning null = `back()`.
-- Forms post with the `csrf` fields (global `Guard`). An action path shadows a page with the same path.
+- Forms post with the `csrf` fields (global `Guard`; printing them starts the session, so a form page is `private, no-store`). Every action request starts the session. An action path shadows a page with the same path.
 - `action_state('<ns>')` in Twig returns the state and consumes flashed values — read it once per render.
 
 ## Plugins (`plugins` config) — experimental

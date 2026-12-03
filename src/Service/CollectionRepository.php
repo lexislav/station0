@@ -653,6 +653,21 @@ final class CollectionRepository
 
     // ─────────────────── Front matter (same as ContentRepository) ───────────────────
 
+    /**
+     * Newest modification time of the content this request has read so far:
+     * every parsed file and the folder holding its page / item folder (a
+     * sibling added or removed changes that folder). Feeds `Last-Modified`
+     * (PageCache) — what a rendered page shows is what it read.
+     */
+    public function newestRead(): int
+    {
+        $newest = 0;
+        foreach (array_keys($this->parsedCache) as $file) {
+            $newest = max($newest, (int) @filemtime($file), (int) @filemtime(dirname($file, 2)));
+        }
+        return $newest;
+    }
+
     private function parseFrontMatterFromFile(string $filePath): array
     {
         if (isset($this->parsedCache[$filePath])) {

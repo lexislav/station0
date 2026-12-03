@@ -4,7 +4,7 @@ status: open
 priority: low
 area: plugin
 created: 2026-12-03
-related: [docs/seo.md, src/Plugin/Seo/Resolver.php, src/Support/Events.php, src/Service/TaskLauncher.php, src/Service/VisibilityHorizon.php, TODO/core-public-session-cache.md]
+related: [docs/seo.md, src/Plugin/Seo/Resolver.php, src/Support/Events.php, src/Service/TaskLauncher.php, src/Service/VisibilityHorizon.php, docs/routing.md]
 ---
 
 ## Problem
@@ -59,11 +59,6 @@ IndexNow, so for Google the sitemap's `lastmod` remains the signal.
 
 - `seo:indexnow [path…|--all]`.
 - `writable/logs/indexnow.log`, with a size cap like the 404 log.
-
-**Related**
-
-- `Last-Modified` / 304 handling on page responses helps crawl efficiency.
-  It belongs with `TODO/core-public-session-cache.md` (core), not here.
 
 ## Done when
 

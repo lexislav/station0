@@ -31,8 +31,14 @@ final class VisitorMiddleware implements MiddlewareInterface
 
         $response = $handler->handle($request);
 
-        foreach ($this->visitor->pendingCookies() as $cookie) {
+        $cookies = $this->visitor->pendingCookies();
+        foreach ($cookies as $cookie) {
             $response = $response->withAddedHeader('Set-Cookie', $cookie);
+        }
+        // A response that sets a pass cookie is personal, whatever it said.
+        if ($cookies !== [] && !str_contains($response->getHeaderLine('Cache-Control'), 'no-store')) {
+            $response = $response->withHeader('Cache-Control', 'private, no-store')
+                ->withoutHeader('Last-Modified');
         }
         return $response;
     }
