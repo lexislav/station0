@@ -58,6 +58,10 @@ Restart: `brew services restart httpd`.
 was not found on this server." page on `/admin` (or any sub-path) means the
 rewrite isn't being applied — check `AllowOverride` and `mod_rewrite`.
 
+**One host, HTTPS:** Station0 normalizes the path of a page (see below), but
+choosing `www` or not and `http` → `https` is the web server's job. Rules for
+Apache and nginx: [docs/routing.md → Host and scheme](docs/routing.md#host-and-scheme).
+
 **Security headers:** every response under the admin path already carries
 `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`,
 `Referrer-Policy: same-origin` and `X-Content-Type-Options: nosniff`, sent by
@@ -71,6 +75,40 @@ framed or embedded elsewhere.
 `lexislav/station0` is the **core library** — it contains the PHP classes, admin templates, and CLI binary. It is installed into `vendor/` by the skeleton project.
 
 For a ready-to-use project skeleton, see [lexislav/get-station0](https://github.com/lexislav/get-station0).
+
+## Public URLs and HTTP caching
+
+**One URL per page** *(0.15.4)*: a `GET` / `HEAD` page request whose path is
+not the page's canonical form gets a single `301` to it, query kept — no
+trailing slash (except `/`), lower-case slugs, no `//`, and on multilingual
+sites the lower-case language prefix plus the translated slug
+(`/EN/O-Nas/` → `/en/about-us`). Missing and hidden pages stay 404 / 410;
+`/media`, `/thumb`, the admin, actions and plugin routes are left alone;
+`/page.html` and `/index.php` are not aliases (404).
+
+**Cacheable public pages** *(0.15.5)*: the PHP session starts only when
+something needs it — a session cookie, the admin, member sign-in routes,
+unsafe methods, site actions, or a template printing a CSRF token
+(`csrf.name` / `csrf.value`). Anonymous page views get no cookie,
+`Cache-Control: public, max-age=0, must-revalidate`, `Vary: Cookie`,
+`Last-Modified` (the page, everything the render read, templates, the last
+cache flush) and a `304` on `If-Modified-Since`. Form pages and signed-in
+visitors get `private, no-store`. `'httpCache' => false` in
+`site/config.php` sends `no-cache` instead. A layout that prints the CSRF
+token on every page (a sign-out form) should wrap it in
+`{% if visitor.authenticated %}`.
+
+Reference: [docs/routing.md](docs/routing.md).
+
+## Edit conflicts
+
+*(0.15.7)* The page and collection-item edit forms carry the version of the
+content file they opened (`base_version`). If the file changed in the
+meantime — another editor, a site task, an import, a `git pull` — the save
+is refused with `409`: the form comes back with the editor's input and
+offers **Overwrite with my version** or **Reload**. On a translation tab only
+the translation file counts. Requests without `base_version` (scripts) save
+as before.
 
 ## Page visibility
 
@@ -450,6 +488,27 @@ gets a Redirects tab, a 404 log, and a panel on each page listing the old
 URLs that lead to it. Rules are consulted only on the 404 path, so pages
 that exist pay nothing. See [docs/redirects.md](docs/redirects.md).
 
+### SEO (`'seo' => [...]`)
+
+Titles, meta description, canonical, Open Graph / X cards and `hreflang`
+through `{{ head_tags() }}`; structured data (one JSON-LD `@graph`);
+`/sitemap.xml`, `/robots.txt` with an AI crawler policy; `/llms.txt`,
+`/llms-full.txt` and Markdown versions of pages (`/{path}.md`); optional
+IndexNow pings on publish, rename, move, delete and scheduled changes
+*(0.15.6)*. Editors get a "Search & sharing" section in the page form. Only
+indexable pages (live, public, translated, not noindex) are ever listed or
+submitted. See [docs/seo.md](docs/seo.md).
+
+## Multilingual sites
+
+`'languages' => ['cs' => […], 'en' => […]]` (two or more) turns it on: the
+first language has no URL prefix, the others live under `/{code}`.
+Translations are `page.en.txt` / `item.en.txt` next to the default file,
+with their own status and dates and optional translated slugs; fields and
+block fields marked `translate: false` are shared. Twig gets `lang`,
+`languages`, `url()`, `translations(page)` and `t()`. See
+[docs/multilingual.md](docs/multilingual.md).
+
 ## CLI (via skeleton)
 
 ```bash
@@ -465,6 +524,8 @@ php vendor/bin/console task:list                  # site tasks (site/tasks/)
 php vendor/bin/console task:run <name> [--param=value]
 php vendor/bin/console plugins:list               # enabled plugins, their commands and migrations
 php vendor/bin/console redirects:test <url>       # redirects plugin: also list|add|import|compile|404
+php vendor/bin/console seo:sitemap                # seo plugin: also seo:robots, seo:llms [--full] [--lang=…]
+php vendor/bin/console seo:indexnow [path…|--all] [--dry-run]   # submit URLs to IndexNow
 ```
 
 ## Package structure
@@ -475,7 +536,7 @@ bin/console        CLI binary (exposed via composer bin)
 config/roles.php   Role definitions
 src/               PHP source (namespace Station0\)
 src/Plugin/        Plugin API and bundled plugins
-docs/              Reference docs (visibility, plugins, redirects)
+docs/              Reference docs (routing, visibility, multilingual, plugins, redirects, seo)
 ```
 
 ## License
