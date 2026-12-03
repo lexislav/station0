@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.6] - 2026-12-03
+
 ### Added
 - **IndexNow in the `seo` plugin** (`'indexnow' => true`, off by default).
   Publishing, saving, renaming, moving and deleting a page tells Bing,
@@ -791,6 +793,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.15.6]: https://github.com/lexislav/station0/compare/v0.15.5...v0.15.6
 [0.15.5]: https://github.com/lexislav/station0/compare/v0.15.4...v0.15.5
 [0.15.4]: https://github.com/lexislav/station0/compare/v0.15.3...v0.15.4
 [0.15.3]: https://github.com/lexislav/station0/compare/v0.15.2...v0.15.3
