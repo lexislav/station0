@@ -967,10 +967,25 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
   `<title>` only when `seo.title` ∧ `page` ∧ `status` 200 (same rule as Head).
 - **Images:** JPEG / PNG only, through `ThumbService::url(…, 1200, 630,
   'cover', 'original')` + `plan()` dimensions; members-only media skipped.
-- **Fields:** sections `seo` (editor) and `seo-advanced` (admin);
+- **Fields:** sections `seo` (editor) and `seo-advanced` (admin, incl. `jsonld`);
   `subtree` and `canonical` are `translate: false`. Labels are lang keys
   (`lang/en.php`, `cs.php`); `PluginFields` translates them via the admin
   `lang` closure from Bootstrap.
+- **Structured data:** `Schema` builds one `@graph` (`Head::render()`,
+  only when `Resolver::hasStructuredData()` = indexable ∧ own canonical,
+  not preview / variant / error). `@id`s `{base}/#website`,
+  `/#organization` (`/#person`), `{canonical}#webpage` / `#breadcrumb` /
+  `#primaryimage` / `#main`. Facts come from `Resolver`
+  (`schemaOf()` = option `schema` / `articleTemplates` → Article / streams
+  → CollectionPage, `breadcrumbs()`, `published()` / `modified()`,
+  `author()` incl. `options_from: collection:` items, `faq()` from `faq`
+  blocks, `translations()` shared with `alternates()`, `ownDescription()`).
+  Extensions in order: plugins implementing `Seo\SchemaExtension`, the
+  template variable `seo_schema`, the admin field `Seo_jsonld`
+  (`Schema::parseCustom()`, invalid ⇒ ignored + `JSON-LD ✕` badge);
+  same-`@id` nodes merge, `#x` / `/#x` ids are relative. `Schema::prune()`
+  drops empty values, `encode()` uses `JSON_HEX_TAG`. `social` also feeds
+  `<link rel="me">`.
 - **Routes** (reserved): `/robots.txt`, `/sitemap.xml` (runs
   `VisibilityHorizon::check()`), `/sitemap` → 301, `/.well-known/tdmrep.json`
   (404 unless `ai.training` is false). Staging middleware adds

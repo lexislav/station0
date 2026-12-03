@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-03
+
+### Added
+- **SEO plugin: structured data (JSON-LD).** One `@graph` script on every
+  indexable page (not on noindex, preview, error or variant pages): `WebSite`
+  (+ optional `SearchAction`, option `searchUrl`), the publisher as
+  `Organization`, `Person` or a `LocalBusiness` type (option
+  `organization`: logo, contact, address, geo, opening hours; per-language
+  names), `WebPage` with `inLanguage` and `primaryImageOfPage`,
+  `BreadcrumbList` from the page tree (non-indexable ancestors skipped).
+  Option `schema` maps templates to schema.org types with field mapping
+  (`map: {'offers.price': 'price'}`); Article types get headline, dates
+  (`Updated` or file mtime), author (`Author:` or a collection item through
+  an `options_from: collection:` field) and publisher. Streams are
+  `CollectionPage`, `faq` blocks make a `FAQPage`. Multilingual `@id`s per
+  translation, optional `workTranslation` links. Extensions: other plugins
+  (`Seo\SchemaExtension`), the template variable `seo_schema` and the
+  admin-only field `Seo_jsonld` (invalid JSON flagged in the page tree).
+  Option `social` also prints `<link rel="me">`. See `docs/seo.md`.
+
 ## [0.15.0] - 2026-12-03
 
 ### Added
@@ -662,6 +682,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.15.1]: https://github.com/lexislav/station0/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/lexislav/station0/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/lexislav/station0/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/lexislav/station0/compare/v0.12.0...v0.13.0
