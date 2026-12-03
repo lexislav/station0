@@ -60,6 +60,8 @@ On a page (`head_tags()`):
   `title`, `description`, `image`, `image:alt`.
 - On the home page: search console verification tags.
 - With `ai.training: false`: `<meta name="tdm-reservation" content="1">`.
+- `<link rel="me">` for each `social` profile URL.
+- On indexable pages: one JSON-LD `@graph` (see "Structured data").
 
 Error pages get `<meta name="robots" content="noindex">` only.
 
@@ -79,7 +81,8 @@ Section **Search & sharing** in the page form (role editor), stored as
 
 Section **Search – advanced** (role admin): `Seo_canonical` (a path or an
 absolute URL, for duplicate content; shared by all languages),
-`Seo_noarchive`, `Seo_nosnippet`, `Seo_noimageindex`.
+`Seo_noarchive`, `Seo_nosnippet`, `Seo_noimageindex`, `Seo_jsonld` (extra
+JSON-LD, see "Structured data").
 
 Everything except `Seo_subtree` and `Seo_canonical` is translated per
 language. The existing **Meta title** field (`Metatitle:`) stays the page's
@@ -106,6 +109,168 @@ sort and filter parameters — anything not in `paginationParams`, default
 `['page']`) makes the request a variant: `noindex, follow`, canonical to the
 page URL, no alternates. `?page=2` keeps a self-referencing canonical
 (`/blog?page=2`) and stays indexable.
+
+## Structured data (JSON-LD)
+
+Every indexable page gets one `<script type="application/ld+json">` with a
+schema.org `@graph`. Its nodes link to each other through stable `@id`s on
+`canonicalBase`:
+
+| Node | `@id` | |
+|---|---|---|
+| `WebSite` | `{base}/#website` | name, url, description (site default), `inLanguage` (all site languages), `publisher`, optional `SearchAction` |
+| `Organization` / `Person` | `{base}/#organization` / `{base}/#person` | the publisher, from the `organization` option |
+| `WebPage` (or a subtype) | `{canonical}#webpage` | name (the page's search title), url, `inLanguage`, `isPartOf`, `primaryImageOfPage` (the share image), `breadcrumb` |
+| `BreadcrumbList` | `{canonical}#breadcrumb` | |
+| main entity (`Article`, `Product`, `Event` …) | `{canonical}#main` | from the `schema` option |
+
+The graph is left out on noindex pages, previews, error pages, variant URLs
+(`?utm_…`), pages whose canonical points elsewhere, and with
+`'jsonld' => false`. Values are encoded with `JSON_HEX_TAG`, so text can
+never close the `<script>`; empty properties are dropped.
+
+**Description.** The `WebPage` (and main entity) gets a `description` only
+when one was written for the page — the description field or `Summary` —
+never the start of the text or the site default.
+
+**Breadcrumbs** follow the page tree: the home page, every ancestor, the
+page itself, each under its own search title (Meta title, else Title —
+without the site name pattern). Ancestors that are not indexable are
+skipped. No breadcrumbs on the home page.
+
+### Publisher, social profiles, search
+
+```php
+'organization' => [
+    'type'      => 'Organization',          // or Person, LocalBusiness, Restaurant, Dentist …
+    'name'      => ['cs' => 'Studio', 'en' => 'Studio Ltd'],   // default: siteName
+    'legalName' => 'Studio s.r.o.',
+    'logo'      => '/assets/logo.png',      // /media/…, a site path or a URL
+    'email'     => 'hello@example.com',
+    'telephone' => '+420 123 456 789',
+    'address'   => ['streetAddress' => 'Dlouhá 1', 'addressLocality' => 'Praha',
+                    'postalCode' => '110 00', 'addressCountry' => 'CZ'],
+    // LocalBusiness types: also
+    'geo'          => ['latitude' => 50.09, 'longitude' => 14.42],
+    'openingHours' => ['Mo-Fr 09:00-17:00'],
+    'priceRange'   => '$$',
+    'image'        => '/assets/front.jpg',
+],
+'social'    => ['https://www.linkedin.com/company/studio', 'https://mastodon.social/@studio'],
+'searchUrl' => '/search?q={query}',
+```
+
+- Without the option the publisher is an `Organization` named `siteName`;
+  `'organization' => false` leaves it out.
+- `name`, `alternateName`, `legalName`, `description`, `slogan`,
+  `jobTitle` may be per-language maps. Any other key (`vatID`,
+  `foundingDate`, `contactPoint` …) is copied as written — use schema.org
+  property names.
+- A `Person` gets `image` instead of `logo` and the `@id` `/#person`.
+- `social` profile URLs become the publisher's `sameAs` and
+  `<link rel="me">` tags in the head (profile verification on Mastodon and
+  others). Only `http(s)` URLs are kept.
+- `searchUrl` adds a `SearchAction` to the `WebSite`; `{query}` marks the
+  search term.
+
+### Templates → schema.org types
+
+```php
+'schema' => [
+    'article' => ['type' => 'BlogPosting', 'image' => 'hero', 'author' => 'writer'],
+    'product' => ['type' => 'Product', 'map' => ['offers.price' => 'price', 'offers.priceCurrency' => 'EUR']],
+    'event'   => ['type' => 'Event', 'map' => ['startDate' => 'date', 'location.name' => 'venue']],
+    'contact' => 'ContactPage',
+],
+```
+
+- **Page types** (`WebPage`, `AboutPage`, `ContactPage`, `CollectionPage`,
+  `FAQPage`, `ProfilePage`, `ItemPage`, …) replace the `@type` of the page
+  node. Anything else becomes the page's main entity (`#main`) with `name`,
+  `url`, `description`, `image` and `mainEntityOfPage`.
+- Without an entry, templates in `articleTemplates` are `Article`, streams
+  (pages with `AllowedChildTemplates`) are `CollectionPage`, the rest
+  `WebPage`.
+- **Article types** (`Article`, `BlogPosting`, `NewsArticle`, `TechArticle`
+  …) also get `headline`, `datePublished` (`PublishedAt`, else `PublishAt`),
+  `dateModified` (`Updated`, else the content file's modification time —
+  never "now"), `author` and `publisher` (→ the publisher node).
+- **`image`**: a template page field (`hero`) with the entity's image; else
+  the page's share image.
+- **`author`**: a template page field. A select with
+  `options_from: collection:authors` (or `collections…`) points to a
+  collection item, which becomes a `Person` with `@id`
+  `{base}/#person-{collection}-{slug}`: its title as `name`, and the item
+  fields `url`, `same_as` (a list or space-separated URLs), `job_title`,
+  `description`, `image`. Any other value is a name. Without the key (or
+  when the field is empty) the page's `Author:` is used; `false` = no author.
+- **`map`**: dotted schema.org property ⇒ source. A source is a template
+  page field or front-matter key of the page (its value), `@title`,
+  `@summary`, `@published`, `@modified`, `@url`, or otherwise a literal
+  (`'EUR'`). Nested objects get a type where it is obvious (`offers` →
+  `Offer`, `location` → `Place`, `address` → `PostalAddress`, `geo`,
+  `brand`, `organizer`, `aggregateRating` …; set `offers.@type` to override).
+  Dates with a time (`2026-12-24 19:00`) in `…Date` / `…Time` properties
+  become ISO 8601 in the site timezone; `/media/…` values become absolute.
+
+### FAQ blocks
+
+Questions from `faq` blocks make the page a `FAQPage` (alongside its own
+type, e.g. `["ContactPage", "FAQPage"]`) with `Question` / `Answer` nodes.
+Expected block shape (field names configurable):
+
+```yaml
+- type: faq
+  items:
+    - question: Do you ship abroad?
+      answer: Yes, to the whole EU.
+```
+
+```php
+'faq' => ['block' => 'faq', 'items' => 'items', 'question' => 'question', 'answer' => 'answer'],   // false = off
+```
+
+Answers are plain text (Markdown removed). The block type itself
+(`site/templates/blocks/faq/`) belongs to the site.
+
+### Languages
+
+Every translation is its own `WebPage` under its own canonical
+(`https://example.com/en/about-us#webpage`) with its `inLanguage`; the
+`WebSite` lists all languages; per-language `organization` names are
+picked for the page's language. With `'workTranslation' => true` the
+default-language page lists its translations (`workTranslation`) and each
+translation points back (`translationOfWork`).
+
+### Extending the graph
+
+Three ways, applied in this order; nodes with an `@id` already in the graph
+are merged into it (their properties win), others are appended:
+
+1. **Other plugins**: the plugin class implements
+   `Station0\Plugin\Seo\SchemaExtension` —
+   `extendSchema(array $graph, Page $page, Resolver $seo, array $context): array`
+   returns the whole graph (add, change or remove nodes).
+2. **Templates**: a `seo_schema` variable (one node or a list), set at the
+   top of a template that extends the layout:
+
+   ```twig
+   {% extends 'layout.twig' %}
+   {% set seo_schema = {'@type': 'Recipe', '@id': '#recipe', 'name': page.title,
+                        'recipeIngredient': fields.ingredients|column('name')} %}
+   ```
+
+3. **The page**: the field **Extra structured data** (`Seo_jsonld`, section
+   "Search – advanced", admins only) takes raw JSON-LD — an object, a list
+   or `{"@graph": […]}`; `@context` is dropped. Invalid JSON, or a node
+   without `@type` / `@id`, is ignored and flagged with a `JSON-LD ✕` badge
+   in the admin page tree.
+
+In 2. and 3., `@id`s may be relative: `#webpage` means this page's node
+(`{canonical}#webpage`), `/#organization` the site's.
+
+Check the result with Google's Rich Results Test and the Schema Markup
+Validator (validator.schema.org).
 
 ## sitemap.xml
 
@@ -201,6 +366,13 @@ production.
 | `sitemap`, `sitemapExclude` | `true`, `[]` | |
 | `robots`, `robotsLines`, `disallow` | `true`, `[]`, `[]` | extra lines / Disallow paths for `User-agent: *` |
 | `ai` | see above | |
+| `jsonld` | `true` | the JSON-LD graph |
+| `organization` | `null` | publisher; `null` = Organization named `siteName`, `false` = none |
+| `social` | `[]` | profile URLs: `sameAs` + `rel="me"` |
+| `searchUrl` | `''` | `/search?q={query}` ⇒ `SearchAction` |
+| `schema` | `[]` | template ⇒ schema.org type or `[type, image, author, map]` |
+| `faq` | `faq` block, `items` / `question` / `answer` | `false` = off |
+| `workTranslation` | `false` | link language versions in the graph |
 
 Share images: page-local JPEG and PNG files are cropped through the
 thumbnail service in their own format; WebP, GIF and SVG are skipped
@@ -216,5 +388,5 @@ php vendor/bin/console seo:sitemap   # sitemap.xml
 
 ## Not yet
 
-Structured data (JSON-LD), `llms.txt` / Markdown versions, IndexNow, the
-admin audit and previews are later phases (see `TODO/`).
+`llms.txt` / Markdown versions, IndexNow, the admin audit and previews are
+later phases (see `TODO/`).

@@ -16,4 +16,5 @@ return [
     'seo_field_noarchive'      => 'No cached copy (noarchive)',
     'seo_field_nosnippet'      => 'No text snippet in results (nosnippet)',
     'seo_field_noimageindex'   => 'Don\'t index images (noimageindex)',
+    'seo_field_jsonld'         => 'Extra structured data (JSON-LD: an object, a list or {"@graph": […]}; "@id": "#webpage" merges into this page\'s node)',
 ];

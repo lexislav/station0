@@ -6,18 +6,25 @@ namespace Station0\Plugin\Seo;
 
 use Station0\Plugin\PluginFields;
 use Station0\Service\AccessPolicy;
+use Station0\Service\CollectionItem;
+use Station0\Service\CollectionRepository;
 use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
 use Station0\Service\MediaService;
 use Station0\Service\Page;
+use Station0\Service\PageFields;
 use Station0\Service\ThumbService;
 use Station0\Support\Visibility;
+use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Everything the SEO plugin says about a page, in one place: whether it is
  * indexable, its title, description, share image, canonical URL, robots
- * flags and language alternates. The head tags, the sitemap and robots.txt
- * all ask this class, so they never disagree.
+ * flags, language alternates and the facts behind its structured data
+ * (breadcrumb trail, schema.org type, dates, author, FAQ). The head tags,
+ * the JSON-LD graph, the sitemap and robots.txt all ask this class, so they
+ * never disagree.
  */
 final class Resolver
 {
@@ -39,6 +46,8 @@ final class Resolver
         private readonly PluginFields $fields,
         private readonly MediaService $media,
         private readonly ?ThumbService $thumbs = null,
+        private readonly ?PageFields $pageFields = null,
+        private readonly ?CollectionRepository $collections = null,
     ) {
         $this->valuesMemo = new \WeakMap();
     }
@@ -198,15 +207,11 @@ final class Resolver
      */
     public function alternates(Page $page): array
     {
-        if (!$this->languages->enabled() || !$this->o['hreflang']) {
+        if (!$this->o['hreflang']) {
             return [];
         }
         $out = [];
-        foreach ($this->languages->codes() as $code) {
-            $p = $code === $this->lang($page) ? $page : $this->pages->in($code)->find($page->urlPath);
-            if ($p === null || !$this->indexable($p) || $this->canonicalElsewhere($p)) {
-                continue;
-            }
+        foreach ($this->translations($page) as $code => $p) {
             $out[] = [
                 'code'     => $code,
                 'hreflang' => self::hreflang($code),
@@ -215,6 +220,27 @@ final class Resolver
             ];
         }
         return count($out) > 1 ? $out : [];
+    }
+
+    /**
+     * Indexable translations of $page that are their own canonical, itself
+     * included, in site language order. Empty on a single-language site.
+     *
+     * @return array<string, Page> language code ⇒ page
+     */
+    public function translations(Page $page): array
+    {
+        if (!$this->languages->enabled()) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->languages->codes() as $code) {
+            $p = $code === $this->lang($page) ? $page : $this->pages->in($code)->find($page->urlPath);
+            if ($p !== null && $this->indexable($p) && !$this->canonicalElsewhere($p)) {
+                $out[$code] = $p;
+            }
+        }
+        return $out;
     }
 
     /** `x-default` target among the alternates (option `xDefault`, else the default language). */
@@ -338,16 +364,26 @@ final class Resolver
         $candidates[] = $this->pick($this->o['image'], $this->lang($page));
 
         foreach ($candidates as $src) {
-            $src = trim($src);
-            if ($src === '') {
-                continue;
-            }
-            $image = str_starts_with($src, '/media/') ? $this->mediaImage($src) : $this->staticImage($src);
-            if ($image !== null) {
+            if (($image = $this->imageOf($src)) !== null) {
                 return $image + ['alt' => $alt];
             }
         }
         return null;
+    }
+
+    /**
+     * One image source as a share image (`/media/…` cropped like image(),
+     * a site path or an absolute URL); null when it does not qualify.
+     *
+     * @return array{url: string, width: ?int, height: ?int, type: ?string}|null
+     */
+    public function imageOf(string $src): ?array
+    {
+        $src = trim($src);
+        if ($src === '') {
+            return null;
+        }
+        return str_starts_with($src, '/media/') ? $this->mediaImage($src) : $this->staticImage($src);
     }
 
     /** `/thumb/1200x0/{sig}/blog/a.jpg(.webp)` ⇒ `/media/blog/a.jpg`. */
@@ -404,5 +440,278 @@ final class Resolver
     private static function withoutHeadings(string $html): string
     {
         return preg_replace('#<(h[1-6]|figcaption|nav|form|button)\b[^>]*>.*?</\1>#is', ' ', $html) ?? $html;
+    }
+
+    // ── Structured data ──────────────────────────────────────────────────
+
+    /** schema.org types that describe the page itself (they replace `WebPage`). */
+    public const WEBPAGE_TYPES = [
+        'WebPage', 'AboutPage', 'ContactPage', 'CollectionPage', 'FAQPage', 'ItemPage',
+        'ProfilePage', 'QAPage', 'SearchResultsPage', 'CheckoutPage', 'MedicalWebPage', 'RealEstateListing',
+    ];
+
+    /** schema.org types that get headline, dates, author and publisher. */
+    public const ARTICLE_TYPES = [
+        'Article', 'BlogPosting', 'NewsArticle', 'TechArticle', 'Report', 'ScholarlyArticle',
+        'SocialMediaPosting', 'LiveBlogPosting', 'AnalysisNewsArticle', 'OpinionNewsArticle',
+        'ReportageNewsArticle', 'ReviewNewsArticle', 'BackgroundNewsArticle', 'AdvertiserContentArticle',
+        'SatiricalArticle',
+    ];
+
+    /** Does this page get a JSON-LD graph? Indexable, and its own canonical. */
+    public function hasStructuredData(Page $page): bool
+    {
+        return (bool) $this->o['jsonld'] && $this->indexable($page) && !$this->canonicalElsewhere($page);
+    }
+
+    /** BCP 47 language of a page: its language, else option `locale` on a single-language site ('' unknown). */
+    public function inLanguage(Page $page): string
+    {
+        if ($this->languages->enabled()) {
+            return self::hreflang($this->lang($page));
+        }
+        $locale = (string) $this->o['locale'];
+        return $locale === '' ? '' : self::hreflang(str_replace('_', '-', $locale));
+    }
+
+    /** @return list<string> BCP 47 codes of every site language ([] on a single-language site). */
+    public function siteLanguages(): array
+    {
+        return array_map(self::hreflang(...), $this->languages->codes());
+    }
+
+    /**
+     * The schema.org mapping of a page's template (option `schema`):
+     * `type` plus optional `image` / `author` field names and a `map` of
+     * dotted properties ⇒ sources. Templates without an entry: Article for
+     * `articleTemplates`, CollectionPage for streams, else WebPage.
+     *
+     * @return array{type: string, image: ?string, author: string|false|null, map: array<string, mixed>}
+     */
+    public function schemaOf(Page $page): array
+    {
+        $spec = $this->o['schema'][$page->template] ?? null;
+        if ($spec === null) {
+            $type = match (true) {
+                in_array($page->template, $this->o['articleTemplates'], true) => 'Article',
+                $page->allowedChildTemplates !== []                          => 'CollectionPage',
+                default                                                      => 'WebPage',
+            };
+            $spec = ['type' => $type];
+        }
+        return $spec + ['image' => null, 'author' => null, 'map' => []];
+    }
+
+    /**
+     * Breadcrumb trail to $page: the home page, then every indexable ancestor,
+     * then the page itself, each with its own search title (no site pattern).
+     * Empty on the home page and when nothing but the page itself is left.
+     *
+     * @return list<array{name: string, url: string}>
+     */
+    public function breadcrumbs(Page $page): array
+    {
+        if ($page->urlPath === '/') {
+            return [];
+        }
+        $chain = [];
+        for ($p = $page->parent; $p !== null; $p = $p->parent) {
+            array_unshift($chain, $p);
+        }
+        if (($chain[0]->urlPath ?? null) !== '/') {
+            $home = $this->pages->in($this->languages->enabled() ? $this->lang($page) : '')->find('/');
+            if ($home !== null) {
+                array_unshift($chain, $home);
+            }
+        }
+        $out = [];
+        foreach ($chain as $p) {
+            if ($this->indexable($p) && !$this->canonicalElsewhere($p)) {
+                $out[] = ['name' => $this->pageTitle($p), 'url' => $this->url($p)];
+            }
+        }
+        if ($out === []) {
+            return [];
+        }
+        $out[] = ['name' => $this->pageTitle($page), 'url' => $this->canonical($page)];
+        return $out;
+    }
+
+    /** Publication date (ISO 8601): `PublishedAt`, else `PublishAt`. */
+    public function published(Page $page): ?string
+    {
+        return Head::iso($page->publishedAt) ?? Head::iso($page->publishAt);
+    }
+
+    /** Last change (ISO 8601): `Updated`, else the content file's mtime — never "now". */
+    public function modified(Page $page): ?string
+    {
+        return Sitemap::lastmod($page);
+    }
+
+    /** The own description of a page (field or Summary), '' when it has none. */
+    public function ownDescription(Page $page): string
+    {
+        return $this->hasOwnDescription($page) ? $this->description($page) : '';
+    }
+
+    /**
+     * Template page fields of $page, typed, with image / file references
+     * resolved to /media URLs ([] without page fields).
+     *
+     * @return array<string, mixed>
+     */
+    public function templateFields(Page $page): array
+    {
+        return $this->pageFields?->resolved($page) ?? [];
+    }
+
+    /**
+     * The author of a page as a schema.org node. The mapping's `author` field
+     * (a select with `options_from: collection:…` or `collections…` ⇒ the
+     * collection item; any other value ⇒ a name), else `Author:` front
+     * matter. `author: false` in the mapping turns it off.
+     *
+     * @param string|false|null $field mapping key `author`
+     * @return array<string, mixed>|null
+     */
+    public function author(Page $page, string|false|null $field = null): ?array
+    {
+        if ($field === false) {
+            return null;
+        }
+        if ($field !== null && $field !== '' && $this->pageFields !== null) {
+            foreach ($this->pageFields->definitions($page->template) as $def) {
+                if (strcasecmp((string) $def['name'], $field) !== 0) {
+                    continue;
+                }
+                $value = trim((string) ($this->pageFields->values($page, [$def])[$def['name']] ?? ''));
+                if ($value === '') {
+                    return null;
+                }
+                $from = (string) ($def['options_from'] ?? '');
+                if (preg_match('/^collection:\s*([A-Za-z0-9_-]+)/', $from, $m)) {
+                    return $this->authorItem($m[1], $value);
+                }
+                if (str_starts_with($from, 'collections') && str_contains($value, '/')) {
+                    [$name, $slug] = explode('/', $value, 2);
+                    return $this->authorItem($name, $slug);
+                }
+                return ['@type' => 'Person', 'name' => Text::plain($value)];
+            }
+        }
+        $name = Text::plain((string) $page->author);
+        return $name === '' ? null : ['@type' => 'Person', 'name' => $name];
+    }
+
+    /** A live collection item as a Person: title, `url`, `same_as`, `job_title`, `description`, `image`. */
+    private function authorItem(string $collection, string $slug): ?array
+    {
+        $item = $this->collections?->find($collection, $slug);
+        if (!$item instanceof CollectionItem || !$item->isLive()) {
+            return null;
+        }
+        $x     = $item->extra;
+        $get   = static fn (string ...$keys): mixed => array_reduce($keys, static fn ($c, $k) => $c ?? ($x[$k] ?? null));
+        $image = trim((string) $get('image', 'photo'));
+        if ($image !== '' && !str_contains($image, '/')) {
+            $image = $this->media->urlForCollection($collection, $slug, $image);
+        }
+        $sameAs = $get('same_as', 'sameas');
+        if (is_string($sameAs)) {
+            $sameAs = preg_split('/[\s,]+/', $sameAs, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        }
+        return [
+            '@type'       => 'Person',
+            '@id'         => $this->base() . '/#person-' . $collection . '-' . $slug,
+            'name'        => Text::plain($item->title),
+            'url'         => is_string($u = $get('url')) && $u !== '' ? $this->absolute($u) : null,
+            'jobTitle'    => is_string($j = $get('job_title', 'jobtitle')) ? Text::plain($j) : null,
+            'description' => is_string($d = $get('description')) ? Text::plain($d) : null,
+            'image'       => $image !== '' ? $this->absolute($image) : null,
+            'sameAs'      => is_array($sameAs) ? array_values(array_filter(array_map('strval', $sameAs))) : null,
+        ];
+    }
+
+    /**
+     * Questions and answers from the page's FAQ blocks (option `faq`: block
+     * type and field names), answers as plain text.
+     *
+     * @return list<array{question: string, answer: string}>
+     */
+    public function faq(Page $page): array
+    {
+        $f = $this->o['faq'];
+        if ($f === false || !str_contains($page->body, (string) $f['block'])) {
+            return [];
+        }
+        try {
+            $blocks = Yaml::parse(trim($page->body));
+        } catch (ParseException) {
+            return [];
+        }
+        if (!is_array($blocks) || !array_is_list($blocks)) {
+            return [];
+        }
+        $out = [];
+        foreach ($blocks as $block) {
+            if (!is_array($block) || ($block['type'] ?? null) !== $f['block'] || !is_array($block[$f['items']] ?? null)) {
+                continue;
+            }
+            foreach ($block[$f['items']] as $item) {
+                $q = Text::plain(is_array($item) ? (string) ($item[$f['question']] ?? '') : '');
+                $a = Text::plain(is_array($item) ? (string) ($item[$f['answer']] ?? '') : '');
+                if ($q !== '' && $a !== '') {
+                    $out[] = ['question' => $q, 'answer' => $a];
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Nodes of the page's `Seo_jsonld` field: an object, a list of objects
+     * or `{"@graph": […]}`; null when empty or invalid (see jsonLdError()).
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function customJsonLd(Page $page): ?array
+    {
+        return Schema::parseCustom((string) ($this->values($page)['jsonld'] ?? ''))['nodes'];
+    }
+
+    /** Why the page's `Seo_jsonld` is ignored, null when it is fine or empty. */
+    public function jsonLdError(Page $page): ?string
+    {
+        return Schema::parseCustom((string) ($this->values($page)['jsonld'] ?? ''))['error'];
+    }
+
+    /**
+     * An image at its own size (logos): `/media/…`, a site path or an
+     * absolute URL. Members-only media are skipped.
+     *
+     * @return array{url: string, width: ?int, height: ?int}|null
+     */
+    public function asset(string $src): ?array
+    {
+        $src = trim($src);
+        if ($src === '') {
+            return null;
+        }
+        if (str_starts_with($src, '/media/')) {
+            $rel = substr(strtok($src, '?#') ?: $src, strlen('/media/'));
+            if ($this->access->mediaRequiresMember($rel) || ($asset = $this->media->resolveAsset($rel)) === null) {
+                return null;
+            }
+            $size = @getimagesize($asset['path']);
+            return ['url' => $this->absolute($src), 'width' => $size[0] ?? null, 'height' => $size[1] ?? null];
+        }
+        $width = $height = null;
+        $public = (string) ($this->o['publicDir'] ?? '');
+        if ($public !== '' && str_starts_with($src, '/') && !str_contains($src, '..')
+            && is_file($public . $src) && ($size = @getimagesize($public . $src)) !== false) {
+            [$width, $height] = [$size[0], $size[1]];
+        }
+        return ['url' => $this->absolute($src), 'width' => $width, 'height' => $height];
     }
 }

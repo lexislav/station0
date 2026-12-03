@@ -16,4 +16,5 @@ return [
     'seo_field_noarchive'      => 'Bez kopie v mezipaměti (noarchive)',
     'seo_field_nosnippet'      => 'Bez úryvku textu ve výsledcích (nosnippet)',
     'seo_field_noimageindex'   => 'Neindexovat obrázky (noimageindex)',
+    'seo_field_jsonld'         => 'Strukturovaná data navíc (JSON-LD: objekt, seznam nebo {"@graph": […]}; "@id": "#webpage" se sloučí s uzlem stránky)',
 ];

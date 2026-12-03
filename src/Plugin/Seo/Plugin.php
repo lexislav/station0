@@ -10,11 +10,15 @@ use Psr\Http\Message\ServerRequestInterface;
 use Station0\Plugin\BasePlugin;
 use Station0\Plugin\PluginFields;
 use Station0\Plugin\Registrar;
+use Station0\Plugin\Plugins;
 use Station0\Service\AccessPolicy;
+use Station0\Service\CollectionRepository;
 use Station0\Service\ContentRepository;
 use Station0\Service\FileCache;
 use Station0\Service\Languages;
 use Station0\Service\MediaService;
+use Station0\Service\Page;
+use Station0\Service\PageFields;
 use Station0\Service\ThumbService;
 use Station0\Service\VisibilityHorizon;
 
@@ -23,7 +27,7 @@ use Station0\Service\VisibilityHorizon;
  *
  *   'plugins' => ['seo' => ['canonicalBase' => 'https://example.com']],
  *
- * Head tags through `{{ head_tags() }}`, page fields `Seo_*` in the page
+ * Head tags and a JSON-LD graph through `{{ head_tags() }}`, page fields `Seo_*` in the page
  * form, `/sitemap.xml`, `/robots.txt` with an AI crawler policy. One
  * Resolver decides everything, so the outputs never disagree.
  */
@@ -63,12 +67,20 @@ final class Plugin extends BasePlugin
             'robotsLines'       => [],                    // extra lines in the `User-agent: *` group
             'disallow'          => [],                    // extra Disallow paths
             'ai'                => [],                    // training, search, agents, contentSignal, tdmPolicy
+            // Structured data (JSON-LD)
+            'jsonld'            => true,                  // one @graph script on indexable pages
+            'organization'      => null,                  // publisher: [type, name, logo, …]; null = Organization named siteName; false = none
+            'social'            => [],                    // profile URLs: sameAs + <link rel="me">
+            'searchUrl'         => '',                    // site search for WebSite SearchAction: /search?q={query}
+            'schema'            => [],                    // template => schema.org type | [type, image, author, map]
+            'faq'               => [],                    // FAQ block: [block, items, question, answer]; false = off
+            'workTranslation'   => false,                 // link language versions (workTranslation / translationOfWork)
         ];
     }
 
     protected function configure(array $config): array
     {
-        foreach (['noindexTemplates', 'articleTemplates', 'paginationParams', 'sitemapExclude', 'robotsLines', 'disallow', 'verification', 'ai'] as $key) {
+        foreach (['noindexTemplates', 'articleTemplates', 'paginationParams', 'sitemapExclude', 'robotsLines', 'disallow', 'verification', 'ai', 'social', 'schema'] as $key) {
             if (!is_array($config[$key])) {
                 throw new \InvalidArgumentException("seo: '{$key}' must be an array");
             }
@@ -78,7 +90,7 @@ final class Plugin extends BasePlugin
                 throw new \InvalidArgumentException("seo: '{$key}' must be a string or a map of languages");
             }
         }
-        foreach (['indexing', 'titleTag', 'imageCrop', 'unlistedIndex', 'hreflang', 'sitemap', 'robots'] as $key) {
+        foreach (['indexing', 'titleTag', 'imageCrop', 'unlistedIndex', 'hreflang', 'sitemap', 'robots', 'jsonld', 'workTranslation'] as $key) {
             $config[$key] = (bool) $config[$key];
         }
         foreach (['noindexTemplates', 'articleTemplates', 'paginationParams', 'sitemapExclude', 'robotsLines'] as $key) {
@@ -98,7 +110,59 @@ final class Plugin extends BasePlugin
             'contentSignal' => (bool) ($config['ai']['contentSignal'] ?? true),
             'tdmPolicy'     => (string) ($config['ai']['tdmPolicy'] ?? ''),
         ];
+        $config['social']    = array_values(array_filter(array_map(static fn ($u) => trim((string) $u), $config['social']),
+            static fn (string $u): bool => (bool) preg_match('#^https?://#i', $u)));
+        $config['searchUrl'] = trim((string) $config['searchUrl']);
+        $config['schema']    = self::schemaMap($config['schema']);
+        if ($config['organization'] !== null && $config['organization'] !== false && !is_array($config['organization'])) {
+            throw new \InvalidArgumentException("seo: 'organization' must be an array, null or false");
+        }
+        if (is_array($config['organization']) && isset($config['organization']['type'])
+            && !preg_match('/^[A-Z][A-Za-z]+$/', (string) $config['organization']['type'])) {
+            throw new \InvalidArgumentException("seo: 'organization.type' must be a schema.org type (Organization, Person, LocalBusiness …)");
+        }
+        if ($config['faq'] !== false && !is_array($config['faq'])) {
+            throw new \InvalidArgumentException("seo: 'faq' must be an array or false");
+        }
+        if ($config['faq'] !== false) {
+            $config['faq'] = array_map('strval', $config['faq'] + ['block' => 'faq', 'items' => 'items', 'question' => 'question', 'answer' => 'answer']);
+        }
         return $config;
+    }
+
+    /**
+     * The `schema` option: template ⇒ `Type` or `[type, image?, author?, map?]`.
+     *
+     * @param array<mixed> $raw
+     * @return array<string, array{type: string, image: ?string, author: string|false|null, map: array<string, mixed>}>
+     */
+    public static function schemaMap(array $raw): array
+    {
+        $out = [];
+        foreach ($raw as $template => $spec) {
+            $spec = is_string($spec) ? ['type' => $spec] : $spec;
+            $type = is_array($spec) ? (string) ($spec['type'] ?? '') : '';
+            if (!preg_match('/^[A-Z][A-Za-z]+$/', $type)) {
+                throw new \InvalidArgumentException("seo: 'schema.{$template}' needs a schema.org type (e.g. 'BlogPosting')");
+            }
+            $map = $spec['map'] ?? [];
+            if (!is_array($map)) {
+                throw new \InvalidArgumentException("seo: 'schema.{$template}.map' must be an array");
+            }
+            foreach (array_keys($map) as $path) {
+                if (!preg_match('/^[A-Za-z@][A-Za-z0-9-]*(\.[A-Za-z@][A-Za-z0-9-]*)*$/', (string) $path)) {
+                    throw new \InvalidArgumentException("seo: invalid property path '{$path}' in 'schema.{$template}.map'");
+                }
+            }
+            $author = $spec['author'] ?? null;
+            $out[(string) $template] = [
+                'type'   => $type,
+                'image'  => isset($spec['image']) && $spec['image'] !== '' ? (string) $spec['image'] : null,
+                'author' => $author === false ? false : ($author === null ? null : (string) $author),
+                'map'    => $map,
+            ];
+        }
+        return $out;
     }
 
     /**
@@ -150,9 +214,26 @@ final class Plugin extends BasePlugin
                 $c->get(PluginFields::class),
                 $c->get(MediaService::class),
                 $c->has(ThumbService::class) ? $c->get(ThumbService::class) : null,
+                $c->has(PageFields::class) ? $c->get(PageFields::class) : null,
+                $c->has(CollectionRepository::class) ? $c->get(CollectionRepository::class) : null,
             );
         });
-        $r->service(Head::class, fn (ContainerInterface $c) => new Head($c->get(Resolver::class)));
+        $r->service(Schema::class, fn (ContainerInterface $c) => new Schema(
+            $c->get(Resolver::class),
+            // Other enabled plugins that implement SchemaExtension, in config order.
+            function () use ($c): array {
+                if (!$c->has(Plugins::class)) {
+                    return [];
+                }
+                $plugins = $c->get(Plugins::class);
+                return array_values(array_filter(
+                    array_map(fn (string $name) => $plugins->get($name), $plugins->names()),
+                    fn ($p) => $p instanceof SchemaExtension,
+                ));
+            },
+            $c->has(\Monolog\Logger::class) ? $c->get(\Monolog\Logger::class) : null,
+        ));
+        $r->service(Head::class, fn (ContainerInterface $c) => new Head($c->get(Resolver::class), $c->get(Schema::class)));
         $r->service(Sitemap::class, fn (ContainerInterface $c) => new Sitemap(
             $c->get(Resolver::class),
             $c->get(ContentRepository::class),
@@ -185,7 +266,16 @@ final class Plugin extends BasePlugin
             'noarchive'    => ['type' => 'boolean', 'label' => 'seo_field_noarchive'],
             'nosnippet'    => ['type' => 'boolean', 'label' => 'seo_field_nosnippet'],
             'noimageindex' => ['type' => 'boolean', 'label' => 'seo_field_noimageindex'],
+            'jsonld'       => ['type' => 'textarea', 'label' => 'seo_field_jsonld'],
         ], 'admin');
+        // Admin hint: a Seo_jsonld the graph ignores (invalid JSON or nodes).
+        $r->contentBadge('page', function (mixed $page) use ($r): ?array {
+            if (!$page instanceof Page || trim((string) ($page->extra['seo_jsonld'] ?? '')) === '') {
+                return null;
+            }
+            $error = $r->get(Resolver::class)->jsonLdError($page);
+            return $error === null ? null : ['label' => 'JSON-LD ✕', 'title' => $error, 'tone' => 'danger'];
+        }, 'admin');
 
         // ── Public side ───────────────────────────────────────────────────
         $r->head(fn (array $context): string => $r->get(Head::class)->render($context));

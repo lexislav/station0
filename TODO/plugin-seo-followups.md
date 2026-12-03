@@ -30,7 +30,8 @@ reviewable. Pick them up one at a time, as sites ask for them.
 - **Per-page title template.** `Seo_title_template` overrides the site
   pattern (today there is only `Seo_title_raw` and the site-wide
   `titleHome`).
-- **`twitter:creator`** from a page's `Author:` or an author collection.
+- **`twitter:creator`** from a page's `Author:` or an author collection
+  (`Resolver::author()` already resolves both for JSON-LD).
 
 **Share images**
 
@@ -49,8 +50,6 @@ reviewable. Pick them up one at a time, as sites ask for them.
 - Option `head: false` turns the automatic output off.
 - Optional extras: `theme-color`, favicon / `apple-touch-icon` links, and
   an RSS/Atom `<link rel="alternate">` once feeds exist.
-- `rel="me"` links from a `social` option, shared with `sameAs` in phase 3
-  (`TODO/plugin-seo-structured-data.md`).
 
 **Sitemap**
 
@@ -71,6 +70,27 @@ reviewable. Pick them up one at a time, as sites ask for them.
   public routes) are `noindex` without a canonical today. Give them a
   canonical to their page when they have one.
 - An option to make paginated pages `noindex, follow`.
+
+**Structured data** (left out of phase 3)
+
+- **Skeleton (get-station0):** a `faq` block type
+  (`site/templates/blocks/faq/schema.yaml` with a `list` field `items` of
+  `question` / `answer`, plus `template.twig`) and the options
+  `organization` / `social` / `schema` / `searchUrl` as comments in
+  `site/config.php`.
+- **Validation on a real deployed page**: Google Rich Results Test passes
+  and the Schema Markup Validator shows no errors (not possible from tests).
+- **`HowTo`** from a block type. Left out: Google dropped HowTo rich results
+  in 2023; a site can add it through `seo_schema` or `Seo_jsonld`.
+- **Save-time validation of `Seo_jsonld`.** Today invalid JSON is ignored
+  on render and flagged with a badge in the page tree. A 422 on save needs
+  a validator hook for plugin page fields in core (`PluginFields::apply()`).
+- **Author as a collection reference in `Author:`** (front matter, no
+  template field) — today `Author:` is always a name.
+- **`Organization` from a collection item** (several brands / branches,
+  e.g. one `LocalBusiness` per branch page).
+- A `seo_schema()` Twig function for templates that do not extend a layout
+  (the `seo_schema` variable needs to be set before `head_tags()` runs).
 
 **Docs**
 

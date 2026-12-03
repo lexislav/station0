@@ -73,8 +73,9 @@ The output had to be right first, and this phase shows it to editors.
   - translated slugs that collide with a language code;
   - with `languageDetect`, a fetched `/` whose `Vary: Accept-Language` is
     missing.
-- JSON-LD missing required properties, once phase 3 lands
-  (`TODO/plugin-seo-structured-data.md`).
+- JSON-LD missing required properties (`Seo\Schema::graph()`; the
+  required sets are in `tests/Plugin/Seo/SeoSchemaAppTest::assertRequired()`),
+  and an invalid `Seo_jsonld` (`Resolver::jsonLdError()`).
 
 **A settings view**
 

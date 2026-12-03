@@ -10,7 +10,8 @@ use Station0\Service\Page;
 /**
  * The plugin's `head_tags()` contribution: title, description, robots,
  * canonical, hreflang, Open Graph, Twitter / X card, verification and TDM
- * tags, all from the Resolver.
+ * tags, `rel="me"` links and the JSON-LD graph (Schema), all from the
+ * Resolver.
  */
 final class Head
 {
@@ -24,7 +25,10 @@ final class Head
         'pinterest' => 'p:domain_verify',
     ];
 
-    public function __construct(private readonly Resolver $seo) {}
+    public function __construct(
+        private readonly Resolver $seo,
+        private readonly ?Schema $schema = null,
+    ) {}
 
     /** @param array<string, mixed> $c head_tags() context (Registrar::head()) */
     public function render(array $c): string
@@ -130,6 +134,16 @@ final class Head
         }
         if (!$this->seo->option('ai')['training']) {
             $out[] = $this->meta('name', 'tdm-reservation', '1');
+        }
+        if (!$preview) {
+            foreach ($this->seo->option('social', []) as $url) {
+                $out[] = '<link rel="me" href="' . Text::attr($url) . '">';
+            }
+        }
+
+        // ── Structured data: canonical requests of indexable pages only ───
+        if (!$preview && !$variant && $this->schema !== null && ($script = $this->schema->script($page, $c, $html)) !== '') {
+            $out[] = $script;
         }
 
         return implode("\n", $out);
