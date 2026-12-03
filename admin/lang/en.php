@@ -287,5 +287,8 @@ return [
     'lang_from_default'               => 'Start from the default text',
     'lang_from_default_notice'        => 'The form shows the default-language text. Saving replaces this translation; leave without saving to keep it.',
     'lang_slug_hint'                  => 'empty = the folder slug (%s)',
+    'edit_conflict'                   => 'This page or item was changed by someone else (another editor, a task or a deploy) since you opened it. Saving now would overwrite their changes.',
+    'edit_conflict_overwrite'         => 'Overwrite with my version',
+    'edit_conflict_reload'            => 'Reload (discard my changes)',
     'lang_slug_taken'                 => 'Another page at this level already uses this slug in this language.',
 ];

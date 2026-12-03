@@ -271,5 +271,8 @@ return [
     'lang_from_default'               => 'Začít z výchozího textu',
     'lang_from_default_notice'        => 'Formulář ukazuje text ve výchozím jazyce. Uložením se překlad přepíše; odejdi bez uložení, pokud ho chceš zachovat.',
     'lang_slug_hint'                  => 'prázdné = slug složky (%s)',
+    'edit_conflict'                   => 'Od otevření formuláře tuto stránku nebo položku změnil někdo jiný (jiný editor, úloha nebo nasazení). Uložením byste jeho změny přepsali.',
+    'edit_conflict_overwrite'         => 'Přepsat mou verzí',
+    'edit_conflict_reload'            => 'Načíst znovu (zahodit mé změny)',
     'lang_slug_taken'                 => 'Tento slug už v tomto jazyce používá jiná stránka na stejné úrovni.',
 ];

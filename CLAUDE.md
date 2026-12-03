@@ -144,6 +144,7 @@ Route middleware:
 | `SiteStrings` | `src/Service/SiteStrings.php` | `t('key')` site strings from `site/lang/<lang>.yaml` (fallback default language) |
 | `Visibility` | `src/Support/Visibility.php` | Status / PublishAt / ExpireAt / Listing rules shared by pages and collection items: state, next transition, 404 vs 410, admin form input |
 | `VisibilityHorizon` | `src/Service/VisibilityHorizon.php` | Stores the next scheduled transition as a cache entry; flushes `FileCache` when it passes (checked once per request in `PageRenderer::render()`); each scan dispatches `visibility.changed` for what passed since the previous scan (marker `cache/.visibility-scanned`, survives flushes) |
+| `ContentVersion` | `src/Support/ContentVersion.php` | Optimistic locking of the page / collection-item edit forms: `base_version` (16-hex sha1 of the content file, `none` = no file) checked on update ⇒ 409 + "overwrite anyway" (`force_overwrite=1`) |
 | `FrontMatter` | `src/Support/FrontMatter.php` | Front-matter codec (pages + collection items); single-line values verbatim, YAML blocks for multi-line / arrays |
 | `FieldSchema` | `src/Support/FieldSchema.php` | `normalize()` dict-form schema fields → list form (`name`, `item` → `item_fields`) |
 | `UserRepository` | `src/Service/UserRepository.php` | Wrapper around Delight\Auth |
@@ -1131,4 +1132,13 @@ Reference: `docs/redirects.md`. Code: `src/Plugin/Redirects/`. Off unless
 - Non-live pages (draft / scheduled / expired / archived / under a hidden parent) are 404/410 on the public site, previewable by signed-in editors, always visible in admin.
 - Block types are defined in the skeleton's `site/templates/blocks/`, not in the library.
 - The setup route (`/admin/setup`) self-disables once any user exists.
+- **Edit conflicts:** page and collection-item edit forms post `base_version`
+  (`ContentVersion::of()` of the file the save writes — the translation file
+  on a `?lang=` tab, so a default-text change never blocks a translation).
+  `update` compares before validation: mismatch ⇒ 409, form re-rendered with
+  the editor's input, the opened version kept, `conflict` notice with a
+  `force_overwrite` submit button and `reloadUrl`. 422 re-renders keep the
+  posted version too. No `base_version` posted ⇒ no check (scripts, old
+  forms). Not covered: drag & drop moves, deletes. Tests:
+  `tests/Admin/EditConflictAppTest.php`.
 - For local dev with symlinked library: always start the server from the skeleton dir — `findProjectRoot()` relies on `getcwd()`.

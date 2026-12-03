@@ -60,6 +60,16 @@
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 
+    {% if baseVersion is defined %}<input type="hidden" name="base_version" value="{{ baseVersion }}">{% endif %}
+    {% if conflict ?? false %}
+        <div class="error edit-conflict" role="alert">
+            <p>{{ t.edit_conflict }}</p>
+            <p>
+                <button type="submit" class="btn danger" name="force_overwrite" value="1">{{ t.edit_conflict_overwrite }}</button>
+                <a class="btn" href="{{ reloadUrl }}">{{ t.edit_conflict_reload }}</a>
+            </p>
+        </div>
+    {% endif %}
     {% if errorKey ?? false %}<p class="error">{{ attribute(t, errorKey) }}</p>{% endif %}
 
     {# ── Core fields ── #}

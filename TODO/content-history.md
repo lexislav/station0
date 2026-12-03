@@ -4,7 +4,7 @@ status: open
 priority: low
 area: content
 created: 2026-10-27
-related: [admin-edit-conflict-guard.md, src/Service/ContentRepository.php, src/Service/CollectionRepository.php]
+related: [src/Support/ContentVersion.php, src/Service/ContentRepository.php, src/Service/CollectionRepository.php]
 ---
 
 ## Problem
