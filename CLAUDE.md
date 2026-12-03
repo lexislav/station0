@@ -930,11 +930,13 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   `pages/edit.twig` posted in the same `fields` JSON, stored as
   `{prefix}_{name}` in `Page::$extra`, `translate: false` keys added to
   `ContentRepository`'s shared fields; pages only), `reservePaths`
-  (`Plugins::reservedPaths()` → `Redirects\Plugin::reservedPrefixes()`).
+  (`Plugins::reservedPaths()` → `Redirects\Plugin::reservedPrefixes()`;
+  `*.ext` = suffix, `Plugins::isReserved()`, `Rules::validate()` checks a
+  regex's ending).
 - **Panels:** `@admin/_plugin_panels.twig` after the page / collection-item
   edit `<form>` (not inside — self-contained, act via the plugin's admin routes
   with `station0.post()`); `data(?entity, $user)` null ⇒ hidden; new entity ⇒
-  `null`; targets `page`, `page:/path`, `page@template`, `collectionItem[:name]`
+  `null`; targets `page`, `page:/path` (+ subtree), `page:=/path` (that page only), `page@template`, `collectionItem[:name]`
   (`Plugins::targets()`). Badges: `@admin/_plugin_badges.twig` in tree rows,
   stream records and collection item rows.
 - **Events:** `Station0\Support\Events`; admin controllers take `?Events`
@@ -1006,8 +1008,11 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
   blocks `blocks/<type>/markdown.twig` (entity-decoded) else
   `HtmlToMarkdown::convert()` of `BlockRegistry::render()` (its error
   comment ⇒ exception). `demote()`, `tidy()`.
-- **Routes** (reserved): `/llms.txt`, `/llms-full.txt`, `/index.md` (a
-  `.md` suffix cannot be reserved yet), `/robots.txt`, `/sitemap.xml` (runs
+  Intro: home-page field `Seo_llms_intro` (section `seo-llms`, target
+  `page:=/`) else option `llms.intro`. `<template>.markdown.twig` (page,
+  fields, content) replaces the body part.
+- **Routes** (reserved): `/llms.txt`, `/llms-full.txt`, `*.md` (suffix form
+  of `reservePaths()`, `Plugins::isReserved()`), `/robots.txt`, `/sitemap.xml` (runs
   `VisibilityHorizon::check()`), `/sitemap` → 301, `/.well-known/tdmrep.json`
   (404 unless `ai.training` is false). Staging middleware adds
   `X-Robots-Tag: noindex, nofollow`. AI user agents: `AiBots`.

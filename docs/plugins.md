@@ -166,7 +166,7 @@ Extend `Station0\Plugin\BasePlugin` for `defaults()`, `configure()` and
 | `translations(['en' => […], 'cs' => […]])` | merged into the admin's `t`. Core keys win, so prefix yours (`hello_…`) |
 | `head(fn (array $context): ?string)` | markup for the public `<head>`, printed by `{{ head_tags() }}` (see below) |
 | `pageFields(target, id, label, schema, role = null)` | a section of fields in the page edit form, saved with the page (see below) |
-| `reservePaths('/robots.txt', …)` | public paths the plugin answers. The redirect manager refuses rules from them |
+| `reservePaths('/robots.txt', '*.md', …)` | public paths (or `*.ext` suffixes) the plugin answers. The redirect manager refuses rules from them |
 
 `$r->adminUrl('/x')` returns `{adminPath}/{name}/x`.
 
@@ -269,7 +269,8 @@ $r->pageFields('page', 'meta', 'seo_section_label', [
 A plugin that answers root files (`/robots.txt`, `/sitemap.xml`,
 `/llms.txt`) declares them with `reservePaths()`. The redirect manager then
 refuses rules from these paths (and below), so a force rule cannot hide
-them. A **physical file wins** over a plugin route: the web server (and the
+them. A suffix form reserves every path with that file extension:
+`reservePaths('*.md')` (the `seo` plugin's Markdown versions). A **physical file wins** over a plugin route: the web server (and the
 skeleton's `php -S` router) serves `public/robots.txt` before PHP runs, so
 remove the static file when a plugin should generate it.
 
@@ -287,7 +288,8 @@ $r->contentPanel('page', 'redirects', 'redirects_panel', '@redirects/panel.twig'
 ```
 
 - **Targets.** `page` matches every page, `page:/blog` matches /blog and its
-  subtree, and `page@article` matches pages with that template. These can be
+  subtree, `page:=/blog` matches /blog only (`page:=/` = the home page), and
+  `page@article` matches pages with that template. These can be
   combined: `page:/blog@article`. For collection items, `collectionItem`
   matches every item and `collectionItem:products` matches one collection
   (wildcards allowed).

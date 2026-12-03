@@ -359,6 +359,12 @@ final class Plugin extends BasePlugin
             'noimageindex' => ['type' => 'boolean', 'label' => 'seo_field_noimageindex'],
             'jsonld'       => ['type' => 'textarea', 'label' => 'seo_field_jsonld'],
         ], 'admin');
+        // llms.txt intro, edited on the home page (each language its own).
+        if ($options['llms'] !== false) {
+            $r->pageFields('page:=/', 'seo-llms', 'seo_section_llms', [
+                'llms_intro' => ['type' => 'textarea', 'label' => 'seo_field_llms_intro'],
+            ], 'editor');
+        }
         // Admin hint: a Seo_jsonld the graph ignores (invalid JSON or nodes).
         $r->contentBadge('page', function (mixed $page) use ($r): ?array {
             if (!$page instanceof Page || trim((string) ($page->extra['seo_jsonld'] ?? '')) === '') {
@@ -442,7 +448,7 @@ final class Plugin extends BasePlugin
             array_push($reserved, '/llms.txt', ...($llms['full'] ? ['/llms-full.txt'] : []));
         }
         if ($options['markdown']) {
-            $reserved[] = '/index.md';
+            $reserved[] = '*.md';
         }
         if ($options['sitemap']) {
             array_push($reserved, '/sitemap.xml', '/sitemap');
@@ -527,7 +533,7 @@ final class Plugin extends BasePlugin
         } catch (\Throwable) {
         }
         foreach ($roots as $root) {
-            if (is_string($root) && $root !== '' && $root !== '/' && ($path === $root || str_starts_with($path, rtrim($root, '/') . '/'))) {
+            if (is_string($root) && $root !== '' && $root !== '/' && Plugins::isReserved($path, $root)) {
                 return false;
             }
         }

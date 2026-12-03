@@ -24,7 +24,8 @@ use Station0\Support\FieldSchema;
  * and each page of `/llms-full.txt`. A header (title, own description, URL,
  * dates), then the body: text blocks as stored Markdown, other blocks
  * through their `markdown.twig` (beside `template.twig`) or as their
- * rendered HTML converted to Markdown. Every link and image is absolute on
+ * rendered HTML converted to Markdown; an optional `<template>.markdown.twig`
+ * beside the page template lays out page fields and the body. Every link and image is absolute on
  * `canonicalBase`. Whether a page may be shown is the Resolver's and the
  * page rules' answer (live, access), never decided here.
  */
@@ -206,6 +207,17 @@ final class Markdown
         }
         $out[] = implode("\n", $meta);
         $body = $this->body($page);
+        // `<template>.markdown.twig` beside the page template: page fields
+        // (`fields`), the body (`content`, Markdown) in its own layout.
+        $template = ($page->template ?: 'page') . '.markdown.twig';
+        if ($this->twig !== null && $this->twig->getLoader()->exists($template)) {
+            $md = $this->twig->fetch($template, [
+                'page'    => $page,
+                'fields'  => $this->seo->templateFields($page),
+                'content' => $body,
+            ]);
+            $body = self::tidy($this->absolutize(html_entity_decode($md, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $page));
+        }
         if ($body !== '') {
             $out[] = self::demote($body, $level + 1);
         }
@@ -358,7 +370,7 @@ final class Markdown
             foreach (explode("\n", $text) as $line) {
                 $line = preg_match('/\S {2}$/', $line) ? $line : rtrim($line);
                 $key  = trim($line);
-                if ($key !== '' && $key === $last && !preg_match('/^[-*_=|:\s]+$/', $key)) {
+                if ($key !== '' && $key === $last && !preg_match('/^[-*_=|:>\s]+$/', $key)) {
                     continue;
                 }
                 if ($key !== '') {

@@ -263,6 +263,19 @@ final class Plugins
         return array_values(array_unique(array_map(fn (array $e) => $e[1], $this->all('reservedPaths'))));
     }
 
+    /**
+     * Is $path covered by a reserved entry: a path prefix (`/robots.txt`,
+     * also everything below it) or a suffix (`*.md`)?
+     */
+    public static function isReserved(string $path, string $reserved): bool
+    {
+        if (str_starts_with($reserved, '*.')) {
+            return strlen($path) > strlen($reserved) - 1 && str_ends_with(strtolower($path), strtolower(substr($reserved, 1)));
+        }
+        $prefix = rtrim($reserved, '/');
+        return $prefix !== '' && ($path === $prefix || str_starts_with($path, $prefix . '/'));
+    }
+
     /** Does a content target (`page:/blog`, `page@article`, `collectionItem:x`) cover the entity? */
     public static function targets(string $target, string $kind, Page|CollectionItem|null $entity): bool
     {
@@ -278,6 +291,10 @@ final class Plugins
         if ($entity instanceof Page) {
             if ($template !== '' && $entity->template !== $template) {
                 return false;
+            }
+            if (str_starts_with($filter, '=')) {
+                // `page:=/about`: that page only, not its subtree.
+                return $entity->urlPath === ('/' . trim(substr($filter, 1), '/'));
             }
             $prefix = '/' . trim($filter, '/');
             return $filter === '' || $prefix === '/' || $entity->urlPath === $prefix

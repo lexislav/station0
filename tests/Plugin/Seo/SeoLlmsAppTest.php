@@ -9,6 +9,8 @@ use PHPUnit\Framework\TestCase;
 use Slim\App;
 use Station0\Plugin\Seo\HtmlToMarkdown;
 use Station0\Plugin\Seo\Markdown;
+use Station0\Plugin\Plugins;
+use Station0\Plugin\Redirects\Rules;
 use Station0\Plugin\Seo\Plugin;
 use Station0\Tests\Plugin\BootsApp;
 use Station0\Tests\Plugin\TestSite;
@@ -312,6 +314,68 @@ final class SeoLlmsAppTest extends TestCase
         self::assertStringNotContainsString('O nás', $en);
         self::assertStringNotContainsString('English', $this->body($this->reboot(null), '/llms.txt'));
         self::assertStringContainsString('## About', $this->body($this->reboot(null), '/en/llms-full.txt'));
+    }
+
+    public function testIntroFieldOnTheHomePage(): void
+    {
+        $app = $this->app(['llms' => ['intro' => 'From the option.']], function (TestSite $site) {
+            $site->write('site/content/pages/page.txt', "Title: Home\nStatus: published\nSeo_llms_intro: |\n  # Who\n\n  Furniture from [Brno](/about).\n---\nHome body\n");
+        });
+        $txt = $this->body($app, '/llms.txt');
+        self::assertStringContainsString("### Who\n\nFurniture from [Brno](https://example.com/about).", $txt);
+        self::assertStringNotContainsString('From the option', $txt);
+
+        // The field is on the home page's form only.
+        $app = $this->reboot(Role::ADMIN);
+        self::assertStringContainsString('data-field="seo_llms_intro"', $this->body($app, '/admin/pages/~/edit'));
+        self::assertStringNotContainsString('data-field="seo_llms_intro"', $this->body($this->reboot(Role::ADMIN), '/admin/pages/about/edit'));
+    }
+
+    public function testPageTemplateMarkdown(): void
+    {
+        $app = $this->app([], function (TestSite $site) {
+            $site->write('site/templates/product.twig', '{{ content|raw }}');
+            $site->write('site/templates/product.blocks.yaml', "fields:\n  price:\n    type: number\n  photo:\n    type: image\n");
+            $site->write('site/templates/product.markdown.twig', "Price: {{ fields.price }} & up\n\n![Photo]({{ fields.photo }})\n\n{{ content }}");
+            $site->write('site/content/pages/chair/page.txt', "Title: Chair\nTemplate: product\nStatus: published\nPrice: 120\nPhoto: chair.jpg\n---\nA [sturdy](/about) chair.\n");
+        });
+        $md = $this->body($app, '/chair.md');
+        self::assertStringContainsString("Price: 120 & up\n\n![Photo](https://example.com/media/chair/chair.jpg)\n\nA [sturdy](https://example.com/about) chair.", $md);
+    }
+
+    public function testMarkdownSuffixIsReserved(): void
+    {
+        $this->boot(['seo' => ['canonicalBase' => 'https://example.com'], 'redirects' => []]);
+        $c = (new \ReflectionProperty($this, 'site'))->getValue($this);
+        $config = $c->config();
+        $container = \Station0\Bootstrap::container($config, require dirname(__DIR__, 3) . '/config/roles.php', dirname(__DIR__, 3), \Station0\Bootstrap::plugins($config));
+        $reserved = \Station0\Plugin\Redirects\Plugin::reservedPrefixes($container);
+        self::assertContains('*.md', $reserved);
+        self::assertContains('/llms.txt', $reserved);
+
+        $errors = fn (array $rule): array => Rules::validate(Rules::normalize($rule), $reserved);
+        self::assertNotSame([], $errors(['from' => '/old.md', 'to' => '/new']));
+        self::assertNotSame([], $errors(['from' => '/docs/{path*}.md', 'to' => '/new']));
+        self::assertNotSame([], $errors(['from' => '^/a/(.*)\.md$', 'type' => 'regex', 'to' => '/b/$1']));
+        self::assertSame([], $errors(['from' => '/old.mdx', 'to' => '/new']));
+        self::assertSame([], $errors(['from' => '/old', 'to' => '/new.md']));
+
+        self::assertTrue(Plugins::isReserved('/a/b.MD', '*.md'));
+        self::assertFalse(Plugins::isReserved('.md', '*.md'));
+        self::assertTrue(Plugins::isReserved('/llms.txt', '/llms.txt'));
+        self::assertFalse(Plugins::isReserved('/llms.txt2', '/llms.txt'));
+    }
+
+    public function testExactPageTarget(): void
+    {
+        $home  = new \Station0\Service\Page('', 'Home', '');
+        $home->urlPath = '/';
+        $about = new \Station0\Service\Page('about', 'About', '');
+        $about->urlPath = '/about';
+        self::assertTrue(Plugins::targets('page:=/', 'page', $home));
+        self::assertFalse(Plugins::targets('page:=/', 'page', $about));
+        self::assertTrue(Plugins::targets('page:=/about', 'page', $about));
+        self::assertTrue(Plugins::targets('page:/', 'page', $about));
     }
 
     public function testConsoleCommand(): void
