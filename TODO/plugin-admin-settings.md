@@ -4,7 +4,7 @@ status: open
 priority: medium
 area: plugin
 created: 2026-10-27
-related: [docs/plugins.md, src/Plugin/Registrar.php, src/Plugin/Plugins.php, src/Plugin/TwigExtension.php, admin/templates/pages/_fields.twig, src/Service/FieldOptions.php, TODO/plugin-seo.md]
+related: [docs/plugins.md, src/Plugin/Registrar.php, src/Plugin/Plugins.php, src/Plugin/TwigExtension.php, admin/templates/pages/_fields.twig, src/Service/FieldOptions.php, docs/seo.md, TODO/plugin-seo-admin.md]
 ---
 
 ## Problem
@@ -34,9 +34,10 @@ the API is missing:
 ## Why it matters / why deferred
 
 The plugin API is experimental (v0.10.0) and the first plugin (redirects) is a
-system plugin that didn't need settings. The planned `seo` plugin
-(`TODO/plugin-seo.md`) is the first that will — design it against that use
-case rather than in the abstract.
+system plugin that didn't need settings. The `seo` plugin (0.15.0,
+`docs/seo.md`) is the first that will — its AI toggles (`ai.training`,
+`ai.search`) are config-only until this lands (`TODO/plugin-seo-admin.md`).
+Design it against that use case rather than in the abstract.
 
 ## Proposed fix
 

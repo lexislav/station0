@@ -4,7 +4,7 @@ status: open
 priority: medium
 area: core
 created: 2026-12-03
-related: [TODO/plugin-seo.md, src/Bootstrap.php, src/Middleware/VisitorMiddleware.php, src/Service/Visitor.php]
+related: [TODO/plugin-seo-indexnow.md, src/Bootstrap.php, src/Middleware/VisitorMiddleware.php, src/Service/Visitor.php]
 ---
 
 ## Problem
@@ -19,8 +19,8 @@ the skeleton home page (2026-12-03).
 
 - No CDN or reverse proxy will cache any page, even for anonymous visitors,
   and browsers won't reuse them either (Core Web Vitals, server load).
-- Crawlers get no `Last-Modified` / `ETag` and no 304s (TODO/plugin-seo.md
-  section 6 wants them).
+- Crawlers get no `Last-Modified` / `ETag` and no 304s (the SEO plugin
+  wants them, `TODO/plugin-seo-indexnow.md`).
 - A session file is written for every bot hit.
 
 It works and is safe, which is why it hasn't come up. The session is needed

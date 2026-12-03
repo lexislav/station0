@@ -1,0 +1,84 @@
+---
+title: SEO plugin — follow-ups deferred from the 0.15.0 MVP (inheritance, image conversion, sitemap extras)
+status: open
+priority: low
+area: plugin
+created: 2026-12-03
+related: [docs/seo.md, src/Plugin/Seo/Resolver.php, src/Plugin/Seo/Head.php, src/Plugin/Seo/Sitemap.php, src/Service/ThumbService.php]
+---
+
+## Problem
+
+The `seo` plugin MVP (0.15.0, `docs/seo.md`) left out several smaller items
+that were in the plan (the former `TODO/plugin-seo.md`, sections 1, 2, 10 and
+11). Each of them is independent and small.
+
+## Why it matters / why deferred
+
+None of them blocks a real site. They were cut to keep the MVP's scope
+reviewable. Pick them up one at a time, as sites ask for them.
+
+## Proposed fix
+
+**Metadata**
+
+- **Per-key inheritance.** Today only noindex / nofollow are inherited, via
+  `Seo_subtree`. Add `Seo_inherit` on a parent: a list of keys its subtree
+  inherits (`title_template`, `description`, `image`, `robots`), read up the
+  `Page::$parent` chain like `Access:`, with `translate: false`.
+  `Seo_subtree` stays as the robots shortcut.
+- **Per-page title template.** `Seo_title_template` overrides the site
+  pattern (today there is only `Seo_title_raw` and the site-wide
+  `titleHome`).
+- **`twitter:creator`** from a page's `Author:` or an author collection.
+
+**Share images**
+
+- WebP and AVIF sources are skipped today. Convert them to JPEG instead,
+  which needs a `ThumbService` format option (`format: 'jpeg'`).
+- A per-page crop switch (`Seo_image_crop`) next to the site-wide
+  `imageCrop`.
+- An image from template page fields via a template mapping (e.g.
+  `fields.hero`). Today the order is: field, then first content image, then
+  the site default.
+
+**Twig and head**
+
+- A `seo` Twig global with the resolved values (title, description, image,
+  canonical, robots) for templates that want their own markup.
+- Option `head: false` turns the automatic output off.
+- Optional extras: `theme-color`, favicon / `apple-touch-icon` links, and
+  an RSS/Atom `<link rel="alternate">` once feeds exist.
+- `rel="me"` links from a `social` option, shared with `sameAs` in phase 3
+  (`TODO/plugin-seo-structured-data.md`).
+
+**Sitemap**
+
+- `image:image` entries for block and Markdown images.
+- A sitemap index above 50,000 URLs or 10 MB. Option `sitemap.perLanguage`
+  → `/sitemap-{code}.xml`.
+- `Last-Modified` / `ETag` and a 304 on conditional requests.
+- A hook so other plugins and site code can add URLs (collection-driven
+  pages, action pages), with their language.
+- `seo:sitemap --write` for a static `public/sitemap.xml`.
+
+**Robots and variant URLs**
+
+- An option to disallow `/thumb/`, and site action paths.
+- `x-default` → `/` for the home page when `languageDetect` is on. Today it
+  points to the default-language URL.
+- Pages rendered under another URL (site actions with `render()`, plugin
+  public routes) are `noindex` without a canonical today. Give them a
+  canonical to their page when they have one.
+- An option to make paginated pages `noindex, follow`.
+
+**Docs**
+
+- Say whether a `baseUrl` with a subpath is supported. Test it, or document
+  that it is not.
+
+## Done when
+
+Each item that is done has a test in `tests/Plugin/Seo/` and a line in
+`docs/seo.md` and `CHANGELOG.md`. Delete this file when the list is empty,
+or move the leftovers to other files.

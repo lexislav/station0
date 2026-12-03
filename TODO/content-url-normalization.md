@@ -4,15 +4,16 @@ status: open
 priority: medium
 area: content
 created: 2026-12-03
-related: [TODO/plugin-seo.md, src/Controller/PageController.php, src/Middleware/LanguageMiddleware.php, docs/redirects.md]
+related: [docs/seo.md, src/Controller/PageController.php, src/Middleware/LanguageMiddleware.php, docs/redirects.md]
 ---
 
 ## Problem
 
 The same page answers 200 on several URLs. Checked on the skeleton
 (2026-12-03): `/guide`, `/guide/` and `/GUIDE` all render the guide page,
-without a redirect. Nothing points search engines at the right form, because
-there is no canonical tag yet (`TODO/plugin-seo.md`).
+without a redirect. Since 0.15.0 the `seo` plugin puts a canonical tag on
+them (`docs/seo.md`), but only where the plugin is on, and the duplicate
+URLs still answer 200.
 
 ## Why it matters / why deferred
 
