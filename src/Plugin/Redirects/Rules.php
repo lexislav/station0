@@ -122,7 +122,7 @@ final class Rules
     /**
      * Problems with a normalized rule, as readable messages ([] = valid).
      *
-     * @param list<string> $reserved path prefixes a rule may not redirect from
+     * @param list<string> $reserved path prefixes (or `*.ext` suffixes) a rule may not redirect from
      */
     public static function validate(array $rule, array $reserved = []): array
     {
@@ -168,10 +168,18 @@ final class Rules
         if ($sample === null || !str_starts_with($sample, '/') || str_starts_with($sample, '//')) {
             $errors[] = '"from" must be a local path starting with /.';
         } else {
-            foreach ($reserved as $prefix) {
-                $prefix = rtrim($prefix, '/');
-                if ($prefix !== '' && ($sample === $prefix || str_starts_with($sample, $prefix . '/'))) {
-                    $errors[] = "\"from\" cannot be under {$prefix}.";
+            foreach ($reserved as $entry) {
+                if (str_starts_with($entry, '*.')) {
+                    // A regex sample is only its literal prefix: check how the pattern ends.
+                    $suffix = substr($entry, 1);
+                    $hit = $rule['type'] === 'regex'
+                        ? (bool) preg_match('/\\\\?\.' . preg_quote(substr($suffix, 1), '/') . '\$$/i', $rule['from'])
+                        : \Station0\Plugin\Plugins::isReserved($sample, $entry);
+                    if ($hit) {
+                        $errors[] = "\"from\" cannot end in {$suffix}.";
+                    }
+                } elseif (\Station0\Plugin\Plugins::isReserved($sample, $entry)) {
+                    $errors[] = "\"from\" cannot be under " . rtrim($entry, '/') . '.';
                 }
             }
         }

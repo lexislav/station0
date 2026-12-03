@@ -361,6 +361,21 @@ prefers it (`Accept: text/markdown`, answered with `Vary: Accept`):
   > — {{ block.author }}
   ```
 
+- Page fields: an optional `<template>.markdown.twig` beside the page
+  template (`product.markdown.twig` next to `product.twig`) lays out the
+  body below the header, with `page`, `fields` (typed, images as `/media`
+  URLs) and `content` (the body as Markdown). Without it, a fields-only
+  page has just the header.
+
+  ```twig
+  {# site/templates/product.markdown.twig #}
+  Price: {{ fields.price }} CZK
+
+  ![{{ page.title }}]({{ fields.photo }})
+
+  {{ content }}
+  ```
+
 - Every link is absolute on `canonicalBase`: site paths in the page's
   language (prefix, translated slugs), `/media/…`, page-local file names
   (`price-list.pdf`, `team.jpg`). Code blocks are left as written.
@@ -375,7 +390,8 @@ prefers it (`Accept: text/markdown`, answered with `Vary: Accept`):
   and a `page.md` inside a page folder is never a page (`/about/page.md` →
   404). Content negotiation leaves out the admin, `/media`, `/thumb`, the
   sign-in routes, site actions, other plugins' paths and paths with a file
-  extension.
+  extension. The plugin reserves `/llms.txt`, `/llms-full.txt` and `*.md`,
+  so the redirect manager refuses rules from them.
 - A page whose block fails to render (an exception in `template.twig` or
   `markdown.twig`) answers 500 as `.md`, and is logged and left out of
   `llms-full.txt`; the file itself never breaks.
@@ -401,9 +417,10 @@ versions exist per translation (`/en/about-us.md`; the folder slug
 'markdown' => true,   // .md versions, Accept negotiation, the head link
 ```
 
-`'llms' => false` turns off both files. The `intro` states plain facts
+`'llms' => false` turns off both files. The intro states plain facts
 (what, for whom, where, contact); it goes between the summary and the
-sections. All files are cached with the page cache (per visitor kind for
+sections. Editors write it on the home page ("AI readers (llms.txt)" in the
+page form, per language); the `intro` option is the fallback. All files are cached with the page cache (per visitor kind for
 `llms-full.txt` and `.md`, since blocks may list members-only pages) and
 rebuilt after any save, `cache:clear` or scheduled visibility change.
 

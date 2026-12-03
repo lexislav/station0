@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Plugins:** `reservePaths('*.md')` reserves every path with a file
+  suffix (`Plugins::isReserved()`); the redirect manager refuses such
+  sources, regex rules included. Content targets take an exact form,
+  `page:=/path` (that page only; `page:=/` = the home page).
+- **SEO plugin:** the `*.md` suffix is reserved; the llms.txt intro can be
+  written on the home page (field "AI readers (llms.txt)", per language;
+  `llms.intro` is the fallback); an optional `<template>.markdown.twig`
+  lays out page fields in a page's Markdown version. In Markdown, a line of
+  only `>` (a blank line inside a blockquote) is no longer collapsed as a
+  duplicate.
+
 ## [0.15.2] - 2026-12-03
 
 ### Added

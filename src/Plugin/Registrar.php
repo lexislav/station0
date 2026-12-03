@@ -335,12 +335,14 @@ final class Registrar
     /**
      * Public paths the plugin answers (`/robots.txt`, `/sitemap.xml`): other
      * plugins must not take them over — the redirects plugin refuses rules
-     * from them. A path also reserves everything below it.
+     * from them. A path also reserves everything below it; `*.md` reserves
+     * every path with that file suffix (Plugins::isReserved()).
      */
     public function reservePaths(string ...$paths): self
     {
         foreach ($paths as $path) {
-            if (!str_starts_with($path, '/') || str_starts_with($path, '//') || $path === '/') {
+            $suffix = (bool) preg_match('/^\*\.[A-Za-z0-9]{1,10}$/', $path);
+            if (!$suffix && (!str_starts_with($path, '/') || str_starts_with($path, '//') || $path === '/')) {
                 throw new \InvalidArgumentException("Invalid reserved path '{$path}'.");
             }
             $this->reservedPaths[] = $path;

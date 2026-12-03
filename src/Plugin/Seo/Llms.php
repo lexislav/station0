@@ -76,11 +76,10 @@ final class Llms
     {
         $first = $lang !== '' ? $lang : $this->languages->default();
         $out   = $this->preamble($first);
-        $intro = trim($this->seo->pick($this->o['intro'], $first));
-        if ($intro !== '' && ($home = $this->home($first)) !== null) {
-            $out[] = Markdown::demote($this->markdown->absolutize($intro, $home), 3);
-        } elseif ($intro !== '') {
-            $out[] = Markdown::demote($intro, 3);
+        $home  = $this->home($first);
+        $intro = $this->intro($first, $home);
+        if ($intro !== '') {
+            $out[] = Markdown::demote($home !== null ? $this->markdown->absolutize($intro, $home) : $intro, 3);
         }
 
         $codes = $lang !== '' || !$this->languages->enabled() ? [$lang] : $this->languages->codes();
@@ -117,6 +116,13 @@ final class Llms
             $out[] = '> ' . $summary;
         }
         return $out;
+    }
+
+    /** The intro: the home page's `Seo_llms_intro` field, else option `llms.intro`. */
+    private function intro(string $lang, ?Page $home): string
+    {
+        $own = $home !== null ? trim((string) ($this->seo->values($home)['llms_intro'] ?? '')) : '';
+        return $own !== '' ? $own : trim($this->seo->pick($this->o['intro'], $lang));
     }
 
     /** `- [Title](url): description` — the description only when one was written for the page. */
