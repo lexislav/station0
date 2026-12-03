@@ -40,6 +40,7 @@ use Station0\Middleware\RoleMiddleware;
 use Station0\Middleware\VisitorMiddleware;
 use Station0\Plugin\Migrations;
 use Station0\Plugin\Plugins;
+use Station0\Plugin\PluginFields;
 use Station0\Plugin\TwigExtension as PluginTwigExtension;
 use Station0\Service\AccessPolicy;
 use Station0\Service\ActionContext;
@@ -108,6 +109,15 @@ final class Bootstrap
 
         $app->addRoutingMiddleware();
         $app->add(TwigMiddleware::createFromContainer($app, Twig::class));
+        // The request for plugin head contributors (head_tags()), as the plugin
+        // middleware passes it on.
+        if ($container->get(Plugins::class)->all('head') !== []) {
+            $current = $container->get(\Station0\Support\CurrentRequest::class);
+            $app->add(function ($request, $handler) use ($current) {
+                $current->set($request);
+                return $handler->handle($request);
+            });
+        }
         self::addPluginMiddleware($app);
         $app->add(new \Station0\Middleware\CsrfTwigGlobalMiddleware(
             $container->get(Guard::class),
@@ -189,6 +199,7 @@ final class Bootstrap
         $container->set('roles', $roles);
         $container->set('station0Root', $station0Root);
         $container->set(Plugins::class, $plugins);
+        $container->set(\Station0\Support\CurrentRequest::class, fn () => new \Station0\Support\CurrentRequest());
 
         // Admin UI translations — set 'admin_locale' in site/config.php ('en' default).
         // Missing keys always fall back to the English base. Shared by Twig (as the
@@ -249,6 +260,7 @@ final class Bootstrap
                 fn (): array => ($c->get('admin.user'))(),
                 $config['adminPath'],
                 $c->get(Logger::class),
+                fn () => $c->get(\Station0\Support\CurrentRequest::class)->get(),
             ));
             $twig->getEnvironment()->addGlobal('app', [
                 'name'          => $config['name'],
@@ -550,8 +562,13 @@ final class Bootstrap
             $config['paths']['templates'],
             $c->get(Logger::class),
             $c->get(Languages::class),
-            // `translate: false` page fields; resolved on use (TemplateBlocks needs Twig).
-            fn (string $template): array => $c->get(TemplateBlocks::class)->sharedFields($template),
+            // `translate: false` page fields (template + plugin); resolved on use (TemplateBlocks needs Twig).
+            $plugins->all('pageFields') === []
+                ? fn (string $template): array => $c->get(TemplateBlocks::class)->sharedFields($template)
+                : fn (string $template): array => [
+                    ...$c->get(TemplateBlocks::class)->sharedFields($template),
+                    ...$c->get(PluginFields::class)->sharedKeys(),
+                ],
             self::blockFields($c),
         ));
 
@@ -567,6 +584,13 @@ final class Bootstrap
             $c->get(BlockRegistry::class),
         ));
 
+        // Plugin page fields (Registrar::pageFields()), saved with the page.
+        $container->set(PluginFields::class, fn ($c) => new PluginFields(
+            $plugins,
+            $c->get(PageFields::class),
+            $c->get(MediaService::class),
+            fn (string $role): bool => ($c->get('admin.can'))($role),
+        ));
         $container->set(PageFields::class, fn ($c) => new PageFields(
             $c->get(TemplateBlocks::class),
             $c->get(MediaService::class),
@@ -769,6 +793,7 @@ final class Bootstrap
             $c->get(Events::class),
             $c->get(NavGroups::class),
             $c->get(Languages::class),
+            $plugins->all('pageFields') === [] ? null : $c->get(PluginFields::class),
         ));
 
         $container->set(UserController::class, fn ($c) => new UserController(

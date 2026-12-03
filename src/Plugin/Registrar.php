@@ -58,6 +58,12 @@ final class Registrar
     private array $migrations = [];
     /** @var array<string, array<string, string>> locale ⇒ key ⇒ text */
     private array $translations = [];
+    /** @var list<callable> */
+    private array $head = [];
+    /** @var list<array{target: string, id: string, label: string, fields: list<array<string, mixed>>, role: ?string}> */
+    private array $pageFields = [];
+    /** @var list<string> */
+    private array $reservedPaths = [];
 
     public function __construct(
         private readonly Plugin $plugin,
@@ -265,6 +271,83 @@ final class Registrar
         return $this;
     }
 
+    /**
+     * Markup for the public page `<head>`: the core Twig function
+     * `head_tags()` (always defined, '' without contributors) joins every
+     * contributor's output in plugin order. $fn(array $context): ?string gets
+     * `page` (?Page), `fields`, `status` (200, or 404 / 410 on error pages),
+     * `preview`, `path` (request path), `lang`, `request` (?ServerRequest) and
+     * `vars` (the calling template's whole context). Return HTML — escape
+     * every value; a throwing contributor is logged and left out.
+     */
+    public function head(callable $fn): self
+    {
+        $this->head[] = $fn;
+        return $this;
+    }
+
+    /**
+     * A section of fields inside the page edit form, saved with the page.
+     * $schema is dict-form like a template's `fields:` (same types, `translate:
+     * false` = shared by all languages). Values live in front matter under the
+     * plugin's prefix: field `description` of plugin `seo` ⇒ `Seo_description`
+     * (PluginFields::prefix()); read them with PluginFields::values().
+     * $target: `page`, `page:/path` (subtree), `page@template`; a new page
+     * only matches `page` and `page@template`. $role: who sees and saves
+     * the section (null = every admin user).
+     */
+    public function pageFields(string $target, string $id, string $label, array $schema, ?string $role = null): self
+    {
+        $this->assertTarget($target);
+        if (!str_starts_with($target, 'page')) {
+            throw new \InvalidArgumentException("Plugin fields target pages only (got '{$target}').");
+        }
+        if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/', $id)) {
+            throw new \InvalidArgumentException("Invalid field section id '{$id}'.");
+        }
+        $fields = \Station0\Support\FieldSchema::normalize($schema);
+        $taken  = [];
+        foreach ($this->pageFields as $section) {
+            if ($section['id'] === $id) {
+                throw new \InvalidArgumentException("Duplicate field section id '{$id}'.");
+            }
+            foreach ($section['fields'] as $f) {
+                $taken[strtolower((string) $f['name'])] = true;
+            }
+        }
+        foreach ($fields as $field) {
+            $name = (string) $field['name'];
+            if (!preg_match('/^[A-Za-z][A-Za-z0-9_]*$/', $name)) {
+                throw new \InvalidArgumentException("Invalid field name '{$name}' in section '{$id}'.");
+            }
+            if (isset($taken[strtolower($name)])) {
+                throw new \InvalidArgumentException("Duplicate field name '{$name}' (field names are case-insensitive).");
+            }
+            $taken[strtolower($name)] = true;
+        }
+        if ($fields === []) {
+            throw new \InvalidArgumentException("Field section '{$id}' has no fields.");
+        }
+        $this->pageFields[] = ['target' => $target, 'id' => $id, 'label' => $label, 'fields' => $fields, 'role' => $role];
+        return $this;
+    }
+
+    /**
+     * Public paths the plugin answers (`/robots.txt`, `/sitemap.xml`): other
+     * plugins must not take them over — the redirects plugin refuses rules
+     * from them. A path also reserves everything below it.
+     */
+    public function reservePaths(string ...$paths): self
+    {
+        foreach ($paths as $path) {
+            if (!str_starts_with($path, '/') || str_starts_with($path, '//') || $path === '/') {
+                throw new \InvalidArgumentException("Invalid reserved path '{$path}'.");
+            }
+            $this->reservedPaths[] = $path;
+        }
+        return $this;
+    }
+
     // ── Runtime ──────────────────────────────────────────────────────────
 
     /** A container entry — only from runtime callbacks, not from register(). */
@@ -307,6 +390,9 @@ final class Registrar
             'commands'      => $this->commands,
             'migrations'    => $this->migrations,
             'translations'  => $this->translations,
+            'head'          => $this->head,
+            'pageFields'    => $this->pageFields,
+            'reservedPaths' => $this->reservedPaths,
         ];
     }
 

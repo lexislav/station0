@@ -1,6 +1,6 @@
 ---
 title: SEO & AI-visibility plugin (`seo`) — meta, sitemap, robots, JSON-LD, llms.txt
-status: open
+status: in-progress
 priority: medium
 area: plugin
 created: 2026-10-27
@@ -77,6 +77,13 @@ Already in core, keep it there: `Metatitle` (keep it working; the plugin
 reads it), status codes and visibility, preview `noindex`, `AccessPolicy`.
 
 ### Core prerequisites (own PR, before the plugin)
+
+**Done (branch `feat/plugin-core-seo`):** `Registrar::head()` + core
+`head_tags()`, `Registrar::pageFields()` (`PluginFields`, pages only — no
+collection items yet), `Registrar::reservePaths()` (redirects refuse those
+sources). Documented in `docs/plugins.md`. Still to do in the skeleton:
+`{{ head_tags() }}` in `layout.twig` once this is released. The plugin
+phases below are next.
 
 1. **Head slot** — `Registrar::head(callable $fn)` →
    `fn(array $context): string` (context: `page`, `fields`, `visitor`,

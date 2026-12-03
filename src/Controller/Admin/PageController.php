@@ -10,6 +10,7 @@ use Slim\Csrf\Guard;
 use Slim\Views\Twig;
 use Station0\Service\BlockRegistry;
 use Station0\Service\ContentRepository;
+use Station0\Plugin\PluginFields;
 use Station0\Service\FieldOptions;
 use Station0\Service\FileCache;
 use Station0\Service\Languages;
@@ -43,6 +44,7 @@ final class PageController
         private readonly ?Events $events = null,
         private readonly ?NavGroups $groups = null,
         private readonly ?Languages $languages = null,
+        private readonly ?PluginFields $pluginFields = null,
     ) {}
 
     // ─── Languages ───
@@ -444,6 +446,7 @@ final class PageController
             );
             $this->applyVisibility($draft, $visibility);
             $this->pageFields->apply($draft, $this->postedFields($data));
+            $this->pluginFields?->apply($draft, $this->postedFields($data));
             return $this->twig->render($response->withStatus(422), '@admin/pages/edit.twig', [
                 'mode'               => 'new',
                 'page'               => $draft,
@@ -489,6 +492,7 @@ final class PageController
         );
         $this->applyVisibility($page, $visibility);
         $this->pageFields->apply($page, $this->postedFields($data));
+        $this->pluginFields?->apply($page, $this->postedFields($data));
 
         $this->content->save($page, $filePath);
         $this->cache->flush();
@@ -519,7 +523,11 @@ final class PageController
             $page->title     = $default->title;
             $page->metatitle = $default->metatitle;
             $page->body      = $default->body;
-            foreach ($this->translatableFields($page->template) as $field) {
+            $copied = [
+                ...$this->translatableFields($page->template),
+                ...($this->pluginFields?->definitionsFor($page, true) ?? []),
+            ];
+            foreach ($copied as $field) {
                 $key = strtolower((string) $field['name']);
                 if (array_key_exists($key, $default->extra)) {
                     $page->extra[$key] = $default->extra[$key];
@@ -601,6 +609,7 @@ final class PageController
             $page->allowedChildTemplates = $this->parseTemplateList((string) $data['allowed_child_templates']);
         }
         $this->pageFields->apply($page, $this->postedFields($data));
+        $this->pluginFields?->apply($page, $this->postedFields($data));
 
         // PublishedAt is the display date; PublishAt / ExpireAt schedule.
         $page->publishedAt = Visibility::normalizeInput((string) ($data['published_at'] ?? ''));
@@ -662,6 +671,7 @@ final class PageController
         $page->body      = (string) ($data['body'] ?? $page->body);
         $page->metatitle = trim((string) ($data['metatitle'] ?? '')) ?: null;
         $this->pageFields->apply($page, $this->postedFields($data), $this->translatableFields($page->template));
+        $this->pluginFields?->apply($page, $this->postedFields($data), true);
         $page->publishedAt = Visibility::normalizeInput((string) ($data['published_at'] ?? ''));
 
         $visibility = Visibility::fromForm($data, $page->status);
@@ -826,7 +836,29 @@ final class PageController
             'builder'       => $this->templateBlocks->builderEnabled($page->template),
             'pageFields'    => $this->fieldOptions->resolveFields($fields),
             'fieldValues'   => $this->pageFields->values($page, $fields),
+            'pluginFieldSections' => $this->pluginFieldSections($page, $lang !== null),
         ];
+    }
+
+    /**
+     * Plugin field sections (Registrar::pageFields()) for the form, with
+     * resolved select options and the current values.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function pluginFieldSections(Page $page, bool $translation): array
+    {
+        if ($this->pluginFields === null) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->pluginFields->sectionsFor($page, $translation) as $section) {
+            $out[] = $section + [
+                'values' => $this->pageFields->values($page, $section['fields']),
+            ];
+            $out[array_key_last($out)]['fields'] = $this->fieldOptions->resolveFields($section['fields']);
+        }
+        return $out;
     }
 
     /**

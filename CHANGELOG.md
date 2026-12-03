@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-03
+
+### Added
+- **Plugin head slot.** `{{ head_tags() }}` is a core Twig function for the
+  site layout's `<head>`: it prints what plugins contribute with
+  `Registrar::head()` (title, meta and link tags, JSON-LD …) and nothing
+  without them, so a layout keeps compiling when a plugin is turned off.
+  Contributors get the page, its fields, the status (404 / 410 pages too),
+  the request and the template context.
+- **Plugin page fields.** `Registrar::pageFields()` adds a section of fields
+  to the page edit form, saved with the page in front matter under the
+  plugin's prefix (`Seo_description`). Same field types as template page
+  fields, per-language editing with `translate: false` for shared values,
+  role-limited sections. Read them with `PluginFields::values()` /
+  `resolved()`.
+- **Reserved plugin paths.** `Registrar::reservePaths()` declares the public
+  paths a plugin answers (`/robots.txt`); the redirect manager refuses rules
+  from them.
+
 ## [0.13.0] - 2026-11-30
 
 ### Added
@@ -617,6 +636,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.14.0]: https://github.com/lexislav/station0/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/lexislav/station0/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/lexislav/station0/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/lexislav/station0/compare/v0.11.0...v0.11.1
