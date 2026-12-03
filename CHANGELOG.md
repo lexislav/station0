@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.7] - 2026-12-03
+
 ### Added
 - **Edit conflict guard.** Saving a page or a collection item that someone
   else changed since the form was opened — another editor, a site task, an
@@ -803,6 +805,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.15.7]: https://github.com/lexislav/station0/compare/v0.15.6...v0.15.7
 [0.15.6]: https://github.com/lexislav/station0/compare/v0.15.5...v0.15.6
 [0.15.5]: https://github.com/lexislav/station0/compare/v0.15.4...v0.15.5
 [0.15.4]: https://github.com/lexislav/station0/compare/v0.15.3...v0.15.4
