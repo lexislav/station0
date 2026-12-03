@@ -43,12 +43,13 @@ without them.**
 
 **Name: open.** The scope is wider than classic SEO (social cards, AI
 crawlers, llms.txt), so "Discoverability" was proposed (2026-12-03), and then
-`beacon`. Whatever is chosen, decide the front-matter key prefix with it.
+`reach`. Whatever is chosen, decide the front-matter key prefix with it.
 `Seo_` is short and self-explanatory to editors, so the prefix can stay `Seo_`
 even if the plugin gets another name. `seo` stays the working name in this
-file. Note on `beacon`: "web beacon" is the common term for a tracking pixel,
-and `navigator.sendBeacon()` is the analytics API, so the name reads as
-tracking to developers. Mention it in the docs if `beacon` is chosen.
+file. Note on `reach`: it names the outcome (search, social and AI can reach
+the site). In marketing, though, "reach" is an audience metric, so some users
+may expect analytics in the plugin. Analytics is out of scope (see 5); say so
+in one line in the docs if `reach` is chosen.
 
 Why not full core integration:
 
