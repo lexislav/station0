@@ -85,7 +85,8 @@ Global, outermost first (Slim runs the last-added first):
    folder path (`ContentRepository::resolvePublicPath()`),
    `Languages::setCurrent()`, refreshes the `lang` / `languages` Twig
    globals, request attributes `station0.lang` / `station0.langPrefix` /
-   `station0.publicPath` (unprefixed path as requested); with
+   `station0.publicPath` (unprefixed path as requested), `station0.requestPath`
+   (raw path, `Support\RequestPath::raw()` keeps a leading `//`); with
    `languageDetect` a 302 from `/` to the best `Accept-Language` match
    (`detect()`, `Languages::negotiate()`; not for same-host Referers)
 4. `Guard` (CSRF — every POST/PUT/PATCH/DELETE, public routes included)
@@ -260,13 +261,13 @@ two or more; first = default, no prefix; others under `/{code}`.
 - **Translated slugs:** `Slug:` in a translation (not merged into `extra`)
   → `Page::$translatedSlug`; `Page::$publicPath` = parent's publicPath +
   translated-or-folder slug (= `urlPath` in the default language).
+  Prefix matched case-insensitively (`Languages::split()`).
   `resolvePublicPath()` (public → folder, segment by segment, `slugMap()`
   per dir + lang in the shared `$slugMaps`, cleared on every write),
   `publicPathOf()` (folder → public, per segment, so untranslated pages
   and non-page paths keep their ancestors' slugs), `translatedSlugAvailable()` (admin
   422 `lang_slug_taken`). `PageController` 301s a live page asked by a
-  non-canonical public path (`station0.publicPath` ≠ `publicPath`, prefixed
-  languages only). `url()` / `translations()` / `localize()` map folder
+  non-canonical URL (folder slug, case, slash — see "Public URLs"). `url()` / `translations()` / `localize()` map folder
   paths to public ones; `url()` and `localize()` share
   `LanguageMiddleware::localizeTo()` (external, relative, prefixed, admin,
   `/media`, `/thumb` left alone). `page.saved` from a translation carries
@@ -339,6 +340,20 @@ two or more; first = default, no prefix; others under `/{code}`.
   an upload name. `VisibilityHorizon` and `collections:retitle` walk every
   language.
 - **Tests:** `tests/Multilingual/` (`TestSite::configure()` sets config).
+
+## Public URLs (one URL per page)
+
+Reference: `docs/routing.md`. `PageController::renderPage()`, GET/HEAD only:
+`findCaseless()` tries the lower-cased public path first
+(`resolvePublicPath()` + `find()`), then the routed path; after the
+live / preview check, `canonicalPath()` (prefix + `publicPath`, `/en` for a
+prefixed home) is compared with the decoded raw request path
+(`station0.requestPath` or `RequestPath::raw()` — Slim's `getPath()` drops a
+leading `//`) → one 301, query kept. Covers trailing slash, case, `//`,
+language prefix case and folder slugs. Non-page routes (media, thumb, admin,
+actions, loginPath, plugin routes) never reach it; missing / hidden pages
+are not redirected; `.html` / `index.php` = 404. Host / scheme = web server.
+Tests: `tests/Routing/CanonicalUrlAppTest.php`.
 
 ## Page visibility
 

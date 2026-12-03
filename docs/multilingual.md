@@ -124,7 +124,9 @@ page is `/en/about-us`. A translation without `Slug:` uses the folder name.
   `LanguageMiddleware` resolves `/en/about-us` to `/o-nas` before routing,
   so routes, access rules and actions see the folder path.
 - **The folder slug redirects.** `/en/o-nas` answers `301` → `/en/about-us`
-  (query kept), so links made before the slug was set keep working. Pages
+  (query kept), so links made before the slug was set keep working. It is
+  the same single hop that fixes case, trailing slashes and `//`
+  (`/EN/O-Nas/` → `/en/about-us`, see [routing.md](routing.md)). Pages
   that are not live are not redirected: they return 404, so a hidden page
   doesn't reveal its slug.
 - The default language has no translated slugs: its URLs are folder paths.

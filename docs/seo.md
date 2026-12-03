@@ -51,7 +51,9 @@ On a page (`head_tags()`):
 - `<meta name="robots">`: `index`/`noindex`, `follow`/`nofollow`, plus
   `noarchive`, `nosnippet`, `noimageindex` when set, and
   `max-image-preview:large` on indexable pages.
-- `<link rel="canonical">`: always absolute on `canonicalBase`.
+- `<link rel="canonical">`: always absolute on `canonicalBase`. Core
+  already 301s other forms of a page's path (case, trailing slash, `//`,
+  folder slug) to it, see [routing.md](routing.md).
 - `hreflang` alternates (+ `x-default`) on multilingual sites.
 - Open Graph: `og:type` (`article` for `articleTemplates`, with
   `article:published_time` / `modified_time`), `og:site_name`, `og:title`,

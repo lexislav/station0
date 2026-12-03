@@ -143,7 +143,8 @@ final class TranslatedSlugsTest extends TestCase
         $app = $this->app();
         self::assertStringContainsString('<h1>O nás</h1>', (string) $this->get($app, '/o-nas')->getBody());
         self::assertSame(404, $this->get($this->reboot(null), '/about-us')->getStatusCode());
-        self::assertSame(200, $this->get($this->reboot(null), '/o-nas/')->getStatusCode(), 'no canonical redirect in the default language');
+        $slash = $this->get($this->reboot(null), '/o-nas/');
+        self::assertSame([301, '/o-nas'], [$slash->getStatusCode(), $slash->getHeaderLine('Location')], 'trailing slash: canonical URL, no prefix');
     }
 
     public function testFolderSlugRedirectsToTheTranslatedOne(): void
@@ -154,7 +155,8 @@ final class TranslatedSlugsTest extends TestCase
         self::assertSame('/en/about-us?ref=x', $res->getHeaderLine('Location'));
         self::assertSame('/en/about-us/team', $this->get($this->reboot(null), '/en/o-nas/tym')->getHeaderLine('Location'));
         self::assertSame('/en/about-us/team', $this->get($this->reboot(null), '/en/about-us/tym')->getHeaderLine('Location'));
-        self::assertSame(200, $this->get($this->reboot(null), '/en/about-us/')->getStatusCode(), 'a trailing slash is not a different path');
+        self::assertSame('/en/about-us', $this->get($this->reboot(null), '/en/about-us/')->getHeaderLine('Location'), 'trailing slash');
+        self::assertSame('/en/about-us/team?a=1', $this->get($this->reboot(null), '/EN/O-NAS/Tym/?a=1')->getHeaderLine('Location'), 'one hop for everything');
     }
 
     public function testNonLivePageIsNotRedirected(): void

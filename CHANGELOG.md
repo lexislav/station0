@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.4] - 2026-12-03
+
+### Changed
+- **One URL per public page.** A `GET` / `HEAD` page request whose path is
+  not the page's canonical form answers a single `301` to it, query kept:
+  no trailing slash (except `/`), lower-case slugs (`/GUIDE` → `/guide`,
+  tried lower-cased first on every filesystem), no `//`, and on
+  multilingual sites the lower-case language prefix plus translated slug
+  (`/EN/O-Nas/` → `/en/about-us`, merged with the folder-slug redirect;
+  `/en/` → `/en`). Missing and hidden pages stay 404 / 410; `/media`,
+  `/thumb`, the admin, site actions, member sign-in routes and plugin
+  routes are untouched; `POST` is never redirected. `/page.html` and
+  `/index.php` stay 404 (no aliases). New `docs/routing.md`, with example
+  nginx / Apache rules for host and HTTPS.
+- `Languages::split()` matches the language prefix case-insensitively.
+  `LanguageMiddleware` sets `station0.requestPath` (the raw request path).
+
+### Upgrade notes
+- Links with a trailing slash or capitals now cost a redirect; templates
+  that build URLs with `url(page)` are already canonical.
+
 ## [0.15.3] - 2026-12-03
 
 ### Added
@@ -715,6 +736,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.15.4]: https://github.com/lexislav/station0/compare/v0.15.3...v0.15.4
 [0.15.3]: https://github.com/lexislav/station0/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/lexislav/station0/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/lexislav/station0/compare/v0.15.0...v0.15.1

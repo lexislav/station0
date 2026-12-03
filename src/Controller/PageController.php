@@ -54,7 +54,8 @@ final class PageController
 
     private function renderPage(Request $request, Response $response, string $urlPath): Response
     {
-        $page = $this->content->find($urlPath);
+        $read = in_array($request->getMethod(), ['GET', 'HEAD'], true);
+        $page = ($read ? $this->findCaseless($request) : null) ?? $this->content->find($urlPath);
 
         if ($page === null) {
             return $this->notFound($request, $response, $urlPath, 404);
@@ -67,17 +68,20 @@ final class PageController
             return $this->notFound($request, $response, $urlPath, $page->httpStatus());
         }
 
-        // Asked by a folder slug that has a translated one (`/en/o-nas`):
-        // the page's URL in this language is its public path.
-        $asked = $request->getAttribute(\Station0\Middleware\LanguageMiddleware::ATTR_PUBLIC_PATH);
-        $prefix = (string) $request->getAttribute(\Station0\Middleware\LanguageMiddleware::ATTR_PREFIX, '');
-        if ($prefix !== '' && is_string($asked) && $page->publicPath !== ''
-            && (rtrim($asked, '/') ?: '/') !== $page->publicPath
-            && in_array($request->getMethod(), ['GET', 'HEAD'], true)) {
-            $query  = $request->getUri()->getQuery();
-            $target = ($page->publicPath === '/' && $prefix !== '' ? $prefix : $prefix . $page->publicPath)
-                . ($query !== '' ? '?' . $query : '');
-            return $response->withStatus(301)->withHeader('Location', $target);
+        // One URL per page: anything else that found it (`/guide/`, `/GUIDE`,
+        // `//guide`, `/EN/About/`, a folder slug with a translated one) gets a
+        // single 301 to the canonical URL, query kept.
+        if ($read) {
+            $canonical = $this->canonicalPath($request, $page);
+            $asked     = (string) ($request->getAttribute(\Station0\Middleware\LanguageMiddleware::ATTR_REQUEST_PATH)
+                ?? \Station0\Support\RequestPath::raw($request->getUri()));
+            if (rawurldecode($asked) !== $canonical) {
+                $query = $request->getUri()->getQuery();
+                return $response->withStatus(301)->withHeader(
+                    'Location',
+                    implode('/', array_map('rawurlencode', explode('/', $canonical))) . ($query !== '' ? '?' . $query : ''),
+                );
+            }
         }
 
         $html     = $this->renderer->render($page, $this->content->mtime($page->urlPath));
@@ -103,6 +107,38 @@ final class PageController
 
         $response->getBody()->write($out);
         return $response;
+    }
+
+    /**
+     * The page a path with upper-case letters means once lower-cased, so
+     * `/GUIDE` finds `/guide` on any filesystem (slugs are stored lower-case;
+     * on a case-insensitive one the exact lookup would "find" `/GUIDE`
+     * itself). Null when the path has none or nothing answers — the exact
+     * lookup then runs, which still serves a hand-made `About` folder on
+     * a case-sensitive filesystem.
+     */
+    private function findCaseless(Request $request): ?Page
+    {
+        $asked = $request->getAttribute(\Station0\Middleware\LanguageMiddleware::ATTR_PUBLIC_PATH)
+            ?? rawurldecode($request->getUri()->getPath());
+        $lower = mb_strtolower((string) $asked);
+        if ($lower === $asked) {
+            return null;
+        }
+        $folder = $this->content->resolvePublicPath($lower);
+        return $folder !== null ? $this->content->find($folder) : null;
+    }
+
+    /**
+     * The page's URL as a decoded path: language prefix + public path (with
+     * translated slugs), no trailing slash, `/` for the home page (`/en` in
+     * a prefixed language).
+     */
+    private function canonicalPath(Request $request, Page $page): string
+    {
+        $prefix = (string) $request->getAttribute(\Station0\Middleware\LanguageMiddleware::ATTR_PREFIX, '');
+        $path   = $page->publicPath !== '' ? $page->publicPath : $page->urlPath;
+        return $prefix === '' ? $path : ($path === '/' ? $prefix : $prefix . $path);
     }
 
     /**
