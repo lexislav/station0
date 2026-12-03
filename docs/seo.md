@@ -484,6 +484,80 @@ blocked at the web server.
 A physical `public/robots.txt` is served by the web server before PHP runs
 and hides the generated one — delete it when the plugin is on.
 
+## IndexNow
+
+[IndexNow](https://www.indexnow.org) tells Bing, Yandex, Seznam, Naver and
+the other participating engines right away that a URL changed, instead of
+waiting for their next crawl of the sitemap. It matters most for Czech sites
+(Seznam). Google does not take part; for Google the sitemap's `lastmod`
+stays the signal.
+
+```php
+'seo' => [
+    'canonicalBase' => 'https://example.com',
+    'indexnow'      => true,     // or ['endpoint' => …, 'batchSize' => …]
+],
+```
+
+**Key.** Env `INDEXNOW_KEY` (8–128 characters `a-z A-Z 0-9 -`), else a key
+generated once into `writable/indexnow.key` (like `thumbs.key`). The plugin
+serves it at `/{key}.txt`; only the real key answers, any other `*.txt` stays
+a 404. The path is reserved for the redirect manager. Keep the key the same
+on every server of one site (set the env, or deploy the file).
+
+**What is submitted.** Absolute URLs on `canonicalBase`:
+
+- `page.saved` / `page.moved`: every indexable translation of the page and
+  its parent listing page (the home page for a top-level page). After a
+  rename or move also the old URLs — of the page and of its subpages — and
+  the old parent; after a translated slug change (`previous_public_path`)
+  the translation's old URL.
+- `page.deleted` / `page.translation.deleted`: the URLs the page had just
+  before the delete (the plugin notes them when the delete request comes
+  in), so the engine sees the 404, plus the parent listing.
+- Scheduled publishing: core's `visibility.changed` event (a `PublishAt` /
+  `ExpireAt` passed, see [visibility.md](visibility.md)) submits the page
+  that went live, or the one that expired (judged just before its expiry),
+  plus its parent.
+
+`Resolver::indexable()` is the only rule, the same as for the head and the
+sitemap: drafts, scheduled / expired pages, pages under a hidden parent,
+members-only pages, `Seo_noindex` (also inherited through `Seo_subtree`),
+`noindexTemplates`, untranslated translations — none of them is ever
+submitted. Sort-only reorders and asset uploads fire no event; a share-image
+change is a page save.
+
+**Never from.** Nothing is sent while indexing is off (`indexing: false`,
+`STATION0_NOINDEX`), when `canonicalBase` is a local host (`localhost`,
+`127.0.0.1`, `::1`, private IP ranges, `*.local`, `*.test`, `*.localhost`)
+or when the key is not valid. So a staging copy with production's
+`canonicalBase` must keep `indexing: false`.
+
+**When.** Events only queue URLs (deduplicated). The queue is sent once, at
+the end of the request: under PHP-FPM after the response
+(`fastcgi_finish_request`), elsewhere in a shutdown function, so the editor
+waits at most `timeout` seconds. Up to `batchSize` URLs go in one POST. A
+failure never breaks the admin save; it is written to
+`writable/logs/indexnow.log` (and `app.log`). The log is cut to its newer
+half above `logLimit`.
+
+| `indexnow` option | Default | |
+|---|---|---|
+| `endpoint` | `https://api.indexnow.org/indexnow` | shared with every engine; or e.g. `https://search.seznam.cz/indexnow` |
+| `batchSize` | `10000` | URLs per POST (the protocol's maximum) |
+| `timeout` | `5` | seconds per POST |
+| `parents` | `true` | also the parent listing page |
+| `logLimit` | `256KB` | bytes, or a size such as `'1MB'` |
+
+```bash
+php vendor/bin/console seo:indexnow /blog/post /en/about-us   # those pages, every indexable translation
+php vendor/bin/console seo:indexnow --all                     # every URL of the sitemap
+php vendor/bin/console seo:indexnow --all --dry-run           # print, send nothing
+```
+
+After switching IndexNow on for an existing site, `seo:indexnow --all` once
+is enough; the engines also keep crawling the sitemap.
+
 ## Staging
 
 Set `'indexing' => false` (or env `STATION0_NOINDEX=1`) on staging and
@@ -526,6 +600,7 @@ production.
 | `workTranslation` | `false` | link language versions in the graph |
 | `markdown` | `true` | `/{path}.md`, `Accept: text/markdown`, the head link |
 | `llms` | `[]` | `/llms.txt` + `/llms-full.txt`: `summary`, `intro`, `sections`, `newestFirst`, `full`, `fullExclude`, `fullLimit`, `perLanguage`, `links`; `false` = off |
+| `indexnow` | `false` | `true` or `[endpoint, batchSize, timeout, parents, logLimit]`, see [IndexNow](#indexnow) |
 
 Share images: page-local JPEG and PNG files are cropped through the
 thumbnail service in their own format; WebP, GIF and SVG are skipped
@@ -538,8 +613,9 @@ Members-only media are never used.
 php vendor/bin/console seo:robots    # the effective robots.txt
 php vendor/bin/console seo:sitemap   # sitemap.xml
 php vendor/bin/console seo:llms      # llms.txt (--full: llms-full.txt, --lang=en: one language)
+php vendor/bin/console seo:indexnow [path…|--all] [--dry-run]   # submit to IndexNow
 ```
 
 ## Not yet
 
-IndexNow, the admin audit and previews are later phases (see `TODO/`).
+The admin audit and previews are later phases (see `TODO/`).

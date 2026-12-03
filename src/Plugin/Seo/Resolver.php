@@ -133,12 +133,13 @@ final class Resolver
     /**
      * May search engines index this page (in its language)? Live, translated,
      * public for anonymous visitors, not a noindex template, not switched off
-     * on the page or a parent, and indexing on site-wide.
+     * on the page or a parent, and indexing on site-wide. $now judges the
+     * publication state at another moment (IndexNow: just before an expiry).
      */
-    public function indexable(Page $page): bool
+    public function indexable(Page $page, ?int $now = null): bool
     {
         return $this->indexingEnabled()
-            && $page->isLive()
+            && $page->isLive($now)
             && $page->translated
             && !$this->access->pageRequiresMember($page->urlPath)
             && !in_array($page->template, $this->o['noindexTemplates'], true)

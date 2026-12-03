@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **IndexNow in the `seo` plugin** (`'indexnow' => true`, off by default).
+  Publishing, saving, renaming, moving and deleting a page tells Bing,
+  Yandex, Seznam, Naver … right away (`docs/seo.md`, "IndexNow"). Every
+  indexable translation of the page and its parent listing page are
+  submitted; after a rename or move also the old URLs (page and subpages),
+  after a delete the URLs the page had. Scheduled publishing and expiry
+  submit too. `Resolver::indexable()` is the only rule, so drafts,
+  members-only, noindex and untranslated pages are never sent.
+  - Key from env `INDEXNOW_KEY`, else generated into `writable/indexnow.key`;
+    served at `/{key}.txt` (only the real key answers).
+  - Sent once per request after the response, in batches; never from a
+    local `canonicalBase` host or while indexing is off. Failures never
+    break the save and go to `writable/logs/indexnow.log` (size-capped).
+  - Options `endpoint`, `batchSize`, `timeout`, `parents`, `logLimit`.
+    Console `seo:indexnow [path…|--all] [--dry-run]`.
+- **Event `visibility.changed`** from `VisibilityHorizon`: the pages and
+  collection items whose `PublishAt` / `ExpireAt` passed since the previous
+  scan, for plugins and site-task hooks (`docs/visibility.md`). The scan
+  time is kept in `writable/cache/.visibility-scanned`, which cache flushes
+  leave alone.
+- `Registrar::reservePaths()` accepts a closure for paths known only at
+  runtime. `Resolver::indexable()` takes an optional `$now`.
+
 ## [0.15.5] - 2026-12-03
 
 ### Changed

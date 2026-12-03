@@ -81,6 +81,16 @@ Every admin save flushes the cache as before. Public pages are sent with `max-ag
 schedule change at once (see [routing.md](routing.md#http-caching)). If yours is set to a fixed TTL instead, keep
 it shorter than your scheduling precision.
 
+### The `visibility.changed` event
+
+Each scan (after a passed horizon or a flush) also reports what changed state on its own since the previous scan:
+event `visibility.changed` with `pages` (`path`, `lang`, `transition` = `publish` / `expire`, `at`) and `items`
+(collection items, with `collection` and `slug`). Plugins listen with `$r->on('visibility.changed', …)` (the `seo`
+plugin's IndexNow does); site tasks can subscribe with `on: ['visibility.changed']`. The time of the previous scan is
+kept in `writable/cache/.visibility-scanned`, which cache flushes leave alone, so an admin save in between loses
+nothing. The first scan (no marker yet) reports nothing. It fires in the first request that checks the horizon after
+the moment — usually a public page view — so with no traffic it comes late, not never.
+
 ## Listing
 
 | Listing | URL | `child_pages()` | `nav_pages()` / `top_level_pages()` | `page(path)` |

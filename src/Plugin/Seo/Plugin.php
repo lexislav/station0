@@ -83,6 +83,8 @@ final class Plugin extends BasePlugin
             // AI readers: Markdown versions and llms.txt
             'markdown'          => true,                  // /{path}.md, Accept: text/markdown, <link rel="alternate" type="text/markdown">
             'llms'              => [],                    // /llms.txt + /llms-full.txt options (self::llms()); false = off
+            // IndexNow (Bing, Yandex, Seznam …): ping on publish / rename / move / delete
+            'indexnow'          => false,                 // true | [endpoint, batchSize, timeout, parents, logLimit] (self::indexnow())
         ];
     }
 
@@ -136,7 +138,45 @@ final class Plugin extends BasePlugin
             $config['faq'] = array_map('strval', $config['faq'] + ['block' => 'faq', 'items' => 'items', 'question' => 'question', 'answer' => 'answer']);
         }
         $config['llms'] = $config['llms'] === false ? false : self::llms($config['llms']);
+        $config['indexnow'] = self::indexnow($config['indexnow']);
         return $config;
+    }
+
+    /**
+     * The `indexnow` option: false (off), true (defaults) or an array —
+     * `endpoint` (an IndexNow URL, default api.indexnow.org, which shares with
+     * every participating engine), `batchSize` (URLs per POST, max 10,000),
+     * `timeout` (seconds), `parents` (also the parent listing page),
+     * `logLimit` (bytes of indexnow.log, or a size such as `256KB`).
+     *
+     * @return false|array{endpoint: string, batchSize: int, timeout: float, parents: bool, logLimit: int}
+     */
+    public static function indexnow(mixed $raw): false|array
+    {
+        if ($raw === false || $raw === null) {
+            return false;
+        }
+        if ($raw === true) {
+            $raw = [];
+        }
+        if (!is_array($raw)) {
+            throw new \InvalidArgumentException("seo: 'indexnow' must be true, false or an array");
+        }
+        $endpoint = trim((string) ($raw['endpoint'] ?? IndexNow::ENDPOINT));
+        if (!preg_match('#^https://[^/\s]+/\S*$#i', $endpoint)) {
+            throw new \InvalidArgumentException("seo: 'indexnow.endpoint' must be an https:// URL");
+        }
+        $limit = $raw['logLimit'] ?? 262144;
+        if (is_string($limit) && preg_match('/^\s*(\d+(?:\.\d+)?)\s*([km])i?b?\s*$/i', $limit, $m)) {
+            $limit = (int) ((float) $m[1] * (strtolower($m[2]) === 'k' ? 1024 : 1024 * 1024));
+        }
+        return [
+            'endpoint'  => $endpoint,
+            'batchSize' => max(1, min(10000, (int) ($raw['batchSize'] ?? 10000))),
+            'timeout'   => max(1.0, (float) ($raw['timeout'] ?? 5)),
+            'parents'   => (bool) ($raw['parents'] ?? true),
+            'logLimit'  => max(0, (int) $limit),
+        ];
     }
 
     /**
@@ -340,6 +380,24 @@ final class Plugin extends BasePlugin
             return new Robots($c->get(Resolver::class), [...$disallow, ...$options['disallow']], $access->mode() === AccessPolicy::MEMBERS);
         });
 
+        if ($options['indexnow'] !== false) {
+            $r->service(HttpClient::class, fn () => new StreamHttpClient());
+            $r->service(IndexNow::class, function (ContainerInterface $c) use ($options) {
+                $config = $c->get('config');
+                return new IndexNow(
+                    $options['indexnow'],
+                    $c->get(Resolver::class),
+                    $c->get(ContentRepository::class),
+                    $c->get(Languages::class),
+                    $c->get(AccessPolicy::class),
+                    $c->get(HttpClient::class),
+                    IndexNow::keyFor($config),
+                    $config['paths']['logs'] . '/indexnow.log',
+                    $c->has(\Monolog\Logger::class) ? $c->get(\Monolog\Logger::class) : null,
+                );
+            });
+        }
+
         // ── Page form ─────────────────────────────────────────────────────
         $r->pageFields('page', 'seo', 'seo_section', [
             'description'    => ['type' => 'textarea', 'label' => 'seo_field_description'],
@@ -455,6 +513,11 @@ final class Plugin extends BasePlugin
         }
         $r->reservePaths(...$reserved);
 
+        // ── IndexNow ──────────────────────────────────────────────────────
+        if ($options['indexnow'] !== false) {
+            $this->registerIndexNow($r, $text);
+        }
+
         // `Accept: text/markdown` on a page URL ⇒ its Markdown version.
         $r->middleware(
             function (ServerRequestInterface $request, $handler) use ($r): ResponseInterface {
@@ -509,6 +572,101 @@ final class Plugin extends BasePlugin
             'en' => require __DIR__ . '/lang/en.php',
             'cs' => require __DIR__ . '/lang/cs.php',
         ]);
+    }
+
+    /**
+     * IndexNow: the key file route, event listeners, the delete snapshot
+     * and `seo:indexnow`.
+     */
+    private function registerIndexNow(Registrar $r, \Closure $text): void
+    {
+        // `/{key}.txt` — only the real key answers; any other *.txt stays a 404.
+        $key = fn (): ?string => IndexNow::keyFor($r->get('config'));
+        $r->publicRoutes(function ($app) use ($key, $text) {
+            if (($k = $key()) !== null) {
+                $app->get('/' . $k . '.txt', fn ($request, $response) => $text($response, $k, 'text/plain; charset=utf-8'));
+            }
+        });
+        $r->reservePaths(fn () => ($k = $key()) === null ? null : '/' . $k . '.txt');
+
+        foreach (['page.saved', 'page.moved', 'page.deleted', 'page.translation.deleted', 'visibility.changed'] as $event) {
+            $r->on($event, fn (array $payload, string $name) => $r->get(IndexNow::class)->onEvent($payload, $name));
+        }
+
+        // A deleted page is gone when `page.deleted` fires: note its URLs first.
+        $r->middleware(function (ServerRequestInterface $request, $handler) use ($r): ResponseInterface {
+            if ($request->getMethod() === 'POST') {
+                $admin = rtrim((string) ($r->get('config')['adminPath'] ?? '/admin'), '/');
+                $path  = $request->getUri()->getPath();
+                if (preg_match('#^' . preg_quote($admin, '#') . '/pages/(.+)/delete$#', $path, $m)) {
+                    $page = rawurldecode($m[1]);
+                    $lang = (string) ($request->getQueryParams()['lang'] ?? '');
+                    $languages = $r->get(Languages::class);
+                    $lang = $languages->has($lang) && !$languages->isDefault($lang) ? $lang : null;
+                    $r->get(IndexNow::class)->snapshot($page === '~' ? '/' : '/' . ltrim($page, '/'), $lang);
+                }
+            }
+            return $handler->handle($request);
+        });
+
+        $r->command('seo:indexnow', function (array $args) use ($r): int {
+            $indexNow = $r->get(IndexNow::class);
+            $dryRun   = in_array('--dry-run', $args, true);
+            $paths    = array_values(array_filter($args, fn (string $a) => !str_starts_with($a, '--')));
+            if (in_array('--all', $args, true)) {
+                $urls = array_column($r->get(Sitemap::class)->entries(), 'loc');
+            } elseif ($paths !== []) {
+                $urls = self::indexNowUrls($r, $paths);
+            } else {
+                fwrite(STDERR, "Usage: seo:indexnow <path>… | --all [--dry-run]\n");
+                return 1;
+            }
+            if ($urls === []) {
+                fwrite(STDERR, "No indexable URLs.\n");
+                return 1;
+            }
+            $blocked = $indexNow->blocked();
+            if ($dryRun) {
+                echo implode("\n", $urls), "\n";
+                echo count($urls) . ' URL(s) would be submitted to ' . $r->get(Resolver::class)->option('indexnow')['endpoint']
+                    . ($blocked !== null ? " — but nothing is sent now: {$blocked}" : '') . ".\n";
+                return 0;
+            }
+            if ($blocked !== null) {
+                fwrite(STDERR, "Not submitted: {$blocked}.\n");
+                return 1;
+            }
+            $result = $indexNow->submit($urls);
+            echo "Submitted {$result['sent']} URL(s)" . ($result['failed'] ? ", {$result['failed']} failed (see writable/logs/indexnow.log)" : '') . ".\n";
+            return $result['failed'] > 0 ? 1 : 0;
+        }, 'Submit pages to IndexNow (<path>… | --all, --dry-run)');
+    }
+
+    /**
+     * Indexable URLs of the pages at $paths (folder or public paths, with or
+     * without a language prefix): every indexable translation.
+     *
+     * @param list<string> $paths
+     * @return list<string>
+     */
+    private static function indexNowUrls(Registrar $r, array $paths): array
+    {
+        $languages = $r->get(Languages::class);
+        $pages     = $r->get(ContentRepository::class);
+        $seo       = $r->get(Resolver::class);
+        $urls      = [];
+        foreach ($paths as $path) {
+            $path = '/' . trim((string) parse_url($path, PHP_URL_PATH), '/');
+            [$lang, $rest] = $languages->split($path);
+            $folder = $pages->in($lang)->resolvePublicPath($rest) ?? $rest;
+            foreach ($languages->enabled() ? $languages->codes() : [''] as $code) {
+                $page = $pages->in($code)->find($folder);
+                if ($page !== null && $seo->indexable($page)) {
+                    $urls[] = $seo->url($page);
+                }
+            }
+        }
+        return array_values(array_unique($urls));
     }
 
     /**

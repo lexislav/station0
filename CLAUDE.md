@@ -143,7 +143,7 @@ Route middleware:
 | `LanguageMiddleware` | `src/Middleware/LanguageMiddleware.php` | Strips the language prefix before routing, sets the current language + Twig globals |
 | `SiteStrings` | `src/Service/SiteStrings.php` | `t('key')` site strings from `site/lang/<lang>.yaml` (fallback default language) |
 | `Visibility` | `src/Support/Visibility.php` | Status / PublishAt / ExpireAt / Listing rules shared by pages and collection items: state, next transition, 404 vs 410, admin form input |
-| `VisibilityHorizon` | `src/Service/VisibilityHorizon.php` | Stores the next scheduled transition as a cache entry; flushes `FileCache` when it passes (checked once per request in `PageRenderer::render()`) |
+| `VisibilityHorizon` | `src/Service/VisibilityHorizon.php` | Stores the next scheduled transition as a cache entry; flushes `FileCache` when it passes (checked once per request in `PageRenderer::render()`); each scan dispatches `visibility.changed` for what passed since the previous scan (marker `cache/.visibility-scanned`, survives flushes) |
 | `FrontMatter` | `src/Support/FrontMatter.php` | Front-matter codec (pages + collection items); single-line values verbatim, YAML blocks for multi-line / arrays |
 | `FieldSchema` | `src/Support/FieldSchema.php` | `normalize()` dict-form schema fields → list form (`name`, `item` → `item_fields`) |
 | `UserRepository` | `src/Service/UserRepository.php` | Wrapper around Delight\Auth |
@@ -873,6 +873,7 @@ collection events. Fired by the admin controllers after the change is stored:
 | `page.deleted` | `path`, `title`, `template` |
 | `collection.item.saved` | `collection`, `slug`, `title`, `created`, `previous_slug` (renamed) |
 | `collection.item.deleted` | `collection`, `slug`, `title` |
+| `visibility.changed` | `pages` (`path`, `lang`, `transition` publish/expire, `at`), `items` (`collection`, `slug`, …) — from `VisibilityHorizon`, in the first request after a scheduled moment (public ones too); the first scan only sets the marker |
 
 Every payload has `event`. Hook runs use param defaults (a task with a
 required param without default is skipped, logged to `app.log`), source
@@ -973,7 +974,8 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   `ContentRepository`'s shared fields; pages only), `reservePaths`
   (`Plugins::reservedPaths()` → `Redirects\Plugin::reservedPrefixes()`;
   `*.ext` = suffix, `Plugins::isReserved()`, `Rules::validate()` checks a
-  regex's ending).
+  regex's ending; a Closure = paths known at runtime, resolved in
+  `Plugins::reservedPaths()`).
 - **Panels:** `@admin/_plugin_panels.twig` after the page / collection-item
   edit `<form>` (not inside — self-contained, act via the plugin's admin routes
   with `station0.post()`); `data(?entity, $user)` null ⇒ hidden; new entity ⇒
@@ -1052,6 +1054,21 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
   Intro: home-page field `Seo_llms_intro` (section `seo-llms`, target
   `page:=/`) else option `llms.intro`. `<template>.markdown.twig` (page,
   fields, content) replaces the body part.
+- **IndexNow** (option `indexnow`, off by default): `IndexNow` service —
+  key = env `INDEXNOW_KEY` else `writable/indexnow.key`
+  (`ThumbService::loadOrCreateKey()`), route `/{key}.txt` (exact path,
+  reserved via a closure). Listens to `page.saved` / `page.moved` (every
+  indexable translation + parent; after a rename / move old URLs of the page
+  and subpages, `previous_public_path`), `page.deleted` /
+  `page.translation.deleted` (URLs noted by a middleware on the admin delete
+  POST, `snapshot()`), `visibility.changed` (`Resolver::indexable($page,
+  $now)` — expiry judged at `at - 1`). Queue deduplicated, sent once per
+  request in a shutdown function (`fastcgi_finish_request`), `batchSize`
+  per POST through `HttpClient` (`StreamHttpClient`: curl / stream; tests
+  `set()` a fake in the container). `blocked()`: indexing off, local
+  `canonicalBase` host (`isLocalHost()`), no valid key. Never throws;
+  `writable/logs/indexnow.log`, cut to its newer half above `logLimit`.
+  Console `seo:indexnow [path…|--all] [--dry-run]`.
 - **Routes** (reserved): `/llms.txt`, `/llms-full.txt`, `*.md` (suffix form
   of `reservePaths()`, `Plugins::isReserved()`), `/robots.txt`, `/sitemap.xml` (runs
   `VisibilityHorizon::check()`), `/sitemap` → 301, `/.well-known/tdmrep.json`

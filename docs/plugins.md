@@ -166,7 +166,7 @@ Extend `Station0\Plugin\BasePlugin` for `defaults()`, `configure()` and
 | `translations(['en' => […], 'cs' => […]])` | merged into the admin's `t`. Core keys win, so prefix yours (`hello_…`) |
 | `head(fn (array $context): ?string)` | markup for the public `<head>`, printed by `{{ head_tags() }}` (see below) |
 | `pageFields(target, id, label, schema, role = null)` | a section of fields in the page edit form, saved with the page (see below) |
-| `reservePaths('/robots.txt', '*.md', …)` | public paths (or `*.ext` suffixes) the plugin answers. The redirect manager refuses rules from them |
+| `reservePaths('/robots.txt', '*.md', …)` | public paths (or `*.ext` suffixes) the plugin answers. The redirect manager refuses rules from them. A closure stands for paths known only at runtime (`fn () => '/' . $key . '.txt'`; it returns a path, a list or null) |
 
 `$r->adminUrl('/x')` returns `{adminPath}/{name}/x`.
 
@@ -358,6 +358,8 @@ everything. The event names and payloads are the ones task hooks use:
 | `page.saved` | `path`, `title`, `template`, `status`, `created`, `previous_path` (renamed) |
 | `page.moved` | `path`, `previous_path` |
 | `page.deleted` | `path`, `title`, `template`, `status` |
+| `page.translation.deleted` | `path`, `title`, `template`, `status`, `lang` |
+| `visibility.changed` | `pages` (list of `path`, `lang`, `transition` = `publish` / `expire`, `at`), `items` (`collection`, `slug`, `lang`, `transition`, `at`) — scheduled `PublishAt` / `ExpireAt` that passed; fired by `VisibilityHorizon` in the first request after the moment, public requests included |
 | `collection.item.saved` | `collection`, `slug`, `title`, `created`, `previous_slug` (renamed) |
 | `collection.item.deleted` | `collection`, `slug`, `title` |
 

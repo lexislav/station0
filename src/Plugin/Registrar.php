@@ -62,7 +62,7 @@ final class Registrar
     private array $head = [];
     /** @var list<array{target: string, id: string, label: string, fields: list<array<string, mixed>>, role: ?string}> */
     private array $pageFields = [];
-    /** @var list<string> */
+    /** @var list<string|\Closure> */
     private array $reservedPaths = [];
 
     public function __construct(
@@ -337,17 +337,29 @@ final class Registrar
      * plugins must not take them over — the redirects plugin refuses rules
      * from them. A path also reserves everything below it; `*.md` reserves
      * every path with that file suffix (Plugins::isReserved()).
+     *
+     * A Closure stands for paths known only at runtime (a key file, an env
+     * value): it is called when Plugins::reservedPaths() is asked and returns
+     * a path, a list of paths or null. Invalid paths it returns are skipped.
      */
-    public function reservePaths(string ...$paths): self
+    public function reservePaths(string|\Closure ...$paths): self
     {
         foreach ($paths as $path) {
-            $suffix = (bool) preg_match('/^\*\.[A-Za-z0-9]{1,10}$/', $path);
-            if (!$suffix && (!str_starts_with($path, '/') || str_starts_with($path, '//') || $path === '/')) {
+            if (!$path instanceof \Closure && !self::validReservedPath($path)) {
                 throw new \InvalidArgumentException("Invalid reserved path '{$path}'.");
             }
             $this->reservedPaths[] = $path;
         }
         return $this;
+    }
+
+    /** A `/path` (not `/` or `//…`) or a `*.ext` suffix. */
+    public static function validReservedPath(string $path): bool
+    {
+        if (preg_match('/^\*\.[A-Za-z0-9]{1,10}$/', $path)) {
+            return true;
+        }
+        return str_starts_with($path, '/') && !str_starts_with($path, '//') && $path !== '/';
     }
 
     // ── Runtime ──────────────────────────────────────────────────────────

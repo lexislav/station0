@@ -32,7 +32,10 @@ final class Plugins
     ];
 
     /** @param array<string, Registrar> $registrars keyed by plugin name, in config order */
-    private function __construct(private readonly array $registrars) {}
+    private function __construct(
+        private readonly array $registrars,
+        private readonly ?LoggerInterface $logger = null,
+    ) {}
 
     public static function none(): self
     {
@@ -90,7 +93,7 @@ final class Plugins
                 $logger?->error(sprintf("Plugin '%s' skipped: %s", is_string($key) ? $key : '?', $e->getMessage()));
             }
         }
-        return new self($registrars);
+        return new self($registrars, $logger);
     }
 
     /** Short name ⇒ bundled class (`redirects` ⇒ Station0\Plugin\Redirects\Plugin); anything else is a FQCN. */
@@ -260,7 +263,23 @@ final class Plugins
     /** Public paths the plugins declared with Registrar::reservePaths(). @return list<string> */
     public function reservedPaths(): array
     {
-        return array_values(array_unique(array_map(fn (array $e) => $e[1], $this->all('reservedPaths'))));
+        $out = [];
+        foreach ($this->all('reservedPaths') as [$name, $path]) {
+            if (!$path instanceof \Closure) {
+                $out[] = $path;
+                continue;
+            }
+            try {
+                foreach ((array) $path() as $p) {
+                    if (is_string($p) && Registrar::validReservedPath($p)) {
+                        $out[] = $p;
+                    }
+                }
+            } catch (\Throwable $e) {
+                $this->logger?->error("Plugin '{$name}': reserved paths failed: " . $e->getMessage());
+            }
+        }
+        return array_values(array_unique($out));
     }
 
     /**
