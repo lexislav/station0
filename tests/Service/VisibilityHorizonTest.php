@@ -9,6 +9,7 @@ use Station0\Service\CollectionRepository;
 use Station0\Service\ContentRepository;
 use Station0\Service\FileCache;
 use Station0\Service\VisibilityHorizon;
+use Station0\Support\Events;
 
 final class VisibilityHorizonTest extends TestCase
 {
@@ -90,5 +91,45 @@ final class VisibilityHorizonTest extends TestCase
         self::assertTrue($horizon->check());
         $cache->flush();                       // horizon entry gone…
         self::assertFalse($horizon->check());  // …but this request already checked
+    }
+
+    public function testScansReportWhatChangedSinceThePreviousScan(): void
+    {
+        $this->write('pages/a/page.txt', "PublishAt: 2026-10-10 10:00\n");
+        $this->write('pages/b/page.txt', "ExpireAt: 2026-10-10 11:00\n");
+        $this->write('pages/c/page.txt', "Status: draft\nPublishAt: 2026-10-10 10:30\n");
+        $this->write('collections/banners/x/item.txt', "PublishAt: 2026-10-10 10:15\n");
+        $cache  = new FileCache($this->root . '/cache');
+        $seen   = [];
+        $events = new Events();
+        $events->on('visibility.changed', function (array $payload) use (&$seen) { $seen[] = $payload; });
+        $make = fn () => new VisibilityHorizon(
+            $cache,
+            new ContentRepository($this->root . '/pages'),
+            new CollectionRepository($this->root . '/collections'),
+            null,
+            $this->root . '/cache/.visibility-scanned',
+            fn () => $events,
+        );
+
+        // First scan: only sets the marker.
+        self::assertTrue($make()->check(self::ts('2026-10-09 12:00')));
+        self::assertSame([], $seen);
+
+        // A flush in between (admin save) loses nothing: the marker survives it.
+        $cache->flush();
+        self::assertTrue($make()->check(self::ts('2026-10-10 12:00')));
+        self::assertCount(1, $seen);
+        self::assertSame([
+            ['path' => '/a', 'lang' => '', 'transition' => 'publish', 'at' => self::ts('2026-10-10 10:00')],
+            ['path' => '/b', 'lang' => '', 'transition' => 'expire', 'at' => self::ts('2026-10-10 11:00')],
+        ], $seen[0]['pages']);
+        self::assertSame('banners', $seen[0]['items'][0]['collection']);
+        self::assertSame('x', $seen[0]['items'][0]['slug']);
+
+        // Reported once.
+        $cache->flush();
+        self::assertTrue($make()->check(self::ts('2026-10-10 13:00')));
+        self::assertCount(1, $seen);
     }
 }

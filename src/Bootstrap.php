@@ -597,11 +597,15 @@ final class Bootstrap
             fn (): string => $c->get(Visitor::class)->isAuthenticated() ? 'signed-in' : 'anonymous',
         ));
 
+        // Its marker (time of the last scan) sits next to the cache entries but
+        // survives flushes; scans report `visibility.changed` (see the class).
         $container->set(VisibilityHorizon::class, fn ($c) => new VisibilityHorizon(
             $c->get(FileCache::class),
             $c->get(ContentRepository::class),
             $c->get(CollectionRepository::class),
             $c->get(Languages::class),
+            $config['paths']['cache'] . '/.visibility-scanned',
+            fn (): Events => $c->get(Events::class),
         ));
 
         $container->set(UserRepository::class, fn ($c) => new UserRepository(

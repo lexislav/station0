@@ -93,6 +93,21 @@ reviewable. Pick them up one at a time, as sites ask for them.
 - `noai` / `noimageai` meta as a best-effort extra of `ai.training: false`
   (not a standard — only if sites ask).
 
+**IndexNow** (left out of 0.15.6)
+
+- Scheduled publishing of a section (`PublishAt` on a parent with
+  `Cascade`) submits the section page and its parent, not the subpages that
+  go live with it.
+- No debounce across requests: every save of a page pings again. A short
+  "recently sent" memory (e.g. 10 minutes per URL) if engines complain.
+- No retry: a failed POST is only logged. A small retry queue (file) that
+  the next request or `seo:indexnow --retry` sends.
+- Outside PHP-FPM the POST runs in a shutdown function, so the connection of
+  the admin request stays open up to `timeout` seconds. Spawning a
+  `console` worker like `TaskLauncher` would avoid that.
+- A rename or move judges the old URLs by the page's indexability now (and
+  the old path's access rules), not by a snapshot like delete does.
+
 **Docs**
 
 - Say whether a `baseUrl` with a subpath is supported. Test it, or document
