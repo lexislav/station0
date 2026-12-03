@@ -118,6 +118,11 @@ state, the schedule or the hiding ancestor, and an edit link. The response is se
 `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`. Listings inside the preview stay public: only the
 page itself is previewed. Everyone else gets the 404 / 410.
 
+## URLs
+
+A live page answers on one URL only; `/guide/`, `/GUIDE` and `//guide`
+redirect `301` to `/guide`. See [routing.md](routing.md).
+
 ## Members-only pages
 
 Visibility decides whether a page is public **at all**; `Access:` decides **who** may see a live page. With

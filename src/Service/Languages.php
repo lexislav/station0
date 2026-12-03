@@ -154,15 +154,19 @@ final class Languages
 
     /**
      * Split a request path into [language, unprefixed path]. A path without a
-     * known non-default prefix belongs to the default language.
+     * known non-default prefix belongs to the default language. The prefix
+     * is matched case-insensitively (`/EN/about` is English; PageController
+     * then redirects to the canonical `/en/about`).
      *
      * @return array{string, string}
      */
     public function split(string $path): array
     {
-        if ($this->enabled() && preg_match('#^/([a-z]{2,3}(?:-[a-z0-9]{2,8})?)(/.*)?$#', $path, $m)
-            && $m[1] !== $this->default && isset($this->languages[$m[1]])) {
-            return [$m[1], ($m[2] ?? '') === '' ? '/' : $m[2]];
+        if ($this->enabled() && preg_match('#^/([a-z]{2,3}(?:-[a-z0-9]{2,8})?)(/.*)?$#i', $path, $m)) {
+            $code = strtolower($m[1]);
+            if ($code !== $this->default && isset($this->languages[$code])) {
+                return [$code, ($m[2] ?? '') === '' ? '/' : $m[2]];
+            }
         }
         return [$this->default(), $path];
     }

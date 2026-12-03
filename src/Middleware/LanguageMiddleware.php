@@ -33,6 +33,8 @@ final class LanguageMiddleware implements MiddlewareInterface
     public const ATTR_LOCALIZE = 'station0.localize';
     /** The unprefixed path as requested, before translated slugs were resolved. */
     public const ATTR_PUBLIC_PATH = 'station0.publicPath';
+    /** The raw request path, prefix included, before this middleware rewrote it (PageController's canonical check). */
+    public const ATTR_REQUEST_PATH = 'station0.requestPath';
 
     /**
      * A local path in the request's language: `/contact` → `/en/contact` on
@@ -91,9 +93,10 @@ final class LanguageMiddleware implements MiddlewareInterface
     {
         $uri  = $request->getUri();
         $path = $uri->getPath();
-        [$lang, $inner] = $this->languages->split($path);
+        // `//en//about` is still English; PageController 301s it to `/en/about`.
+        [$lang, $inner] = $this->languages->split((string) preg_replace('#/{2,}#', '/', $path));
 
-        if ($inner === $path || $this->unprefixable($inner)) {
+        if ($this->languages->isDefault($lang) || $this->unprefixable($inner)) {
             $lang  = $this->languages->default();
             $inner = $path;
         }
@@ -120,6 +123,7 @@ final class LanguageMiddleware implements MiddlewareInterface
             ->withAttribute(self::ATTR_LANG, $lang)
             ->withAttribute(self::ATTR_PREFIX, $this->languages->prefix($lang))
             ->withAttribute(self::ATTR_PUBLIC_PATH, rawurldecode($public))
+            ->withAttribute(self::ATTR_REQUEST_PATH, \Station0\Support\RequestPath::raw($uri))
             ->withAttribute(self::ATTR_LOCALIZE, fn (string $path): string => $this->localizePath($path, $lang)));
     }
 
