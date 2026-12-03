@@ -288,6 +288,11 @@ content file's modification time — never "now". No `priority` /
 and rebuilt after any save, `cache:clear` or scheduled visibility change.
 `/sitemap` redirects to it.
 
+Pages themselves answer crawlers' conditional requests: core sends
+`Last-Modified` and a `304` for anonymous page views (0.15.5, see
+[routing.md](routing.md#http-caching)). The plugin's own routes keep their
+`Cache-Control: public, max-age=3600`.
+
 ## llms.txt and Markdown
 
 For AI answer engines and agents, which read clean text better than themed

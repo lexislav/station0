@@ -71,6 +71,8 @@ use Station0\Service\UserRepository;
 use Station0\Service\VisibilityHorizon;
 use Station0\Service\Visitor;
 use Station0\Support\Events;
+use Station0\Support\Session;
+use Station0\Service\PageCache;
 
 final class Bootstrap
 {
@@ -90,10 +92,12 @@ final class Bootstrap
             }
         }
 
-        self::startSession($config);
-
-        $logger = self::logger($config);
-        return self::app(self::container($config, $roles, $station0Root, self::plugins($config, $logger), $logger));
+        $logger    = self::logger($config);
+        $container = self::container($config, $roles, $station0Root, self::plugins($config, $logger), $logger);
+        // Session name, cookie parameters, no cache limiter — not started:
+        // that happens on use (Session, SessionMiddleware).
+        $container->get(Session::class)->configure();
+        return self::app($container);
     }
 
     /**
@@ -136,6 +140,13 @@ final class Bootstrap
             (bool) ($config['languageDetect'] ?? false),
         ));
 
+        // Session only where needed (cookie, admin, sign-in routes); private,
+        // no-store for responses that used it.
+        $app->add(new \Station0\Middleware\SessionMiddleware(
+            $container->get(Session::class),
+            array_values(array_filter([$config['adminPath'], $container->get(AccessPolicy::class)->loginPath()])),
+        ));
+
         $app->addErrorMiddleware($config['debug'], true, true, $container->get(Logger::class));
         // Outermost, so admin error pages get the headers too.
         $app->add(new \Station0\Middleware\SecurityHeadersMiddleware($config['adminPath']));
@@ -143,23 +154,6 @@ final class Bootstrap
         self::registerRoutes($app);
 
         return $app;
-    }
-
-    private static function startSession(array $config): void
-    {
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            return;
-        }
-        session_save_path($config['paths']['sessions']);
-        session_name($config['session']['name']);
-        session_set_cookie_params([
-            'lifetime' => $config['session']['cookieLifetime'],
-            'path' => '/',
-            'secure' => $config['session']['secure'],
-            'httponly' => true,
-            'samesite' => $config['session']['sameSite'],
-        ]);
-        session_start();
     }
 
     /** The app log (writable/logs/app.log). Shared with bin/console. */
@@ -235,7 +229,11 @@ final class Bootstrap
             return $pdo;
         });
 
+        $container->set(Session::class, fn () => Session::fromConfig($config));
+
         $container->set(Auth::class, function ($c) {
+            // Auth starts the session itself; ours first, with the app's settings.
+            $c->get(Session::class)->start();
             return new Auth($c->get(PDO::class), $_SERVER['REMOTE_ADDR'] ?? null);
         });
 
@@ -348,8 +346,9 @@ final class Bootstrap
                 'action_state',
                 // State of a site action (site/actions/), see ActionState; flashed
                 // values are consumed by this read.
-                function (string $namespace): array {
-                    if (session_status() !== PHP_SESSION_ACTIVE) {
+                function (string $namespace) use ($c): array {
+                    // No session ⇒ nothing was flashed (an action would have started one).
+                    if (!$c->get(Session::class)->started()) {
                         return [];
                     }
                     return (new ActionState($_SESSION, $namespace))->pull();
@@ -523,18 +522,8 @@ final class Bootstrap
             return $twig;
         });
 
-        $container->set(Guard::class, function () {
-            // Session storage; an array only without a session (tests, CLI).
-            $storage = null;
-            if (session_status() !== PHP_SESSION_ACTIVE) {
-                $storage = [];
-            }
-            $guard = new Guard(new ResponseFactory(), 'csrf', $storage);
-            // Keep the same token valid across the session — async POSTs (uploads, etc.)
-            // reuse the token rendered into the page; per-request rotation breaks them.
-            $guard->setPersistentTokenMode(true);
-            return $guard;
-        });
+        // CSRF on the lazily started session (see SessionGuard).
+        $container->set(Guard::class, fn ($c) => new \Station0\Middleware\SessionGuard(new ResponseFactory(), $c->get(Session::class)));
 
         $container->set(FileCache::class, fn () => new FileCache($config['paths']['cache']));
 
@@ -628,7 +617,7 @@ final class Bootstrap
         $container->set(PassStore::class, fn ($c) => new PassStore($c->get(PDO::class)));
         $container->set(RateLimiter::class, fn ($c) => new RateLimiter($c->get(PDO::class)));
         $container->set(LoginLinks::class, fn ($c) => new LoginLinks($c->get(PDO::class)));
-        $container->set(Members::class, fn ($c) => new Members($c->get(PDO::class), $c->get(Auth::class), $roles));
+        $container->set(Members::class, fn ($c) => new Members($c->get(PDO::class), fn () => $c->get(Auth::class), $roles));
         $adminRoles = array_values(array_filter(
             (array) ($config['admin']['roles'] ?? ['admin', 'editor']),
             fn ($r) => isset($roles[$r]),
@@ -725,7 +714,7 @@ final class Bootstrap
             $c->get('lang'),
             $c->get(Logger::class),
         ));
-        $container->set('middleware.role', fn ($c) => fn (string $name) => new RoleMiddleware($c->get(Auth::class), $roles, $name));
+        $container->set('middleware.role', fn ($c) => fn (string $name) => new RoleMiddleware(fn () => $c->get(Auth::class), $roles, $name));
         // The signed-in admin user has a role (admin always passes) — plugin
         // nav, panels and badges.
         $container->set('admin.can', fn ($c) => function (string $role) use ($c, $roles): bool {
@@ -766,7 +755,8 @@ final class Bootstrap
             $c->get(PageFields::class),
             // Only admin roles — not `member` accounts.
             function () use ($c, $roles, $adminRoles): bool {
-                if ($adminRoles === []) {
+                // No session (cookie) ⇒ nobody signed into the admin; Auth would start one.
+                if ($adminRoles === [] || !$c->get(Session::class)->started()) {
                     return false;
                 }
                 $auth = $c->get(Auth::class);
@@ -777,6 +767,17 @@ final class Bootstrap
             $c->get('lang'),
             $plugins->isEmpty() ? null : $plugins,
             $c->get(Logger::class),
+            $c->get(PageCache::class),
+        ));
+
+        $container->set(PageCache::class, fn ($c) => new PageCache(
+            $c->get(Session::class),
+            fn (): bool => $c->get(Visitor::class)->isAuthenticated(),
+            $c->get(FileCache::class),
+            $c->get(ContentRepository::class),
+            $c->get(CollectionRepository::class),
+            [$config['paths']['templates'], $config['paths']['lang'] ?? dirname($config['paths']['templates']) . '/lang'],
+            (bool) ($config['httpCache'] ?? true),
         ));
 
         $container->set(AdminPageController::class, fn ($c) => new AdminPageController(
@@ -1097,6 +1098,8 @@ final class Bootstrap
                 continue;
             }
             $app->map($action['methods'], $action['path'], function ($request, $response) use ($action, $container) {
+                // Actions keep state and flashes in the session.
+                $container->get(Session::class)->start();
                 $visitor = $container->get(Visitor::class);
                 if ($action['access'] === AccessPolicy::MEMBERS && !$visitor->isAuthenticated()) {
                     $response->getBody()->write('Forbidden');

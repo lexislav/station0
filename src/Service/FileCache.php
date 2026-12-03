@@ -41,6 +41,8 @@ final class FileCache
 
     public function flush(): int
     {
+        @touch($this->dir . '/.flushed');
+        clearstatcache(true, $this->dir . '/.flushed');
         $count = 0;
         foreach (glob($this->dir . '/*.cache') ?: [] as $file) {
             if (@unlink($file)) {
@@ -48,6 +50,12 @@ final class FileCache
             }
         }
         return $count;
+    }
+
+    /** When flush() last ran (any content change through the app, cache:clear, a passed schedule); 0 = never. */
+    public function flushedAt(): int
+    {
+        return (int) @filemtime($this->dir . '/.flushed');
     }
 
     private function path(string $key): string

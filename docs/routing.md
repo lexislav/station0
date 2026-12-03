@@ -1,4 +1,4 @@
-# Public URLs
+# Public URLs and HTTP caching
 
 Every public page has **one URL**. Any other form of the path that finds the
 same page answers a single `301` to it, with the query string kept. *(0.15.4)*
@@ -102,3 +102,57 @@ RewriteRule ^ index.php [QSA,L]
 Behind a proxy or load balancer that terminates TLS, test `X-Forwarded-Proto`
 instead of `HTTPS`. Keep `baseUrl` (and the SEO plugin's `canonicalBase`) on
 the same host and scheme.
+
+# HTTP caching *(0.15.5)*
+
+Station0 no longer starts a PHP session on every request. An anonymous
+visitor reading a page gets no cookie, and the page can be cached by the
+browser, a reverse proxy or a CDN.
+
+## When a session starts
+
+- the request already carries the session cookie (or the admin's
+  "remember me" cookie);
+- the admin (`adminPath`) and the member sign-in routes (`access.loginPath`);
+- any `POST` / `PUT` / `PATCH` / `DELETE` (CSRF check);
+- a site action (`site/actions/`) — state and flash messages;
+- a template prints a CSRF token: `{{ csrf.name }}` / `{{ csrf.value }}`.
+  `csrf.nameKey` / `csrf.valueKey` alone don't.
+
+So a page with a form starts the session when it is rendered, and the form
+posts back with a valid token, as before. Templates need no change. If a
+template prints the token on every page (a sign-out form in the layout, for
+example), wrap it in `{% if visitor.authenticated %}`, or every page becomes
+private.
+
+## Headers of a page
+
+| Response | `Cache-Control` | Validator |
+|---|---|---|
+| anonymous, no session used | `public, max-age=0, must-revalidate` + `Vary: Cookie` | `Last-Modified`; `304` on `If-Modified-Since` |
+| session used (form, admin signed in), signed-in visitor (pass, member, staff), a pass cookie set | `private, no-store` | — |
+| preview of a non-live page | `private, no-store` + `X-Robots-Tag: noindex, nofollow` | — |
+| `httpCache: false` in `site/config.php` | `no-cache` (anonymous) | — |
+
+`max-age=0, must-revalidate` means a cache must ask the site every time, but
+an unchanged page costs only a `304` with no body. `Last-Modified` is the
+newest of:
+
+- the page's own file (and its translation);
+- every page and collection item the render read — the nav, `child_pages()`,
+  `page()`, `collection()` — plus the folder holding each (a page added or
+  deleted next to them);
+- the files under `site/templates/` and `site/lang/`;
+- the last flush of the content cache: every save in the admin, a task,
+  `php vendor/bin/console cache:clear`, a `PublishAt` / `ExpireAt` that
+  passed.
+
+A template whose output changes for other reasons (the current time, random
+picks, data from outside) should not rely on it: set `'httpCache' => false`,
+or run `cache:clear` when that data changes.
+
+Other responses (the admin, actions, sign-in routes, 404s that used a
+session) get `private, no-store` when they used the session and set no
+`Cache-Control` of their own. `/media`, `/thumb` and plugin routes (`robots.txt`,
+`sitemap.xml`, `llms.txt`, Markdown versions) send their own headers as
+before.

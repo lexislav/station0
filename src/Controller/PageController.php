@@ -11,6 +11,7 @@ use Slim\Views\Twig;
 use Station0\Plugin\Plugins;
 use Station0\Service\ContentRepository;
 use Station0\Service\Page;
+use Station0\Service\PageCache;
 use Station0\Service\PageFields;
 use Station0\Service\PageRenderer;
 use Station0\Support\Visibility;
@@ -36,6 +37,8 @@ final class PageController
         private readonly array $lang = [],
         private readonly ?Plugins $plugins = null,
         private readonly ?LoggerInterface $logger = null,
+        /** Cache-Control / Last-Modified / 304 of a rendered page; null = no headers (tests). */
+        private readonly ?PageCache $pageCache = null,
     ) {
         $this->canPreview = $canPreview !== null ? \Closure::fromCallable($canPreview) : static fn (): bool => false;
     }
@@ -84,7 +87,8 @@ final class PageController
             }
         }
 
-        $html     = $this->renderer->render($page, $this->content->mtime($page->urlPath));
+        $mtime    = $this->content->mtime($page->urlPath);
+        $html     = $this->renderer->render($page, $mtime);
         $template = $page->template ?: 'page';
 
         $out = $this->twig->fetch($template . '.twig', [
@@ -103,6 +107,12 @@ final class PageController
             $response = $response
                 ->withHeader('Cache-Control', 'private, no-store')
                 ->withHeader('X-Robots-Tag', 'noindex, nofollow');
+        } elseif ($this->pageCache !== null) {
+            // After the render: a form on the page has started the session by now.
+            $response = $this->pageCache->respond($request, $response, $mtime);
+            if ($response->getStatusCode() === 304) {
+                return $response;
+            }
         }
 
         $response->getBody()->write($out);

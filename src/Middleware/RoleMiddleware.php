@@ -17,7 +17,8 @@ final class RoleMiddleware implements MiddlewareInterface
     private readonly int $roleValue;
     private readonly ?int $adminValue;
 
-    public function __construct(private readonly Auth $auth, array $rolesMap, string $roleName)
+    /** @param Auth|\Closure(): Auth $auth  a closure keeps Auth (and the session) unbuilt until a request reaches the route */
+    public function __construct(private readonly Auth|\Closure $auth, array $rolesMap, string $roleName)
     {
         if (!isset($rolesMap[$roleName])) {
             throw new \InvalidArgumentException("Unknown role: {$roleName}");
@@ -28,8 +29,9 @@ final class RoleMiddleware implements MiddlewareInterface
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $allowed = $this->auth->isLoggedIn() && ($this->auth->hasRole($this->roleValue)
-            || ($this->adminValue !== null && $this->auth->hasRole($this->adminValue)));
+        $auth    = $this->auth instanceof \Closure ? ($this->auth)() : $this->auth;
+        $allowed = $auth->isLoggedIn() && ($auth->hasRole($this->roleValue)
+            || ($this->adminValue !== null && $auth->hasRole($this->adminValue)));
         if (!$allowed) {
             $response = (new ResponseFactory())->createResponse(403);
             $response->getBody()->write('Forbidden');
