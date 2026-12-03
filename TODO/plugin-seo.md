@@ -41,15 +41,11 @@ enabled by default in the get-station0 skeleton config. Two small core
 extension points go in first, because the plugin cannot be built cleanly
 without them.**
 
-**Name: open.** The scope is wider than classic SEO (social cards, AI
-crawlers, llms.txt), so "Discoverability" was proposed (2026-12-03), and then
-`reach`. Whatever is chosen, decide the front-matter key prefix with it.
-`Seo_` is short and self-explanatory to editors, so the prefix can stay `Seo_`
-even if the plugin gets another name. `seo` stays the working name in this
-file. Note on `reach`: it names the outcome (search, social and AI can reach
-the site). In marketing, though, "reach" is an audience metric, so some users
-may expect analytics in the plugin. Analytics is out of scope (see 5); say so
-in one line in the docs if `reach` is chosen.
+**Name: `seo`** (decided 2026-12-03; front matter `Seo_*`). Short and
+self-explanatory to editors; "Discoverability" and `reach` were considered.
+
+**Unlisted pages** (`Listing: unlisted`) are indexed by default — unlisted
+only means "not in menus". Option `unlistedIndex: false` turns that off.
 
 Why not full core integration:
 
@@ -78,12 +74,26 @@ reads it), status codes and visibility, preview `noindex`, `AccessPolicy`.
 
 ### Core prerequisites (own PR, before the plugin)
 
-**Done (branch `feat/plugin-core-seo`):** `Registrar::head()` + core
-`head_tags()`, `Registrar::pageFields()` (`PluginFields`, pages only — no
-collection items yet), `Registrar::reservePaths()` (redirects refuse those
-sources). Documented in `docs/plugins.md`. Still to do in the skeleton:
-`{{ head_tags() }}` in `layout.twig` once this is released. The plugin
-phases below are next.
+**Done (0.14.0):** `Registrar::head()` + core `head_tags()`,
+`Registrar::pageFields()` (`PluginFields`, pages only — no collection items
+yet), `Registrar::reservePaths()`. Skeleton layout calls `{{ head_tags() }}`.
+
+**Phase 2 done (branch `feat/seo-plugin`, `src/Plugin/Seo/`, `docs/seo.md`):**
+head tags, page form sections (`seo` editor, `seo-advanced` admin), sitemap
+with alternates, robots.txt with AI policy (training / search groups,
+Content-Signal), TDM (`tdm-reservation`, `tdmrep.json`), staging
+`X-Robots-Tag`, multilingual canonical / hreflang / `og:locale`. Plugin field
+labels are translated (`PluginFields` gets the admin `lang`). Deferred from
+phase 2:
+
+- Inheritance of single `Seo_*` keys down the tree (only noindex / nofollow,
+  through `Seo_subtree`).
+- Per-page crop switch; WebP / GIF share images converted to JPEG (now they
+  are skipped and the next candidate is used).
+- SERP / social preview and character counters in the form; an `seo` Twig
+  global with resolved values for layouts.
+- Skeleton: enable `seo`, layout prints its own `<title>` / hreflang only
+  when the plugin is off.
 
 1. **Head slot** — `Registrar::head(callable $fn)` →
    `fn(array $context): string` (context: `page`, `fields`, `visitor`,

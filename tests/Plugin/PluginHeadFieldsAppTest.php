@@ -132,6 +132,16 @@ final class PluginHeadFieldsAppTest extends TestCase
         self::assertTrue($values['noindex']);
         self::assertSame('', $values['canonical']);
         self::assertSame('admin value', $values['secret']);
+
+        // A switch turned off is not written (missing ⇒ false).
+        $app = $this->reboot(Role::ADMIN);
+        $this->post($app, '/admin/pages/about/update', [
+            'title' => 'About', 'slug' => 'about', 'template' => 'page',
+            'fields' => json_encode(['sample_seo_description' => 'Edited', 'sample_seo_noindex' => false]),
+        ], '/admin/pages/about/edit');
+        self::assertStringNotContainsString('noindex', $this->file('about/page.txt'));
+        $page = $this->container()->get(\Station0\Service\ContentRepository::class)->find('/about');
+        self::assertFalse($this->container()->get(\Station0\Plugin\PluginFields::class)->values('sample-seo', $page)['noindex']);
     }
 
     public function testNewPageGetsUntargetedSectionsAndDefaults(): void

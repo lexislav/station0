@@ -25,12 +25,14 @@ final class PluginFields
 
     /**
      * @param ?\Closure(string $role): bool $can current admin user has the role (null = no checks)
+     * @param ?\Closure(string $key): ?string $translate admin string for a label key (section and field labels may be keys)
      */
     public function __construct(
         private readonly Plugins $plugins,
         private readonly PageFields $pageFields,
         private readonly MediaService $media,
         private readonly ?\Closure $can = null,
+        private readonly ?\Closure $translate = null,
     ) {}
 
     /** Front-matter key prefix of a plugin's fields: `seo` ⇒ `seo_`, `my-plugin` ⇒ `my_plugin_`. */
@@ -90,8 +92,20 @@ final class PluginFields
     public function apply(Page $page, array $input, bool $translation = false): void
     {
         $fields = $this->definitionsFor($page, $translation);
-        if ($fields !== []) {
-            $this->pageFields->apply($page, $input, $fields);
+        if ($fields === []) {
+            return;
+        }
+        $this->pageFields->apply($page, $input, $fields);
+        if ($translation) {
+            return;   // an explicit `false` must override the default language
+        }
+        // A switch that is off (and off by default) is not written: every
+        // saved page would otherwise carry a line per plugin boolean.
+        foreach ($fields as $field) {
+            $key = strtolower((string) $field['name']);
+            if (($field['type'] ?? '') === 'boolean' && ($page->extra[$key] ?? null) === false && empty($field['default'])) {
+                $page->extra[$key] = null;
+            }
         }
     }
 
@@ -157,12 +171,30 @@ final class PluginFields
         foreach ($this->plugins->all('pageFields') as [$plugin, $section]) {
             $prefix = self::prefix($plugin);
             $section['fields'] = array_map(
-                static fn (array $f): array => ['name' => $prefix . $f['name']] + $f,
+                fn (array $f): array => ['name' => $prefix . $f['name']] + $this->translated($f),
                 $section['fields'],
             );
+            $section['label'] = $this->label($section['label']);
             $this->sections[] = ['plugin' => $plugin] + $section;
         }
         return $this->sections;
+    }
+
+    /** A field's labels as admin strings when they are translation keys (also in list items). */
+    private function translated(array $field): array
+    {
+        if (isset($field['label']) && is_string($field['label'])) {
+            $field['label'] = $this->label($field['label']);
+        }
+        if (isset($field['item_fields']) && is_array($field['item_fields'])) {
+            $field['item_fields'] = array_map(fn (array $f): array => $this->translated($f), $field['item_fields']);
+        }
+        return $field;
+    }
+
+    private function label(string $label): string
+    {
+        return $this->translate !== null ? (($this->translate)($label) ?? $label) : $label;
     }
 
     /** @return list<array<string, mixed>> */
