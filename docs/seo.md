@@ -34,8 +34,9 @@ and pages an action renders keep the template's title — the condition above
 matches that rule.
 
 One `Resolver` decides everything (indexable?, title, description, image,
-canonical, robots, alternates). The head tags, `sitemap.xml` and
-`robots.txt` all use it, so they never disagree.
+canonical, robots, alternates). The head tags, `sitemap.xml`,
+`robots.txt`, `llms.txt` and the Markdown versions all use it, so they
+never disagree.
 
 ## What it outputs
 
@@ -61,7 +62,9 @@ On a page (`head_tags()`):
 - On the home page: search console verification tags.
 - With `ai.training: false`: `<meta name="tdm-reservation" content="1">`.
 - `<link rel="me">` for each `social` profile URL.
-- On indexable pages: one JSON-LD `@graph` (see "Structured data").
+- On indexable pages: one JSON-LD `@graph` (see "Structured data") and
+  `<link rel="alternate" type="text/markdown">` to the page's Markdown
+  version (see "llms.txt and Markdown").
 
 Error pages get `<meta name="robots" content="noindex">` only.
 
@@ -283,6 +286,130 @@ content file's modification time — never "now". No `priority` /
 and rebuilt after any save, `cache:clear` or scheduled visibility change.
 `/sitemap` redirects to it.
 
+## llms.txt and Markdown
+
+For AI answer engines and agents, which read clean text better than themed
+HTML. All on by default; the pages are exactly the sitemap's — indexable
+(live, public, not noindex, translated), their own canonical, not a
+`sitemapExclude` template. Drafts, members-only and noindex pages never
+appear in the files.
+
+**`/llms.txt`** ([llmstxt.org](https://llmstxt.org)):
+
+```
+# Studio
+
+> Chairs and tables from Brno.
+
+## Pages
+
+- [Home](https://example.com/index.md): Chairs and tables from Brno.
+- [About](https://example.com/about.md): Who we are.
+
+## Blog
+
+- [Blog](https://example.com/blog.md)
+- [First post](https://example.com/blog/first-post.md): What we learned.
+```
+
+- The H1 is `siteName`; the summary is `llms.summary`, else the home
+  page's description (`Seo_description` or `Summary`), else the site
+  `description`.
+- Sections follow the page tree: first the home page and the top-level
+  pages without sub-pages ("Pages" — "Stránky" on a Czech site), then one
+  section per top-level page with sub-pages, headed by its title. Pages in
+  tree order.
+- A line gets `: description` only when one was written for that page
+  (`Seo_description` or `Summary`) — never the site default or a text
+  excerpt.
+- Links point to the Markdown versions (`links: 'html'` for the pages).
+
+**`/llms-full.txt`**: the H1 and summary, then the Markdown version of every
+page of llms.txt in the same order (page titles as H2, `* * *` between
+pages), without `fullExclude` templates, up to `fullLimit` (a page count
+or a size such as `'2MB'`; default 5 MB; `0` = none).
+
+**Markdown version of a page**: `/{path}.md` (`/about.md`, `/blog/post.md`;
+the home page is `/index.md`), and the page URL itself for a request that
+prefers it (`Accept: text/markdown`, answered with `Vary: Accept`):
+
+```
+# About
+
+> Who we are.
+
+- URL: https://example.com/about
+- Published: 2026-01-05
+- Updated: 2026-11-30
+
+## Our story
+…
+```
+
+- Text blocks as stored Markdown; headings below the title are shifted so
+  the title stays the only H1.
+- Other blocks: an optional `markdown.twig` beside the block's
+  `template.twig` (same variables: `block`, `page_path`, plus `page`; the
+  output is entity-decoded, so autoescaping does not matter), else the
+  rendered block HTML converted to Markdown (headings, lists, links,
+  images, emphasis, tables; scripts, forms, `nav` and SVG dropped).
+
+  ```twig
+  {# site/templates/blocks/quote/markdown.twig #}
+  > {{ block.text }}
+  >
+  > — {{ block.author }}
+  ```
+
+- Every link is absolute on `canonicalBase`: site paths in the page's
+  language (prefix, translated slugs), `/media/…`, page-local file names
+  (`price-list.pdf`, `team.jpg`). Code blocks are left as written.
+- Runs of blank lines and a line repeating the one before are collapsed.
+- Same rules as the HTML page: 404 for a missing or draft page, 410 for an
+  archived / expired one (no preview), members-only pages redirect
+  anonymous visitors to `access.redirect` and are `private, no-store` for
+  members. A live page that is not indexable is served with
+  `X-Robots-Tag: noindex` and is not advertised. Every response has
+  `Link: <canonical>; rel="canonical"`.
+- `/media` and `/thumb` win: an uploaded `notes.md` is served as the file,
+  and a `page.md` inside a page folder is never a page (`/about/page.md` →
+  404). Content negotiation leaves out the admin, `/media`, `/thumb`, the
+  sign-in routes, site actions, other plugins' paths and paths with a file
+  extension.
+- A page whose block fails to render (an exception in `template.twig` or
+  `markdown.twig`) answers 500 as `.md`, and is logged and left out of
+  `llms-full.txt`; the file itself never breaks.
+
+**Languages:** `/llms.txt` lists the default language, then each other
+language under its own H2 (its `label`) with H3 sections. With
+`perLanguage: true` each language has its own `/en/llms.txt` and
+`/en/llms-full.txt` instead (`/llms.txt` is the default language). Markdown
+versions exist per translation (`/en/about-us.md`; the folder slug
+`/en/o-nas.md` redirects 301), and the head links the current language's.
+
+```php
+'llms' => [
+    'summary'     => 'Chairs and tables from Brno.',          // string or [lang => string]
+    'intro'       => "We are a furniture studio in Brno.\n\n## Contact\n\nhello@example.com",  // Markdown, headings shown below H2
+    'sections'    => ['/blog' => 'Articles', '/shop', '/'],    // which subtrees, in order ('/' = home + single pages)
+    'newestFirst' => ['/blog'],                                // by PublishedAt, newest first
+    'fullExclude' => ['legal'],                                // templates left out of llms-full.txt
+    'fullLimit'   => '2MB',                                    // or a page count
+    'perLanguage' => false,
+    'links'       => 'markdown',                               // or 'html'
+],
+'markdown' => true,   // .md versions, Accept negotiation, the head link
+```
+
+`'llms' => false` turns off both files. The `intro` states plain facts
+(what, for whom, where, contact); it goes between the summary and the
+sections. All files are cached with the page cache (per visitor kind for
+`llms-full.txt` and `.md`, since blocks may list members-only pages) and
+rebuilt after any save, `cache:clear` or scheduled visibility change.
+
+No `noai` / `noimageai` meta (not a standard; `ai.training: false` is the
+signal), no AI referral tracking, no generated descriptions.
+
 ## robots.txt and AI crawlers
 
 `/robots.txt` is generated:
@@ -373,6 +500,8 @@ production.
 | `schema` | `[]` | template ⇒ schema.org type or `[type, image, author, map]` |
 | `faq` | `faq` block, `items` / `question` / `answer` | `false` = off |
 | `workTranslation` | `false` | link language versions in the graph |
+| `markdown` | `true` | `/{path}.md`, `Accept: text/markdown`, the head link |
+| `llms` | `[]` | `/llms.txt` + `/llms-full.txt`: `summary`, `intro`, `sections`, `newestFirst`, `full`, `fullExclude`, `fullLimit`, `perLanguage`, `links`; `false` = off |
 
 Share images: page-local JPEG and PNG files are cropped through the
 thumbnail service in their own format; WebP, GIF and SVG are skipped
@@ -384,9 +513,9 @@ Members-only media are never used.
 ```bash
 php vendor/bin/console seo:robots    # the effective robots.txt
 php vendor/bin/console seo:sitemap   # sitemap.xml
+php vendor/bin/console seo:llms      # llms.txt (--full: llms-full.txt, --lang=en: one language)
 ```
 
 ## Not yet
 
-`llms.txt` / Markdown versions, IndexNow, the admin audit and previews are
-later phases (see `TODO/`).
+IndexNow, the admin audit and previews are later phases (see `TODO/`).

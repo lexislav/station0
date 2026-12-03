@@ -70,6 +70,10 @@ final class Head
         if ($alternates !== [] && ($xDefault = $this->seo->xDefault($alternates)) !== null) {
             $out[] = '<link rel="alternate" hreflang="x-default" href="' . Text::attr($xDefault) . '">';
         }
+        // The page as Markdown (/about.md) — same conditions as the alternates.
+        if ($this->seo->option('markdown') && !$preview && !$variant && $this->seo->indexable($page) && !$this->seo->canonicalElsewhere($page)) {
+            $out[] = '<link rel="alternate" type="text/markdown" href="' . Text::attr($this->seo->markdownUrl($page)) . '">';
+        }
 
         // ── Open Graph ────────────────────────────────────────────────────
         $article = in_array($page->template, $this->seo->option('articleTemplates'), true);
