@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Edit conflict guard.** Saving a page or a collection item that someone
+  else changed since the form was opened — another editor, a site task, an
+  import, a `git pull` — no longer silently overwrites their changes. The
+  form carries the version of the content file (`base_version`); on a
+  mismatch the save is refused (`409`), the form comes back with your input
+  and a notice offering **Overwrite with my version** or **Reload**. On a
+  translation tab only the translation file counts. Forms posted without a
+  version (scripts) are saved as before. `Support\ContentVersion`.
+
 ## [0.15.6] - 2026-12-03
 
 ### Added

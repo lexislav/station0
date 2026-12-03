@@ -17,6 +17,7 @@ use Station0\Service\Languages;
 use Station0\Service\MediaService;
 use Station0\Service\ThumbService;
 use Station0\Support\Events;
+use Station0\Support\ContentVersion;
 use Station0\Support\FieldSchema;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
@@ -227,7 +228,34 @@ final class CollectionController
             ...$this->languageData($name, $lang),
             'fromDefault'     => $fromDefault,
             'csrf'            => $this->csrfFields($request),
+            ...$this->versionContext($item, $lang),
         ]);
+    }
+
+    /** Optimistic locking (ContentVersion): the file a save of $item writes in $lang. */
+    private function versionedFile(CollectionItem $item, ?string $lang): ?string
+    {
+        if ($lang === null) {
+            return $item->filePath;
+        }
+        return $item->translated ? $item->translationFile : null;
+    }
+
+    /** The posted base version a re-rendered form keeps (none after "overwrite anyway"). */
+    private static function postedBase(array $data): ?string
+    {
+        $base = trim((string) ($data['base_version'] ?? ''));
+        return $base === '' || !empty($data['force_overwrite']) ? null : $base;
+    }
+
+    /** `baseVersion` + `reloadUrl` for the edit form; a conflict re-render keeps the posted base. */
+    private function versionContext(CollectionItem $item, ?string $lang, ?string $base = null): array
+    {
+        return [
+            'baseVersion' => $base ?? ContentVersion::of($this->versionedFile($item, $lang)),
+            'reloadUrl'   => $this->adminPath . '/collections/' . $item->collection . '/' . $item->slug . '/edit'
+                . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
+        ];
     }
 
     // ─── Update ───
@@ -257,9 +285,13 @@ final class CollectionController
         $schema     = $this->collections->schema($name);
         $item->extra = $this->extractExtraFields($data, $schema);
 
+        if (ContentVersion::conflicts($data, $this->versionedFile($item, null))) {
+            $this->applyVisibility($item, $data);
+            return $this->invalidForm($request, $response, $item, false, null, null, (string) $data['base_version']);
+        }
         $errorKey = $this->applyVisibility($item, $data) ?? $this->resolveTitle($item);
         if ($errorKey !== null) {
-            return $this->invalidForm($request, $response, $item, false, $errorKey);
+            return $this->invalidForm($request, $response, $item, false, $errorKey, null, self::postedBase($data));
         }
 
         // Handle optional slug rename.
@@ -306,9 +338,13 @@ final class CollectionController
             }
         }
 
+        if (ContentVersion::conflicts($data, $this->versionedFile($item, $lang))) {
+            $this->applyVisibility($item, $data);
+            return $this->invalidForm($request, $response, $item, false, null, $lang, (string) $data['base_version']);
+        }
         $errorKey = $this->applyVisibility($item, $data) ?? $this->resolveTitle($item);
         if ($errorKey !== null) {
-            return $this->invalidForm($request, $response, $item, false, $errorKey, $lang);
+            return $this->invalidForm($request, $response, $item, false, $errorKey, $lang, self::postedBase($data));
         }
 
         $repo->saveTranslation($item);
@@ -501,12 +537,15 @@ final class CollectionController
         return Visibility::validate($item->publishAt, $item->expireAt);
     }
 
-    /** Re-render the item form with the posted values and an error (422). */
-    private function invalidForm(Request $request, Response $response, CollectionItem $item, bool $isNew, string $errorKey, ?string $lang = null): Response
+    /**
+     * Re-render the item form with the posted values and an error (422) —
+     * or, with no $errorKey, the edit-conflict notice (409, ContentVersion).
+     */
+    private function invalidForm(Request $request, Response $response, CollectionItem $item, bool $isNew, ?string $errorKey, ?string $lang = null, ?string $base = null): Response
     {
         $name   = $item->collection;
         $schema = $this->collections->schema($name);
-        return $this->twig->render($response->withStatus(422), '@admin/collections/form.twig', [
+        return $this->twig->render($response->withStatus($errorKey === null ? 409 : 422), '@admin/collections/form.twig', [
             ...$this->navContext($name),
             'collectionName'  => $name,
             'collectionLabel' => $schema['label'] ?? $this->labelFromName($name),
@@ -517,7 +556,9 @@ final class CollectionController
             ...$this->titleContext($name, $item, $lang),
             ...($isNew ? [] : $this->languageData($name, $lang)),
             'errorKey'        => $errorKey,
+            'conflict'        => $errorKey === null,
             'csrf'            => $this->csrfFields($request),
+            ...($isNew ? [] : $this->versionContext($item, $lang, $base !== '' ? $base : null)),
         ]);
     }
 

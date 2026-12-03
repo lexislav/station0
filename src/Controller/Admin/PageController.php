@@ -22,6 +22,7 @@ use Station0\Service\TemplateBlocks;
 use Station0\Support\Events;
 use Station0\Support\BlockMerge;
 use Station0\Support\FieldSchema;
+use Station0\Support\ContentVersion;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -548,6 +549,7 @@ final class PageController
     private function renderEditForm(Request $request, Response $response, Page $page, ?string $lang, array $extra = []): Response
     {
         $parentPage = $this->parentPageOf($page->urlPath);
+        $editKey    = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
 
         return $this->twig->render($response, '@admin/pages/edit.twig', [
             'mode'               => 'edit',
@@ -559,7 +561,38 @@ final class PageController
             'csrf'               => $this->csrfFields($request),
             ...$this->navContext($parentPage, $page->urlPath),
             ...$this->languageData($lang),
+            // Optimistic locking: the version of the file this form edits.
+            'baseVersion'        => ContentVersion::of($this->versionedFile($page, $lang)),
+            'reloadUrl'          => $this->adminPath . '/pages/' . $editKey . '/edit' . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
             ...$extra,
+        ]);
+    }
+
+    /** The content file a save of $page writes: the translation's in $lang, else the page's own. */
+    private function versionedFile(Page $page, ?string $lang): ?string
+    {
+        if ($lang === null) {
+            return $page->filePath;
+        }
+        return $page->translated ? $page->translationFile : null;
+    }
+
+    /** A re-rendered form keeps the version it was opened with, so a later save still detects a conflict. */
+    private static function postedVersion(array $data): array
+    {
+        $base = trim((string) ($data['base_version'] ?? ''));
+        return $base === '' || !empty($data['force_overwrite']) ? [] : ['baseVersion' => $base];
+    }
+
+    /**
+     * The file changed since the form was opened (ContentVersion): re-render
+     * the form with the editor's input, a notice and "overwrite anyway" (409).
+     */
+    private function conflictForm(Request $request, Response $response, Page $page, ?string $lang, array $data): Response
+    {
+        return $this->renderEditForm($request, $response->withStatus(409), $page, $lang, [
+            'conflict'    => true,
+            'baseVersion' => (string) $data['base_version'],
         ]);
     }
 
@@ -614,6 +647,9 @@ final class PageController
         // PublishedAt is the display date; PublishAt / ExpireAt schedule.
         $page->publishedAt = Visibility::normalizeInput((string) ($data['published_at'] ?? ''));
         $this->applyVisibility($page, Visibility::fromForm($data, $page->status));
+        if (ContentVersion::conflicts($data, $page->filePath)) {
+            return $this->conflictForm($request, $response, $page, null, $data);
+        }
         $errorKey = Visibility::validate($page->publishAt, $page->expireAt);
 
         $error = null;
@@ -629,7 +665,7 @@ final class PageController
             return $this->renderEditForm($request, $response->withStatus(422), $page, null, [
                 'error'    => $error,
                 'errorKey' => $errorKey,
-            ]);
+            ] + self::postedVersion($data));
         }
 
         $newSlug = trim((string) ($data['slug'] ?? ''));
@@ -677,6 +713,9 @@ final class PageController
         $visibility = Visibility::fromForm($data, $page->status);
         unset($visibility['listing'], $visibility['cascade']);
         $this->applyVisibility($page, $visibility);
+        if (ContentVersion::conflicts($data, $this->versionedFile($page, $lang))) {
+            return $this->conflictForm($request, $response, $page, $lang, $data);
+        }
         $errorKey = Visibility::validate($page->publishAt, $page->expireAt);
 
         // Translated slug: empty or the folder slug = none of its own.
@@ -690,7 +729,7 @@ final class PageController
         }
 
         if ($errorKey !== null) {
-            return $this->renderEditForm($request, $response->withStatus(422), $page, $lang, ['errorKey' => $errorKey]);
+            return $this->renderEditForm($request, $response->withStatus(422), $page, $lang, ['errorKey' => $errorKey] + self::postedVersion($data));
         }
 
         $this->content->saveTranslation($page);
