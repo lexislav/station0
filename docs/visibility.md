@@ -78,7 +78,7 @@ template that calls `child_pages()` or `collection()` bakes *other* entries into
 all pages and collection items) as a cache entry. When that time arrives, it flushes the cache.
 Every admin save flushes the cache as before. Public pages are sent with `max-age=0, must-revalidate` and a
 `Last-Modified` that includes the last flush, so a reverse proxy or CDN revalidates on every request and sees a
-schedule change at once (see [routing.md](routing.md#http-caching)). If yours is set to a fixed TTL instead, keep
+schedule change at once (see [routing.md](routing.md#http-caching-0155)). If yours is set to a fixed TTL instead, keep
 it shorter than your scheduling precision.
 
 ### The `visibility.changed` event
