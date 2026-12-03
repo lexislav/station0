@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **SEO plugin (`seo`, bundled, off unless listed in `plugins`).** Head tags
+  through `{{ head_tags() }}`: title pattern, meta description (field →
+  Summary → page text → site default), robots, absolute canonical,
+  `hreflang` + `x-default`, Open Graph and X cards with a 1200×630 share
+  image (field → first image → site default), `og:locale`, article dates,
+  search console verification. Variant URLs (`utm_*`, filters) are
+  `noindex, follow` with the canonical on the page URL; pagination keeps
+  its own. Page form sections "Search & sharing" (editor) and "Search –
+  advanced" (admin), stored as `Seo_*`. `/sitemap.xml` with only indexable
+  pages (live, translated, public, not noindex) and language alternates,
+  `lastmod` from `Updated:` or the file. `/robots.txt` with an AI crawler
+  policy in two groups (`ai.training`, `ai.search`, per-agent overrides,
+  `Content-Signal`), EU TDM reservation (`tdm-reservation`,
+  `/.well-known/tdmrep.json`). `indexing: false` / `STATION0_NOINDEX=1` for
+  staging (`X-Robots-Tag` on every response). Console `seo:robots`,
+  `seo:sitemap`. See `docs/seo.md`.
+
+### Changed
+- Plugin page-field section and field labels are translation keys of the
+  admin `t` (`Registrar::translations()`), like `adminNav` labels.
+- Plugin page fields: a `boolean` that is off is no longer written to front
+  matter (missing reads as `false`); translations still store it.
+
 ## [0.14.0] - 2026-12-03
 
 ### Added

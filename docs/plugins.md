@@ -244,7 +244,9 @@ $r->pageFields('page', 'meta', 'seo_section_label', [
   plugin `seo` is stored as `Seo_description` (`seo_description` in
   `Page::$extra`; `PluginFields::prefix()`), so it cannot clash with page
   metadata. Don't give template page fields names that start with an enabled
-  plugin's prefix.
+  plugin's prefix. A `boolean` that is off (and has no true `default`)
+  is not written, except in a translation, where `false` overrides the
+  default language.
 - **Reading.** `$r->get(PluginFields::class)->values('seo', $page)` returns
   the typed values keyed by your own field names (`description`, …);
   `resolved()` also turns `image` / `file` references into `/media` URLs.
@@ -258,6 +260,8 @@ $r->pageFields('page', 'meta', 'seo_section_label', [
   translation, like template page fields.
 - **Roles.** `role` hides the section from users without that role, and
   their saves leave its values alone. Admin always passes.
+- **Labels.** The section label and field labels (list item fields too)
+  may be keys of your `translations()`; unknown keys are shown as written.
 - Collection items are not supported yet.
 
 ### Reserved paths

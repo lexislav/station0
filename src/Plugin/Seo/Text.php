@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Station0\Plugin\Seo;
+
+/** Values for meta tags: plain text, one line, optionally shortened. */
+final class Text
+{
+    /**
+     * HTML and light Markdown removed, entities decoded, whitespace collapsed;
+     * with $max, cut at a word boundary and ended with "…".
+     */
+    public static function plain(?string $value, ?int $max = null): string
+    {
+        $s = (string) $value;
+        if ($s === '') {
+            return '';
+        }
+        $s = preg_replace('#<(script|style)\b[^>]*>.*?</\1>#is', ' ', $s) ?? $s;
+        $s = preg_replace('#<(br|/p|/div|/li|/h[1-6])\b[^>]*>#i', ' ', $s) ?? $s;
+        $s = strip_tags($s);
+        $s = html_entity_decode($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        // Markdown: images, links, emphasis, headings, list markers, code.
+        $s = preg_replace('/!\[([^\]]*)\]\([^)]*\)/u', '$1', $s) ?? $s;
+        $s = preg_replace('/\[([^\]]+)\]\([^)]*\)/u', '$1', $s) ?? $s;
+        $s = preg_replace('/^[ \t]*(#{1,6}|[-*+]|\d+\.|>)[ \t]+/mu', '', $s) ?? $s;   // line starts only
+        $s = preg_replace('/(\*\*|__|\*|_|`)(\S(?:.*?\S)?)\1/u', '$2', $s) ?? $s;
+        $s = trim(preg_replace('/\s+/u', ' ', $s) ?? $s);
+
+        if ($max !== null && mb_strlen($s) > $max) {
+            $cut = mb_substr($s, 0, $max);
+            $space = mb_strrpos($cut, ' ');
+            if ($space !== false && $space > $max * 0.6) {
+                $cut = mb_substr($cut, 0, $space);
+            }
+            $s = rtrim($cut, " \t,.;:-–—") . '…';
+        }
+        return $s;
+    }
+
+    public static function attr(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
+}

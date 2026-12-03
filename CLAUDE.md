@@ -946,6 +946,37 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   user in `$_SESSION` (Auth is final); `PluginConsoleTest` runs `bin/console`
   with `SITE_PATH`.
 
+## SEO plugin (bundled plugin `seo`)
+
+Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
+`'plugins' => ['seo' => [...]]`.
+
+- **`Resolver`** decides everything (indexable, title, description, image,
+  canonical, robots flags, alternates); `Head` (the `head()` contribution),
+  `Sitemap` (FileCache `seo:sitemap:{base}`) and `Robots` only format its
+  answers. Per-page values = `PluginFields::values('seo', $page)` memoized in
+  a `WeakMap` (not `spl_object_id` — ids are reused).
+- **Indexable** = `indexing` (+ env `STATION0_NOINDEX`) ∧ `isLive()` ∧
+  `translated` ∧ not `AccessPolicy::pageRequiresMember()` ∧ template not in
+  `noindexTemplates` ∧ (`unlistedIndex` or not unlisted) ∧ no own /
+  `Seo_subtree` ancestor noindex.
+- **Head:** error pages / non-200 → robots noindex only (template keeps its
+  `<title>`); preview → `noindex, nofollow`, no canonical; a query parameter
+  outside `paginationParams` = variant (noindex, canonical without query, no
+  alternates). Twig global `seo.title` = `titleTag`; the layout skips its own
+  `<title>` only when `seo.title` ∧ `page` ∧ `status` 200 (same rule as Head).
+- **Images:** JPEG / PNG only, through `ThumbService::url(…, 1200, 630,
+  'cover', 'original')` + `plan()` dimensions; members-only media skipped.
+- **Fields:** sections `seo` (editor) and `seo-advanced` (admin);
+  `subtree` and `canonical` are `translate: false`. Labels are lang keys
+  (`lang/en.php`, `cs.php`); `PluginFields` translates them via the admin
+  `lang` closure from Bootstrap.
+- **Routes** (reserved): `/robots.txt`, `/sitemap.xml` (runs
+  `VisibilityHorizon::check()`), `/sitemap` → 301, `/.well-known/tdmrep.json`
+  (404 unless `ai.training` is false). Staging middleware adds
+  `X-Robots-Tag: noindex, nofollow`. AI user agents: `AiBots`.
+- **Tests:** `tests/Plugin/Seo/`.
+
 ## Redirect manager (bundled plugin `redirects`)
 
 Reference: `docs/redirects.md`. Code: `src/Plugin/Redirects/`. Off unless
