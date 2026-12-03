@@ -75,9 +75,7 @@ final class Sitemap
 
     private function included(Page $page): bool
     {
-        return $this->seo->indexable($page)
-            && !in_array($page->template, $this->seo->option('sitemapExclude'), true)
-            && !$this->seo->canonicalElsewhere($page);
+        return $this->seo->discoverable($page);
     }
 
     /** `Updated:` of the page (translation), else its file's mtime — never "now". */

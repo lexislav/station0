@@ -953,8 +953,10 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
 
 - **`Resolver`** decides everything (indexable, title, description, image,
   canonical, robots flags, alternates); `Head` (the `head()` contribution),
-  `Sitemap` (FileCache `seo:sitemap:{base}`) and `Robots` only format its
-  answers. Per-page values = `PluginFields::values('seo', $page)` memoized in
+  `Sitemap` (FileCache `seo:sitemap:{base}`), `Robots`, `Llms` and
+  `Markdown` only format its answers. `discoverable()` = indexable ∧ own
+  canonical ∧ not `sitemapExclude` (sitemap + llms files);
+  `markdownUrl()` (`/about.md`, home `/index.md`, per language). Per-page values = `PluginFields::values('seo', $page)` memoized in
   a `WeakMap` (not `spl_object_id` — ids are reused).
 - **Indexable** = `indexing` (+ env `STATION0_NOINDEX`) ∧ `isLive()` ∧
   `translated` ∧ not `AccessPolicy::pageRequiresMember()` ∧ template not in
@@ -986,7 +988,26 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
   same-`@id` nodes merge, `#x` / `/#x` ids are relative. `Schema::prune()`
   drops empty values, `encode()` uses `JSON_HEX_TAG`. `social` also feeds
   `<link rel="me">`.
-- **Routes** (reserved): `/robots.txt`, `/sitemap.xml` (runs
+- **llms / Markdown:** `Llms` — `/llms.txt` (`sections()`: option
+  `sections` or home + single top-level pages, then one per top-level page
+  with sub-pages; `newestFirst`; description only from `ownDescription()`;
+  other languages as H2 + H3 sections, or `perLanguage` ⇒ `/en/llms.txt`,
+  `languageFor()`), `/llms-full.txt` (`Markdown::page($p, 2)`, `fullExclude`,
+  `fullLimit` → `fullPages` / `fullBytes`, failures logged + skipped).
+  Cache keys `seo:llms:{base}:{lang}`, `seo:llms-full:{base}:{lang}:{variant}`,
+  `seo:md:{base}:{lang}:{path}:{variant}` (variant = signed-in / anonymous;
+  gated `.md` not cached). `Markdown::serve()` — route `/{path:.+}.md`
+  (registered after `/media` / `/thumb`, so files win; resolves translated
+  slugs itself, 301 from the folder slug) and the `Accept: text/markdown`
+  middleware (`prefersMarkdown()`, `Plugin::negotiable()`; returns null ⇒
+  the HTML route answers). Body: text blocks as stored (`absolutize()`:
+  inline / reference links, HTML `href` / `src`, outside code fences;
+  `link()` = localizeTo + base, page-local files via `resolveRef()`), other
+  blocks `blocks/<type>/markdown.twig` (entity-decoded) else
+  `HtmlToMarkdown::convert()` of `BlockRegistry::render()` (its error
+  comment ⇒ exception). `demote()`, `tidy()`.
+- **Routes** (reserved): `/llms.txt`, `/llms-full.txt`, `/index.md` (a
+  `.md` suffix cannot be reserved yet), `/robots.txt`, `/sitemap.xml` (runs
   `VisibilityHorizon::check()`), `/sitemap` → 301, `/.well-known/tdmrep.json`
   (404 unless `ai.training` is false). Staging middleware adds
   `X-Robots-Tag: noindex, nofollow`. AI user agents: `AiBots`.

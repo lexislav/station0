@@ -146,6 +146,18 @@ final class Resolver
             && !$this->robotsFlags($page)['noindex'];
     }
 
+    /**
+     * Is $page listed in the site's discovery files — sitemap.xml, llms.txt,
+     * llms-full.txt? Indexable, its own canonical, and not a template the
+     * sitemap leaves out (`sitemapExclude`).
+     */
+    public function discoverable(Page $page): bool
+    {
+        return $this->indexable($page)
+            && !in_array($page->template, $this->o['sitemapExclude'], true)
+            && !$this->canonicalElsewhere($page);
+    }
+
     /** The robots meta value for a page shown at its canonical URL. */
     public function robots(Page $page, bool $forceNoindex = false): string
     {
@@ -190,6 +202,20 @@ final class Resolver
             }
         }
         return $this->url($page);
+    }
+
+    /**
+     * Absolute URL of the Markdown version of $page in its language:
+     * `/about.md`, `/en/about-us.md`; the home page is `/index.md`
+     * (`/en/index.md`).
+     */
+    public function markdownUrl(Page $page): string
+    {
+        $path = $page->publicPath !== '' ? $page->publicPath : $page->urlPath;
+        if ($path === '/') {
+            return $this->absolute($this->languages->prefix($this->lang($page)) . '/index.md');
+        }
+        return $this->absolute($this->languages->url($path, $this->lang($page)) . '.md');
     }
 
     /** Is the canonical URL somewhere else (override)? Such pages stay out of the sitemap. */

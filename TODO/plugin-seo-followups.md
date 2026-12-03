@@ -92,6 +92,25 @@ reviewable. Pick them up one at a time, as sites ask for them.
 - A `seo_schema()` Twig function for templates that do not extend a layout
   (the `seo_schema` variable needs to be set before `head_tags()` runs).
 
+**llms.txt and Markdown** (left out of phase 4)
+
+- **Reserve the `.md` suffix.** `Registrar::reservePaths()` only takes
+  path prefixes, so the plugin reserves `/llms.txt`, `/llms-full.txt` and
+  `/index.md`, but a redirect rule from `/old.md` is still accepted. Needs
+  a suffix / pattern form in core (`reservePaths('*.md')`) and support in
+  `Redirects\Rules::validate()`.
+- **Intro as a page field** on the home page (`Seo_llms_intro`, target
+  `page:/`) next to the `llms.intro` option.
+- **Page fields in the Markdown version.** Fields-only templates
+  (`blocks: false`) give a page with just the header today. A
+  `<template>.markdown.twig` beside the page template (with `page`,
+  `fields`, `content` = the body Markdown) would cover them.
+- **Skeleton (get-station0):** the guide page `/guide/seo` should mention
+  `/llms.txt`, `/llms-full.txt` and `.md`; `markdown.twig` for the bundled
+  block types where the HTML conversion is poor (gallery captions, cards).
+- `noai` / `noimageai` meta as a best-effort extra of `ai.training: false`
+  (not a standard — only if sites ask).
+
 **Docs**
 
 - Say whether a `baseUrl` with a subpath is supported. Test it, or document

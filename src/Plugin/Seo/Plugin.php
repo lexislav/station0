@@ -21,6 +21,10 @@ use Station0\Service\Page;
 use Station0\Service\PageFields;
 use Station0\Service\ThumbService;
 use Station0\Service\VisibilityHorizon;
+use Station0\Service\BlockRegistry;
+use Station0\Service\PageRenderer;
+use Station0\Service\Visitor;
+use Slim\Views\Twig;
 
 /**
  * Search, social and AI discoverability — bundled plugin `seo` (docs/seo.md).
@@ -28,7 +32,8 @@ use Station0\Service\VisibilityHorizon;
  *   'plugins' => ['seo' => ['canonicalBase' => 'https://example.com']],
  *
  * Head tags and a JSON-LD graph through `{{ head_tags() }}`, page fields `Seo_*` in the page
- * form, `/sitemap.xml`, `/robots.txt` with an AI crawler policy. One
+ * form, `/sitemap.xml`, `/robots.txt` with an AI crawler policy, `/llms.txt`,
+ * `/llms-full.txt` and a Markdown version of every page (`/about.md`). One
  * Resolver decides everything, so the outputs never disagree.
  */
 final class Plugin extends BasePlugin
@@ -75,6 +80,9 @@ final class Plugin extends BasePlugin
             'schema'            => [],                    // template => schema.org type | [type, image, author, map]
             'faq'               => [],                    // FAQ block: [block, items, question, answer]; false = off
             'workTranslation'   => false,                 // link language versions (workTranslation / translationOfWork)
+            // AI readers: Markdown versions and llms.txt
+            'markdown'          => true,                  // /{path}.md, Accept: text/markdown, <link rel="alternate" type="text/markdown">
+            'llms'              => [],                    // /llms.txt + /llms-full.txt options (self::llms()); false = off
         ];
     }
 
@@ -90,7 +98,7 @@ final class Plugin extends BasePlugin
                 throw new \InvalidArgumentException("seo: '{$key}' must be a string or a map of languages");
             }
         }
-        foreach (['indexing', 'titleTag', 'imageCrop', 'unlistedIndex', 'hreflang', 'sitemap', 'robots', 'jsonld', 'workTranslation'] as $key) {
+        foreach (['indexing', 'titleTag', 'imageCrop', 'unlistedIndex', 'hreflang', 'sitemap', 'robots', 'jsonld', 'workTranslation', 'markdown'] as $key) {
             $config[$key] = (bool) $config[$key];
         }
         foreach (['noindexTemplates', 'articleTemplates', 'paginationParams', 'sitemapExclude', 'robotsLines'] as $key) {
@@ -127,7 +135,66 @@ final class Plugin extends BasePlugin
         if ($config['faq'] !== false) {
             $config['faq'] = array_map('strval', $config['faq'] + ['block' => 'faq', 'items' => 'items', 'question' => 'question', 'answer' => 'answer']);
         }
+        $config['llms'] = $config['llms'] === false ? false : self::llms($config['llms']);
         return $config;
+    }
+
+    /**
+     * The `llms` option, normalized: `summary` / `intro` (string or language
+     * map), `sections` (list of paths or path ⇒ heading), `newestFirst`
+     * (paths), `full`, `fullExclude` (templates), `fullLimit` (a page count,
+     * or a size such as `2MB`; 0 = none), `perLanguage`, `links`
+     * (`markdown` | `html`).
+     *
+     * @return array{summary: mixed, intro: mixed, sections: array<string, ?string>, newestFirst: list<string>,
+     *   full: bool, fullExclude: list<string>, fullPages: ?int, fullBytes: ?int, perLanguage: bool, links: string}
+     */
+    public static function llms(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            throw new \InvalidArgumentException("seo: 'llms' must be an array or false");
+        }
+        foreach (['summary', 'intro'] as $key) {
+            if (isset($raw[$key]) && !is_string($raw[$key]) && !is_array($raw[$key])) {
+                throw new \InvalidArgumentException("seo: 'llms.{$key}' must be a string or a map of languages");
+            }
+        }
+        foreach (['sections', 'newestFirst', 'fullExclude'] as $key) {
+            if (isset($raw[$key]) && !is_array($raw[$key])) {
+                throw new \InvalidArgumentException("seo: 'llms.{$key}' must be an array");
+            }
+        }
+        $path = static fn (mixed $p): string => '/' . trim((string) $p, '/');
+        $sections = [];
+        foreach ($raw['sections'] ?? [] as $key => $value) {
+            if (is_int($key)) {
+                $sections[$path($value)] = null;
+            } else {
+                $sections[$path($key)] = is_string($value) && trim($value) !== '' ? trim($value) : null;
+            }
+        }
+        $pages = $bytes = null;
+        $limit = $raw['fullLimit'] ?? '5MB';
+        if (is_int($limit) || (is_string($limit) && ctype_digit(trim($limit)))) {
+            $pages = (int) $limit > 0 ? (int) $limit : null;
+        } elseif (is_string($limit) && preg_match('/^\s*(\d+(?:\.\d+)?)\s*([km])i?b?\s*$/i', $limit, $m)) {
+            $bytes = (int) ((float) $m[1] * (strtolower($m[2]) === 'k' ? 1024 : 1024 * 1024)) ?: null;
+        } elseif ($limit !== null && $limit !== false) {
+            throw new \InvalidArgumentException("seo: 'llms.fullLimit' must be a page count or a size such as '2MB'");
+        }
+        $links = (string) ($raw['links'] ?? 'markdown');
+        return [
+            'summary'     => $raw['summary'] ?? null,
+            'intro'       => $raw['intro'] ?? null,
+            'sections'    => $sections,
+            'newestFirst' => array_values(array_map($path, $raw['newestFirst'] ?? [])),
+            'full'        => (bool) ($raw['full'] ?? true),
+            'fullExclude' => array_values(array_map('strval', $raw['fullExclude'] ?? [])),
+            'fullPages'   => $pages,
+            'fullBytes'   => $bytes,
+            'perLanguage' => (bool) ($raw['perLanguage'] ?? false),
+            'links'       => in_array($links, ['markdown', 'html'], true) ? $links : 'markdown',
+        ];
     }
 
     /**
@@ -240,6 +307,30 @@ final class Plugin extends BasePlugin
             $c->get(Languages::class),
             $c->get(FileCache::class),
         ));
+        $r->service(Markdown::class, fn (ContainerInterface $c) => new Markdown(
+            $c->get(Resolver::class),
+            $c->get(ContentRepository::class),
+            $c->get(Languages::class),
+            $c->get(PageRenderer::class),
+            $c->get(BlockRegistry::class),
+            $c->get(MediaService::class),
+            $c->get(AccessPolicy::class),
+            $c->has(Twig::class) ? $c->get(Twig::class) : null,
+            $c->get(FileCache::class),
+            $c->has(\Monolog\Logger::class) ? $c->get(\Monolog\Logger::class) : null,
+            (string) ($c->get('config')['adminPath'] ?? '/admin'),
+            $c->has(Visitor::class) ? fn (): bool => $c->get(Visitor::class)->isAuthenticated() : null,
+            $c->has(VisibilityHorizon::class) ? fn () => $c->get(VisibilityHorizon::class)->check() : null,
+        ));
+        $r->service(Llms::class, fn (ContainerInterface $c) => new Llms(
+            $options['llms'] ?: self::llms([]),
+            $c->get(Resolver::class),
+            $c->get(ContentRepository::class),
+            $c->get(Languages::class),
+            $c->get(Markdown::class),
+            $c->get(FileCache::class),
+            $c->has(\Monolog\Logger::class) ? $c->get(\Monolog\Logger::class) : null,
+        ));
         $r->service(Robots::class, function (ContainerInterface $c) use ($options) {
             $access   = $c->get(AccessPolicy::class);
             $disallow = [rtrim((string) $c->get('config')['adminPath'], '/') . '/'];
@@ -295,7 +386,37 @@ final class Plugin extends BasePlugin
             return $response->withHeader('Content-Type', $type)->withHeader('Cache-Control', 'public, max-age=3600');
         };
         $reserved = ['/.well-known/tdmrep.json'];
-        $r->publicRoutes(function ($app) use ($r, $options, $text) {
+        $llms = $options['llms'];
+        $r->publicRoutes(function ($app) use ($r, $options, $text, $llms) {
+            if ($llms !== false) {
+                // `/en/llms.txt` reaches this route as `/llms.txt` in English (perLanguage).
+                $serve = function ($response, bool $full) use ($r, $text) {
+                    if ($r->container()->has(VisibilityHorizon::class)) {
+                        $r->get(VisibilityHorizon::class)->check();
+                    }
+                    $llms = $r->get(Llms::class);
+                    $lang = $llms->languageFor($r->get(Languages::class)->current());
+                    if ($lang === null) {
+                        return $response->withStatus(404);
+                    }
+                    if (!$full) {
+                        return $text($response, $llms->text($lang), 'text/plain; charset=utf-8');
+                    }
+                    $signedIn = $r->container()->has(Visitor::class) && $r->get(Visitor::class)->isAuthenticated();
+                    $out = $text($response, $llms->full($lang, $signedIn ? 'signed-in' : 'anonymous'), 'text/plain; charset=utf-8');
+                    return $signedIn ? $out->withHeader('Cache-Control', 'private, no-store') : $out;
+                };
+                $app->get('/llms.txt', fn ($request, $response) => $serve($response, false));
+                if ($llms['full']) {
+                    $app->get('/llms-full.txt', fn ($request, $response) => $serve($response, true));
+                }
+            }
+            if ($options['markdown']) {
+                // Registered after /media and /thumb, so their files are never shadowed;
+                // a page's own `page.md` file is no page and ends as 404.
+                $app->get('/{path:.+}.md', fn ($request, $response, array $args) => $r->get(Markdown::class)
+                    ->serve($request, $response, '/' . $args['path']));
+            }
             if ($options['robots']) {
                 $app->get('/robots.txt', fn ($request, $response) => $text(
                     $response, $r->get(Robots::class)->text(), 'text/plain; charset=utf-8'));
@@ -317,10 +438,33 @@ final class Plugin extends BasePlugin
         if ($options['robots']) {
             $reserved[] = '/robots.txt';
         }
+        if ($llms !== false) {
+            array_push($reserved, '/llms.txt', ...($llms['full'] ? ['/llms-full.txt'] : []));
+        }
+        if ($options['markdown']) {
+            $reserved[] = '/index.md';
+        }
         if ($options['sitemap']) {
             array_push($reserved, '/sitemap.xml', '/sitemap');
         }
         $r->reservePaths(...$reserved);
+
+        // `Accept: text/markdown` on a page URL ⇒ its Markdown version.
+        $r->middleware(
+            function (ServerRequestInterface $request, $handler) use ($r): ResponseInterface {
+                if (!in_array($request->getMethod(), ['GET', 'HEAD'], true)
+                    || !Markdown::prefersMarkdown($request->getHeaderLine('Accept'))) {
+                    return $handler->handle($request);
+                }
+                $path = rawurldecode($request->getUri()->getPath());
+                if (!self::negotiable($r->container(), $path)) {
+                    return $handler->handle($request);
+                }
+                $response = $r->get(Markdown::class)->serve($request, new \Slim\Psr7\Response(), $path, true);
+                return $response ?? $handler->handle($request)->withAddedHeader('Vary', 'Accept');
+            },
+            fn (): bool => $options['markdown'],
+        );
 
         // ── Console ───────────────────────────────────────────────────────
         $r->command('seo:robots', function () use ($r): int {
@@ -331,10 +475,62 @@ final class Plugin extends BasePlugin
             echo $r->get(Sitemap::class)->xml();
             return 0;
         }, 'Print sitemap.xml');
+        $r->command('seo:llms', function (array $args) use ($r, $llms): int {
+            if ($llms === false) {
+                fwrite(STDERR, "llms.txt is off ('llms' => false).\n");
+                return 1;
+            }
+            $lang = '';
+            foreach ($args as $arg) {
+                if (str_starts_with($arg, '--lang=')) {
+                    $lang = substr($arg, 7);
+                }
+            }
+            $service = $r->get(Llms::class);
+            if ($lang !== '' && !$r->get(Languages::class)->has($lang)) {
+                fwrite(STDERR, "Unknown language '{$lang}'.\n");
+                return 1;
+            }
+            if ($lang !== '') {
+                $r->get(Languages::class)->setCurrent($lang);
+            }
+            $lang = $lang === '' ? '' : ($service->languageFor($lang) ?? $lang);
+            echo in_array('--full', $args, true) ? $service->full($lang) : $service->text($lang);
+            return 0;
+        }, 'Print llms.txt (--full: llms-full.txt, --lang=<code>: one language)');
 
         $r->translations([
             'en' => require __DIR__ . '/lang/en.php',
             'cs' => require __DIR__ . '/lang/cs.php',
         ]);
+    }
+
+    /**
+     * May an `Accept: text/markdown` request for $path (language prefix
+     * already stripped) get the page's Markdown? Not the admin, `/media`,
+     * `/thumb`, the sign-in routes, site actions, reserved plugin paths or
+     * anything with a file extension.
+     */
+    private static function negotiable(ContainerInterface $c, string $path): bool
+    {
+        $last = basename($path);
+        if (str_contains($last, '.')) {
+            return false;
+        }
+        $roots = ['/media', '/thumb', rtrim((string) ($c->get('config')['adminPath'] ?? '/admin'), '/')];
+        try {
+            $roots[] = $c->get(AccessPolicy::class)->loginPath();
+            array_push($roots, ...$c->get(Plugins::class)->reservedPaths());
+            foreach ($c->get(\Station0\Service\ActionRegistry::class)->all() as $action) {
+                $roots[] = $action['path'];
+            }
+        } catch (\Throwable) {
+        }
+        foreach ($roots as $root) {
+            if (is_string($root) && $root !== '' && $root !== '/' && ($path === $root || str_starts_with($path, rtrim($root, '/') . '/'))) {
+                return false;
+            }
+        }
+        return true;
     }
 }

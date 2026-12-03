@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-03
+
+### Added
+- **SEO plugin: llms.txt and Markdown versions of pages.** `/llms.txt`
+  (site name, summary, optional `intro`, sections of
+  `- [Title](url): description` from the page tree; options `sections`,
+  `newestFirst`, `links`), `/llms-full.txt` (every listed page as Markdown,
+  `fullExclude`, `fullLimit`) and `/{path}.md` (home `/index.md`) plus
+  `Accept: text/markdown` negotiation, advertised with
+  `<link rel="alternate" type="text/markdown">`. Same pages as the sitemap;
+  drafts, members-only and noindex pages never listed. Text blocks as stored
+  Markdown, other blocks through an optional `markdown.twig` or converted
+  from their HTML; all links absolute on `canonicalBase`. `.md` follows the
+  page rules (404 / 410, members gate) and never shadows `/media`. Other
+  languages under their own H2, or per language with `perLanguage`
+  (`/en/llms.txt`). A page that fails to render is logged and skipped.
+  Console `seo:llms [--full] [--lang=…]`. Options `llms` (false = off) and
+  `markdown`.
+
 ## [0.15.1] - 2026-12-03
 
 ### Added
@@ -682,6 +701,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.15.2]: https://github.com/lexislav/station0/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/lexislav/station0/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/lexislav/station0/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/lexislav/station0/compare/v0.13.0...v0.14.0
