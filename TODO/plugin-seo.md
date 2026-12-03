@@ -41,6 +41,15 @@ enabled by default in the get-station0 skeleton config. Two small core
 extension points go in first, because the plugin cannot be built cleanly
 without them.**
 
+**Name: open.** The scope is wider than classic SEO (social cards, AI
+crawlers, llms.txt), so "Discoverability" was proposed (2026-12-03), and then
+`beacon`. Whatever is chosen, decide the front-matter key prefix with it.
+`Seo_` is short and self-explanatory to editors, so the prefix can stay `Seo_`
+even if the plugin gets another name. `seo` stays the working name in this
+file. Note on `beacon`: "web beacon" is the common term for a tracking pixel,
+and `navigator.sendBeacon()` is the analytics API, so the name reads as
+tracking to developers. Mention it in the docs if `beacon` is chosen.
+
 Why not full core integration:
 
 - Sites differ. A landing page, a members-only intranet (`access.mode =
@@ -107,7 +116,7 @@ reads it), status codes and visibility, preview `noindex`, `AccessPolicy`.
   trailing slash, lower-case as stored). Query strings are dropped from the
   canonical.
 - Robots meta: per-page `Seo_noindex` / `Seo_nofollow` (inherited by the
-  subtree when `Seo_cascade` is set, like `Access:`); also sent as an
+  subtree when `Seo_inherit` lists `robots`, see 11, like `Access:`); also sent as an
   `X-Robots-Tag` header via middleware. `max-image-preview:large` by default
   (needed for Discover / large previews). Automatic `noindex` for previews
   (exists), members-only pages, `loginPath`, action result pages, and 404/410.
@@ -347,7 +356,7 @@ skips them with option `hreflang: false`; never both).
   strings (`lang/{en,cs}.php`); site-facing text never uses them.
 - **Plugin page fields:** `Seo_title`, `Seo_description`, `Seo_image_alt`
   and `Seo_noindex` are translatable (stored in `page.en.txt`, edited on the
-  translation tab); `Seo_canonical` override and `Seo_cascade` are shared
+  translation tab); `Seo_canonical` override and `Seo_inherit` are shared
   (`translate: false`). `noindex` inheritance reads each language's own
   value up the tree.
 - **Open Graph:** `og:locale` = current language's `locale`
@@ -376,6 +385,164 @@ skips them with option `hreflang: false`; never both).
   translated slugs that collide with a language code.
 - **Redirects plugin:** old translated URLs are its job (`lang:` rules);
   the sitemap lists only current public paths.
+
+### 11. Gaps from the discoverability checklist (audit 2026-12-03)
+
+A CMS-agnostic search & AI discoverability checklist (56 items) was checked
+against this plan. Verified on the running skeleton: `/robots.txt`,
+`/sitemap.xml` and `/llms.txt` are 404, the head has only `<title>`
+(+ `hreflang` from the skeleton layout, without `x-default`), and
+`/?utm_source=x` renders with no canonical. The items below are missing from,
+or only partly covered by, sections 1–10. They belong to the phase of the
+section they amend.
+
+**Metadata model (→ 1, 7)**
+
+- Separate share fields: `Seo_og_title`, `Seo_og_description`. Cascade per
+  value, written down in `docs/seo.md`: page field → inherited from an
+  ancestor that opts in → related field on the same page (share description →
+  meta description → `Summary` → body excerpt; share title → SEO title →
+  `Metatitle` → `Title`) → site-wide default (option) → code default. Empty
+  string and `default` mean "not set".
+- Per-page title template: `Seo_title_template` overrides the site pattern,
+  and `Seo_title_raw` (boolean) prints the page title without the pattern
+  (home page, landing pages). `titleHome` stays as the site-wide shortcut.
+- Inheritance chosen per key: `Seo_inherit` on a parent is a list of keys its
+  subtree inherits (`title_template`, `description`, `image`, `robots`), and
+  it replaces the single `Seo_cascade`. Read up the `Page::$parent` chain like
+  `Access:`. Shared across languages (`translate: false`).
+- The admin placeholder of every empty SEO field shows the value the resolver
+  will use (from the same JSON endpoint as the SERP preview), not only an
+  "auto" badge.
+- Every output value goes through one normalizer: strip Markdown and HTML,
+  decode entities, collapse whitespace, trim. This covers fields, `Summary`
+  and option texts, not only the body excerpt.
+
+**Head output (→ 1)**
+
+- `canonicalBase` option, separate from `baseUrl`: canonical, `og:url`,
+  hreflang, sitemap, llms and JSON-LD always use the production host, even
+  when the site is rendered on staging or locally (`baseUrl` stays the host
+  for mail links and the like). Defaults to `baseUrl`. The audit warns when
+  they differ while indexing is on.
+- Robots flags: also `noarchive`, `noimageindex`, `nosnippet` (page fields
+  and option defaults), combined into one `<meta name="robots">` together
+  with `max-image-preview:large`.
+- `twitter:site` (and optional `twitter:creator`) from an `x` / `twitter`
+  account option. `twitter:card` = `summary_large_image` only when there is
+  an image, else `summary`.
+- **OG image format:** `og:image` must be JPEG or PNG. Call `thumb()` with
+  `format: 'original'`, and convert a WebP/AVIF source to JPEG, because
+  `thumbs.format: webp` would otherwise apply. Emit `og:image:type`.
+  `og:image:alt` falls back to the page title. Cropping to 1200×630 can be
+  switched off site-wide (`imageCrop: false` → resize to max 1200 wide) and
+  per page (`Seo_image_crop`).
+- Verification options accept the bare code or a pasted full `<meta …>` tag:
+  extract `content`, and drop the tag with an audit warning when it doesn't
+  parse. Built-in names for `google`, `bing`, `seznam` (`seznam-wmt`),
+  `yandex`, `facebook`, plus the generic `meta` map.
+- `rel="me"` links from a `social` profiles option, which also feeds
+  `sameAs` in JSON-LD (one list).
+
+**Indexability (→ 1, 2, 9)**
+
+- Write the resolver contract down: `Resolver::indexable(page, lang,
+  request?)` is the only decision, and head, sitemap, llms, `.md`, IndexNow,
+  breadcrumbs and audit all call it.
+- `noindex` by template: option `noindexTemplates: [search, thank-you]`.
+  It is separate from the sitemap exclusion and implies it.
+- **Variant URLs:** a request with a query string that is not pagination
+  (`utm_*`, `gclid`, `fbclid`, sort / filter params, any unknown key) gets
+  canonical = base URL, `noindex, follow`, and **no hreflang / og:locale
+  alternates**. Pagination (`page` and an option `paginationParams`) keeps a
+  self-referencing canonical with the page param and `index, follow` (option:
+  `noindex, follow`). Pages rendered under another URL (site actions with
+  `render()`, plugin public routes) are `noindex` with canonical to their page
+  when they have one.
+- `Listing: unlisted`: **decide.** The checklist says noindex by default and
+  opt-in per page. The current plan includes unlisted pages in the sitemap,
+  because unlisted means "not in menus", not "hidden". Proposal: keep them
+  indexable, make `unlistedIndex: false` an option, and document the choice.
+- Global kill switch (`indexing: false`, `STATION0_NOINDEX`, staging host):
+  middleware adds `X-Robots-Tag: noindex, nofollow` to **every** response,
+  `/media` and `/thumb` (PDFs, images) included, not only to page responses.
+
+**Sitemap (→ 2)**
+
+- `/sitemap` → 301 `/sitemap.xml`. Plugin public route; the redirects `Rules`
+  treat it as reserved.
+
+**AI policy (→ 3)**
+
+- The two group toggles (`ai.training`, `ai.search`) should be editable in
+  the admin once `TODO/plugin-admin-settings.md` lands. Until then they are
+  config only, with help text in `docs/seo.md` and in the config comment of
+  the skeleton: blocking search bots removes the site from AI answers and
+  their source links, and blocking training does not affect classic search or
+  AI answers.
+
+**llms.txt / llms-full.txt (→ 5)**
+
+- Editable "about us for AI" intro (option `llms.intro`, Markdown, or a page
+  field on the root page): plain facts (what, for whom, industries, location,
+  contact). Its headings are demoted below H2, so they don't break the
+  section structure.
+- Line descriptions only when written for that page (`Seo_description` or
+  `Summary`), never the site-wide fallback repeated on every line, and never
+  the auto excerpt.
+- `llms.newestFirst: [/blog, /news]`: sections listed by `PublishedAt`
+  descending. Other languages follow under their own H2 with H3 sections when
+  `llms.perLanguage` is off.
+- `llms-full.txt` per language (`/en/llms-full.txt`), with options
+  `llms.fullExclude` (templates) and `llms.fullLimit` (pages / bytes).
+- Markdown conversion: all links absolute on `canonicalBase`. Internal links
+  (folder paths, `/media/...`, page-relative asset names) go through
+  `url()` / `MediaService::resolveRef()`. Collapse duplicate lines and runs of
+  blank lines.
+- One failing page (exception in a block template or a `markdown.twig`) is
+  logged and skipped; it never breaks the file. Cache flushed with
+  `FileCache`, i.e. on page, collection item, upload and config change.
+
+**JSON-LD (→ 4)**
+
+- `BreadcrumbList`: skip non-indexable ancestors, use the resolved SEO title
+  (without the site pattern). Not on home and 404/410.
+- `description` only when written for the page (field or `Summary`), never
+  the auto excerpt or the site default. Recursively drop null / empty
+  properties before encoding.
+
+**IndexNow (→ 6)**
+
+- Submit all indexable translations of the page plus its parent listing page.
+  After a rename or move, also submit the old URLs (`previous_path`,
+  `previous_public_path`).
+- Never ping from local hosts (`localhost`, `127.0.0.1`, `*.local`, `*.test`,
+  `*.localhost`), never while indexing is off, never for non-indexable pages.
+  Never throw: a failure is logged.
+- Key: env `INDEXNOW_KEY` wins, else the generated `writable/indexnow.key`.
+  Only `/{key}.txt` with the real key answers, anything else is 404.
+- Triggers missing from the plan: sort-only reorders and asset uploads fire no
+  event today (`page.sorted` / `media.uploaded` would be needed; core). A
+  change of the share image counts as a page save.
+- Log rotation (`writable/logs/indexnow.log`, size cap like the 404 log).
+
+**Admin (→ 7)**
+
+- Out of scope for now, listed so they are not forgotten: Search Console data
+  in the admin, a UTM share-link builder, AI drafting of descriptions / alt
+  texts (already deferred in 5).
+
+**Tests (→ Done when)**
+
+- Fixtures add: a variant URL (`?utm_source=x`, `?page=2`), staging mode
+  (`X-Robots-Tag` on `/media`), `canonicalBase` ≠ `baseUrl`, an OG image from
+  a WebP source with `thumbs.format: webp`, and `llms.txt` with a page that
+  throws during rendering.
+
+Outside this plugin, found by the same audit: `TODO/content-url-normalization.md`
+(`/guide/`, `/GUIDE` answer 200 next to `/guide`) and
+`TODO/core-public-session-cache.md` (every public response sets a session
+cookie and `no-store`).
 
 ## Proposed fix (phasing)
 
