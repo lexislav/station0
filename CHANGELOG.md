@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.8] - 2026-12-05
+
+### Security
+- **Dependency floors raised past published advisories.** Composer can no
+  longer resolve a vulnerable version; existing sites get the fixes with
+  `composer update lexislav/station0` (or just
+  `composer update phpmailer/phpmailer twig/twig symfony/yaml`).
+  - `phpmailer/phpmailer` `^7.4.1` (was `^7.0`) — 8 advisories fixed in 7.4.0,
+    among them address injection with `mail()` (Station0's fallback when no
+    SMTP host is set), malformed punycode IDN addresses, `Priority` header
+    injection and data read after STARTTLS.
+  - `twig/twig` `^3.31.1` (was `^3.27`) — CVE-2026-133771, missing
+    autoescaping for a variable named like a macro import alias of another
+    scope; plus sandbox bypasses (Station0 itself doesn't use the sandbox).
+  - `symfony/yaml` `^8.1.11` (was `^8.1.6`) — CVE-2026-123792, exponential /
+    quadratic parse times: one YAML document (front matter, a schema) could
+    hold a PHP process.
+
 ## [0.15.7] - 2026-12-03
 
 ### Added
@@ -805,6 +823,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.15.8]: https://github.com/lexislav/station0/compare/v0.15.7...v0.15.8
 [0.15.7]: https://github.com/lexislav/station0/compare/v0.15.6...v0.15.7
 [0.15.6]: https://github.com/lexislav/station0/compare/v0.15.5...v0.15.6
 [0.15.5]: https://github.com/lexislav/station0/compare/v0.15.4...v0.15.5
