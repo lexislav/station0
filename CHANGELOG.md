@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.10] - 2026-12-06
+
 ### Added
 - **`seo`: previews in the page form.** A panel "Search & sharing preview"
   under the SEO fields shows the search result (title, URL, description)
@@ -862,6 +864,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.15.10]: https://github.com/lexislav/station0/compare/v0.15.9...v0.15.10
 [0.15.9]: https://github.com/lexislav/station0/compare/v0.15.8...v0.15.9
 [0.15.8]: https://github.com/lexislav/station0/compare/v0.15.7...v0.15.8
 [0.15.7]: https://github.com/lexislav/station0/compare/v0.15.6...v0.15.7
