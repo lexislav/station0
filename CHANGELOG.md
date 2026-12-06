@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.10] - 2026-12-06
+
+### Added
+- **`seo`: previews in the page form.** A panel "Search & sharing preview"
+  under the SEO fields shows the search result (title, URL, description)
+  and the share card (image cropped to 1200×630, title, description), and
+  warns when the page is hidden from search. Empty SEO fields get the value
+  that will be used as a placeholder ("Auto: …"); Meta title and Meta
+  description get length meters in characters and pixels (≈580 / 920 px).
+  Everything updates as you type, from the new endpoint
+  `{adminPath}/seo/resolve?path=…&lang=…` (role editor), which answers with
+  the plugin's own resolver — the same values as the head tags. A
+  description or image taken from the page text follows the saved body.
+  See `docs/seo.md#admin`.
+
+### Changed
+- `seo`: `Resolver::image()` also returns `source`, the candidate the share
+  image came from.
+- Page form: an image uploaded into a top-level image field fires a
+  `change` event on its input.
+
 ## [0.15.9] - 2026-12-06
 
 ### Added
@@ -843,6 +864,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.15.10]: https://github.com/lexislav/station0/compare/v0.15.9...v0.15.10
 [0.15.9]: https://github.com/lexislav/station0/compare/v0.15.8...v0.15.9
 [0.15.8]: https://github.com/lexislav/station0/compare/v0.15.7...v0.15.8
 [0.15.7]: https://github.com/lexislav/station0/compare/v0.15.6...v0.15.7

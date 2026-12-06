@@ -1,0 +1,192 @@
+{#
+  Page form panel (contentPanel 'preview'): search result + share card
+  previews, placeholders on empty SEO fields and length meters. Every value
+  comes from {{ pluginUrl }}/resolve (Seo\Preview → Resolver); this script
+  only displays it. Saved pages only (a new page has no path yet).
+#}
+<style>
+.seo-preview { display: grid; gap: .75rem; }
+.seo-preview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; align-items: start; }
+.seo-preview figure { margin: 0; min-width: 0; }
+.seo-preview figcaption { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: .35rem; }
+.seo-serp { padding: .75rem .9rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); font-family: Arial, sans-serif; }
+.seo-serp-site { display: flex; flex-direction: column; font-size: 12px; line-height: 1.35; color: #202124; margin-bottom: .2rem; min-width: 0; }
+.seo-serp-url { color: #4d5156; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seo-serp-title { font-size: 20px; line-height: 1.3; color: #1a0dab; max-width: 580px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seo-serp-desc { font-size: 14px; line-height: 1.58; color: #4d5156; max-width: 600px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.seo-card { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--panel); max-width: 520px; }
+.seo-card-img { aspect-ratio: 1200 / 630; background: var(--bg); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .85rem; }
+.seo-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.seo-card-text { display: grid; gap: .15rem; padding: .6rem .8rem; border-top: 1px solid var(--border); font-size: .85rem; }
+.seo-card-host { color: var(--muted); font-size: .75rem; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seo-card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seo-card-desc { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.seo-meter { display: flex; align-items: center; gap: .5rem; margin-top: .3rem; font-size: .78rem; color: var(--muted); }
+.seo-meter-bar { flex: 0 0 120px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.seo-meter-bar span { display: block; height: 100%; width: 0; background: var(--ok); }
+.seo-meter.is-over { color: #b45309; }
+.seo-meter.is-over .seo-meter-bar span { background: #d97706; }
+.seo-preview-noindex { margin: 0; }
+.seo-preview-note { margin: 0; font-size: .8rem; }
+</style>
+<div class="seo-preview" hidden
+     data-url="{{ pluginUrl }}/resolve?path={{ data.path|url_encode }}{% if data.lang %}&amp;lang={{ data.lang|url_encode }}{% endif %}"
+     data-i18n="{{ {
+        titleMeter:   t.seo_meter_title,
+        descMeter:    t.seo_meter_description,
+        chars:        t.seo_meter_chars,
+        over:         t.seo_meter_over,
+        cut:          t.seo_meter_cut,
+        noImage:      t.seo_preview_no_image,
+        auto:         t.seo_preview_auto,
+        unavailable:  t.seo_preview_unavailable,
+     }|json_encode }}">
+    <p class="error seo-preview-noindex" hidden>{{ t.seo_preview_noindex }}</p>
+    <div class="seo-preview-grid">
+        <figure class="seo-serp">
+            <figcaption>{{ t.seo_preview_search }}</figcaption>
+            <div class="seo-serp-site"><span class="seo-serp-name"></span><span class="seo-serp-url"></span></div>
+            <div class="seo-serp-title"></div>
+            <div class="seo-serp-desc"></div>
+        </figure>
+        <figure class="seo-card">
+            <figcaption>{{ t.seo_preview_share }}</figcaption>
+            <div class="seo-card-img"></div>
+            <div class="seo-card-text">
+                <span class="seo-card-host"></span>
+                <strong class="seo-card-title"></strong>
+                <span class="seo-card-desc"></span>
+            </div>
+        </figure>
+    </div>
+    <p class="muted seo-preview-note">{{ t.seo_preview_note }}</p>
+</div>
+<p class="muted seo-preview-error" hidden></p>
+<script>
+(function () {
+    var root  = document.currentScript.previousElementSibling.previousElementSibling;
+    var errEl = root.nextElementSibling;
+    var i18n  = JSON.parse(root.dataset.i18n);
+    var form  = document.getElementById('page-edit-form');
+    if (!form) return;
+
+    // Show the panel next to the SEO fields (it holds no inputs, so the save is unaffected).
+    var panel  = root.closest('.content-panel');
+    var anchor = document.getElementById('plugin-fields-seo-seo');
+    if (panel && anchor) anchor.after(panel);
+
+    var $ = function (sel) { return root.querySelector(sel); };
+    var field = function (name) { return form.querySelector('[data-field="' + name + '"]'); };
+    var canvas = document.createElement('canvas').getContext('2d');
+    function px(text, font) { canvas.font = font; return Math.round(canvas.measureText(text).width); }
+
+    // Length meters: under the metatitle input (the whole <title>) and the description.
+    function meter(input) {
+        if (!input) return null;
+        var el = document.createElement('div');
+        el.className = 'seo-meter';
+        el.innerHTML = '<span class="seo-meter-bar"><span></span></span><span class="seo-meter-text"></span>';
+        input.after(el);
+        return el;
+    }
+    var titleMeter = meter(form.querySelector('input[name="metatitle"]'));
+    var descMeter  = meter(field('seo_description'));
+    function setMeter(el, label, text, width, limit, extra, quiet) {
+        if (!el) return;
+        // quiet: an automatic value the editor did not write — measured, not flagged.
+        var over = !quiet && (width > limit || !!extra);
+        el.classList.toggle('is-over', over);
+        el.querySelector('.seo-meter-bar span').style.width = Math.min(100, width / limit * 100) + '%';
+        el.querySelector('.seo-meter-text').textContent = label + ': ' + text.length + ' ' + i18n.chars
+            + ' · ' + width + ' / ' + limit + ' px' + (over && width > limit ? ' – ' + i18n.over : '') + (over && extra ? ' – ' + extra : '');
+    }
+
+    function host(url) { try { return new URL(url).host; } catch (e) { return url; } }
+    function crumbs(url) {
+        try {
+            var u = new URL(url);
+            var parts = u.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+            return u.origin + (parts.length ? ' › ' + parts.join(' › ') : '');
+        } catch (e) { return url; }
+    }
+
+    function show(res) {
+        root.hidden = false;
+        errEl.hidden = true;
+        $('.seo-preview-noindex').hidden = res.indexable;
+        $('.seo-serp-name').textContent  = res.siteName || host(res.url);
+        $('.seo-serp-url').textContent   = crumbs(res.url);
+        $('.seo-serp-title').textContent = res.title;
+        $('.seo-serp-desc').textContent  = res.description;
+        $('.seo-card-host').textContent  = host(res.url);
+        $('.seo-card-title').textContent = res.shareTitle;
+        $('.seo-card-desc').textContent  = res.shareDescription;
+        var box = $('.seo-card-img');
+        box.textContent = '';
+        if (res.image) {
+            var img = document.createElement('img');
+            img.src = res.image.src;
+            img.alt = res.image.alt;
+            box.appendChild(img);
+        } else {
+            box.textContent = i18n.noImage;
+        }
+        Object.keys(res.placeholders).forEach(function (name) {
+            var el = field(name);
+            var value = res.placeholders[name];
+            if (el && el.type !== 'checkbox') el.placeholder = value ? i18n.auto + ' ' + value : '';
+        });
+        setMeter(titleMeter, i18n.titleMeter, res.title, px(res.title, '20px Arial'), res.limits.titlePx);
+        setMeter(descMeter, i18n.descMeter, res.description, px(res.description, '14px Arial'), res.limits.descriptionPx,
+            res.descriptionCut ? i18n.cut.replace('%d', res.limits.descriptionLength) : '',
+            !(field('seo_description') && field('seo_description').value.trim()));
+    }
+
+    // The form's unsaved values: title, metatitle, the SEO sections and the
+    // template's page fields (a `summary` field is a description fallback).
+    function collect() {
+        var fields = {};
+        form.querySelectorAll('.plugin-fields[data-plugin="seo"], #page-fields').forEach(function (set) {
+            set.querySelectorAll('input[data-field], select[data-field], textarea[data-field]').forEach(function (el) {
+                if (el.closest('.list-item')) return;
+                fields[el.dataset.field] = el.type === 'checkbox' ? el.checked : el.value;
+            });
+        });
+        var data = { fields: JSON.stringify(fields) };
+        ['title', 'metatitle'].forEach(function (name) {
+            var el = form.querySelector('input[name="' + name + '"]');
+            if (el) data[name] = el.value;
+        });
+        return data;
+    }
+
+    var timer = null, seq = 0;
+    function refresh() {
+        var mine = ++seq;
+        station0.post(root.dataset.url, collect())
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (res) {
+                if (mine !== seq) return;
+                if (!res) throw new Error();
+                show(res);
+            })
+            .catch(function () {
+                if (mine !== seq) return;
+                errEl.textContent = i18n.unavailable;
+                errEl.hidden = false;
+            });
+    }
+    function schedule(e) {
+        var t = e.target;
+        if (!t.closest || !(t.name === 'title' || t.name === 'metatitle'
+            || t.closest('.plugin-fields[data-plugin="seo"], #page-fields'))) return;
+        clearTimeout(timer);
+        timer = setTimeout(refresh, 350);
+    }
+    form.addEventListener('input', schedule);
+    form.addEventListener('change', schedule);
+    // station0.post() is defined after the panels.
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh);
+    else refresh();
+})();
+</script>

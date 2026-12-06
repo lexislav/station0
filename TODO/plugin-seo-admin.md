@@ -1,5 +1,5 @@
 ---
-title: SEO plugin phase 5 — admin previews, counters, badges and the site audit
+title: SEO plugin phase 5 — tree badges, the site audit and the effective-config view
 status: open
 priority: low
 area: plugin
@@ -9,37 +9,22 @@ related: [docs/seo.md, src/Plugin/Seo/Resolver.php, src/Plugin/PluginFields.php,
 
 ## Problem
 
-The `seo` plugin (0.15.0) gives editors plain fields ("Search & sharing")
-with no feedback:
+The `seo` plugin's page form shows previews, placeholders and length
+meters since 0.15.10 (`Seo\Preview`, `/admin/seo/resolve`,
+`docs/seo.md#admin`). Still missing:
 
-- They don't see what the title, description or share card will look like.
-- An empty field gives no hint of the value the resolver falls back to.
 - Nothing points out pages with missing or duplicate titles, images without
   alt text, or broken internal links.
+- The page tree does not show which pages are hidden from search or have
+  issues.
+- There is no overview of the plugin's effective options.
 
 ## Why it matters / why deferred
 
-This is phase 5 of the original plan (the former `TODO/plugin-seo.md`).
-The output had to be right first, and this phase shows it to editors.
+This is phase 5 of the original plan (the former `TODO/plugin-seo.md`),
+split into patch releases; the form previews shipped first.
 
 ## Proposed fix
-
-**A resolver endpoint**
-
-- An admin route `GET /admin/seo/resolve?path=…&lang=…` (plus the unsaved
-  form values) returns the resolved title, description, share title,
-  description and image, canonical and robots.
-- It is built from `Resolver` itself, so the JS never re-implements the
-  rules.
-
-**The page form**
-
-- Every empty SEO field gets a placeholder with the value that will be used,
-  not only an "auto" badge.
-- Length counters: title ~60 characters, description ~155. They are
-  guidance shown as pixel width, not hard limits.
-- A live **SERP preview** and **social card preview**, including the share
-  image as a 1200×630 crop.
 
 **Tree and list badges**
 
@@ -87,6 +72,9 @@ The output had to be right first, and this phase shows it to editors.
 
 **Out of scope, kept on the list**
 
+- Form previews for a new, unsaved page (the endpoint needs a saved path)
+  and from the unsaved body (re-rendering blocks on every keystroke) —
+  decided against for 0.15.10; revisit if editors ask.
 - Search Console data in the admin.
 - A UTM share-link builder.
 - AI drafting of descriptions or alt texts. That would be an opt-in button,
@@ -95,10 +83,8 @@ The output had to be right first, and this phase shows it to editors.
 ## Done when
 
 - Tests:
-  - The resolve endpoint matches `Head` output (same values) and respects
-    roles.
   - Each audit check has a fixture.
   - `seo:audit --json` output is stable.
-  - Badge counts are correct.
-- Browser check of the previews and placeholders in Czech and English.
-- `docs/seo.md` gets an "Admin" section.
+  - Badge counts are correct (and share the audit's checks).
+- Browser check in Czech and English.
+- `docs/seo.md` "Admin" section covers badges, audit and the config view.

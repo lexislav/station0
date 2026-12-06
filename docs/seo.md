@@ -93,6 +93,60 @@ Everything except `Seo_subtree` and `Seo_canonical` is translated per
 language. The existing **Meta title** field (`Metatitle:`) stays the page's
 search title.
 
+## Admin
+
+### Previews in the page form (station0 ≥ 0.15.10)
+
+The edit form of a saved page shows a panel **Search & sharing preview**
+right under the "Search & sharing" fields (role editor):
+
+- a search result: site name, URL, `<title>` and meta description;
+- a share card: the share image cropped to 1200×630, host, share title and
+  description;
+- a warning when the page is hidden from search (noindex, not live, members
+  only, untranslated);
+- a placeholder in every empty field with the value that will be used
+  instead ("Auto: …") — description, share title, description, image and
+  alt, canonical URL;
+- length meters under **Meta title** (the whole `<title>`, site name
+  included) and **Meta description**: characters and the width in pixels
+  against what Google shows (about 580 px for a title, 920 px for a
+  description). They are guidance, not limits; an automatic description is
+  measured but not flagged, and a typed one longer than `descriptionLength`
+  says that it will be shortened.
+
+The previews update as you type, with the unsaved title, Meta title, page
+fields and SEO fields. A description or image taken from the page text
+comes from the **saved** body, so a changed body shows after the save. New
+pages get the panel after their first save.
+
+Everything is decided by the same code that prints the head tags: the panel
+asks `GET|POST {adminPath}/seo/resolve?path=/about&lang=en` (role editor;
+POST `title`, `metatitle`, `fields` = the form's JSON) and only displays
+the answer:
+
+```json
+{
+  "url": "https://example.com/about", "siteName": "Studio",
+  "title": "About us · Studio", "description": "…",
+  "shareTitle": "…", "shareDescription": "…",
+  "image": {"url": "https://example.com/thumb/1200x630-c/…", "src": "/thumb/…", "source": "/media/about/hero.png", "width": 1200, "height": 630, "type": "image/png", "alt": "…"},
+  "robots": "index, follow, max-image-preview:large", "indexable": true,
+  "descriptionCut": false,
+  "placeholders": {"seo_description": "…", "seo_og_title": "…", "seo_og_description": "…", "seo_image": "/media/…", "seo_image_alt": "…", "seo_canonical": "…"},
+  "limits": {"titlePx": 580, "descriptionPx": 920, "descriptionLength": 160}
+}
+```
+
+Fields of a section the user does not see (an editor and "Search –
+advanced") are not taken from the request. Unknown page ⇒ 404
+`{"error": "not_found"}`.
+
+### Settings
+
+Admins switch the AI crawler policy at `/admin/seo/settings` (see
+[robots.txt and AI crawlers](#robotstxt-and-ai-crawlers)).
+
 ## Indexable pages
 
 A page is indexable when all of these hold:
@@ -622,4 +676,6 @@ php vendor/bin/console seo:indexnow [path…|--all] [--dry-run]   # submit to In
 
 ## Not yet
 
-The admin audit and previews are later phases (see `TODO/`).
+Issue badges in the page tree, the site audit (`/admin/seo`,
+`seo:audit`) and a read-only view of the effective options are later
+phases (see `TODO/plugin-seo-admin.md`).

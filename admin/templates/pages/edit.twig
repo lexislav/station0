@@ -1035,7 +1035,12 @@ const i18n = {{ {
             } else {
                 // fallback: top-level image fields still use .input-with-btn
                 const ibWrap = e.target.closest('.input-with-btn');
-                if (ibWrap) ibWrap.querySelector('input[type="text"]').value = result.filename;
+                const target = ibWrap && ibWrap.querySelector('input[type="text"]');
+                if (target) {
+                    target.value = result.filename;
+                    // Listeners (plugin previews) learn about the new file.
+                    target.dispatchEvent(new Event('change', { bubbles: true }));
+                }
             }
         }
         e.target.value = '';
