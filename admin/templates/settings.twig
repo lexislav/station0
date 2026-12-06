@@ -32,6 +32,23 @@
     </section>
     {% endif %}
 
+    {% if plugins %}
+    <section class="settings-section" id="plugins">
+        <h2>{{ t.settings_plugins }}</h2>
+        <table>
+            <tbody>
+                {% for p in plugins %}
+                <tr>
+                    <td><code>{{ p.name }}</code></td>
+                    <td><small class="muted" title="{{ p.class }}">{{ p.bundled ? t.settings_plugin_bundled : (p.package ?? p.class) }}{% if not p.bundled and p.version %} {{ p.version }}{% endif %}</small></td>
+                    <td>{% if p.settingsLabel %}<a href="{{ app.adminPath }}/{{ p.name }}/settings">{{ t.settings_plugin_settings }}</a>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {% endif %}
+
     <section class="settings-section">
         <h2>{{ t.settings_page_templates }}</h2>
         {% if pageTemplates %}

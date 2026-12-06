@@ -17,7 +17,7 @@ writes since 5.1.
 Needed for headless use (collections are already headless in the admin, but
 not over HTTP) and for sites that feed widgets / apps. Not needed by a typical
 brochure site, so it belongs in an opt-in plugin, not core. Deferred until the
-plugin API settles (`plugin-admin-settings.md`).
+plugin API settles (`plugin-admin-layer.md`).
 
 GraphQL is deliberately out of scope: a schema generator over dynamic
 block/field schemas, query-cost limiting and a second auth surface are a lot

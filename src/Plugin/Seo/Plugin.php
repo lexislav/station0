@@ -305,6 +305,13 @@ final class Plugin extends BasePlugin
     {
         $options = $this->config();
 
+        // ── Admin settings (Site Settings → Plugins → seo) ─────────────────
+        // The AI crawler policy; a key set in site/config.php wins (read-only).
+        $r->settings([
+            'ai.training' => ['type' => 'boolean', 'label' => 'seo_setting_ai_training', 'help' => 'seo_setting_ai_training_help', 'default' => true],
+            'ai.search'   => ['type' => 'boolean', 'label' => 'seo_setting_ai_search', 'help' => 'seo_setting_ai_search_help', 'default' => true],
+        ], 'admin', 'seo_settings');
+
         // ── Services ──────────────────────────────────────────────────────
         $r->service(Resolver::class, function (ContainerInterface $c) use ($options) {
             $config = $c->get('config');

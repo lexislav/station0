@@ -167,6 +167,14 @@ return [
     'settings_page_templates' => 'Page templates',
     'settings_block_types'  => 'Block types',
     'settings_none'         => 'None found.',
+    'settings_plugins'        => 'Plugins',
+    'settings_plugin_bundled' => 'bundled',
+    'settings_plugin_settings' => 'Settings',
+    'plugin_settings_back'    => '← Site Settings',
+    'plugin_settings_save'    => 'Save',
+    'plugin_settings_saved'   => 'Settings saved.',
+    'plugin_settings_locked'  => 'Set in site/config.php — change it there.',
+    'plugin_settings_invalid' => 'invalid value',
 
     // Users
     'users_title'          => 'Users',

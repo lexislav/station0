@@ -27,6 +27,7 @@ use Station0\Controller\Admin\CollectionController;
 use Station0\Controller\Admin\DashboardController;
 use Station0\Controller\Admin\PageController as AdminPageController;
 use Station0\Controller\Admin\SettingsController;
+use Station0\Controller\Admin\PluginSettingsController;
 use Station0\Controller\Admin\SetupController;
 use Station0\Controller\Admin\TaskController;
 use Station0\Controller\Admin\UploadController;
@@ -41,6 +42,7 @@ use Station0\Middleware\VisitorMiddleware;
 use Station0\Plugin\Migrations;
 use Station0\Plugin\Plugins;
 use Station0\Plugin\PluginFields;
+use Station0\Plugin\PluginSettings;
 use Station0\Plugin\TwigExtension as PluginTwigExtension;
 use Station0\Service\AccessPolicy;
 use Station0\Service\ActionContext;
@@ -171,7 +173,12 @@ final class Bootstrap
     public static function plugins(array $config, ?LoggerInterface $logger = null): Plugins
     {
         $list = (array) ($config['plugins'] ?? []);
-        return $list === [] ? Plugins::none() : Plugins::load($list, $config['adminPath'] ?? '/admin', $logger);
+        if ($list === []) {
+            return Plugins::none();
+        }
+        // Settings saved in the admin (Registrar::settings()).
+        $settingsDir = isset($config['paths']['content']) ? $config['paths']['content'] . '/_plugins' : null;
+        return Plugins::load($list, $config['adminPath'] ?? '/admin', $logger, Plugins::BUNDLED_NAMESPACE, $settingsDir);
     }
 
     /**
@@ -930,6 +937,22 @@ final class Bootstrap
             $config['paths']['projectRoot'],
             $config['paths']['templates'],
             $station0Root,
+            $plugins,
+            $c->get(PluginSettings::class),
+        ));
+
+        // Plugin options editable in the admin (Registrar::settings()).
+        $container->set(PluginSettings::class, fn ($c) => new PluginSettings(
+            $plugins,
+            $c->get(FileCache::class),
+            fn (string $role): bool => ($c->get('admin.can'))($role),
+            fn (string $key): ?string => is_string($c->get('lang')[$key] ?? null) ? $c->get('lang')[$key] : null,
+        ));
+        $container->set(PluginSettingsController::class, fn ($c) => new PluginSettingsController(
+            $c->get(PluginSettings::class),
+            $c->get(Twig::class),
+            $config['adminPath'],
+            ($c->get('admin.can'))('admin'),
         ));
 
         // Plugin services — new ids only; core definitions are not replaceable.
@@ -1035,6 +1058,21 @@ final class Bootstrap
                 $authed->get('/settings', [SettingsController::class, 'index'])
                     ->setName('admin.settings')
                     ->add($roleMiddleware('admin'));
+
+                // Plugin settings pages: {adminPath}/{plugin}/settings (Registrar::settings()).
+                foreach ($plugins->all('settings') as [$name, $item]) {
+                    if (!isset($roles[$item['role']])) {
+                        $logger->error(sprintf("Plugin '%s': settings page skipped, unknown role '%s'.", $name, $item['role']));
+                        continue;
+                    }
+                    $authed->get('/' . $name . '/settings', fn ($request, $response) => $this
+                        ->get(PluginSettingsController::class)->show($request, $response, $name))
+                        ->setName('admin.plugin-settings.' . $name)
+                        ->add($roleMiddleware($item['role']));
+                    $authed->post('/' . $name . '/settings', fn ($request, $response) => $this
+                        ->get(PluginSettingsController::class)->update($request, $response, $name))
+                        ->add($roleMiddleware($item['role']));
+                }
 
                 // Plugin admin pages: {adminPath}/{plugin}/…, behind their role.
                 foreach ($plugins->all('adminRoutes') as [$name, $item]) {

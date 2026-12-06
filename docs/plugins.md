@@ -9,7 +9,9 @@ middleware or services exist. With an empty list the app does what it
 always did.
 
 Plugins are trusted PHP, like site tasks. They are not sandboxed, and there
-is no marketplace, auto-discovery or on/off switch in the admin.
+is no marketplace, auto-discovery or on/off switch in the admin. Admins see
+the enabled plugins under **Site Settings → Plugins**, with a link to each
+plugin's settings page where it has one ([Settings](#settings)).
 
 ## Enabling
 
@@ -46,6 +48,7 @@ Bundled plugins:
 | Name | What |
 |---|---|
 | `redirects` | Redirect manager: automatic redirects on slug change / move, rules, 404 log ([redirects.md](redirects.md)) |
+| `seo` | Head tags, sitemap, robots.txt with an AI policy, llms.txt, Markdown versions, IndexNow ([seo.md](seo.md)) |
 
 ## Writing a plugin
 
@@ -166,6 +169,7 @@ Extend `Station0\Plugin\BasePlugin` for `defaults()`, `configure()` and
 | `translations(['en' => […], 'cs' => […]])` | merged into the admin's `t`. Core keys win, so prefix yours (`hello_…`) |
 | `head(fn (array $context): ?string)` | markup for the public `<head>`, printed by `{{ head_tags() }}` (see below) |
 | `pageFields(target, id, label, schema, role = null)` | a section of fields in the page edit form, saved with the page (see below) |
+| `settings(schema, role = 'admin', label = null)` | options an admin may change in the admin, at `{adminPath}/{name}/settings` (see [Settings](#settings)) |
 | `reservePaths('/robots.txt', '*.md', …)` | public paths (or `*.ext` suffixes) the plugin answers. The redirect manager refuses rules from them. A closure stands for paths known only at runtime (`fn () => '/' . $key . '.txt'`; it returns a path, a list or null) |
 
 `$r->adminUrl('/x')` returns `{adminPath}/{name}/x`.
@@ -263,6 +267,53 @@ $r->pageFields('page', 'meta', 'seo_section_label', [
 - **Labels.** The section label and field labels (list item fields too)
   may be keys of your `translations()`; unknown keys are shown as written.
 - Collection items are not supported yet.
+
+### Settings
+
+Options that a site's admins should change without editing
+`site/config.php` (an analytics ID, a banner text, the `seo` plugin's AI
+crawler policy) are declared with `settings()`:
+
+```php
+$r->settings([
+    'ai.training' => ['type' => 'boolean', 'label' => 'seo_setting_ai_training',
+                      'help' => 'seo_setting_ai_training_help', 'default' => true],
+    'trackingId'  => ['type' => 'text', 'label' => 'Tracking ID'],
+    'mode'        => ['type' => 'select', 'label' => 'Mode', 'options' => ['light' => 'Light', 'full' => 'Full']],
+], 'admin', 'hello_settings');
+```
+
+- **Keys are option paths.** `ai.training` sets `$options['ai']['training']`;
+  `trackingId` a top-level option. Paths may not overlap (`ai` and
+  `ai.training`).
+- **Types:** `text`, `textarea`, `number` (`min`, `max`, `step`), `boolean`,
+  `color`, `select` (static `options`: `[a, b]`, `{a: A}` or
+  `[{value, label}]`). `default` is the value shown when the plugin has no
+  such option (a `BasePlugin` shows its `config()` value); `help` is a line
+  under the input. `label`, `help` and option labels may be keys of your
+  `translations()`.
+- **The page.** `{adminPath}/{name}/settings`, behind the admin sign-in and
+  `role` (admin always passes), with CSRF. It is linked from
+  **Site Settings → Plugins**, which only admins see; for an `editor` role
+  add a tab yourself: `adminNav('hello_settings', '/hello/settings', 'editor')`.
+  Don't declare your own `/settings` admin route next to it.
+- **Storage.** `site/content/_plugins/{name}.yaml`, a flat map of the paths
+  that differ from the plugin without saved settings (written under a lock,
+  tmp file + rename; nothing left ⇒ the file is removed). It travels with the
+  content, like `_redirects.yaml`.
+- **Precedence.** `defaults()` ← saved settings ← the plugin's entry in
+  `site/config.php`. A key set in the config wins: its input is read-only,
+  with a note to change it there. A saved value for such a key is ignored.
+- **Effect.** Saved values are merged into the options **before** the plugin
+  is constructed, so `config()` and `register()` see them on the next
+  request — there is nothing to reload. Saving flushes the content cache.
+- **Validation.** On save the plugin is built with the new options; an
+  exception from its constructor (`BasePlugin::configure()`) refuses the
+  save with a 422 and its message, and the form keeps the input. A select
+  value outside its options is refused too. A saved file the plugin refuses
+  later (hand-edited, or the plugin's rules changed) is logged
+  (`Plugin '…': saved settings ignored: …`) and the plugin runs on its config.
+- Uploads, lists and `options_from` selects are not supported in settings yet.
 
 ### Reserved paths
 
@@ -391,3 +442,6 @@ and `||`. Dev installs (`dev-main`) skip the check.
 - Plugin-provided block types. Blocks stay site templates.
 - Panels that join the page form's save (use page fields).
 - Plugin fields on collection items.
+- Admin menu sections for plugin tabs, plugin kinds (system / feature),
+  site-local plugins in `site/plugins/` and a form-helper API for custom
+  plugin screens (`TODO/plugin-admin-layer.md`).

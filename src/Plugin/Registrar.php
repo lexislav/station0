@@ -24,6 +24,12 @@ final class Registrar
 {
     public const TARGET_PATTERN = '/^(page|collectionItem)(?::([^@]+))?(?:@([A-Za-z0-9_-]+))?$/';
 
+    /** Setting field types (scalar options; uploads and lists are not supported yet). */
+    public const SETTING_TYPES = ['text', 'textarea', 'number', 'boolean', 'color', 'select'];
+
+    /** An option key or a dot path to a nested one. */
+    public const SETTING_PATTERN = '/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/';
+
     private ?ContainerInterface $container = null;
 
     /** @var array<string, callable> */
@@ -64,6 +70,8 @@ final class Registrar
     private array $pageFields = [];
     /** @var list<string|\Closure> */
     private array $reservedPaths = [];
+    /** @var array{fields: list<array<string, mixed>>, role: string, label: ?string}|null */
+    private ?array $settings = null;
 
     public function __construct(
         private readonly Plugin $plugin,
@@ -353,6 +361,83 @@ final class Registrar
         return $this;
     }
 
+    /**
+     * Options an admin may change in the admin, on the page
+     * {adminPath}/{name}/settings (linked from Site Settings → Plugins).
+     * $schema is dict-form like page fields; each key is the dot path of the
+     * option it sets (`ai.training` ⇒ $options['ai']['training']).
+     * Types: text, textarea, number, boolean, color, select (static
+     * `options`); `help` adds a line under the input. Labels and help may be
+     * translation keys.
+     *
+     * Stored values (site/content/_plugins/{name}.yaml) are merged into the
+     * options before the plugin is constructed, so config() and register()
+     * see them. A key set in site/config.php wins and is shown read-only.
+     * Declare once per plugin; the path `/settings` under the plugin's admin
+     * base is then taken.
+     */
+    public function settings(array $schema, string $role = 'admin', ?string $label = null): self
+    {
+        if ($this->settings !== null) {
+            throw new \InvalidArgumentException('settings() may be declared only once.');
+        }
+        $fields = \Station0\Support\FieldSchema::normalize($schema);
+        if ($fields === []) {
+            throw new \InvalidArgumentException('settings() has no fields.');
+        }
+        $seen = [];
+        foreach ($fields as $i => $field) {
+            $name = (string) $field['name'];
+            if (!preg_match(self::SETTING_PATTERN, $name)) {
+                throw new \InvalidArgumentException("Invalid setting name '{$name}' (an option key or a dot path: ai.training).");
+            }
+            foreach ($seen as $other => $_) {
+                if ($other === $name || str_starts_with($other, $name . '.') || str_starts_with($name, $other . '.')) {
+                    throw new \InvalidArgumentException("Setting '{$name}' overlaps '{$other}'.");
+                }
+            }
+            $seen[$name] = true;
+            $type = (string) ($field['type'] ?? 'text');
+            if (!in_array($type, self::SETTING_TYPES, true)) {
+                throw new \InvalidArgumentException("Setting '{$name}': type '{$type}' is not supported (" . implode(', ', self::SETTING_TYPES) . ').');
+            }
+            if ($type === 'select') {
+                if (isset($field['options_from'])) {
+                    throw new \InvalidArgumentException("Setting '{$name}': options_from is not supported, list the options.");
+                }
+                $fields[$i]['options'] = self::selectOptions($field['options'] ?? null, $name);
+            }
+            $fields[$i]['type'] = $type;
+        }
+        $this->settings = ['fields' => $fields, 'role' => $role, 'label' => $label];
+        return $this;
+    }
+
+    /**
+     * Static select options as [{value, label}]: `[a, b]`, `{a: A}` or
+     * `[{value, label}]`.
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    private static function selectOptions(mixed $options, string $name): array
+    {
+        if (!is_array($options) || $options === []) {
+            throw new \InvalidArgumentException("Setting '{$name}': a select needs options.");
+        }
+        $out = [];
+        foreach ($options as $key => $option) {
+            if (is_array($option)) {
+                $value = (string) ($option['value'] ?? '');
+                $out[] = ['value' => $value, 'label' => (string) ($option['label'] ?? $value)];
+            } elseif (is_int($key)) {
+                $out[] = ['value' => (string) $option, 'label' => (string) $option];
+            } else {
+                $out[] = ['value' => (string) $key, 'label' => (string) $option];
+            }
+        }
+        return $out;
+    }
+
     /** A `/path` (not `/` or `//…`) or a `*.ext` suffix. */
     public static function validReservedPath(string $path): bool
     {
@@ -407,6 +492,7 @@ final class Registrar
             'head'          => $this->head,
             'pageFields'    => $this->pageFields,
             'reservedPaths' => $this->reservedPaths,
+            'settings'      => $this->settings === null ? [] : [$this->settings],
         ];
     }
 

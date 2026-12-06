@@ -19,4 +19,9 @@ return [
     'seo_field_jsonld'         => 'Strukturovaná data navíc (JSON-LD: objekt, seznam nebo {"@graph": […]}; "@id": "#webpage" se sloučí s uzlem stránky)',
     'seo_section_llms'         => 'Pro AI (llms.txt)',
     'seo_field_llms_intro'     => 'O webu pro AI (Markdown: co, pro koho, kde, kontakt; prázdné = volba llms.intro)',
+    'seo_settings'                 => 'Vyhledávání a AI',
+    'seo_setting_ai_training'      => 'Povolit roboty pro trénování AI modelů',
+    'seo_setting_ai_training_help' => 'Vypnuto zablokuje roboty, kteří sbírají stránky pro trénování modelů (GPTBot, ClaudeBot, Google-Extended, Applebot-Extended, Meta-ExternalAgent, CCBot, Bytespider). Klasické vyhledávání a odpovědi AI to neovlivní. Přidá také výhradu vytěžování textů a dat podle EU (meta tdm-reservation a /.well-known/tdmrep.json).',
+    'seo_setting_ai_search'        => 'Povolit AI vyhledávání a asistenty',
+    'seo_setting_ai_search_help'   => 'Vypnuto zablokuje indexy AI vyhledávačů i stránky, které si uživatelé nechají načíst (OAI-SearchBot, ChatGPT-User, Claude-SearchBot, Claude-User, PerplexityBot, Perplexity-User). Web pak zmizí z odpovědí AI i z jejich odkazů na zdroje — to firma obvykle nechce.',
 ];
