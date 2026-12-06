@@ -375,7 +375,9 @@ final class Resolver
      * format — only JPEG and PNG qualify, social parsers often reject WebP.
      * Members-only media are never used.
      *
-     * @return array{url: string, width: ?int, height: ?int, type: ?string, alt: string}|null
+     * `source` is the candidate it came from (`/media/…`, a site path or URL).
+     *
+     * @return array{url: string, width: ?int, height: ?int, type: ?string, alt: string, source: string}|null
      */
     public function image(Page $page, ?string $html = null): ?array
     {
@@ -392,7 +394,7 @@ final class Resolver
 
         foreach ($candidates as $src) {
             if (($image = $this->imageOf($src)) !== null) {
-                return $image + ['alt' => $alt];
+                return $image + ['alt' => $alt, 'source' => trim($src)];
             }
         }
         return null;

@@ -348,6 +348,13 @@ final class Plugin extends BasePlugin
             $c->has(\Monolog\Logger::class) ? $c->get(\Monolog\Logger::class) : null,
         ));
         $r->service(Head::class, fn (ContainerInterface $c) => new Head($c->get(Resolver::class), $c->get(Schema::class)));
+        $r->service(Preview::class, fn (ContainerInterface $c) => new Preview(
+            $c->get(Resolver::class),
+            $c->get(ContentRepository::class),
+            $c->get(Languages::class),
+            $c->get(PageRenderer::class),
+            $c->get(PluginFields::class),
+        ));
         $r->service(Sitemap::class, fn (ContainerInterface $c) => new Sitemap(
             $c->get(Resolver::class),
             $c->get(ContentRepository::class),
@@ -438,6 +445,31 @@ final class Plugin extends BasePlugin
             $error = $r->get(Resolver::class)->jsonLdError($page);
             return $error === null ? null : ['label' => 'JSON-LD ✕', 'title' => $error, 'tone' => 'danger'];
         }, 'admin');
+
+        // Previews in the page form: SERP + share card, placeholders, counters.
+        // Values come from /admin/seo/resolve (Preview, i.e. the Resolver).
+        $r->templates('seo', __DIR__ . '/templates');
+        $r->contentPanel('page', 'preview', 'seo_preview', '@seo/preview.twig',
+            fn (?Page $page): ?array => $page === null ? null : ['path' => $page->urlPath, 'lang' => $page->lang],
+            'editor');
+        $r->adminRoutes(function ($group) use ($r) {
+            $group->map(['GET', 'POST'], '/resolve', function (ServerRequestInterface $request, ResponseInterface $response) use ($r) {
+                $query = $request->getQueryParams();
+                $body  = $request->getMethod() === 'POST' ? (array) ($request->getParsedBody() ?? []) : [];
+                $out   = $r->get(Preview::class)->resolve(
+                    (string) ($query['path'] ?? ''),
+                    (string) ($query['lang'] ?? ''),
+                    array_intersect_key($body, ['title' => 1, 'metatitle' => 1, 'fields' => 1]),
+                );
+                $response->getBody()->write((string) json_encode(
+                    $out ?? ['error' => 'not_found'],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+                ));
+                return $response->withStatus($out === null ? 404 : 200)
+                    ->withHeader('Content-Type', 'application/json')
+                    ->withHeader('Cache-Control', 'private, no-store');
+            });
+        }, 'editor');
 
         // ── Public side ───────────────────────────────────────────────────
         $r->head(fn (array $context): string => $r->get(Head::class)->render($context));

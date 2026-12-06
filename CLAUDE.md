@@ -1103,7 +1103,19 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
   `VisibilityHorizon::check()`), `/sitemap` → 301, `/.well-known/tdmrep.json`
   (404 unless `ai.training` is false). Staging middleware adds
   `X-Robots-Tag: noindex, nofollow`. AI user agents: `AiBots`.
-- **Tests:** `tests/Plugin/Seo/`.
+- **Admin previews:** `Preview::resolve($path, $lang, $input)` — the
+  saved page (`in($lang, true)`) with the form's `title` / `metatitle` /
+  `fields` JSON laid over a clone (`PluginFields::apply()`, so only sections
+  the user sees; a `summary` key too), body = saved render
+  (`PageRenderer::render()`); returns Resolver's title / description /
+  share values / image (+ local `src`) / robots / indexable and
+  `placeholders` (each own field emptied on a second clone). Route
+  `GET|POST {adminPath}/seo/resolve` (adminRoutes, editor, JSON, `private,
+  no-store`). Panel `preview` (`@seo/preview.twig`, saved pages only) moves
+  itself after `#plugin-fields-seo-seo`, posts on input (debounced, via
+  `station0.post` after `DOMContentLoaded`), sets placeholders and pixel
+  meters (canvas Arial 20 / 14 px vs `Preview::TITLE_PX` / `DESCRIPTION_PX`).
+- **Tests:** `tests/Plugin/Seo/` (`SeoPreviewAppTest`: resolve = head values).
 
 ## Redirect manager (bundled plugin `redirects`)
 
