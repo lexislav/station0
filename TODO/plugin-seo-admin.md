@@ -4,7 +4,7 @@ status: open
 priority: low
 area: plugin
 created: 2026-12-03
-related: [docs/seo.md, src/Plugin/Seo/Resolver.php, src/Plugin/PluginFields.php, admin/templates/pages/edit.twig, TODO/plugin-admin-settings.md, TODO/plugin-seo-indexnow.md]
+related: [docs/seo.md, src/Plugin/Seo/Resolver.php, src/Plugin/PluginFields.php, admin/templates/pages/edit.twig, TODO/plugin-admin-layer.md, TODO/plugin-seo-indexnow.md]
 ---
 
 ## Problem
@@ -81,8 +81,9 @@ The output had to be right first, and this phase shows it to editors.
 
 - A read-only view of the effective config. Config itself stays in
   `site/config.php`.
-- Once `TODO/plugin-admin-settings.md` lands, the AI toggles (`ai.training`,
-  `ai.search`) can be edited there, with the same help text as `docs/seo.md`.
+- The AI toggles (`ai.training`, `ai.search`) are already editable at
+  `/admin/seo/settings` (`Registrar::settings()`, 0.15.9); the read-only view
+  can link there.
 
 **Out of scope, kept on the list**
 

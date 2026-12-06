@@ -181,6 +181,7 @@ Route middleware:
 | `TwigExtension` (plugin) | `src/Plugin/TwigExtension.php` | Plugin Twig functions/filters/globals + `head_tags()`, `plugin_nav()`, `plugin_panels()`, `plugin_badges()` |
 | `PluginFields` | `src/Plugin/PluginFields.php` | Plugin page-field sections (`Registrar::pageFields()`): form sections, apply, prefixed storage, `values()` / `resolved()` |
 | `Migrations` | `src/Plugin/Migrations.php` | Plugin SQLite migrations, once each, tracked in `station0_migrations` |
+| `PluginSettings` / `SettingsStore` | `src/Plugin/PluginSettings.php`, `SettingsStore.php` | Admin-editable plugin options (`Registrar::settings()`): form, save + validation, merge into options; `site/content/_plugins/{name}.yaml` |
 | `Redirects\Store` / `Matcher` / `Redirector` | `src/Plugin/Redirects/` | Redirect manager: rules file + compile, lookup, 404/410 + force responses |
 
 ## Local development
@@ -972,11 +973,38 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   declares `head`), `pageFields` (`PluginFields`: sections in
   `pages/edit.twig` posted in the same `fields` JSON, stored as
   `{prefix}_{name}` in `Page::$extra`, `translate: false` keys added to
-  `ContentRepository`'s shared fields; pages only), `reservePaths`
+  `ContentRepository`'s shared fields; pages only), `settings` (see
+  Settings below), `reservePaths`
   (`Plugins::reservedPaths()` → `Redirects\Plugin::reservedPrefixes()`;
   `*.ext` = suffix, `Plugins::isReserved()`, `Rules::validate()` checks a
   regex's ending; a Closure = paths known at runtime, resolved in
   `Plugins::reservedPaths()`).
+- **Settings:** `Registrar::settings(schema, role, label)` — dict-form, keys
+  = option dot paths (`ai.training`), types `Registrar::SETTING_TYPES`
+  (text, textarea, number, boolean, color, static select). Stored by
+  `SettingsStore` in `site/content/_plugins/{name}.yaml` (flat path ⇒ value,
+  lock in the temp dir, tmp + rename, empty ⇒ file removed); dir passed by
+  `Bootstrap::plugins()` (`paths.content`). `Plugins::load()` builds the
+  plugin from config, then — when it declares settings and a file exists —
+  `PluginSettings::applicable()` (declared, not set in config, typed via
+  `PageFields::typed()`) + `merge()` (config keys win) and builds + registers
+  it again; a throwing rebuild ⇒ logged (`saved settings ignored`), config-only
+  build kept. `Plugins` keeps `className()`, `options()` (config),
+  `base()` (config-only instance), `storedSettings()`, `settingsOf()`, `info()`
+  (overview rows, `packageOf()` shared with `checkRequires()`).
+  `PluginSettings` service: `form()` (value = posted / `config()` path /
+  config / stored / default; `locked` = path set in config), `save()` (stores
+  only values ≠ the config-only build, select checked, plugin constructed with
+  the result ⇒ its exception = 422 message, then `FileCache::flush()`).
+  Routes `{adminPath}/{name}/settings` GET/POST per plugin in Bootstrap
+  (before plugin admin groups, `RoleMiddleware(role)`) →
+  `PluginSettingsController` (`@admin/plugin-settings.twig`, form names
+  `settings[<path>]`, booleans with a hidden `0`, 303 `?saved=1`).
+  `SettingsController` lists `Plugins::info()` in a "Plugins" section
+  (`#plugins`) with links for `PluginSettings::editable()`. `seo` declares
+  `ai.training` / `ai.search` (admin). Tests:
+  `tests/Plugin/PluginSettingsAppTest.php` (fixture `SettingsPlugin`),
+  `tests/Plugin/Seo/SeoSettingsAppTest.php`.
 - **Panels:** `@admin/_plugin_panels.twig` after the page / collection-item
   edit `<form>` (not inside — self-contained, act via the plugin's admin routes
   with `station0.post()`); `data(?entity, $user)` null ⇒ hidden; new entity ⇒

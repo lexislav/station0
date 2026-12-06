@@ -9,6 +9,7 @@ use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Station0\Plugin\Migrations;
 use Station0\Plugin\Plugins;
+use Station0\Plugin\PluginSettings;
 use Station0\Plugin\Registrar;
 use Station0\Service\CollectionItem;
 use Station0\Service\Page;
@@ -129,6 +130,46 @@ final class PluginsTest extends TestCase
         self::assertSame('/admin/fixture/x', $r->adminUrl('/x'));
         $this->expectException(\LogicException::class);
         $r->get('anything');
+    }
+
+    public function testSettingsDeclarationIsValidated(): void
+    {
+        $r = new Registrar(new FixturePlugin());
+        $r->settings(['ai.training' => ['type' => 'boolean'], 'mode' => ['type' => 'select', 'options' => ['a', 'b' => 'Bee']]]);
+        $declared = $r->declarations()['settings'][0];
+        self::assertSame('admin', $declared['role']);
+        self::assertSame([['value' => 'a', 'label' => 'a'], ['value' => 'b', 'label' => 'Bee']], $declared['fields'][1]['options']);
+
+        foreach ([
+            [['other' => ['type' => 'text']], 'only once', $r],
+            [[], 'no fields', null],
+            [['1bad' => ['type' => 'text']], 'Invalid setting name', null],
+            [['ai' => ['type' => 'text'], 'ai.x' => ['type' => 'text']], 'overlaps', null],
+            [['logo' => ['type' => 'image']], 'not supported', null],
+            [['m' => ['type' => 'select']], 'needs options', null],
+            [['m' => ['type' => 'select', 'options_from' => 'pages']], 'options_from', null],
+        ] as [$schema, $message, $registrar]) {
+            try {
+                ($registrar ?? new Registrar(new FixturePlugin()))->settings($schema);
+                self::fail("expected an exception for {$message}");
+            } catch (\InvalidArgumentException $e) {
+                self::assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
+    public function testSettingsMergeKeepsConfigKeys(): void
+    {
+        $options = ['ai' => ['training' => false], 'greeting' => 'x'];
+        $stored  = ['ai.training' => true, 'ai.search' => false, 'greeting' => 'y', 'limit' => 5];
+        self::assertSame(
+            ['ai' => ['training' => false, 'search' => false], 'greeting' => 'x', 'limit' => 5],
+            PluginSettings::merge($options, $stored),
+        );
+        $fields = [['name' => 'ai.training', 'type' => 'boolean'], ['name' => 'ai.search', 'type' => 'boolean'], ['name' => 'limit', 'type' => 'number']];
+        self::assertSame(['ai.search' => false, 'limit' => 5], PluginSettings::applicable($fields, $options, $stored + ['undeclared' => 1]));
+        self::assertSame([true, false], PluginSettings::lookup($options, 'ai.training'));
+        self::assertSame([false, null], PluginSettings::lookup($options, 'greeting.deep'));
     }
 
     public function testContentTargets(): void

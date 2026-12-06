@@ -476,7 +476,11 @@ business:
   The site then disappears from AI answers and their source links — usually
   not what a business wants.
 
-Both default to `true` (nothing blocked). The user-agent list lives in
+Both default to `true` (nothing blocked). Admins can switch `training` and
+`search` in the admin too: **Site Settings → Plugins → seo**
+(`/admin/seo/settings`, station0 ≥ 0.15.9), with the explanations above.
+The admin's choice is saved in `site/content/_plugins/seo.yaml`; a key set
+here in `site/config.php` wins and is shown read-only there. The user-agent list lives in
 `src/Plugin/Seo/AiBots.php` and is updated in patch releases.
 robots.txt is a request, not enforcement: crawlers that ignore it must be
 blocked at the web server.

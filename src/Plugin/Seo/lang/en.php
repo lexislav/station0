@@ -19,4 +19,9 @@ return [
     'seo_field_jsonld'         => 'Extra structured data (JSON-LD: an object, a list or {"@graph": […]}; "@id": "#webpage" merges into this page\'s node)',
     'seo_section_llms'         => 'AI readers (llms.txt)',
     'seo_field_llms_intro'     => 'About the site for AI (Markdown: what, for whom, where, contact; empty = the llms.intro option)',
+    'seo_settings'                 => 'Search & AI',
+    'seo_setting_ai_training'      => 'Allow AI model training crawlers',
+    'seo_setting_ai_training_help' => 'Off blocks the crawlers that collect pages for model training (GPTBot, ClaudeBot, Google-Extended, Applebot-Extended, Meta-ExternalAgent, CCBot, Bytespider). Classic search and AI answers are not affected. It also adds the EU text-and-data-mining reservation (tdm-reservation meta and /.well-known/tdmrep.json).',
+    'seo_setting_ai_search'        => 'Allow AI search and assistants',
+    'seo_setting_ai_search_help'   => 'Off blocks AI search indexes and fetches users ask for (OAI-SearchBot, ChatGPT-User, Claude-SearchBot, Claude-User, PerplexityBot, Perplexity-User). The site then disappears from AI answers and their source links — usually not what a business wants.',
 ];

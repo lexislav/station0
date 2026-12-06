@@ -99,6 +99,8 @@ fieldset.visibility .hint { margin: 0 0 .75rem; font-size: .85rem; color: #d9770
 .page-edit #editor { margin: 1rem 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 
 .error { background: #fee2e2; color: var(--danger); padding: .75rem 1rem; border-radius: var(--radius); }
+.notice-ok { background: #d1fae5; color: var(--ok); padding: .75rem 1rem; border-radius: var(--radius); }
+.plugin-settings .is-locked label { color: var(--muted); }
 
 .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
 .settings-section h2 { font-size: 1rem; margin: 0 0 .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }

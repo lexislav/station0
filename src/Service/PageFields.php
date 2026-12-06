@@ -93,6 +93,17 @@ final class PageFields
     // ─── Type handling ───
 
     /**
+     * A submitted or stored value as the field type's PHP value: sanitized,
+     * then typed (bool, int / float or null for an empty number, string).
+     *
+     * @param array<string, mixed> $field
+     */
+    public static function typed(array $field, mixed $value): mixed
+    {
+        return self::cast($field, self::sanitize($field, $value));
+    }
+
+    /**
      * Stored (front matter) or submitted value → the storable form.
      *
      * @param array<string, mixed> $field

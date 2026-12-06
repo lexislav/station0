@@ -31,10 +31,15 @@ final class Plugins
         'pages', 'reset-password', 'settings', 'setup', 'tasks', 'upload', 'upload-collection', 'users',
     ];
 
-    /** @param array<string, Registrar> $registrars keyed by plugin name, in config order */
+    /**
+     * @param array<string, Registrar> $registrars keyed by plugin name, in config order
+     * @param array<string, array{class: class-string<Plugin>, options: array, base: Plugin, stored: array<string, mixed>}> $meta
+     */
     private function __construct(
         private readonly array $registrars,
         private readonly ?LoggerInterface $logger = null,
+        private readonly array $meta = [],
+        private readonly ?SettingsStore $settings = null,
     ) {}
 
     public static function none(): self
@@ -43,6 +48,10 @@ final class Plugins
     }
 
     /**
+     * Admin-saved settings (Registrar::settings(), $settingsDir) are merged
+     * into a plugin's options and the plugin is built again with them; a
+     * plugin that refuses them keeps its config-only build (logged).
+     *
      * @param array<int|string, mixed> $config the `plugins` config: name / FQCN ⇒ options
      *        (a bare list entry = no options, false = off)
      */
@@ -51,8 +60,11 @@ final class Plugins
         string $adminPath = '/admin',
         ?LoggerInterface $logger = null,
         string $bundledNamespace = self::BUNDLED_NAMESPACE,
+        ?string $settingsDir = null,
     ): self {
+        $store      = $settingsDir !== null ? new SettingsStore($settingsDir) : null;
         $registrars = [];
+        $meta       = [];
         foreach ($config as $key => $options) {
             if (is_int($key)) {
                 [$key, $options] = [$options, []];
@@ -88,12 +100,32 @@ final class Plugins
                 // A plugin whose register() fails leaves nothing behind.
                 $registrar = new Registrar($plugin, $adminPath);
                 $plugin->register($registrar);
+                $meta[$name] = ['class' => $class, 'options' => $options, 'base' => $plugin, 'stored' => []];
+
+                $declared = $registrar->declarations()['settings'][0] ?? null;
+                if ($declared !== null && $store !== null) {
+                    try {
+                        $stored = PluginSettings::applicable($declared['fields'], $options, $store->read($name));
+                        if ($stored !== []) {
+                            $configured = new $class(PluginSettings::merge($options, $stored));
+                            if ($configured->name() !== $name) {
+                                throw new \RuntimeException('the plugin changed its name');
+                            }
+                            $withSettings = new Registrar($configured, $adminPath);
+                            $configured->register($withSettings);
+                            $registrar = $withSettings;
+                            $meta[$name]['stored'] = $stored;
+                        }
+                    } catch (\Throwable $e) {
+                        $logger?->error(sprintf("Plugin '%s': saved settings ignored: %s", $name, $e->getMessage()));
+                    }
+                }
                 $registrars[$name] = $registrar;
             } catch (\Throwable $e) {
                 $logger?->error(sprintf("Plugin '%s' skipped: %s", is_string($key) ? $key : '?', $e->getMessage()));
             }
         }
-        return new self($registrars, $logger);
+        return new self($registrars, $logger, $meta, $store);
     }
 
     /** Short name ⇒ bundled class (`redirects` ⇒ Station0\Plugin\Redirects\Plugin); anything else is a FQCN. */
@@ -114,12 +146,36 @@ final class Plugins
      */
     private static function checkRequires(string $class, string $bundledNamespace): void
     {
-        if (str_starts_with($class, ltrim($bundledNamespace, '\\')) || !class_exists(\Composer\InstalledVersions::class)) {
+        if (str_starts_with($class, ltrim($bundledNamespace, '\\'))) {
             return;
+        }
+        $package = self::packageOf($class);
+        if ($package === null) {
+            return;
+        }
+        $constraint = $package['manifest']['extra']['station0']['requires'] ?? null;
+        $version    = \Composer\InstalledVersions::isInstalled('lexislav/station0')
+            ? (string) \Composer\InstalledVersions::getPrettyVersion('lexislav/station0')
+            : '';
+        if (is_string($constraint) && VersionConstraint::isRelease($version)
+            && !VersionConstraint::satisfies($version, $constraint)) {
+            throw new \RuntimeException("{$package['name']} requires station0 {$constraint}, installed {$version}");
+        }
+    }
+
+    /**
+     * The installed `station0-plugin` package whose directory holds $class.
+     *
+     * @return array{name: string, manifest: array}|null
+     */
+    private static function packageOf(string $class): ?array
+    {
+        if (!class_exists(\Composer\InstalledVersions::class) || !class_exists($class)) {
+            return null;
         }
         $file = (new \ReflectionClass($class))->getFileName();
         if ($file === false) {
-            return;
+            return null;
         }
         $file = (string) realpath($file);
         foreach (\Composer\InstalledVersions::getInstalledPackagesByType('station0-plugin') as $package) {
@@ -128,17 +184,10 @@ final class Plugins
             if ($dir === false || !str_starts_with($file, $dir . DIRECTORY_SEPARATOR)) {
                 continue;
             }
-            $manifest   = json_decode((string) @file_get_contents($dir . '/composer.json'), true);
-            $constraint = $manifest['extra']['station0']['requires'] ?? null;
-            $version    = \Composer\InstalledVersions::isInstalled('lexislav/station0')
-                ? (string) \Composer\InstalledVersions::getPrettyVersion('lexislav/station0')
-                : '';
-            if (is_string($constraint) && VersionConstraint::isRelease($version)
-                && !VersionConstraint::satisfies($version, $constraint)) {
-                throw new \RuntimeException("{$package} requires station0 {$constraint}, installed {$version}");
-            }
-            return;
+            $manifest = json_decode((string) @file_get_contents($dir . '/composer.json'), true);
+            return ['name' => $package, 'manifest' => is_array($manifest) ? $manifest : []];
         }
+        return null;
     }
 
     // ── Enabled plugins ──────────────────────────────────────────────────
@@ -168,6 +217,76 @@ final class Plugins
     public function registrars(): array
     {
         return $this->registrars;
+    }
+
+    /** @return class-string<Plugin>|null */
+    public function className(string $name): ?string
+    {
+        return $this->meta[$name]['class'] ?? null;
+    }
+
+    /** The plugin's options from site/config.php (before defaults and saved settings). */
+    public function options(string $name): array
+    {
+        return $this->meta[$name]['options'] ?? [];
+    }
+
+    /** The plugin as built from site/config.php alone (no saved settings). */
+    public function base(string $name): ?Plugin
+    {
+        return $this->meta[$name]['base'] ?? null;
+    }
+
+    /** Saved settings in effect: dot path ⇒ value (declared, not set in config). */
+    public function storedSettings(string $name): array
+    {
+        return $this->meta[$name]['stored'] ?? [];
+    }
+
+    /** Where settings are saved; null = settings are not available (no content dir). */
+    public function settingsStore(): ?SettingsStore
+    {
+        return $this->settings;
+    }
+
+    /**
+     * The settings declaration of a plugin (Registrar::settings()).
+     *
+     * @return array{fields: list<array<string, mixed>>, role: string, label: ?string}|null
+     */
+    public function settingsOf(string $name): ?array
+    {
+        return ($this->registrars[$name] ?? null)?->declarations()['settings'][0] ?? null;
+    }
+
+    /**
+     * Enabled plugins for the admin overview: name, class, bundled, Composer
+     * package and version, settings role (null = no settings).
+     *
+     * @return list<array{name: string, class: string, bundled: bool, package: ?string, version: ?string, settings: ?string}>
+     */
+    public function info(string $bundledNamespace = self::BUNDLED_NAMESPACE): array
+    {
+        $out = [];
+        foreach ($this->registrars as $name => $registrar) {
+            $class   = get_class($registrar->plugin());
+            $bundled = str_starts_with($class, ltrim($bundledNamespace, '\\'));
+            $package = $bundled ? 'lexislav/station0' : self::packageOf($class)['name'] ?? null;
+            $version = null;
+            if ($package !== null && class_exists(\Composer\InstalledVersions::class)
+                && \Composer\InstalledVersions::isInstalled($package)) {
+                $version = \Composer\InstalledVersions::getPrettyVersion($package);
+            }
+            $out[] = [
+                'name'     => $name,
+                'class'    => $class,
+                'bundled'  => $bundled,
+                'package'  => $package,
+                'version'  => $version,
+                'settings' => $this->settingsOf($name)['role'] ?? null,
+            ];
+        }
+        return $out;
     }
 
     /** Give runtime callbacks access to the container (Registrar::get()). */
