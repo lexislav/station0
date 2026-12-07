@@ -509,6 +509,26 @@ final class Bootstrap
                 // Site tasks (site/tasks/*.php) the current user may run.
                 fn () => $c->get(TaskRegistry::class)->visible() !== []
             ));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                'search',
+                // Site search: search(q, {limit, offset, kinds, collections}) ⇒
+                // {query, total, results: [{kind, title, url, page, item, collection,
+                // titleHtml, snippet}]} — live content in the current language,
+                // members-only pages for signed-in visitors only (ContentSearch).
+                function (?string $query, array $options = []) use ($c): array {
+                    $res = $c->get(\Station0\Service\ContentSearch::class)->site(
+                        (string) $query,
+                        $options,
+                        $c->get(Visitor::class)->isAuthenticated(),
+                    );
+                    foreach ($res['results'] as &$r) {
+                        $r['titleHtml'] = new \Twig\Markup($r['titleHtml'], 'UTF-8');
+                        $r['snippet']   = new \Twig\Markup($r['snippetHtml'], 'UTF-8');
+                        unset($r['snippetHtml']);
+                    }
+                    return $res;
+                }
+            ));
             // ── Collections Twig functions ────────────────────────────────────
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'collection',
@@ -779,6 +799,21 @@ final class Bootstrap
                 'isAdmin' => in_array('admin', $names, true),
             ];
         });
+
+        // Full-text search (SearchIndex: writable/cache/search.sqlite, ContentSearch: rules).
+        $container->set(\Station0\Service\SearchIndex::class, fn ($c) => self::searchIndex($config, $c));
+        $container->set(\Station0\Service\ContentSearch::class, fn ($c) => new \Station0\Service\ContentSearch(
+            $c->get(\Station0\Service\SearchIndex::class),
+            $c->get(ContentRepository::class),
+            $c->get(CollectionRepository::class),
+            $c->get(Languages::class),
+            $c->get(AccessPolicy::class),
+            $config['adminPath'],
+        ));
+        $container->set(\Station0\Controller\Admin\SearchController::class, fn ($c) => new \Station0\Controller\Admin\SearchController(
+            $c->get(\Station0\Service\ContentSearch::class),
+            fn (string $name): bool => $c->get(NavGroups::class)->canAccessCollection($name),
+        ));
 
         $container->set(\Station0\Controller\Admin\ProfileController::class, fn ($c) => new \Station0\Controller\Admin\ProfileController(
             $c->get(UserRepository::class),
@@ -1090,6 +1125,8 @@ final class Bootstrap
                 $authed->post('/tasks/{name}/run', [TaskController::class, 'run'])->setName('admin.tasks.run');
                 $authed->get('/tasks/{name}/runs/{id}', [TaskController::class, 'runStatus'])->setName('admin.tasks.run-status');
 
+                $authed->get('/search', [\Station0\Controller\Admin\SearchController::class, 'search'])->setName('admin.search');
+
                 // The signed-in user's own account (any admin role).
                 $authed->get('/profile', [\Station0\Controller\Admin\ProfileController::class, 'show'])->setName('admin.profile');
                 $authed->post('/profile/password', [\Station0\Controller\Admin\ProfileController::class, 'updatePassword'])->setName('admin.profile.password');
@@ -1274,6 +1311,27 @@ final class Bootstrap
             $logger,
             $config['paths']['cache'],
             ContentIndex::checkMode($config['index']['check'] ?? null),
+        );
+    }
+
+    /**
+     * The full-text index (writable/cache/search.sqlite) over the container's
+     * content index and repositories. Shared with bin/console (search:rebuild).
+     */
+    public static function searchIndex(array $config, \Psr\Container\ContainerInterface $c): \Station0\Service\SearchIndex
+    {
+        $blockFields = self::blockFields($c);
+        return new \Station0\Service\SearchIndex(
+            $c->get(ContentIndex::class),
+            $c->get(ContentRepository::class),
+            $c->get(CollectionRepository::class),
+            $config['paths']['cache'] . '/' . \Station0\Service\SearchIndex::FILE,
+            fn (string $kind, string $name): array => $kind === 'block'
+                ? $blockFields($name)
+                : $c->get(TemplateBlocks::class)->fields($name),
+            $config['paths']['templates'],
+            $c->get(Languages::class),
+            $c->get(Logger::class),
         );
     }
 

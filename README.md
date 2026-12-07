@@ -111,6 +111,17 @@ the next request; `'check' => 'version'` skips the per-request `stat` walk
 and needs `php vendor/bin/console cache:clear` after edits outside the
 admin (deploys). Reference: [docs/content-index.md](docs/content-index.md).
 
+## Search
+
+Full-text search over pages and collection items (SQLite FTS5 in
+`writable/cache/search.sqlite`, kept in step with the content index):
+`search(query.q, {limit, offset})` in templates — live pages in the current
+language, members-only pages only for signed-in visitors, items of
+collections with `search: true` — and **⌘K / Ctrl+K** in the admin (every
+page and item, drafts and translations included). Diacritics-insensitive,
+every word a prefix. `php vendor/bin/console search:rebuild` builds it
+ahead (deploys, large sites). Reference: [docs/search.md](docs/search.md).
+
 ## Edit conflicts
 
 *(0.15.7)* The page and collection-item edit forms carry the version of the

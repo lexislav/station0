@@ -363,4 +363,17 @@ return [
     'page_files_copy' => 'Copy file name',
     'page_files_copied' => 'Copied',
     'collections_card_fields' => 'Fields',
+    // Quick search (⌘K)
+    'search_open' => 'Search…',
+    'search_label' => 'Search pages and collections',
+    'search_placeholder' => 'Search titles, text and fields…',
+    'search_pages' => 'Pages',
+    'search_items' => 'Collection items',
+    'search_empty' => 'Search every page and collection item — drafts and translations included.',
+    'search_none' => 'Nothing found for “%s”.',
+    'search_unavailable' => 'Search is unavailable: the PHP SQLite build has no FTS5.',
+    'search_error' => 'Search failed. Try again.',
+    'search_hint_move' => 'move',
+    'search_hint_open' => 'open',
+    'search_hint_close' => 'close',
 ];

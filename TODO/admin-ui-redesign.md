@@ -30,8 +30,9 @@ lands as its own release; design mockup: claude.ai artifact
 - The skeleton's `/guide` topic and AGENTS.md for the new manifest /
   collection keys (`tabs:`, `tab:`, `section: meta`, `width:`, `type: info`,
   block `icon:`) — once released.
-- Optional: one sidebar entry per stream, ⌘K search (needs
-  `TODO/content-search.md`).
+- Optional: one sidebar entry per stream; ⌘K actions beyond search
+  (jump to admin screens, "new page") — the ⌘K search itself is in
+  `docs/search.md`.
 
 ## Done when
 - The leftovers are released; this file is deleted with the

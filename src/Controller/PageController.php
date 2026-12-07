@@ -96,6 +96,8 @@ final class PageController
             'content' => $html,
             'fields'  => $this->fields->resolved($page),
             'preview' => $preview,
+            // GET parameters, strings only (a search page: search(query.q)).
+            'query'   => array_filter($request->getQueryParams(), 'is_string'),
         ]);
 
         if ($preview) {

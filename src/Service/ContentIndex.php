@@ -344,6 +344,45 @@ final class ContentIndex
     }
 
     /**
+     * Every page and item content file the index knows, one entry per
+     * language file — what a derived index (search) mirrors. `sig` changes
+     * whenever the file, the default file a translation is merged over, or
+     * (items) the collection schema changes. `lang` '' = the content file.
+     *
+     * @return array<string, array{kind: string, path: string, collection: string, slug: string, lang: string, sig: string, mtime: int}>
+     *         keyed `page:<path>:<lang>` / `item:<collection>/<slug>:<lang>`
+     */
+    public function documents(): array
+    {
+        $out = [];
+        foreach ($this->pages() as $rel => $e) {
+            if ($e['f'] === null) {
+                continue;
+            }
+            $path = '/' . $rel;
+            $base = implode('.', $e['s']);
+            $out['page:' . $path . ':'] = ['kind' => 'page', 'path' => $path, 'collection' => '', 'slug' => '', 'lang' => '', 'sig' => $base, 'mtime' => $e['s'][0]];
+            foreach ($e['t'] as $code => $t) {
+                $out['page:' . $path . ':' . $code] = ['kind' => 'page', 'path' => $path, 'collection' => '', 'slug' => '',
+                    'lang' => (string) $code, 'sig' => $base . '|' . implode('.', $t['s']), 'mtime' => max($e['s'][0], $t['s'][0])];
+            }
+        }
+        foreach ($this->collectionsData()['n'] as $name => $coll) {
+            $ys = implode('.', (array) $coll['ys']);
+            foreach ($coll['i'] as $slug => $item) {
+                $key  = 'item:' . $name . '/' . $slug . ':';
+                $base = $ys . '/' . implode('.', $item['s']);
+                $out[$key] = ['kind' => 'item', 'path' => '', 'collection' => (string) $name, 'slug' => (string) $slug, 'lang' => '', 'sig' => $base, 'mtime' => $item['s'][0]];
+                foreach ($item['t'] as $code => $t) {
+                    $out[$key . $code] = ['kind' => 'item', 'path' => '', 'collection' => (string) $name, 'slug' => (string) $slug,
+                        'lang' => (string) $code, 'sig' => $base . '|' . implode('.', $t['s']), 'mtime' => max($item['s'][0], $t['s'][0])];
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
      * An item ($slug), the schema or the collection folder itself ($slug
      * null) was written through the repository.
      */

@@ -107,5 +107,8 @@ vendor/bin/phpunit --group bench --filter ContentIndexBench`.
 `itemSlugs()`, `itemMeta()` …) and `onChange(fn (array $changes))`: after
 each refresh, listeners get the files that were added, changed or removed
 (`kind` page / item / schema, `op`, `path`, `lang`, `collection`, `slug`).
-A search index (FTS) is meant to update itself from these change sets and
-share the same freshness rules.
+`documents()` lists every page / item content file and translation with a
+signature that changes with the file (and, for a translation, its default
+file; for an item, the collection schema) — the search index
+([search.md](search.md)) compares it with what it stored, so it shares the
+same freshness rules.

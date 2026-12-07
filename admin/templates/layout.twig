@@ -21,6 +21,9 @@
     <header class="admin-topbar">
         <button type="button" class="icon-btn" data-sidebar-open aria-controls="admin-sidebar" aria-expanded="false" aria-label="{{ t.nav_menu }}">{{ icons.icon('menu', 20) }}</button>
         <a class="admin-topbar-name" href="{{ app.adminPath }}">{{ siteName }}</a>
+        {% if me.email ?? false %}
+        <button type="button" class="icon-btn topbar-search" data-qs-open aria-label="{{ t.search_label }}" title="{{ t.search_label }}">{{ icons.icon('search', 20) }}</button>
+        {% endif %}
     </header>
     <div class="sidebar-backdrop" data-sidebar-close hidden></div>
 
@@ -40,6 +43,11 @@
         <a class="sidebar-site" href="{{ app.baseUrl ?: '/' }}" target="_blank" rel="noopener" title="{{ t.nav_open_site }}">
             {{ icons.icon('external', 14) }}<span class="nav-label">{{ t.nav_open_site }}</span>
         </a>
+        {% if me.email ?? false %}
+        <button type="button" class="sidebar-search" data-qs-open title="{{ t.search_label }}" aria-label="{{ t.search_label }}" aria-keyshortcuts="Meta+K Control+K /">
+            {{ icons.icon('search', 16) }}<span class="nav-label">{{ t.search_open }}</span><kbd class="sidebar-search-key" data-qs-key>⌘K</kbd>
+        </button>
+        {% endif %}
 
         <nav class="sidebar-nav">
             <div class="nav-section">
@@ -105,6 +113,7 @@
         {% block body %}{% endblock %}
     </main>
 </div>
+{% if me.email ?? false %}{% include '@admin/_quick_search.twig' %}{% endif %}
 <script>
     (function() {
         var root = document.documentElement;
