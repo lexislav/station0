@@ -268,7 +268,10 @@ final class Bootstrap
                 fn () => $c->get(\Station0\Support\CurrentRequest::class)->get(),
             ));
             $twig->getEnvironment()->addGlobal('app', [
-                'name'          => $config['name'],
+                'name'          => $config['name'] ?? '',
+                'version'       => self::packageVersion(),
+                // Cache-buster for /admin/assets (served with max-age).
+                'assetVersion'  => substr(sha1(self::packageVersion() . '|' . (int) @filemtime($station0Root . '/admin/assets/admin.css')), 0, 10),
                 'baseUrl'       => $config['baseUrl'],
                 'adminPath'     => $config['adminPath'],
                 'blockCollapse' => $config['admin']['blockCollapse'] ?? 'remember',
@@ -431,6 +434,12 @@ final class Bootstrap
                     }
                     return false;
                 }
+            ));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                // Signed-in admin user for the layout (sidebar footer, admin-only
+                // links): id, email, roles, isAdmin; [] when nobody is signed in.
+                'admin_user',
+                fn (): array => ($c->get('admin.user'))()
             ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'nav_groups',
@@ -1171,6 +1180,16 @@ final class Bootstrap
      * The admin's interface language (`admin_locale`) when it is also a
      * content language of the site, else '' (the default content language).
      */
+    /** Installed station0 version (`0.16.0`, `dev-main`), `dev` when unknown. */
+    public static function packageVersion(): string
+    {
+        if (class_exists(\Composer\InstalledVersions::class)
+            && \Composer\InstalledVersions::isInstalled('lexislav/station0')) {
+            return (string) (\Composer\InstalledVersions::getPrettyVersion('lexislav/station0') ?? 'dev');
+        }
+        return 'dev';
+    }
+
     private static function adminContentLanguage(array $config, Languages $languages): string
     {
         $locale = strtolower((string) ($config['admin_locale'] ?? 'en'));

@@ -12,7 +12,7 @@
 .field textarea { width: 100%; box-sizing: border-box; }
 .field textarea { min-height: 5rem; font-family: monospace; font-size: .9rem; }
 .field textarea.body-area { min-height: 12rem; }
-.field .hint { font-size: .78rem; color: #8a94a6; margin-top: .2rem; }
+.field .hint { font-size: .78rem; color: var(--text-subtle); margin-top: .2rem; }
 .input-with-btn { display: flex; gap: .4rem; align-items: center; }
 .input-with-btn input[type="text"] { flex: 1; }
 .img-preview {
@@ -20,14 +20,14 @@
     width: 80px; height: 80px;
     object-fit: cover;
     border-radius: 4px;
-    border: 1px solid #dde1e7;
+    border: 1px solid var(--border);
     margin-top: .35rem;
 }
-.form-actions { display: flex; gap: .75rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #eee; }
+.form-actions { display: flex; gap: .75rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle); }
 .meta-row { display: flex; gap: 1rem; flex-wrap: wrap; }
 .meta-row .field { flex: 1 1 140px; }
 #title-field [hidden] { display: none; }
-#title-field input[readonly] { background: #f5f6f8; color: #555; }
+#title-field input[readonly] { background: var(--surface-sunken); color: var(--text-muted); }
 </style>
 {% endblock %}
 
@@ -128,7 +128,7 @@
 
     {# ── Schema-defined extra fields ── #}
     {% if fields is not empty %}
-        <hr style="margin: 1rem 0; border-color: #eee;">
+        <hr style="margin: 1rem 0; border-color: var(--border-subtle);">
         {% for field in fields %}
             {% set fname = field.name %}
             {% set ftype = field.type ?? 'text' %}
@@ -230,7 +230,7 @@
     {% endif %}
 
     {# ── Body ── #}
-    <hr style="margin: 1rem 0; border-color: #eee;">
+    <hr style="margin: 1rem 0; border-color: var(--border-subtle);">
     <div class="field">
         <label for="f-body">{{ t.collections_field_body }}</label>
         <textarea id="f-body" name="body" class="body-area" rows="10">{{ item ? item.body : '' }}</textarea>

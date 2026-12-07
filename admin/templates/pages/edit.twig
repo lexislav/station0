@@ -6,7 +6,7 @@
 .page-builder { margin-top: 1.5rem; }
 
 .block-item {
-    border: 1px solid #dde1e7;
+    border: 1px solid var(--border);
     border-radius: 6px;
     margin-bottom: .75rem;
     background: #fff;
@@ -16,32 +16,32 @@
     align-items: center;
     justify-content: space-between;
     padding: .45rem .75rem;
-    background: #f4f6f9;
-    border-bottom: 1px solid #dde1e7;
+    background: var(--surface-sunken);
+    border-bottom: 1px solid var(--border);
     border-radius: 6px 6px 0 0;
     cursor: pointer;
 }
-.block-label { font-size: .8rem; font-weight: 600; text-transform: uppercase; color: #5a6478; letter-spacing: .04em; }
+.block-label { font-size: .8rem; font-weight: 600; text-transform: uppercase; color: var(--text-muted); letter-spacing: .04em; }
 .block-actions { display: flex; gap: .25rem; }
 .block-btn {
     background: none;
-    border: 1px solid #c8cdd6;
+    border: 1px solid var(--border-strong);
     border-radius: 4px;
     width: 26px; height: 26px;
     font-size: .85rem;
     cursor: pointer;
-    color: #5a6478;
+    color: var(--text-muted);
     line-height: 1;
 }
-.block-btn:hover { background: #e8ebf0; }
-.block-btn.block-remove:hover { background: #ffe4e4; border-color: #f9a0a0; color: #c0392b; }
+.block-btn:hover { background: var(--surface-hover); }
+.block-btn.block-remove:hover { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
 
 /* ── Block collapse ────────────────────────────────────────────────────── */
 .block-item.collapsed .block-fields { display: none; }
 .block-item.collapsed .block-header { border-bottom: none; border-radius: 6px; }
 .block-toggle {
     font-size: .75rem;
-    color: #8a94a6;
+    color: var(--text-subtle);
     margin-left: .35rem;
     flex-shrink: 0;
     line-height: 1;
@@ -57,7 +57,7 @@
 .page-fields {
     margin: 1.5rem 0 0;
     padding: 0;
-    border: 1px solid #dde1e7;
+    border: 1px solid var(--border);
     border-radius: 6px;
     background: #fff;
 }
@@ -67,7 +67,7 @@
     font-size: .8rem;
     font-weight: 600;
     text-transform: uppercase;
-    color: #5a6478;
+    color: var(--text-muted);
     letter-spacing: .04em;
 }
 .color-field { display: flex; gap: .5rem; align-items: center; }
@@ -78,9 +78,9 @@
     gap: .5rem;
     flex-wrap: wrap;
     padding: .6rem .75rem;
-    border: 1px dashed #c8cdd6;
+    border: 1px dashed var(--border-strong);
     border-radius: 6px;
-    background: #f9fafb;
+    background: var(--surface-sunken);
     margin-top: .25rem;
 }
 
@@ -92,9 +92,9 @@
     gap: .5rem;
     align-items: flex-start;
     padding: .5rem;
-    background: #f4f6f9;
+    background: var(--surface-sunken);
     border-radius: 4px;
-    border: 1px solid #e2e6ec;
+    border: 1px solid var(--border);
 }
 .list-item .field { flex: 1; min-width: 140px; margin: 0; }
 .list-item .field--img { flex: 0 0 auto; min-width: 0; }
@@ -122,23 +122,23 @@
     width: 80px; height: 80px;
     object-fit: cover;
     border-radius: 4px;
-    border: 1px solid #dde1e7;
+    border: 1px solid var(--border);
     display: block;
-    background: #e8ebf0;
+    background: var(--surface-hover);
 }
 .img-thumb-placeholder {
     width: 80px; height: 80px;
     border-radius: 4px;
-    border: 2px dashed #c8cdd6;
+    border: 2px dashed var(--border-strong);
     display: flex; align-items: center; justify-content: center;
-    background: #f4f6f9;
-    color: #8a94a6;
+    background: var(--surface-sunken);
+    color: var(--text-subtle);
     font-size: .7rem;
     text-align: center;
     box-sizing: border-box;
 }
 .img-thumb-name {
-    font-size: .72rem; color: #5a6478;
+    font-size: .72rem; color: var(--text-muted);
     max-width: 80px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -147,21 +147,21 @@
 .gallery-uploader {
     display: flex; align-items: center; justify-content: center; gap: .4rem;
     padding: .9rem;
-    border: 2px dashed #c8cdd6;
+    border: 2px dashed var(--border-strong);
     border-radius: 6px;
-    background: #f9fafb;
-    color: #5a6478;
+    background: var(--surface-sunken);
+    color: var(--text-muted);
     font-size: .82rem;
     font-weight: 500;
     cursor: pointer;
     transition: background .12s, border-color .12s, color .12s;
 }
-.gallery-uploader:hover { background: #eef1f5; border-color: #aab1bd; color: #2c3e50; }
-.list-field--images.drag-over { outline: 2px dashed #2c3e50; outline-offset: 3px; }
+.gallery-uploader:hover { background: var(--surface-hover); border-color: var(--border-strong); color: var(--text); }
+.list-field--images.drag-over { outline: 2px dashed var(--text); outline-offset: 3px; }
 .list-field--images.drag-over .gallery-uploader {
-    border-color: #2c3e50;
-    background: #eaf1f8;
-    color: #2c3e50;
+    border-color: var(--text);
+    background: var(--accent-soft);
+    color: var(--text);
 }
 .img-thumb-upload.uploading .img-thumb-wrap { position: relative; cursor: default; }
 .img-thumb-upload.uploading img { opacity: .55; }
@@ -174,7 +174,7 @@
 }
 .img-thumb-progress-bar {
     display: block; height: 100%; width: 0;
-    background: #3a7bd5;
+    background: var(--accent);
     transition: width .15s ease;
 }
 
@@ -182,21 +182,21 @@
 .files-uploader {
     display: flex; align-items: center; justify-content: center; gap: .4rem;
     padding: .9rem;
-    border: 2px dashed #c8cdd6;
+    border: 2px dashed var(--border-strong);
     border-radius: 6px;
-    background: #f9fafb;
-    color: #5a6478;
+    background: var(--surface-sunken);
+    color: var(--text-muted);
     font-size: .82rem;
     font-weight: 500;
     cursor: pointer;
     transition: background .12s, border-color .12s, color .12s;
 }
-.files-uploader:hover { background: #eef1f5; border-color: #aab1bd; color: #2c3e50; }
-.list-field--files.drag-over { outline: 2px dashed #2c3e50; outline-offset: 3px; }
+.files-uploader:hover { background: var(--surface-hover); border-color: var(--border-strong); color: var(--text); }
+.list-field--files.drag-over { outline: 2px dashed var(--text); outline-offset: 3px; }
 .list-field--files.drag-over .files-uploader {
-    border-color: #2c3e50;
-    background: #eaf1f8;
-    color: #2c3e50;
+    border-color: var(--text);
+    background: var(--accent-soft);
+    color: var(--text);
 }
 
 /* ── ToastUI: no inner wrapper, floating toolbar dock ──────────────────── */
@@ -213,7 +213,7 @@
     background: rgba(248, 249, 251, .97);
     backdrop-filter: blur(6px);
     border: none;
-    border-bottom: 1px solid #e8eaee;
+    border-bottom: 1px solid var(--border-subtle);
     border-radius: 0;
     box-shadow: 0 1px 4px rgba(0,0,0,.06);
 }
@@ -227,7 +227,7 @@
     padding: 0;
     border-radius: 5px;
     overflow: hidden;
-    border: 1px solid #c8cdd6;
+    border: 1px solid var(--border-strong);
     background: #fff;
     box-sizing: border-box;
 }
@@ -238,10 +238,10 @@
     height: auto;
     min-height: 0;
     border: none;
-    border-left: 1px solid #c8cdd6;
+    border-left: 1px solid var(--border-strong);
     background: #fff;
     cursor: pointer;
-    color: #5a6478;
+    color: var(--text-muted);
     line-height: 1.7;
     transition: background .1s, color .1s;
     border-radius: 0;
@@ -250,8 +250,8 @@
     font-weight: 500;
 }
 .block-header .toastui-editor-mode-switch .tab-item:first-child { border-left: none; }
-.block-header .toastui-editor-mode-switch .tab-item.active { background: #2c3e50; color: #fff; }
-.block-header .toastui-editor-mode-switch .tab-item:not(.active):hover { background: #f0f2f5; }
+.block-header .toastui-editor-mode-switch .tab-item.active { background: var(--text); color: #fff; }
+.block-header .toastui-editor-mode-switch .tab-item:not(.active):hover { background: var(--surface-hover); }
 </style>
 {% endblock %}
 
@@ -661,7 +661,7 @@ const i18n = {{ {
                       + `</div>`
                       + `<input type="file" class="file-upload-input" hidden`
                       + ` accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.csv,.txt,.rtf,.zip,.gz,.tar,.7z,.rar,.mp3,.wav,.ogg,.mp4,.webm,.json,.xml,.md">`
-                      + `<p class="file-upload-name" style="margin:.35rem 0 0;font-size:.82rem;color:#5a6478;display:none;"></p>`
+                      + `<p class="file-upload-name" style="margin:.35rem 0 0;font-size:.82rem;color:var(--text-muted);display:none;"></p>`
                       + `</div></div>`;
             } else if (sf.type === 'select') {
                 html += `<div class="field"><label>${escHtml(sf.label ?? sf.name)}</label>`

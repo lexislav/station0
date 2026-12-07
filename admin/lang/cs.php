@@ -42,6 +42,15 @@ return [
     'nav_site_settings' => 'Nastavení webu',
     'nav_users'         => 'Uživatelé',
     'nav_logout'        => 'Odhlásit',
+    'nav_section_content' => 'Obsah',
+    'nav_section_groups'  => 'Sekce',
+    'nav_section_tools'   => 'Nástroje',
+    'nav_open_site'       => 'Otevřít web',
+    'nav_collapse'        => 'Sbalit panel',
+    'nav_expand'          => 'Rozbalit panel',
+    'nav_menu'            => 'Menu',
+    'role_admin'          => 'Administrátor',
+    'role_editor'         => 'Editor',
 
     // Přihlášení
     'login_title'            => 'Přihlášení',
