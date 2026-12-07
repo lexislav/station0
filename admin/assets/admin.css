@@ -759,7 +759,7 @@ td.row-links > * + * { margin-left: var(--s-3); }
 .block-editor .toastui-editor-toolbar {
     position: sticky;
     top: var(--edit-head-h, 0px);
-    z-index: 20;
+    z-index: 21;   /* above ToastUI's own z-index: 20 content, so the ⋯ dropdown shows */
     display: flex;
     align-items: center;
     background: var(--surface-glass);
@@ -769,6 +769,9 @@ td.row-links > * + * { margin-left: var(--s-3); }
     border-radius: 0;
     box-shadow: 0 1px 4px rgba(0,0,0,.06);
 }
+/* The button row may shrink to the block width, so ToastUI moves what does
+   not fit into its "more" (⋯) menu instead of overflowing the block. */
+.block-editor .toastui-editor-defaultUI-toolbar { flex: 1 1 auto; min-width: 0; }
 /* ToastUI dark theme (class toastui-editor-dark, set from the admin scheme in
    pages/edit.twig): its own near-black panels → the admin surface. */
 .block-editor .toastui-editor-dark .toastui-editor-defaultUI-toolbar { background: transparent; border-bottom-color: var(--border-subtle); }

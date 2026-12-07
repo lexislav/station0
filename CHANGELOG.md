@@ -102,6 +102,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Block schemas take an optional `icon:` (inline `<svg>` or text / emoji)
   shown in the add-block list; without it a generic icon is used.
 
+### Fixed
+- Page editor: the floating Markdown (ToastUI) toolbar no longer overhangs
+  its block into the meta column; buttons that don't fit go into ToastUI's
+  ⋯ menu, which now opens above the text instead of under it.
+
 ## [0.15.11] - 2026-12-07
 
 ### Fixed
