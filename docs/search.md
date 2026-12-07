@@ -1,0 +1,152 @@
+# Search
+
+Station0 has full-text search over pages and collection items: a
+`search()` Twig function for the site and a quick search in the admin
+(**⌘K** / **Ctrl+K**, or `/` outside a text field). Both read one index,
+`writable/cache/search.sqlite` (SQLite FTS5).
+
+## What is indexed
+
+One document per content file: the page's or item's file and each of its
+translation files (`page.en.txt`, merged over the default file as the site
+reads it). A document has four parts, weighted in this order when ranking:
+
+| Part | From |
+|---|---|
+| title | `Title:` |
+| path | the page's own slug (and translated slug); an item's collection, label and slug |
+| fields | `Metatitle:`, page fields, item fields, plugin fields (`Seo_description`), other front-matter text (`Summary:`) |
+| body | Markdown as plain text (link text and image alt text included); block lists: the text of each block's fields |
+
+Field types count by what they hold: `text`, `textarea` and the text inside
+`list` rows are indexed; `select` (a stored slug or path), `image`, `file`,
+`number`, `boolean`, `color` are not. Front-matter keys no schema declares
+are indexed when the value reads as words — not when it looks like a file
+name, a path, a URL, a number, a date or a flag.
+
+Leave a field out with `search: false` in its schema:
+
+```yaml
+# site/templates/product.blocks.yaml, a block's schema.yaml or _collection.yaml
+fields:
+  internal_note:
+    type: textarea
+    label: Internal note
+    search: false
+```
+
+## Matching
+
+- **Diacritics don't matter**: `cesky` finds *česky*, `ČESKÝ` finds *český*
+  (tokenizer `unicode61 remove_diacritics 2`).
+- **Every word is a prefix** and all words must match: `stran` finds
+  *stránky*, `ploch soub` finds *ploché soubory*.
+- **No stemming**: Czech (and other) word endings are not reduced to a stem,
+  so `kůň` does not find *koně* — type the common beginning (`kon`). SQLite
+  has no Czech stemmer; prefixes cover most cases.
+- What a visitor types is never passed to FTS5 as syntax: it is split into
+  words (letters and digits), each searched as a quoted prefix, the first
+  eight words only. Operators, quotes and column filters are just text.
+- Ranking: BM25, title × 10, path × 4, fields × 2, body × 1.
+
+## Search on the site: `search()`
+
+```twig
+{% set res = search(query.q, {limit: 10, offset: 0}) %}
+{{ res.total }} results
+{% for r in res.results %}
+  <a href="{{ r.url }}">{{ r.titleHtml }}</a>
+  <p>{{ r.snippet }}</p>
+{% endfor %}
+```
+
+`search(query, options)` returns `{query, total, results}`. Options:
+
+| Option | Default | |
+|---|---|---|
+| `limit` | 10 | 1–100 results |
+| `offset` | 0 | for paging (`total` counts all results) |
+| `kinds` | both | `'page'` or `'item'` (or a list) |
+| `collections` | all searchable | item results only from these collections |
+
+Each result has `kind` (`page` / `item`), `title`, `titleHtml` and
+`snippet` (HTML: the text escaped, matched words in `<mark>`; print them
+as they are — they are already safe), `url` (pages: the public URL in the
+current language; items: `null`), `page` or `item` (the object, for dates,
+fields, `page_fields()`), `collection` (items).
+
+What the public search returns:
+
+- **Live pages only** — no drafts, scheduled, expired, archived pages or
+  pages under a hidden parent. Scheduled content appears at its time (the
+  index holds no visibility decisions).
+- **The current language.** A translated page is found by its
+  translation's text. With `languageFallback: content`, untranslated pages
+  are found by their default text; with `404` (default) they are not found
+  in that language.
+- **Members-only pages** (`Access: members`, `mode: members`) only for
+  signed-in visitors, as in the listings.
+- **Collection items only from collections that opt in** — collections are
+  headless, so `search: true` in `_collection.yaml` is needed. They have no
+  URL: the template links them where the site shows them. In
+  `mode: members`, items are found by signed-in visitors only.
+
+Page templates get `query` — the request's GET parameters (strings) — so a
+search page reads `query.q` and `query.p`. A search page is a normal page
+(e.g. `site/content/pages/search/search.txt` with a `search.twig`
+template; the skeleton has one). A GET search form starts no session, so the
+page keeps its public HTTP caching; results change with the content, which
+already invalidates it.
+
+## Search in the admin (⌘K)
+
+The search box at the top of the sidebar, **⌘K** / **Ctrl+K** anywhere, or
+`/` when not typing in a field opens the quick search: results as you type,
+pages first, then collection items, each with its state (draft, scheduled …),
+language and path or collection. **↑ ↓** move, **Enter** opens the editor
+(the translation's tab for a translated document; **⌘ / Ctrl + Enter** in
+a new tab), **Esc** closes.
+
+![Quick search in the admin, light](images/search-quick-light.jpg)
+![Quick search in the admin, dark](images/search-quick-dark.jpg)
+
+It finds every page and item in every language and state. Collections whose
+menu group's `roles` exclude the user are left out (as their admin screens
+answer 403). Endpoint: `GET {adminPath}/search?q=` (JSON, `private,
+no-store`).
+
+## Freshness
+
+The index follows the [content index](content-index.md). Before the first
+search of a request it compares each document's stored signature with the
+content index's file signatures (already in memory), indexes new and
+changed files and drops removed ones. So:
+
+- saves in the admin and site tasks writing through the repositories show up
+  in the next search;
+- content edited by hand shows up on the next search with `index.check:
+  mtime` (default), after `php vendor/bin/console cache:clear` with
+  `version` — the same as listings;
+- a change of a template manifest, a block schema, the languages or the
+  index format re-indexes everything.
+
+Indexing costs about 2 ms per document (Markdown → text); the first search
+on a large site (thousands of pages) therefore waits for a full build. Build
+it ahead — in a deploy script, after importing content:
+
+```bash
+php vendor/bin/console search:rebuild
+```
+
+A search that finds the index being written by another request answers from
+what is stored and catches up next time.
+
+## When things go wrong
+
+- **No FTS5 in PHP's SQLite**: search returns nothing, the admin dialog says
+  so, `app.log` notes `Search unavailable`. Every mainstream PHP build has
+  FTS5.
+- **Broken or foreign `search.sqlite`**: deleted and rebuilt (it is
+  disposable, like everything in `writable/cache/`).
+- **A document that cannot be read** (broken YAML body…): logged as
+  `Search: cannot index …` and skipped.

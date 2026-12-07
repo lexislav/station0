@@ -1,0 +1,206 @@
+{#
+  Quick search (⌘K / Ctrl+K, or `/` outside a text field) — included once by
+  layout.twig for signed-in users. Opened by any [data-qs-open] element;
+  [data-qs-key] elements get the platform's shortcut label.
+  Results: GET {adminPath}/search?q= (SearchController) — titleHtml and
+  snippetHtml come escaped from the server with only <mark> added.
+#}
+{% import '@admin/_icons.twig' as icons %}
+<dialog class="qs" id="quick-search" aria-label="{{ t.search_label }}" data-url="{{ app.adminPath }}/search">
+    <div class="qs-box">
+        <div class="qs-input">
+            {{ icons.icon('search', 18) }}
+            <input type="search" autocomplete="off" spellcheck="false" enterkeyhint="go"
+                   placeholder="{{ t.search_placeholder }}" aria-label="{{ t.search_label }}"
+                   role="combobox" aria-expanded="false" aria-controls="qs-results" aria-autocomplete="list">
+            <kbd class="qs-esc">esc</kbd>
+        </div>
+        <ul class="qs-results" id="qs-results" role="listbox" aria-label="{{ t.search_label }}"></ul>
+        <p class="qs-status" role="status" aria-live="polite">{{ t.search_empty }}</p>
+        <div class="qs-foot" aria-hidden="true">
+            <span><kbd>↑</kbd><kbd>↓</kbd> {{ t.search_hint_move }}</span>
+            <span><kbd>↵</kbd> {{ t.search_hint_open }}</span>
+            <span><kbd>esc</kbd> {{ t.search_hint_close }}</span>
+        </div>
+    </div>
+</dialog>
+<script>
+(function() {
+    var dlg = document.getElementById('quick-search');
+    if (!dlg || typeof dlg.showModal !== 'function') return;
+    var input  = dlg.querySelector('input');
+    var list   = dlg.querySelector('.qs-results');
+    var status = dlg.querySelector('.qs-status');
+    var url    = dlg.getAttribute('data-url');
+    var T = {
+        empty: {{ t.search_empty|json_encode|raw }},
+        none: {{ t.search_none|json_encode|raw }},
+        unavailable: {{ t.search_unavailable|json_encode|raw }},
+        error: {{ t.search_error|json_encode|raw }},
+        page: {{ t.search_pages|json_encode|raw }},
+        item: {{ t.search_items|json_encode|raw }}
+    };
+    var STATES = {
+        draft: ['', {{ t.pages_status_draft|json_encode|raw }}],
+        scheduled: ['planned', {{ t.pages_status_scheduled|json_encode|raw }}],
+        expired: ['gone', {{ t.pages_status_expired|json_encode|raw }}],
+        archived: ['gone', {{ t.pages_status_archived|json_encode|raw }}],
+        hidden: ['hidden', {{ t.pages_status_hidden|json_encode|raw }}]
+    };
+    var ICONS = {
+        page: {{ icons.icon('pages', 16)|json_encode|raw }},
+        item: {{ icons.icon('collections', 16)|json_encode|raw }}
+    };
+
+    var mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    document.querySelectorAll('[data-qs-key]').forEach(function(el) { el.textContent = mac ? '⌘K' : 'Ctrl K'; });
+
+    var options = [], active = -1, timer = null, ctrl = null, lastQuery = null;
+
+    function open() {
+        if (dlg.open) return;
+        var root = document.documentElement;
+        if (root.classList.contains('sidebar-open')) {
+            var close = document.querySelector('.sidebar-close');
+            if (close) close.click();
+        }
+        dlg.showModal();
+        input.focus();
+        input.select();
+    }
+    function isTyping(el) {
+        return el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    }
+    document.addEventListener('keydown', function(e) {
+        if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
+            e.preventDefault();
+            if (dlg.open) dlg.close(); else open();
+        } else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !dlg.open && !isTyping(e.target)) {
+            e.preventDefault();
+            open();
+        }
+    });
+    document.querySelectorAll('[data-qs-open]').forEach(function(el) {
+        el.addEventListener('click', function(e) { e.preventDefault(); open(); });
+    });
+    // A click on the backdrop (the dialog element itself) closes it.
+    dlg.addEventListener('click', function(e) { if (e.target === dlg) dlg.close(); });
+
+    input.addEventListener('input', function() {
+        clearTimeout(timer);
+        timer = setTimeout(run, 120);
+    });
+    input.addEventListener('keydown', function(e) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (options.length) setActive((active + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length);
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            clearTimeout(timer);
+            if (input.value.trim() !== lastQuery) { run(); return; }
+            if (active >= 0 && options[active]) {
+                if (e.metaKey || e.ctrlKey) window.open(options[active].href, '_blank');
+                else location.href = options[active].href;
+            }
+        }
+    });
+
+    function setStatus(text) {
+        status.textContent = text;
+        status.hidden = text === '';
+    }
+    function setActive(i) {
+        if (options[active]) options[active].setAttribute('aria-selected', 'false');
+        active = i;
+        var el = options[i];
+        if (!el) { input.removeAttribute('aria-activedescendant'); return; }
+        el.setAttribute('aria-selected', 'true');
+        input.setAttribute('aria-activedescendant', el.id);
+        el.scrollIntoView({block: 'nearest'});
+    }
+
+    function run() {
+        var q = input.value.trim();
+        if (q === lastQuery) return;
+        lastQuery = q;
+        if (ctrl) ctrl.abort();
+        if (q === '') { render([]); setStatus(T.empty); return; }
+        ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        dlg.classList.add('is-loading');
+        fetch(url + '?q=' + encodeURIComponent(q), {
+            headers: {'Accept': 'application/json'},
+            credentials: 'same-origin',
+            signal: ctrl ? ctrl.signal : undefined
+        }).then(function(r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        }).then(function(data) {
+            dlg.classList.remove('is-loading');
+            if (!data.available) { render([]); setStatus(T.unavailable); return; }
+            render(data.results || []);
+            setStatus(data.results && data.results.length ? '' : T.none.replace('%s', q));
+        }).catch(function(err) {
+            if (err && err.name === 'AbortError') return;
+            dlg.classList.remove('is-loading');
+            lastQuery = null;
+            render([]);
+            setStatus(T.error);
+        });
+    }
+
+    function el(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text != null) e.textContent = text;
+        return e;
+    }
+
+    function render(results) {
+        list.innerHTML = '';
+        options = [];
+        active = -1;
+        ['page', 'item'].forEach(function(kind) {
+            var rows = results.filter(function(r) { return r.kind === kind; });
+            if (!rows.length) return;
+            list.appendChild(el('li', 'qs-group', T[kind])).setAttribute('role', 'presentation');
+            rows.forEach(function(r) {
+                var li = el('li');
+                li.setAttribute('role', 'presentation');
+                var a = el('a', 'qs-item');
+                a.href = r.url;
+                a.id = 'qs-opt-' + options.length;
+                a.setAttribute('role', 'option');
+                a.setAttribute('aria-selected', 'false');
+                a.tabIndex = -1;
+                var icon = el('span', 'qs-icon');
+                icon.innerHTML = ICONS[kind];
+                var main = el('span', 'qs-main');
+                var title = el('span', 'qs-title');
+                title.innerHTML = r.titleHtml || '';     // escaped by the server, <mark> only
+                main.appendChild(title);
+                if (r.snippetHtml) {
+                    var snip = el('span', 'qs-snippet');
+                    snip.innerHTML = r.snippetHtml;      // escaped by the server, <mark> only
+                    main.appendChild(snip);
+                }
+                var meta = el('span', 'qs-meta');
+                if (STATES[r.state]) meta.appendChild(el('span', ('tag ' + STATES[r.state][0]).trim(), STATES[r.state][1]));
+                if (r.lang) meta.appendChild(el('span', 'badge-lang', r.lang.toUpperCase()));
+                meta.appendChild(el('span', 'qs-context', r.context));
+                a.appendChild(icon);
+                a.appendChild(main);
+                a.appendChild(meta);
+                var index = options.length;
+                a.addEventListener('mousemove', function() { if (active !== index) setActive(index); });
+                li.appendChild(a);
+                list.appendChild(li);
+                options.push(a);
+            });
+        });
+        input.setAttribute('aria-expanded', options.length ? 'true' : 'false');
+        list.hidden = !options.length;
+        if (options.length) setActive(0);
+    }
+    list.hidden = true;
+})();
+</script>

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-07
+
+### Added
+- **Full-text search** (SQLite FTS5, `writable/cache/search.sqlite`) over
+  pages and collection items — titles, text, page / item / plugin fields,
+  block fields; diacritics-insensitive, every word a prefix. Kept in step
+  with the content index (saves, tasks, hand edits); `console
+  search:rebuild`. `search: false` on a schema field leaves it out.
+  Reference: `docs/search.md`.
+- Twig `search(q, {limit, offset, kinds, collections})` for the site: live
+  pages in the current language, members-only pages for signed-in visitors,
+  items of collections with `search: true`; snippets escaped with `<mark>`.
+  Page templates get `query` (the GET parameters).
+- **Admin quick search: ⌘K / Ctrl+K** (or `/`) anywhere, or the search box
+  in the sidebar — pages and items in every language and state, keyboard
+  navigation, Enter opens the editor; collections hidden by group roles are
+  left out. `GET {adminPath}/search?q=` (JSON).
+
 ## [0.16.0] - 2026-12-07
 
 ### Changed
@@ -991,6 +1009,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.17.0]: https://github.com/lexislav/station0/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/lexislav/station0/compare/v0.15.11...v0.16.0
 [0.15.11]: https://github.com/lexislav/station0/compare/v0.15.10...v0.15.11
 [0.15.10]: https://github.com/lexislav/station0/compare/v0.15.9...v0.15.10

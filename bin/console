@@ -152,6 +152,23 @@ switch ($command) {
         }
         break;
 
+    case 'search:rebuild':
+        // Re-indexes every page and collection item into writable/cache/search.sqlite
+        // (searches keep it in sync themselves; this does it in one go — deploys, big sites).
+        if (!\Station0\Service\SearchIndex::ftsAvailable()) {
+            fwrite(STDERR, "Hledání není k dispozici: SQLite v PHP nemá FTS5.\n");
+            exit(1);
+        }
+        $start  = hrtime(true);
+        $container = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
+        $search = $container->get(\Station0\Service\SearchIndex::class);
+        $res    = $search->rebuild();
+        printf("Index hledání: %d dokumentů, %.0f ms\n", $search->count(), (hrtime(true) - $start) / 1e6);
+        if ($search->count() < $res['documents']) {
+            fwrite(STDERR, "Některé dokumenty nešlo zaindexovat — viz writable/logs/app.log\n");
+        }
+        break;
+
     case 'thumbs:clear':
         // public/thumb/ is only touched in static mode — never delete a web-root
         // directory the site might own for something else.
@@ -456,6 +473,7 @@ switch ($command) {
         echo "  user:reset-password <email>   Resetuje heslo\n";
         echo "  cache:clear                   Vyčistí cache obsahu (index obsahu se při dalším požadavku zkontroluje)\n";
         echo "  index:rebuild                 Znovu sestaví index obsahu (writable/cache/content-index.php)\n";
+        echo "  search:rebuild                Znovu sestaví index hledání (writable/cache/search.sqlite)\n";
         echo "  thumbs:clear                  Smaže vygenerované náhledy obrázků\n";
         echo "  thumbs:warm [baseUrl]         Předgeneruje náhledy všech publikovaných stránek (běžící server)\n";
         echo "  assets:relink [--dry-run]     Převede absolutní /media/... odkazy na page-local názvy\n";

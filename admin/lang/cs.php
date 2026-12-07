@@ -348,4 +348,17 @@ return [
     'page_files_copy' => 'Kopírovat název souboru',
     'page_files_copied' => 'Zkopírováno',
     'collections_card_fields' => 'Pole',
+    // Quick search (⌘K)
+    'search_open' => 'Hledat…',
+    'search_label' => 'Hledat ve stránkách a kolekcích',
+    'search_placeholder' => 'Hledat v titulcích, textu a polích…',
+    'search_pages' => 'Stránky',
+    'search_items' => 'Položky kolekcí',
+    'search_empty' => 'Prohledá všechny stránky a položky kolekcí — i koncepty a překlady.',
+    'search_none' => 'Pro „%s“ nic nenalezeno.',
+    'search_unavailable' => 'Hledání není k dispozici: SQLite v PHP nemá FTS5.',
+    'search_error' => 'Hledání selhalo. Zkuste to znovu.',
+    'search_hint_move' => 'pohyb',
+    'search_hint_open' => 'otevřít',
+    'search_hint_close' => 'zavřít',
 ];

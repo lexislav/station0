@@ -84,10 +84,33 @@ rename under a non-blocking lock (skipped when taken), `opcache_invalidate`;
 broken / foreign (`fp` = paths + languages) / old-`FORMAT` file ⇒ rebuilt.
 `children()` builds only the parent chain + siblings (no `all()`);
 `newestRead()` uses index mtimes (+ folders listed by `children()`).
-`onChange()` gets change sets (future FTS). Console `index:rebuild`;
+`onChange()` gets change sets; `documents()` = every content file with a sig (SearchIndex sync). Console `index:rebuild`;
 `cache:clear` bumps the token. Reference: `docs/content-index.md`. Tests:
 `tests/Service/ContentIndexTest.php`, bench `ContentIndexBenchTest`
 (`--group bench`).
+
+**Search:** `Service\SearchIndex` (container; `Bootstrap::searchIndex()`,
+shared with `console search:rebuild`) — SQLite FTS5 in
+`writable/cache/search.sqlite`: `docs` (key `page:<path>:<lang>` /
+`item:<coll>/<slug>:<lang>`, sig, `at`) + `fts(title, path, fields, body)`,
+tokenizer `unicode61 remove_diacritics 2`, bm25 10/4/2/1. One document per
+content file (translations merged via `in($lang, true)`). `sync()` before the
+first query per instance: `ContentIndex::documents()` sigs vs stored (same
+sig but mtime ≥ `at` ⇒ again), fingerprint (FORMAT, dirs, languages,
+manifest + block schema mtimes) ⇒ full rebuild; `BEGIN IMMEDIATE`, busy ⇒
+stale answer. Text: Markdown → CommonMark → text; blocks / fields by schema
+type (text, textarea, list), `search: false` skips, unknown keys by
+`looseText()`. `matchExpression()` = quoted prefix terms (no FTS syntax from
+input); `markedHtml()` = escaped + `<mark>`. `Service\ContentSearch`:
+`site()` (live, current language + content fallback, `AccessPolicy`, items
+only with `search: true` in `_collection.yaml`, gated in members mode) →
+Twig `search(q, {limit, offset, kinds, collections})`; `admin()` → `GET
+{adminPath}/search?q=` (`SearchController`, JSON) for the ⌘K dialog
+(`admin/templates/_quick_search.twig`, trigger `.sidebar-search` /
+`.topbar-search` `[data-qs-open]`). Page templates get `query` (GET params,
+strings). No FTS5 ⇒ empty results + `available: false`. Reference:
+`docs/search.md`. Tests: `tests/Service/SearchIndexTest.php`,
+`tests/Admin/SearchAppTest.php`.
 
 **Sessions & HTTP caching (0.15.5):** `Support\Session` (container) — no
 `session_start()` per request; `configure()` in `createApp()` (name, cookie
@@ -161,6 +184,8 @@ Route middleware:
 | `SetupController` | `src/Controller/Admin/SetupController.php` | First-run admin account creation |
 | `ContentRepository` | `src/Service/ContentRepository.php` | Flat-file CRUD, front-matter parsing |
 | `ContentIndex` | `src/Service/ContentIndex.php` | Compiled index of pages + collections (structure, front matter, translations), freshness `mtime` / `version`, change sets |
+| `SearchIndex` | `src/Service/SearchIndex.php` | FTS5 index `writable/cache/search.sqlite`: text extraction, sync against `ContentIndex::documents()`, ranked matches |
+| `ContentSearch` | `src/Service/ContentSearch.php` | Search rules: public `site()` (live, language, access, collections opt-in), admin `admin()` (all states, group roles) |
 | `Page` | `src/Service/Page.php` | Page entity |
 | `PageRenderer` | `src/Service/PageRenderer.php` | Markdown + block rendering, cache |
 | `BlockRegistry` | `src/Service/BlockRegistry.php` | Block schema/template loading; `defaults()` builds a seeded block from schema defaults |

@@ -4,7 +4,7 @@ status: open
 priority: medium
 area: plugin
 created: 2026-10-27
-related: [docs/content-index.md, content-query.md, content-search.md, docs/plugins.md, src/Service/PageFields.php, src/Service/AccessPolicy.php, src/Support/Visibility.php]
+related: [docs/content-index.md, content-query.md, docs/search.md, docs/plugins.md, src/Service/PageFields.php, src/Service/AccessPolicy.php, src/Support/Visibility.php]
 ---
 
 ## Problem

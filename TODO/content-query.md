@@ -4,7 +4,7 @@ status: open
 priority: medium
 area: content
 created: 2026-12-07
-related: [docs/content-index.md, src/Service/ContentIndex.php, content-search.md, plugin-content-api.md, src/Service/FieldOptions.php]
+related: [docs/content-index.md, src/Service/ContentIndex.php, docs/search.md, plugin-content-api.md, src/Service/FieldOptions.php]
 ---
 
 ## Problem
