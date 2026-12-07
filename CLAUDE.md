@@ -203,6 +203,7 @@ composer install
 
 ```yaml
 label: Gallery
+icon: "🖼"        # optional: add-block list icon (inline <svg> or text / emoji)
 fields:
   columns:
     type: number
@@ -1173,15 +1174,30 @@ Reference: `docs/redirects.md`. Code: `src/Plugin/Redirects/`. Off unless
 `--fg`, `--muted`, `--panel`, `--bg`) + components (`.btn` `.primary`
 `.danger` `.btn-sm`, `.field`, `.tag`, tables, `.error` / `.notice-ok` /
 `.notice`, `.card`, `.toolbar(.sticky)`). Templates use tokens, never hex
-(screen-specific `<style>` blocks in `pages/list.twig`, `pages/edit.twig`
-too). `layout.twig`: sidebar = brand (`app.name`, else `station0`) ·
+(a screen-specific `<style>` block in `pages/list.twig` too; the page
+editor's styles are in `admin.css`, "Page edit"). `layout.twig`: sidebar = brand (`app.name`, else `station0`) ·
 sections Content (core links, `nav_groups()`, collections last with a "no URL" hint) / Tools (`plugin_nav()`,
 tasks, Users + Settings for admins) · footer: `admin_user()`, `station0 ·
 app.version`. Icons: `_icons.twig` (`icons.icon(name)`, `icons.navIcon()`).
 Collapse = `html.sidebar-collapsed` (localStorage `s0_sidebar`), drawer
 below 761 px = `html.sidebar-open`. Stylesheet links carry
 `?v={{ app.assetVersion }}`. Next phases: `TODO/admin-ui-redesign.md`.
-Tests: `tests/Admin/AdminLayoutAppTest.php`.
+
+**Page edit form** (`pages/edit.twig`): `.edit-page` grid = `.edit-head`
+(sticky: breadcrumb, Preview = `url(page, editLang)`, Cancel, `#save-btn`) ·
+`.edit-main` (notices, language tabs, `#page-title` + state pill, tabs
+`.edit-tab[data-tab]`, panels `[data-tab-panel]` `content` / `seo`) ·
+`.edit-aside` (`_visibility_fields.twig` stacked by CSS, `#page-address`
+slug / parent / template, updated + delete via `form=` to the hidden
+`#delete-page-form` / `#delete-translation-form` outside the form). The
+`<form>` is `display: contents`, so plugin panels (outside the form,
+`.edit-panels[data-tab-panel=seo]`, `_plugin_panels.twig` with a
+precomputed `panels`) share the grid. Tab in `location.hash` (`#tab-seo`);
+`invalid` (capture) opens the field's tab. Add-block picker:
+`.block-add-toggle` → `#block-add-menu` of `.block-type-btn` (schema
+`icon` from `PageController::blockTypeData()`). Inline JS stays (Twig
+values). Tests: `tests/Admin/AdminLayoutAppTest.php`,
+`tests/Admin/PageEditLayoutAppTest.php`.
 
 ## Common gotchas
 

@@ -939,6 +939,8 @@ final class PageController
             $list[] = [
                 'type'   => $type,
                 'label'  => $schema['label'] ?? $type,
+                // Picker icon: inline <svg> or text / emoji (schema `icon:`), else a generic one.
+                'icon'   => is_string($schema['icon'] ?? null) ? trim($schema['icon']) : null,
                 'fields' => $this->fieldOptions->resolveFields(FieldSchema::normalize($schema['fields'] ?? [])),
             ];
         }

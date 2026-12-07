@@ -25,10 +25,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The page tree is a card, and its rows wrap on narrow screens.
 - `/admin/assets/admin.css` is linked with a `?v=` cache-buster (version +
   file time), so an update is picked up despite `max-age`.
+- **Admin: page edit layout (phase 2).** A sticky header holds the
+  breadcrumb, Preview (opens the public page), Cancel and Save (⌘S / Ctrl+S
+  as before); the bottom toolbar is gone. The title is a large input with
+  the page's state pill. Below it two tabs — *Content* (page fields + block
+  builder) and *SEO & sharing* (meta title, plugin field sections, plugin
+  panels) — kept in the URL hash (`#tab-seo`); a required field on a hidden
+  tab opens its tab. A right column holds Publication (the visibility
+  fields), Address & template (slug, parent, template; the translated slug
+  on a language tab), the last change and *Delete page* / *Delete
+  translation*. Below 1080 px the column moves under the content.
+- The "+ Add block" bar is a centred button that opens the list of block
+  types (with icons) and closes after adding one. Adding, moving or removing
+  a block now enables Save.
+- Text blocks no longer take the focus (and scroll the form) on load.
 
 ### Added
 - Twig function `admin_user()` (admin templates): the signed-in user's
   `id`, `email`, `roles`, `isAdmin`; global `app.version`.
+- Block schemas take an optional `icon:` (inline `<svg>` or text / emoji)
+  shown in the add-block list; without it a generic icon is used.
 
 ## [0.15.11] - 2026-12-07
 

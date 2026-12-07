@@ -1,5 +1,5 @@
 ---
-title: Admin redesign — page edit layout, manifest tabs / widths / info fields, remaining screens
+title: Admin redesign — manifest tabs / widths / info fields, remaining screens
 status: open
 priority: medium
 area: admin
@@ -8,11 +8,11 @@ related: [admin/assets/admin.css, admin/templates/layout.twig, admin/templates/p
 ---
 
 ## Problem
-Phase 1 (design tokens, components, sectioned / collapsible sidebar) is done.
-The page edit form is still one long column: title, slug, template, meta
-title, visibility, page fields, plugin sections and the builder one after
-another. Fields cannot sit side by side, and a template cannot give editors
-instructions inside the form.
+Phase 1 (design tokens, components, sectioned / collapsible sidebar) and
+phase 2 (page edit layout: header, Content / SEO tabs, meta column,
+add-block picker) are done. Fields still cannot sit side by side, a
+template cannot add its own tabs, and it cannot give editors instructions
+inside the form. Collection item forms keep the old one-column layout.
 
 ## Why it matters / why deferred
 Editing pages is the most frequent admin task. Split into phases so each
@@ -20,12 +20,10 @@ lands as its own release; design mockup: claude.ai artifact
 "Station0 admin — návrh nového UI" (Editace stránky, Struktura webu).
 
 ## Proposed fix
-- **Phase 2 — edit layout.** Header (breadcrumb, language switch, Preview,
-  Save ⌘S), large title input with the state pill, tabs, right meta column
-  (Publication: status / from / until / date / listing; URL + template;
-  page files; last change + delete). Default tabs: Content (page fields +
-  builder) and Visibility & SEO (plugin sections incl. the SEO preview).
-  Move edit.twig's `<style>` / JS to `admin/assets/` files.
+- **Phase 2 leftovers.** Page files list in the meta column; the same
+  layout for collection items (`collections/form.twig`); block icons in the
+  block headers; switching the template on a new page does not re-fetch
+  the palette (as before).
 - **Phase 3 — manifest.** In `<template>.blocks.yaml`:
   `tabs: {id: {label, fields: [...], blocks: bool}}`; per field
   `width: 1/1 | 1/2 | 1/3 | 2/3 | 1/4` (12-column grid, also in block
