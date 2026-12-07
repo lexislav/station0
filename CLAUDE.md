@@ -1176,7 +1176,7 @@ Reference: `docs/redirects.md`. Code: `src/Plugin/Redirects/`. Off unless
 (screen-specific `<style>` blocks in `pages/list.twig`, `pages/edit.twig`
 too). `layout.twig`: sidebar = brand (`app.name`, else `station0`) ·
 sections Content (core links, `nav_groups()`, collections last with a "no URL" hint) / Tools (`plugin_nav()`,
-tasks) · footer: Users + Settings (admins), `admin_user()`, `station0 ·
+tasks, Users + Settings for admins) · footer: `admin_user()`, `station0 ·
 app.version`. Icons: `_icons.twig` (`icons.icon(name)`, `icons.navIcon()`).
 Collapse = `html.sidebar-collapsed` (localStorage `s0_sidebar`), drawer
 below 761 px = `html.sidebar-open`. Stylesheet links carry

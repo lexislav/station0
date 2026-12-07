@@ -33,7 +33,9 @@ lands as its own release; design mockup: claude.ai artifact
   stored); `section: meta` (field in the right column). `TemplateBlocks` +
   `PageFields` + `FieldSchema`, docs, tests.
 - **Phase 4 — other screens.** Structure tree (columns: status, template,
-  updated), collections / items, tasks, settings, users, sign-in. Optional:
+  updated), collections / items, tasks, settings, users, sign-in.
+  A personal profile page (own e-mail / password) behind the user block
+  at the bottom of the sidebar — there is none yet. Optional:
   one sidebar entry per stream, ⌘K search (needs `TODO/content-search.md`).
 
 ## Done when

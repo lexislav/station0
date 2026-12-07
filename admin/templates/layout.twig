@@ -55,7 +55,8 @@
                 {% endif %}
             </div>
 
-            {% if pluginNav is not empty or has_tasks() %}
+            {% set isAdmin = me.isAdmin ?? false %}
+            {% if pluginNav is not empty or has_tasks() or isAdmin %}
             <div class="nav-section">
                 <div class="nav-heading">{{ t.nav_section_tools }}</div>
                 {% for item in pluginNav %}
@@ -65,17 +66,15 @@
                 {% if has_tasks() %}
                     <a data-nav="tasks" href="{{ app.adminPath }}/tasks" title="{{ t.nav_tasks }}">{{ icons.navIcon(null, 'tasks') }}<span class="nav-label">{{ t.nav_tasks }}</span></a>
                 {% endif %}
+                {% if isAdmin %}
+                    <a data-nav="users" href="{{ app.adminPath }}/users" title="{{ t.nav_users }}">{{ icons.navIcon(null, 'users') }}<span class="nav-label">{{ t.nav_users }}</span></a>
+                    <a data-nav="settings" href="{{ app.adminPath }}/settings" title="{{ t.nav_site_settings }}">{{ icons.navIcon(null, 'settings') }}<span class="nav-label">{{ t.nav_site_settings }}</span></a>
+                {% endif %}
             </div>
             {% endif %}
         </nav>
 
         <div class="sidebar-footer">
-            {% if me.isAdmin ?? false %}
-            <nav class="sidebar-nav">
-                <a data-nav="users" href="{{ app.adminPath }}/users" title="{{ t.nav_users }}">{{ icons.navIcon(null, 'users') }}<span class="nav-label">{{ t.nav_users }}</span></a>
-                <a data-nav="settings" href="{{ app.adminPath }}/settings" title="{{ t.nav_site_settings }}">{{ icons.navIcon(null, 'settings') }}<span class="nav-label">{{ t.nav_site_settings }}</span></a>
-            </nav>
-            {% endif %}
             {% if me.email ?? false %}
             <div class="sidebar-user">
                 <span class="avatar" aria-hidden="true" title="{{ me.email }}">{{ me.email|first|upper }}</span>
