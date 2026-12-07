@@ -221,7 +221,9 @@ fields:
         label: Alt text
 ```
 
-Supported field types: `text`, `textarea`, `image`, `file`, `number`, `select`, `boolean`, `color`, `list`.
+Supported field types: `text`, `textarea`, `image`, `file`, `number`, `select`, `boolean`, `color`, `list`,
+and the display-only `info` (Markdown `text`, never stored). Any field may set
+`width: 1/2 | 1/3 | 2/3 | 1/4 | 3/4` (admin form grid).
 Rich text in a block = a `textarea` rendered with `{{ block.body|markdown }}`
 (alias `markdown_to_html`): `PageRenderer::markdown()`, the text-block path —
 page-local images resolved against `page_path` (passed by
@@ -502,6 +504,17 @@ allowedBlocks:       # optional, as before, when the builder stays on
   - text
 ```
 
+- **Layout** (`TemplateBlocks::layout()` → `fieldLayout` in
+  `PageController::editorData()`): `tabs:` dict (`label`, `fields: [...]`,
+  `blocks: true`), per field `tab:`, `section: meta` (aside card
+  `#page-fields-meta`), `tab: seo` (SEO tab); see README "Editor layout".
+  `width:` (`1/2` `1/3` `2/3` `1/4` `3/4`) → `.fcell.w-1-2` in the
+  12-column `.block-fields` grid (`_fields.twig`, `collections/form.twig`).
+  `type: info` (`label`, Markdown `text`) = `FieldSchema::DISPLAY_TYPES`:
+  no input, skipped by `PageFields::values()` / `apply()`,
+  `BlockRegistry::defaults()`, `CollectionController::extractExtraFields()`
+  (`FieldSchema::isDisplay()` / `stored()`). Template field fieldsets carry
+  `.template-fields` (the SEO preview reads them).
 - **Combinations:** `fields` only + `blocks: false` ⇒ fields-only page;
   `fields` + builder (default) ⇒ both; no `fields` ⇒ historic behavior.
 - **Schema:** same format and types as block schemas, including select
@@ -1188,12 +1201,15 @@ below 761 px = `html.sidebar-open`. Stylesheet links carry
 `.edit-main` (notices, language tabs, `#page-title` + state pill, tabs
 `.edit-tab[data-tab]`, panels `[data-tab-panel]` `content` / `seo`) ·
 `.edit-aside` (`_visibility_fields.twig` stacked by CSS, `#page-address`
-slug / parent / template, updated + delete via `form=` to the hidden
+slug / parent / template, `section: meta` fields, updated + delete via `form=` to the hidden
 `#delete-page-form` / `#delete-translation-form` outside the form). The
 `<form>` is `display: contents`, so plugin panels (outside the form,
 `.edit-panels[data-tab-panel=seo]`, `_plugin_panels.twig` with a
-precomputed `panels`) share the grid. Tab in `location.hash` (`#tab-seo`);
-`invalid` (capture) opens the field's tab. Add-block picker:
+precomputed `panels`) share the grid. Content tabs come from
+`fieldLayout.tabs` (manifest `tabs:`), `seo` always last. Tab in
+`location.hash` (`#tab-<id>`, none for the first; also appended to the form
+`action`, so the redirect after saving keeps it); `invalid` (capture) opens
+the field's tab. Add-block picker:
 `.block-add-toggle` → `#block-add-menu` of `.block-type-btn` (schema
 `icon` from `PageController::blockTypeData()`). Inline JS stays (Twig
 values). Tests: `tests/Admin/AdminLayoutAppTest.php`,

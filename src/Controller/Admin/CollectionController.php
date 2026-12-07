@@ -574,7 +574,7 @@ final class CollectionController
 
         foreach ($fields as $field) {
             $name = (string) ($field['name'] ?? '');
-            if ($name === '') {
+            if ($name === '' || FieldSchema::isDisplay($field)) {
                 continue;
             }
             $type  = (string) ($field['type'] ?? 'text');

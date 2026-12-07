@@ -27,6 +27,12 @@ use Symfony\Component\Yaml\Yaml;
  *     - gallery
  *   defaultBlocks:        # pre-insert these into a new page of this template
  *     - gallery
+ *   tabs:                 # editor tabs, in order (see layout())
+ *     content: { label: Content, blocks: true }
+ *     details: { label: Details, fields: [price, sku] }
+ *
+ * Per field: `tab: <id>`, `section: meta` (right column), `width: 1/2`
+ * (form grid: 1/1, 1/2, 1/3, 2/3, 1/4, 3/4), `type: info` (instructions).
  *
  * This is the block-level analogue of a page's AllowedChildTemplates
  * (which restricts which *templates* a child page may use); here we restrict
@@ -44,7 +50,10 @@ final class TemplateBlocks
         'status', 'publishat', 'expireat', 'listing', 'cascade', 'access',
     ];
 
-    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool}> */
+    /** Tab id kept for the plugin / SEO tab of the edit form. */
+    public const SEO_TAB = 'seo';
+
+    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed}> */
     private array $resolved = [];
 
     public function __construct(
@@ -125,7 +134,98 @@ final class TemplateBlocks
         return $this->resolve($template)['builder'];
     }
 
-    /** @return array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool} */
+    /**
+     * Where the edit form puts $template's page fields and the builder.
+     *
+     * `tabs`: the content tabs in manifest order (`tabs:` dict; none ⇒ one
+     * `content` tab with no label of its own). Each: `id`, `label` (null ⇒
+     * the admin's default), `fields` (names), `blocks` (holds the builder).
+     * A field goes to `section: meta` ⇒ `meta`; else its own `tab:`, else
+     * the tab whose `fields:` lists it, else the first tab. Tab id `seo`
+     * puts fields on the SEO & sharing tab (`seo`). The builder sits in the
+     * first tab with `blocks: true`, else the first tab. Tabs left with no
+     * fields and no builder are dropped (one always stays).
+     *
+     * @return array{tabs: list<array{id: string, label: ?string, fields: list<string>, blocks: bool}>, meta: list<string>, seo: list<string>}
+     */
+    public function layout(string $template): array
+    {
+        $resolved = $this->resolve($template);
+        $builder  = $resolved['builder'];
+
+        $tabs = [];
+        foreach (is_array($resolved['tabs']) ? $resolved['tabs'] : [] as $id => $def) {
+            $id  = is_string($id) ? strtolower(trim($id)) : '';
+            $def = is_array($def) ? $def : (is_string($def) ? ['label' => $def] : []);
+            if (!preg_match('/^[a-z][a-z0-9_-]*$/', $id) || isset($tabs[$id])) {
+                continue;
+            }
+            $tabs[$id] = [
+                'id'     => $id,
+                'label'  => is_string($def['label'] ?? null) && trim($def['label']) !== '' ? trim($def['label']) : null,
+                'fields' => [],
+                'blocks' => ($def['blocks'] ?? false) === true,
+                'lists'  => array_map('strtolower', $this->stringList($def['fields'] ?? null)),
+            ];
+        }
+        $seoListed = $tabs[self::SEO_TAB]['lists'] ?? [];
+        unset($tabs[self::SEO_TAB]);
+        if ($tabs === []) {
+            $tabs['content'] = ['id' => 'content', 'label' => null, 'fields' => [], 'blocks' => false, 'lists' => []];
+        }
+        $first = array_key_first($tabs);
+
+        $meta = [];
+        $seo  = [];
+        foreach ($resolved['fields'] as $field) {
+            $name = (string) $field['name'];
+            $key  = strtolower($name);
+            $tab  = is_string($field['tab'] ?? null) ? strtolower(trim($field['tab'])) : null;
+            if (($field['section'] ?? null) === 'meta') {
+                $meta[] = $name;
+                continue;
+            }
+            if ($tab === null || ($tab !== self::SEO_TAB && !isset($tabs[$tab]))) {
+                $tab = in_array($key, $seoListed, true) ? self::SEO_TAB : null;
+                foreach ($tabs as $id => $t) {
+                    if ($tab === null && in_array($key, $t['lists'], true)) {
+                        $tab = $id;
+                    }
+                }
+            }
+            if ($tab === self::SEO_TAB) {
+                $seo[] = $name;
+            } else {
+                $tabs[$tab ?? $first]['fields'][] = $name;
+            }
+        }
+
+        // The builder: the first tab that asks for it, else the first tab.
+        $builderTab = $first;
+        foreach ($tabs as $id => $t) {
+            if ($t['blocks']) {
+                $builderTab = $id;
+                break;
+            }
+        }
+        $out = [];
+        foreach ($tabs as $id => $t) {
+            $t['blocks'] = $builder && $id === $builderTab;
+            unset($t['lists']);
+            if ($t['fields'] !== [] || $t['blocks']) {
+                $out[] = $t;
+            }
+        }
+        if ($out === []) {
+            $only = $tabs[$first];
+            unset($only['lists']);
+            $out[] = ['blocks' => false] + $only;
+        }
+
+        return ['tabs' => $out, 'meta' => $meta, 'seo' => $seo];
+    }
+
+    /** @return array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed} */
     private function resolve(string $template): array
     {
         if (isset($this->resolved[$template])) {
@@ -177,6 +277,7 @@ final class TemplateBlocks
             'default' => $default,
             'fields'  => $fields,
             'builder' => ($manifest['blocks'] ?? true) !== false,
+            'tabs'    => $manifest['tabs'] ?? null,
         ];
     }
 

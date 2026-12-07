@@ -3,6 +3,10 @@
   page-level fields (edit.twig). Each input carries data-field / data-subfield;
   edit.twig's collectFields() serializes a container of them.
 
+  Each field sits in a `.fcell` of the 12-column `.block-fields` grid; its
+  `width` (1/2, 1/3, 2/3, 1/4, 3/4) becomes a `w-1-2` … class (none = full).
+  `type: info` shows Markdown `text` (and an optional `label`) — no input.
+
   Params: fields — normalized field defs ({name, type, label, …, item_fields})
           values — current values keyed by field name (missing ⇒ field default)
           lockShared — translation tab: `translate: false` fields come from the
@@ -16,9 +20,17 @@
     {% set _shared = _lock and field.translate is defined and field.translate is same as(false) %}
     {% set _sharedSub = _lock and not _shared and field.type == 'list'
         and (field.item_fields|default([]))|filter(sf => sf.translate is defined and sf.translate is same as(false))|length > 0 %}
+    {% set _w = field.width is defined and field.width is not iterable ? (field.width ~ '')|trim|replace({'/': '-'}) : '' %}
+    <div class="fcell{{ _w in ['1-2', '1-3', '2-3', '1-4', '3-4'] ? ' w-' ~ _w : '' }}">
     {% if _shared %}<div class="field-shared" inert title="{{ t.lang_shared_field }}">{% endif %}
 
-    {% if field.type == 'text' %}
+    {% if field.type == 'info' %}
+        <div class="field-info">
+            {% if field.label is defined and field.label %}<strong class="field-info-title">{{ field.label }}</strong>{% endif %}
+            {% if field.text is defined and field.text %}{{ (field.text ~ '')|markdown }}{% endif %}
+        </div>
+
+    {% elseif field.type == 'text' %}
         <div class="field">
             <label>{{ field.label }}</label>
             <input type="text" data-field="{{ field.name }}"
@@ -198,6 +210,7 @@
 
     {% endif %}
     {% if _shared %}<p class="hint field-shared-hint">{{ t.lang_shared_field }}</p></div>{% endif %}
+    </div>{# /.fcell #}
 {% endfor %}
 {% if _lock %}
 <style>

@@ -260,6 +260,45 @@ falls back to the full palette. This mirrors how a page's `AllowedChildTemplates
 front-matter field restricts which child *templates* a page accepts — here it is
 the block types inside a page that are restricted, keyed by template.
 
+## Editor layout: tabs, side column, widths, instructions
+
+The same manifest arranges the page form. All keys are optional:
+
+```yaml
+# site/templates/product.blocks.yaml
+tabs:                       # content tabs, in this order (SEO & sharing is always last)
+  content: { label: Description, blocks: true }   # blocks: true = the builder sits here
+  details: { label: Details, fields: [specs, datasheet] }
+fields:
+  howto:
+    type: info              # instructions for editors: Markdown, no input, never stored
+    label: How to fill in a product
+    text: Price and stock are in the **right column**.
+  subtitle: { type: text, label: Subtitle, width: 2/3 }
+  badge:    { type: text, label: Badge, width: 1/3 }
+  price:    { type: number, label: Price, section: meta }   # right column
+  accent:   { type: color, label: Accent, tab: details }
+  teaser:   { type: text, label: Teaser, tab: seo }         # on the SEO & sharing tab
+  specs:    { type: list, label: Specifications, item: { label: { type: text } } }
+  datasheet: { type: file, label: Datasheet }
+```
+
+- **Tabs:** a field goes to `section: meta` (the right column, under
+  publication and address), else to its own `tab:`, else to the tab whose
+  `fields:` lists it, else to the first tab. `tab: seo` puts it on the SEO &
+  sharing tab. The builder sits on the first tab with `blocks: true`, else on
+  the first tab. A tab with no fields and no builder is not shown. Without
+  `tabs:` there is one *Content* tab, as before.
+- **`width`** (`1/2`, `1/3`, `2/3`, `1/4`, `3/4`; default full) places fields
+  side by side on a 12-column grid — in page fields, block schemas and
+  collection schemas. Below 760 px, and in the right column, every field
+  takes the full row. List item sub-fields ignore it.
+- **`type: info`** shows `label` (optional heading) and `text` (Markdown) in
+  the form. It is never posted, stored or given to templates; it works in
+  page fields, block schemas and collection schemas.
+- Block schemas may set `icon:` (inline `<svg>` or an emoji) for the
+  "Add block" list.
+
 ## Select options from a collection
 
 A `select` field — in a block schema, in a list item, or in a collection

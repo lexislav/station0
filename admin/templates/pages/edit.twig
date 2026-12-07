@@ -81,26 +81,32 @@
             {% endif %}
         </div>
 
+        {# Tabs: the template's content tabs (TemplateBlocks::layout()), then SEO & sharing #}
+        {% set layout = fieldLayout ?? {tabs: [{id: 'content', label: null, fields: pageFields|map(f => f.name), blocks: builder ?? true}], meta: [], seo: []} %}
         <div class="edit-tabs" role="tablist" aria-label="{{ t.page_tabs }}">
-            <button type="button" role="tab" class="edit-tab" id="tab-content" data-tab="content" aria-controls="tabpanel-content" aria-selected="true">{{ t.page_tab_content }}</button>
+            {% for tab in layout.tabs %}
+                <button type="button" role="tab" class="edit-tab" id="tab-{{ tab.id }}" data-tab="{{ tab.id }}" aria-controls="tabpanel-{{ tab.id }}"
+                        aria-selected="{{ loop.first ? 'true' : 'false' }}"{% if not loop.first %} tabindex="-1"{% endif %}>{{ tab.label ?? t.page_tab_content }}</button>
+            {% endfor %}
             <button type="button" role="tab" class="edit-tab" id="tab-seo" data-tab="seo" aria-controls="tabpanel-seo" aria-selected="false" tabindex="-1">{{ t.page_tab_seo }}</button>
         </div>
 
-        {# ── Tab: content — page fields + builder ── #}
-        <section class="edit-tabpanel" id="tabpanel-content" data-tab-panel="content" role="tabpanel" aria-labelledby="tab-content">
+        {% for tab in layout.tabs %}
+        {% set tabFields = pageFields|filter(f => f.name in tab.fields) %}
+        <section class="edit-tabpanel" id="tabpanel-{{ tab.id }}" data-tab-panel="{{ tab.id }}" role="tabpanel" aria-labelledby="tab-{{ tab.id }}"{% if not loop.first %} hidden{% endif %}>
             {# Page fields – declared by the template's manifest (`fields:`) #}
-            {% if pageFields is not empty %}
-            <fieldset class="page-fields" id="page-fields">
-                <legend>{{ t.page_fields }}</legend>
+            {% if tabFields is not empty %}
+            <fieldset class="page-fields template-fields{{ tab.blocks ? '' : ' is-plain' }}"{% if loop.first %} id="page-fields"{% endif %}>
+                {% if tab.blocks %}<legend>{{ t.page_fields }}</legend>{% endif %}
                 <div class="block-fields">
-                    {% include '@admin/pages/_fields.twig' with {fields: pageFields, values: fieldValues} %}
+                    {% include '@admin/pages/_fields.twig' with {fields: tabFields, values: fieldValues} %}
                 </div>
             </fieldset>
             {% endif %}
 
             {# Page builder – ordered list of content blocks
                (off when the template's manifest says `blocks: false`) #}
-            {% if builder ?? true %}
+            {% if tab.blocks %}
             <div class="page-builder">
                 <div id="block-list">
                     {% for i, block in blocks %}
@@ -135,10 +141,11 @@
                 {% include '@admin/pages/_block_item.twig' with {block: {type: bt.type}, id: '__ID__'} %}
             </template>
             {% endfor %}
-            {% elseif pageFields is empty %}
+            {% elseif tabFields is empty %}
                 <p class="empty">{{ t.page_no_content_fields }}</p>
             {% endif %}{# /builder #}
         </section>
+        {% endfor %}
 
         {# ── Tab: SEO & sharing — meta title + plugin field sections ── #}
         <section class="edit-tabpanel" id="tabpanel-seo" data-tab-panel="seo" role="tabpanel" aria-labelledby="tab-seo" hidden>
@@ -148,6 +155,16 @@
                     <input type="text" name="metatitle" id="page-metatitle" value="{{ page.metatitle }}" placeholder="{{ page.title }}">
                 </div>
             </fieldset>
+
+            {# Template fields with `tab: seo` #}
+            {% set seoFields = pageFields|filter(f => f.name in layout.seo) %}
+            {% if seoFields is not empty %}
+            <fieldset class="page-fields template-fields is-plain">
+                <div class="block-fields">
+                    {% include '@admin/pages/_fields.twig' with {fields: seoFields, values: fieldValues} %}
+                </div>
+            </fieldset>
+            {% endif %}
 
             {# Plugin fields – sections declared by plugins (Registrar::pageFields) #}
             {% for section in pluginSections %}
@@ -216,6 +233,17 @@
                 <label>{{ t.page_field_slug }}</label>
                 <input type="text" name="slug" value="{{ page.translatedSlug }}" placeholder="{{ page.slug }}">
                 <small class="muted">{{ t.lang_slug_hint|format(page.slug) }}</small>
+            </div>
+        </fieldset>
+        {% endif %}
+
+        {# Template fields with `section: meta` #}
+        {% set metaFields = pageFields|filter(f => f.name in layout.meta) %}
+        {% if metaFields is not empty %}
+        <fieldset class="page-fields template-fields edit-card" id="page-fields-meta">
+            <legend>{{ t.page_fields }}</legend>
+            <div class="block-fields">
+                {% include '@admin/pages/_fields.twig' with {fields: metaFields, values: fieldValues} %}
             </div>
         </fieldset>
         {% endif %}
@@ -1021,7 +1049,7 @@ const i18n = {{ {
     // the open tab is kept in the URL hash (#tab-seo) so a reload keeps it.
     const tabs = Array.from(document.querySelectorAll('.edit-tab'));
     function showTab(name, focus) {
-        if (!tabs.some(t => t.dataset.tab === name)) name = 'content';
+        if (!tabs.some(t => t.dataset.tab === name)) name = tabs[0] ? tabs[0].dataset.tab : '';
         tabs.forEach(t => {
             const on = t.dataset.tab === name;
             t.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -1029,8 +1057,11 @@ const i18n = {{ {
             if (on && focus) t.focus();
         });
         document.querySelectorAll('[data-tab-panel]').forEach(p => { p.hidden = p.dataset.tabPanel !== name; });
-        const hash = name === 'content' ? '' : '#tab-' + name;
+        const hash = tabs[0] && name === tabs[0].dataset.tab ? '' : '#tab-' + name;
         if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
+        // The form posts with the tab as fragment: the redirect after saving
+        // (no fragment of its own) keeps it, so the editor stays on the tab.
+        form.action = form.action.replace(/#.*$/, '') + hash;
     }
     tabs.forEach((t, i) => {
         t.addEventListener('click', () => showTab(t.dataset.tab));
@@ -1041,7 +1072,9 @@ const i18n = {{ {
             showTab(tabs[(i + d + tabs.length) % tabs.length].dataset.tab, true);
         });
     });
-    showTab((location.hash.match(/^#tab-([\w-]+)$/) || [])[1] || 'content');
+    const hashTab = () => (location.hash.match(/^#tab-([\w-]+)$/) || [])[1] || (tabs[0] && tabs[0].dataset.tab);
+    showTab(hashTab());
+    window.addEventListener('hashchange', () => showTab(hashTab()));
 
     // A required / invalid field on a hidden tab: open that tab first, so the
     // browser can focus it and show its message.

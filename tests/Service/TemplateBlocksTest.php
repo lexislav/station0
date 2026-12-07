@@ -174,4 +174,54 @@ final class TemplateBlocksTest extends TestCase
         self::assertFalse($this->make()->builderEnabled('fields-only'));
         self::assertTrue($this->make()->builderEnabled('mixed'));
     }
+
+    // ─── Layout (tabs / meta / seo) ───
+
+    public function testNoTabsMeansOneContentTabWithEveryField(): void
+    {
+        $this->fx->addTemplate('plain', "fields:\n  a: { type: text }\n  b: { type: text, section: meta }\n");
+
+        self::assertSame([
+            'tabs' => [['id' => 'content', 'label' => null, 'fields' => ['a'], 'blocks' => true]],
+            'meta' => ['b'],
+            'seo'  => [],
+        ], $this->make()->layout('plain'));
+    }
+
+    public function testFieldsGoToTheirTabsAndTheBuilderToTheTabThatAsks(): void
+    {
+        $this->fx->addTemplate('shop', <<<YAML
+            tabs:
+              details: { label: Details, fields: [sku] }
+              content: { label: Text, blocks: true }
+              empty: { label: Nothing }
+              seo: { fields: [teaser] }
+              Bad id: { label: x }
+            fields:
+              intro: { type: info, text: Hi }
+              sku: { type: text }
+              color: { type: color, tab: content }
+              price: { type: number, section: meta, tab: details }
+              teaser: { type: text }
+              stray: { type: text, tab: nowhere }
+            YAML);
+
+        $layout = $this->make()->layout('shop');
+        self::assertSame([
+            ['id' => 'details', 'label' => 'Details', 'fields' => ['intro', 'sku', 'stray'], 'blocks' => false],
+            ['id' => 'content', 'label' => 'Text', 'fields' => ['color'], 'blocks' => true],
+        ], $layout['tabs'], 'unassigned fields go to the first tab; a tab with nothing is dropped');
+        self::assertSame(['price'], $layout['meta'], 'section: meta wins over tab:');
+        self::assertSame(['teaser'], $layout['seo']);
+    }
+
+    public function testFieldsOnlyTemplateHasNoBuilderTab(): void
+    {
+        $this->fx->addTemplate('form', "blocks: false\ntabs:\n  a: { label: A, blocks: true }\n  b: { label: B }\nfields:\n  x: { type: text, tab: b }\n");
+
+        self::assertSame(
+            [['id' => 'b', 'label' => 'B', 'fields' => ['x'], 'blocks' => false]],
+            $this->make()->layout('form')['tabs'],
+        );
+    }
 }

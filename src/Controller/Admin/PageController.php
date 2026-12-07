@@ -874,6 +874,7 @@ final class PageController
             'sharedBlocks'  => $sharedBlocks,
             'builder'       => $this->templateBlocks->builderEnabled($page->template),
             'pageFields'    => $this->fieldOptions->resolveFields($fields),
+            'fieldLayout'   => $this->templateBlocks->layout($page->template),
             'fieldValues'   => $this->pageFields->values($page, $fields),
             'pluginFieldSections' => $this->pluginFieldSections($page, $lang !== null),
         ];

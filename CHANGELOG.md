@@ -40,7 +40,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a block now enables Save.
 - Text blocks no longer take the focus (and scroll the form) on load.
 
+- **Admin: editor layout from the template manifest (phase 3).** In
+  `<template>.blocks.yaml`: `tabs:` (content tabs with `label`, `fields:`,
+  `blocks: true` for the builder), per field `tab:` (`seo` = the SEO &
+  sharing tab) and `section: meta` (right column). Without `tabs:` the form
+  is as before. The open tab survives saving.
+- The page editor's right column no longer sticks while scrolling (it can
+  now be taller than the screen).
+
 ### Added
+- Field option `width: 1/2 | 1/3 | 2/3 | 1/4 | 3/4` puts fields side by side
+  on a 12-column grid (page fields, block schemas, collection schemas; full
+  width on narrow screens and in the right column).
+- Field type `info`: Markdown instructions for editors (`label`, `text`) in
+  page fields, block schemas and collection schemas — no input, never stored.
 - Twig function `admin_user()` (admin templates): the signed-in user's
   `id`, `email`, `roles`, `isAdmin`; global `app.version`.
 - Block schemas take an optional `icon:` (inline `<svg>` or text / emoji)

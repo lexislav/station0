@@ -146,7 +146,7 @@
     // template's page fields (a `summary` field is a description fallback).
     function collect() {
         var fields = {};
-        form.querySelectorAll('.plugin-fields[data-plugin="seo"], #page-fields').forEach(function (set) {
+        form.querySelectorAll('.plugin-fields[data-plugin="seo"], .template-fields').forEach(function (set) {
             set.querySelectorAll('input[data-field], select[data-field], textarea[data-field]').forEach(function (el) {
                 if (el.closest('.list-item')) return;
                 fields[el.dataset.field] = el.type === 'checkbox' ? el.checked : el.value;
@@ -179,7 +179,7 @@
     function schedule(e) {
         var t = e.target;
         if (!t.closest || !(t.name === 'title' || t.name === 'metatitle'
-            || t.closest('.plugin-fields[data-plugin="seo"], #page-fields'))) return;
+            || t.closest('.plugin-fields[data-plugin="seo"], .template-fields'))) return;
         clearTimeout(timer);
         timer = setTimeout(refresh, 350);
     }

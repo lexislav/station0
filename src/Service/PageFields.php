@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Support\FieldSchema;
+
 /**
  * Page-level fields: schema-declared values stored in a page's front matter
  * (in Page::$extra), declared per template via `fields:` in the template's
@@ -44,7 +46,7 @@ final class PageFields
         $isNew    = $page->filePath === '';
 
         $out = [];
-        foreach ($fields as $field) {
+        foreach (FieldSchema::stored($fields) as $field) {
             $name = (string) $field['name'];
             $key  = strtolower($name);
             if (array_key_exists($key, $page->extra)) {
@@ -81,7 +83,7 @@ final class PageFields
     public function apply(Page $page, array $input, ?array $fields = null): void
     {
         $fields ??= $this->definitions($page->template);
-        foreach ($fields as $field) {
+        foreach (FieldSchema::stored($fields) as $field) {
             $name = (string) $field['name'];
             if (!array_key_exists($name, $input)) {
                 continue;
