@@ -1215,6 +1215,20 @@ the field's tab. Add-block picker:
 values). Tests: `tests/Admin/AdminLayoutAppTest.php`,
 `tests/Admin/PageEditLayoutAppTest.php`.
 
+**Collection item form** (`collections/form.twig`): the same grid
+(`.edit-page.collection-edit`): head (breadcrumb `backUrl` › collection ›
+`#item-heading`, `#save-btn`), main (`#f-title` or computed `#title-field`,
+fields grid, `#f-body`), aside (visibility, `#item-address` slug / sort,
+delete via `form=` to `#delete-item-form` / `#delete-translation-form`
+outside the form), plugin panels in `.edit-panels`.
+**Profile:** `ProfileController` — `GET {adminPath}/profile`, `POST
+/profile/password` (current password via `UserRepository::verifyPassword()`,
+`RateLimiter` key `admin-password:{id}` 5 / 15 min, min length
+`Members::MIN_PASSWORD`, 303 `?saved=1`); `profile` is a reserved plugin
+name. Sidebar user block = `.sidebar-user-link`. Shared list styles:
+`.cell-code`, `.cell-sub`, `td.row-links`, `.filter-pills`, `.user-cell`,
+`.badge-lang`. Tests: `tests/Admin/ProfileAppTest.php`.
+
 ## Common gotchas
 
 - `writable/` and `public/uploads/` live in the **skeleton project root**, not in `vendor/`. Paths come from `$projectRoot` in `site/config.php`.

@@ -759,6 +759,15 @@ final class Bootstrap
             ];
         });
 
+        $container->set(\Station0\Controller\Admin\ProfileController::class, fn ($c) => new \Station0\Controller\Admin\ProfileController(
+            $c->get(UserRepository::class),
+            $c->get(Twig::class),
+            $c->get(Guard::class),
+            $c->get(RateLimiter::class),
+            $c->get('admin.user'),
+            $config['adminPath'],
+        ));
+
         $container->set(DashboardController::class, fn ($c) => new DashboardController(
             $c->get(Auth::class),
             $c->get(Twig::class),
@@ -1056,6 +1065,10 @@ final class Bootstrap
                 $authed->get('/tasks/{name}', [TaskController::class, 'show'])->setName('admin.tasks.show');
                 $authed->post('/tasks/{name}/run', [TaskController::class, 'run'])->setName('admin.tasks.run');
                 $authed->get('/tasks/{name}/runs/{id}', [TaskController::class, 'runStatus'])->setName('admin.tasks.run-status');
+
+                // The signed-in user's own account (any admin role).
+                $authed->get('/profile', [\Station0\Controller\Admin\ProfileController::class, 'show'])->setName('admin.profile');
+                $authed->post('/profile/password', [\Station0\Controller\Admin\ProfileController::class, 'updatePassword'])->setName('admin.profile.password');
 
                 $authed->group('/users', function ($admin) {
                     $admin->get('', [UserController::class, 'index'])->setName('admin.users.index');

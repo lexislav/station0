@@ -153,7 +153,13 @@ small { font-size: var(--text-xs); }
     margin-top: auto; padding-top: var(--s-2); border-top: 1px solid var(--border);
     display: flex; flex-direction: column; gap: var(--s-2);
 }
-.sidebar-user { display: flex; align-items: center; gap: .6rem; padding: var(--s-1) .4rem 0; }
+.sidebar-user { display: flex; align-items: center; gap: var(--s-1); padding: var(--s-1) 0 0; }
+.sidebar-user-link {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: .6rem; padding: .35rem .4rem;
+    border-radius: var(--radius); color: var(--text); text-decoration: none;
+}
+.sidebar-user-link:hover { background: var(--sidebar-hover); color: var(--text); }
+.sidebar-user-link.active { background: var(--surface); box-shadow: var(--shadow-sm); }
 .avatar {
     flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; background: #cfe3d6; color: var(--accent-strong);
     display: inline-flex; align-items: center; justify-content: center; font-size: var(--text-xs); font-weight: 600;
@@ -185,6 +191,7 @@ small { font-size: var(--text-xs); }
     .sidebar-collapsed .nav-section:first-child .nav-heading { display: none; }
     .sidebar-collapsed .sidebar-nav a { justify-content: center; padding: 0; min-height: 40px; }
     .sidebar-collapsed .sidebar-user { flex-direction: column; padding: 0; }
+    .sidebar-collapsed .sidebar-user-link { flex: none; padding: .3rem; }
 }
 
 /* Narrow screens: top bar + off-canvas drawer */
@@ -323,6 +330,28 @@ tbody tr:hover td { background: #fafaf8; }
 td a { text-decoration: none; font-weight: 500; }
 td a:hover { text-decoration: underline; }
 .empty { color: var(--text-muted); text-align: center; padding: var(--s-8); }
+.cell-code { font-size: var(--text-xs); color: var(--text-subtle); background: transparent; margin-left: var(--s-2); }
+.cell-sub { font-size: var(--text-sm); color: var(--text-muted); margin-top: 2px; }
+td.row-links { white-space: nowrap; }
+td.row-links > * + * { margin-left: var(--s-3); }
+.page-hint { margin-top: var(--s-6); font-size: var(--text-sm); }
+.toolbar h1 .headless-tag { font-size: var(--text-xs); vertical-align: middle; margin-left: var(--s-2); }
+.badge-lang { display: inline-block; font-size: .7rem; font-weight: 600; padding: 0 .3rem; margin-left: .25rem;
+              border-radius: 3px; background: var(--accent-soft); color: var(--accent-strong); text-decoration: none; }
+.badge-lang.missing { background: transparent; color: var(--text-subtle); border: 1px dashed var(--border-strong); }
+
+/* Filter pills (users by role …) */
+.filter-pills { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0 0 var(--s-4); }
+.filter-pills a {
+    padding: .25rem .7rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface);
+    color: var(--text-muted); font-size: var(--text-sm); text-decoration: none;
+}
+.filter-pills a:hover { color: var(--text); border-color: var(--border-strong); }
+.filter-pills a.active { background: var(--accent-soft); border-color: transparent; color: var(--accent-strong); font-weight: 600; }
+
+/* User cell: avatar + name */
+.user-cell { display: flex; align-items: center; gap: var(--s-3); }
+.user-cell .avatar { flex: none; }
 
 /* Dashboard cards */
 .cards { display: flex; flex-wrap: wrap; gap: var(--s-4); list-style: none; padding: 0; margin: 0 0 var(--s-6); align-items: stretch; }
@@ -334,6 +363,7 @@ td a:hover { text-decoration: underline; }
 }
 .cards li a:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
 .cards .big { display: block; font-size: 2.25rem; font-weight: 700; line-height: 1.1; }
+.cards li a.card-action { justify-content: center; align-items: center; flex-direction: row; gap: var(--s-2); color: var(--accent-strong); font-weight: 600; }
 
 /* Settings */
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-6); }
@@ -397,6 +427,17 @@ td a:hover { text-decoration: underline; }
 .task-output .lvl-warn { color: #f2cf7d; }
 .task-output .lvl-error { color: #f4a49a; }
 .task-result tr.current td { background: var(--surface-sunken); }
+
+/* Profile */
+.profile-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s-6); align-items: start; }
+.profile-who { display: flex; align-items: center; gap: var(--s-3); margin-bottom: var(--s-4); }
+.avatar.avatar-lg { width: 48px; height: 48px; font-size: var(--text-lg); }
+.profile-email { font-weight: 600; font-size: var(--text-lg); word-break: break-all; }
+.profile-facts { display: grid; grid-template-columns: auto 1fr; gap: .35rem var(--s-4); margin: 0; font-size: var(--text-sm); }
+.profile-facts dt { color: var(--text-muted); }
+.profile-facts dd { margin: 0; }
+.card-title { margin: 0 0 var(--s-4); font-size: var(--text-lg); }
+@media (max-width: 900px) { .profile-grid { grid-template-columns: 1fr; } }
 
 /* ══ Page edit: block builder, fields, uploads (moved from pages/edit.twig) ══ */
 /* ── Page builder ─────────────────────────────────────────────────────── */
@@ -706,6 +747,19 @@ fieldset.edit-section { border: 1px solid var(--border); border-radius: var(--ra
 .edit-aside .field label small { display: block; }
 .edit-info { font-size: var(--text-sm); color: var(--text-muted); padding: 0 var(--s-1); }
 .edit-info p { margin: 0 0 var(--s-2); }
+
+/* Collection item form (collections/form.twig) — the page-edit grid */
+.collection-edit .field textarea { min-height: 5rem; }
+.collection-edit .field textarea.body-area { min-height: 14rem; font-family: var(--mono); font-size: var(--text-sm); }
+.collection-edit .collection-fields { margin-bottom: var(--s-4); }
+.collection-edit #title-field { margin-bottom: var(--s-4); }
+.collection-edit #title-field [hidden] { display: none; }
+.collection-edit #title-field input[readonly] { background: var(--surface-sunken); color: var(--text-muted); }
+.collection-edit .computed-title { margin: 0; font-size: var(--text-lg); }
+.collection-edit .input-with-btn { display: flex; gap: var(--s-2); align-items: center; }
+.collection-edit .input-with-btn input[type="text"] { flex: 1; }
+.collection-edit .img-preview { display: none; width: 80px; height: 80px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border); margin-top: var(--s-2); }
+.input-narrow { width: 7rem; }
 
 /* Add-block picker: centered round "+", types revealed on click */
 .page-builder { margin-top: var(--s-2); }

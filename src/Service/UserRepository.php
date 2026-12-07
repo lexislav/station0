@@ -57,6 +57,40 @@ final class UserRepository
         $this->auth->admin()->changePasswordForUserById($id, $newPassword);
     }
 
+    /**
+     * One account by id (same shape as all()), null when missing.
+     *
+     * @return array{id:int, email:string, username:?string, created_at:int, last_login:?int, roles:string[]}|null
+     */
+    public function find(int $id): ?array
+    {
+        foreach ($this->all() as $user) {
+            if ($user['id'] === $id) {
+                return $user;
+            }
+        }
+        return null;
+    }
+
+    /** Whether $password is the account's current password. */
+    public function verifyPassword(int $id, string $password): bool
+    {
+        $stmt = $this->pdo->prepare('SELECT password FROM users WHERE id = ?');
+        $stmt->execute([$id]);
+        $hash = $stmt->fetchColumn();
+        return is_string($hash) && $hash !== '' && password_verify($password, $hash);
+    }
+
+    /**
+     * Set the account's password (the profile page — the user proved the
+     * old one). Hashed like Delight\Auth does (password_hash, default algo).
+     */
+    public function updatePassword(int $id, string $newPassword): void
+    {
+        $this->pdo->prepare('UPDATE users SET password = ? WHERE id = ?')
+            ->execute([password_hash($newPassword, PASSWORD_DEFAULT), $id]);
+    }
+
     /** @return string[] */
     private function maskToNames(int $mask): array
     {

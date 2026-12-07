@@ -3,7 +3,7 @@
 
 {% block body %}
 <div class="toolbar">
-    <h1>{{ t.collections_title }}</h1>
+    <h1>{{ t.collections_title }} <span class="tag subtle headless-tag">{{ t.nav_collections_hint }}</span></h1>
 </div>
 
 {% if collections is empty %}
@@ -12,7 +12,7 @@
     {% include '@admin/collections/_table.twig' %}
 {% endif %}
 
-<p style="margin-top:2rem;" class="muted" style="font-size:.85rem;">
+<p class="muted page-hint">
     {{ t.collections_hint }}
 </p>
 {% endblock %}
