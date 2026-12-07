@@ -17,7 +17,6 @@ return [
     'nav_users'         => 'Users',
     'nav_logout'        => 'Log out',
     'nav_section_content' => 'Content',
-    'nav_section_groups'  => 'Sections',
     'nav_section_tools'   => 'Tools',
     'nav_open_site'       => 'Open site',
     'nav_collapse'        => 'Collapse sidebar',
