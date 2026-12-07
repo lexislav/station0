@@ -63,6 +63,32 @@ YAML. Keys are lower-cased on read. Serializing omits `null` / `''` / `[]`.
 
 **Caching:** `FileCache` (SHA-1 keyed `.cache` files in `writable/cache/`). Invalidated on page save, `cache:clear`, or when a scheduled PublishAt / ExpireAt passes (`VisibilityHorizon`).
 
+**Content index:** `Service\ContentIndex` (container, shared by
+`ContentRepository` + `CollectionRepository`; repositories built without one
+get an in-memory index). `writable/cache/content-index.php` (compact
+`var_export`, opcache) holds per page folder (relative path ⇒ `f` content
+file, `c` sub-pages, `e` folders without one, `m` raw front matter, `t`
+translations by code, `s` stat sig `[mtime, ctime, size, ino]`, `at` parse
+time, `d` / `dat` folder mtime / listing time) and per collection (`y`
+schema, `i` items, `e`). No bodies (`Page::$body` / `CollectionItem::$body`
+are hooked properties loaded by `deferBody()` closures), nothing time- or
+visitor-dependent (merging, visibility, access stay in the repositories).
+Freshness `index.check`: `mtime` (default: stat walk per section on first
+use per request, reuse by sig; racy rule = reparse when mtime ≥ parse
+second) | `version` (trusted while `content.version` token equals the
+stored `pt` / `ct`). Repository writes → `pagesChanged($dir)` /
+`collectionChanged($name, $slug)`: token bumped, in-memory map fixed before
+the next read (`relistPage()` lists the folder + parent again, trusts other
+entries); written before load ⇒ stored copy distrusted. Persist = tmp +
+rename under a non-blocking lock (skipped when taken), `opcache_invalidate`;
+broken / foreign (`fp` = paths + languages) / old-`FORMAT` file ⇒ rebuilt.
+`children()` builds only the parent chain + siblings (no `all()`);
+`newestRead()` uses index mtimes (+ folders listed by `children()`).
+`onChange()` gets change sets (future FTS). Console `index:rebuild`;
+`cache:clear` bumps the token. Reference: `docs/content-index.md`. Tests:
+`tests/Service/ContentIndexTest.php`, bench `ContentIndexBenchTest`
+(`--group bench`).
+
 **Sessions & HTTP caching (0.15.5):** `Support\Session` (container) — no
 `session_start()` per request; `configure()` in `createApp()` (name, cookie
 params, `session_cache_limiter('')`), `start()` on use: `SessionMiddleware`
@@ -134,6 +160,7 @@ Route middleware:
 | `Bootstrap` | `src/Bootstrap.php` | DI setup, routing, middleware, path resolution |
 | `SetupController` | `src/Controller/Admin/SetupController.php` | First-run admin account creation |
 | `ContentRepository` | `src/Service/ContentRepository.php` | Flat-file CRUD, front-matter parsing |
+| `ContentIndex` | `src/Service/ContentIndex.php` | Compiled index of pages + collections (structure, front matter, translations), freshness `mtime` / `version`, change sets |
 | `Page` | `src/Service/Page.php` | Page entity |
 | `PageRenderer` | `src/Service/PageRenderer.php` | Markdown + block rendering, cache |
 | `BlockRegistry` | `src/Service/BlockRegistry.php` | Block schema/template loading; `defaults()` builds a seeded block from schema defaults |
@@ -1256,6 +1283,10 @@ sub-field `.field.w-*` = flex share (JS `widthClass()`). Tests:
 
 ## Common gotchas
 
+- Content edited outside the app is seen on the next request in the default
+  `index.check: mtime`; with `version` it needs `console cache:clear` (or
+  `index:rebuild`). Code that writes content files directly (not through
+  the repositories) must bump the index the same way.
 - `writable/` and `public/uploads/` live in the **skeleton project root**, not in `vendor/`. Paths come from `$projectRoot` in `site/config.php`.
 - `bin/console` is exposed via `composer bin` — users run `php vendor/bin/console`.
 - CSRF token: pass `csrf.nameKey / csrf.valueKey / csrf.name / csrf.value` from controllers to templates.

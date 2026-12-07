@@ -56,11 +56,34 @@ final class Page
     /** Editorial status: draft | published | archived (see Visibility) */
     public string $status;
 
+    /**
+     * Body (Markdown or a YAML block list). Pages read through
+     * ContentRepository load it from the file on first access (see
+     * deferBody()) — listings never read the bodies they don't print.
+     */
+    public string $body {
+        get {
+            if ($this->bodyLoader !== null) {
+                $loader           = $this->bodyLoader;
+                $this->bodyLoader = null;
+                $this->body       = $loader();
+            }
+            return $this->body;
+        }
+        set (string $value) {
+            $this->bodyLoader = null;
+            $this->body       = $value;
+        }
+    }
+
+    /** @var (\Closure(): string)|null */
+    private ?\Closure $bodyLoader = null;
+
     public function __construct(
         /** URL segment for this level (last part of urlPath) */
         public string $slug,
         public string $title,
-        public string $body,
+        string $body,
         public ?string $metatitle = null,
         /** Legacy flag; used only when $status is null. */
         bool $published = true,
@@ -86,6 +109,7 @@ final class Page
         /** False: when this page is not live, its subpages stay live (only the page itself is hidden). */
         public bool $cascade = true,
     ) {
+        $this->body   = $body;
         $this->status = $status !== null
             ? Visibility::normalizeStatus($status)
             : ($published ? Visibility::PUBLISHED : Visibility::DRAFT);
@@ -94,6 +118,12 @@ final class Page
     public function depth(): int
     {
         return $this->urlPath === '/' ? 0 : substr_count($this->urlPath, '/');
+    }
+
+    /** Load $body with $loader on first access (instead of now). */
+    public function deferBody(\Closure $loader): void
+    {
+        $this->bodyLoader = $loader;
     }
 
     public function isPublished(): bool

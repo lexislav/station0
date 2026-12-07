@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-07
+
 ### Changed
+- `child_pages()` / `nav_pages()` build only the listed pages and their
+  ancestors instead of the whole tree, and a page's or item's body is read
+  from its file only when it is used (`Page::$body` / `CollectionItem::$body`
+  are loaded lazily). `Last-Modified` counts the folders a listing read.
 - **Admin: new look and sidebar (design system, phase 1).** `admin.css` is
   rebuilt on design tokens (`--canvas`, `--surface`, `--border`, `--text`,
   `--text-muted`, `--accent` = bottle green `#2e6a4e`, status colours,
@@ -66,6 +72,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sign-in pages a small station0 line under the card.
 
 ### Added
+- **Content index.** `writable/cache/content-index.php` holds the page tree,
+  translations, collection schemas and the front matter of every page and
+  item (no bodies), so menus, `child_pages()`, `collection()`,
+  `options_from` and the admin lists no longer read and parse every content
+  file on each request: a listing request on 2,000 pages + 2,000 items went
+  from ≈ 290 ms to ≈ 20 ms (default `mtime` check) or ≈ 4.5 ms
+  (`'index' => ['check' => 'version']`); 5,000 pages + 10,000 items from
+  ≈ 985 ms to ≈ 85 / 25 ms. In the default mode content edited by hand
+  still shows up on the next request; `version` mode trusts the index until
+  an admin save, a task or `php vendor/bin/console cache:clear` (add it to
+  deploy scripts). New command `index:rebuild`. A broken index is rebuilt,
+  an unwritable cache dir only costs speed. See `docs/content-index.md`.
 - **Admin: dark mode (phase 6).** Profile page → Appearance: System
   (default) | Dark | Light, stored per account in the new SQLite table
   `station0_user_prefs` (`Service\UserPrefs`; created on first use, rows
@@ -973,6 +991,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.16.0]: https://github.com/lexislav/station0/compare/v0.15.11...v0.16.0
 [0.15.11]: https://github.com/lexislav/station0/compare/v0.15.10...v0.15.11
 [0.15.10]: https://github.com/lexislav/station0/compare/v0.15.9...v0.15.10
 [0.15.9]: https://github.com/lexislav/station0/compare/v0.15.8...v0.15.9

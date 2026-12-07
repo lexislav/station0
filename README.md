@@ -100,6 +100,17 @@ token on every page (a sign-out form) should wrap it in
 
 Reference: [docs/routing.md](docs/routing.md).
 
+## Content index
+
+Listings (menus, `child_pages()`, `collection()`, `options_from`, the admin
+tree) read a compiled index in `writable/cache/content-index.php` instead of
+parsing every content file per request — tens of times faster on sites with
+thousands of pages or items. Files stay the source of truth. By default
+(`'index' => ['check' => 'mtime']`) content edited by hand is picked up on
+the next request; `'check' => 'version'` skips the per-request `stat` walk
+and needs `php vendor/bin/console cache:clear` after edits outside the
+admin (deploys). Reference: [docs/content-index.md](docs/content-index.md).
+
 ## Edit conflicts
 
 *(0.15.7)* The page and collection-item edit forms carry the version of the
@@ -570,7 +581,8 @@ block fields marked `translate: false` are shared. Twig gets `lang`,
 ```bash
 php vendor/bin/console user:create <username> <email> [role]   # role: admin | editor | member
 php vendor/bin/console user:reset-password <email>
-php vendor/bin/console cache:clear
+php vendor/bin/console cache:clear              # also marks content as changed for the content index
+php vendor/bin/console index:rebuild              # re-read every content file into the content index
 php vendor/bin/console assets:relink [--dry-run]
 php vendor/bin/console assets:sanitize-svg [--dry-run]   # clean stored SVGs
 php vendor/bin/console thumbs:warm [baseUrl]      # pre-generate thumbnails (server must run)

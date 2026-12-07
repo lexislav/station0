@@ -4,7 +4,7 @@ status: open
 priority: medium
 area: content
 created: 2026-10-27
-related: [content-index.md, plugin-content-api.md]
+related: [docs/content-index.md, content-query.md, plugin-content-api.md, src/Service/ContentIndex.php]
 ---
 
 ## Problem
@@ -14,7 +14,8 @@ There is no search at all — no public site search and no search in the admin
 ## Why it matters / why deferred
 Expected on any site with more than a handful of pages, and editors need it
 in the admin once collections grow. Deferred because it should share the
-freshness model of `content-index.md` instead of inventing its own.
+freshness model of the content index (`docs/content-index.md`) instead of
+inventing its own.
 
 ## Proposed fix
 - **Index:** SQLite FTS5 table in a separate file `writable/cache/search.sqlite`
@@ -24,9 +25,11 @@ freshness model of `content-index.md` instead of inventing its own.
   plus status / dates / access for filtering. Tokenizer
   `unicode61 remove_diacritics 2` so "cesky" finds "česky"; no Czech stemming
   (document it; prefix queries `term*` cover most of it).
-- **Updates:** incremental on `page.saved` / `page.moved` / `page.deleted` /
-  `collection.item.*` events; full rebuild with `console search:rebuild` and
-  whenever `content.version` says the content changed outside the admin.
+- **Updates:** from `ContentIndex::onChange()` change sets (added / changed /
+  removed files with kind, path, lang, collection, slug) — they cover admin
+  saves, task writes and, in `mtime` mode, hand edits; store the
+  `content.version` token / index state the FTS file was built from and do a
+  full `console search:rebuild` when it no longer matches.
 - **What is indexed:** schema option `search: false` on fields and
   `_collection.yaml` (`search: false` / list of fields) — collections are
   headless, so they are opt-in for the public search, always on in the admin.
