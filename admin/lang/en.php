@@ -26,6 +26,14 @@ return [
     'profile_err_short' => 'The new password must have at least %d characters.',
     'profile_err_mismatch' => 'The new passwords do not match.',
     'profile_err_throttled' => 'Too many wrong passwords. Try again in a few minutes.',
+    'profile_appearance' => 'Appearance',
+    'profile_theme_system' => 'System',
+    'profile_theme_dark' => 'Dark',
+    'profile_theme_light' => 'Light',
+    'profile_theme_hint' => 'System follows the light or dark setting of your device.',
+    'profile_theme_save' => 'Save',
+    'profile_appearance_saved' => 'Appearance saved.',
+    'profile_err_theme' => 'Choose System, Dark or Light.',
     'nav_profile' => 'Your profile',
     'nav_site_settings' => 'Site Settings',
     'nav_users'         => 'Users',
@@ -347,4 +355,12 @@ return [
     'edit_conflict_overwrite'         => 'Overwrite with my version',
     'edit_conflict_reload'            => 'Reload (discard my changes)',
     'lang_slug_taken'                 => 'Another page at this level already uses this slug in this language.',
+
+    // Page files (edit aside)
+    'page_files' => 'Files',
+    'page_files_empty' => 'No files yet.',
+    'page_files_upload' => 'Upload',
+    'page_files_copy' => 'Copy file name',
+    'page_files_copied' => 'Copied',
+    'collections_card_fields' => 'Fields',
 ];

@@ -1,0 +1,6 @@
+{#- A block type's icon: schema `icon:` (inline <svg> or text / emoji), else a generic one.
+    Params: type, icon (may be null), size (px, default 18). -#}
+{%- import '@admin/_icons.twig' as icons -%}
+{%- if icon and icon starts with '<svg' %}{{ icon|raw }}
+{%- elseif icon %}<span class="block-type-icon-text">{{ icon }}</span>
+{%- else %}{{ icons.icon(type == 'text' ? 'text' : 'block', size ?? 18) }}{% endif -%}

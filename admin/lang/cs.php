@@ -46,6 +46,14 @@ return [
     'profile_err_short' => 'Nové heslo musí mít alespoň %d znaků.',
     'profile_err_mismatch' => 'Nová hesla se neshodují.',
     'profile_err_throttled' => 'Příliš mnoho špatných hesel. Zkuste to za pár minut.',
+    'profile_appearance' => 'Vzhled',
+    'profile_theme_system' => 'Systém',
+    'profile_theme_dark' => 'Tmavý',
+    'profile_theme_light' => 'Světlý',
+    'profile_theme_hint' => 'Systém se řídí světlým nebo tmavým režimem vašeho zařízení.',
+    'profile_theme_save' => 'Uložit',
+    'profile_appearance_saved' => 'Vzhled byl uložen.',
+    'profile_err_theme' => 'Vyberte Systém, Tmavý nebo Světlý.',
     'nav_profile' => 'Váš profil',
     'collections_title' => 'Kolekce',
     'collections_new_item' => 'Nová položka',
@@ -332,4 +340,12 @@ return [
     'edit_conflict_overwrite'         => 'Přepsat mou verzí',
     'edit_conflict_reload'            => 'Načíst znovu (zahodit mé změny)',
     'lang_slug_taken'                 => 'Tento slug už v tomto jazyce používá jiná stránka na stejné úrovni.',
+
+    // Page files (edit aside)
+    'page_files' => 'Soubory',
+    'page_files_empty' => 'Zatím žádné soubory.',
+    'page_files_upload' => 'Nahrát',
+    'page_files_copy' => 'Kopírovat název souboru',
+    'page_files_copied' => 'Zkopírováno',
+    'collections_card_fields' => 'Pole',
 ];

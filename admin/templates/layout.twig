@@ -3,8 +3,11 @@
 {% set siteName = app.name ?: 'station0' %}
 {% set groups = nav_groups() %}
 {% set pluginNav = plugin_nav() %}
+{% set _htmlTheme = admin_theme() %}
 <!doctype html>
-<html lang="{{ t.html_lang }}">
+{# data-theme = the user's stored choice; without it (System) the OS decides
+   through prefers-color-scheme — server-rendered, so no light flash. #}
+<html lang="{{ t.html_lang }}"{% if _htmlTheme %} data-theme="{{ _htmlTheme }}"{% endif %}>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

@@ -34,7 +34,7 @@ final class SettingsPlugin extends BasePlugin
         $config = $this->config();
         $r->settings([
             'greeting'    => ['type' => 'text', 'label' => 'tuned_greeting', 'help' => 'Shown on top.'],
-            'limit'       => ['type' => 'number', 'label' => 'Limit', 'min' => 1],
+            'limit'       => ['type' => 'number', 'label' => 'Limit', 'min' => 1, 'width' => '1/2'],
             'mode'        => ['type' => 'select', 'label' => 'Mode', 'options' => ['a' => 'Mode A', 'b' => 'Mode B']],
             'box.enabled' => ['type' => 'boolean', 'label' => 'Box'],
             'box.color'   => ['type' => 'color', 'label' => 'Box color'],
