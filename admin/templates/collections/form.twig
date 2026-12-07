@@ -1,37 +1,8 @@
 {% extends '@admin/layout.twig' %}
 {% block title %}{{ (isNew ?? (item is null)) ? t.collections_new_item : item.title }} · {{ collectionLabel }} · {{ app.name }}{% endblock %}
 
-{% block head %}
-<style>
-.collection-form { max-width: 760px; }
-.field { margin-bottom: 1rem; }
-.field label { display: block; font-weight: 600; margin-bottom: .3rem; font-size: .9rem; }
-.field input[type="text"],
-.field input[type="number"],
-.field select,
-.field textarea { width: 100%; box-sizing: border-box; }
-.field textarea { min-height: 5rem; font-family: monospace; font-size: .9rem; }
-.field textarea.body-area { min-height: 12rem; }
-.field .hint { font-size: .78rem; color: var(--text-subtle); margin-top: .2rem; }
-.input-with-btn { display: flex; gap: .4rem; align-items: center; }
-.input-with-btn input[type="text"] { flex: 1; }
-.img-preview {
-    display: none;
-    width: 80px; height: 80px;
-    object-fit: cover;
-    border-radius: 4px;
-    border: 1px solid var(--border);
-    margin-top: .35rem;
-}
-.form-actions { display: flex; gap: .75rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle); }
-.meta-row { display: flex; gap: 1rem; flex-wrap: wrap; }
-.meta-row .field { flex: 1 1 140px; }
-#title-field [hidden] { display: none; }
-#title-field input[readonly] { background: var(--surface-sunken); color: var(--text-muted); }
-</style>
-{% endblock %}
-
 {% block body %}
+{% import '@admin/_icons.twig' as icons %}
 {# isNew: a create form; `item` may then still hold the posted values (validation error). #}
 {% set isNew = isNew ?? (item is null) %}
 {% set ts = titleSpec ?? null %}
@@ -39,238 +10,204 @@
 {% set editLang = isNew ? null : (editLang ?? null) %}
 {% set sharedFields = sharedFields ?? [] %}
 {% set editUrl = isNew ? '' : app.adminPath ~ '/collections/' ~ collectionName ~ '/' ~ item.slug ~ '/edit' %}
-<div class="page-header">
-    <h1 id="item-heading">{{ isNew ? t.collections_new_item : item.title }}</h1>
-</div>
+{% set itemsUrl = app.adminPath ~ '/collections/' ~ collectionName %}
 
-<p style="margin-bottom:1.25rem;">
-    <a href="{{ app.adminPath }}/collections/{{ collectionName }}">← {{ collectionLabel }}</a>
-</p>
-
-{% if not isNew %}
-    {% include '@admin/pages/_language_tabs.twig' with {page: item, editKey: '', editUrl: editUrl, kind: 'item', editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
-{% endif %}
-
+{# Same grid as the page editor (admin.css "Page edit"): header / main / aside. #}
+<div class="edit-page collection-edit" id="edit-page">
 <form method="post"
       action="{{ not isNew
-          ? app.adminPath ~ '/collections/' ~ collectionName ~ '/' ~ item.slug ~ '/update' ~ (editLang ? '?lang=' ~ editLang : '')
-          : app.adminPath ~ '/collections/' ~ collectionName ~ '/create' }}"
-      class="collection-form"
+          ? itemsUrl ~ '/' ~ item.slug ~ '/update' ~ (editLang ? '?lang=' ~ editLang : '')
+          : itemsUrl ~ '/create' }}"
+      class="page-edit collection-form"
       id="collection-form">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
-
     {% if baseVersion is defined %}<input type="hidden" name="base_version" value="{{ baseVersion }}">{% endif %}
-    {% if conflict ?? false %}
-        <div class="error edit-conflict" role="alert">
-            <p>{{ t.edit_conflict }}</p>
-            <p>
-                <button type="submit" class="btn danger" name="force_overwrite" value="1">{{ t.edit_conflict_overwrite }}</button>
-                <a class="btn" href="{{ reloadUrl }}">{{ t.edit_conflict_reload }}</a>
-            </p>
-        </div>
-    {% endif %}
-    {% if errorKey ?? false %}<p class="error">{{ attribute(t, errorKey) }}</p>{% endif %}
 
-    {# ── Core fields ── #}
-    {% if ts is null %}
-    <div class="field">
-        <label for="f-title">{{ t.page_field_title }}</label>
-        <input type="text" id="f-title" name="title" value="{{ item ? item.title : '' }}" required autofocus>
-    </div>
-    {% else %}
-    {# Computed title (_collection.yaml `title`); kept in sync by the script below. #}
-    <div class="field" id="title-field"
-         data-from="{{ ts.from }}" data-mode="{{ ts.input }}"
-         data-sync="{{ titleInSync ? '1' : '0' }}" data-collection="{{ collectionName }}">
-        {% if ts.input == 'hidden' %}
-            <label>{{ t.page_field_title }}</label>
-            <p style="margin:0;"><strong id="f-title-preview">{{ item ? item.title : '' }}</strong></p>
-        {% else %}
-            <label for="f-title">{{ t.page_field_title }}</label>
-            <div class="input-with-btn">
-                <input type="text" id="f-title" name="title" value="{{ item ? item.title : '' }}"
-                       {{ ts.input == 'readonly' ? 'readonly tabindex="-1"' : 'autofocus' }}>
-                {% if ts.input == 'editable' %}
-                    <button type="button" class="btn btn-sm" id="title-reset"
-                            {{ titleInSync ? 'hidden' : '' }}>{{ t.collections_title_reset }}</button>
-                {% endif %}
+    <header class="edit-head">
+        <nav class="breadcrumb" aria-label="{{ t.page_breadcrumb }}">
+            {% if backUrl ?? null %}
+                <a href="{{ backUrl }}">{{ backLabel ?? t.nav_collections }}</a>
+                <span aria-hidden="true">›</span>
+            {% endif %}
+            <a href="{{ itemsUrl }}">{{ collectionLabel }}</a>
+            <span aria-hidden="true">›</span>
+            <span aria-current="page" id="item-heading">{{ isNew ? t.collections_new_item : item.title }}</span>
+        </nav>
+        <div class="edit-actions">
+            <a class="btn" href="{{ itemsUrl }}">{{ t.page_cancel }}</a>
+            <button type="submit" class="btn primary" id="save-btn">{{ t.page_save }}</button>
+        </div>
+    </header>
+
+    <div class="edit-main">
+        {% if conflict ?? false %}
+            <div class="error edit-conflict" role="alert">
+                <p>{{ t.edit_conflict }}</p>
+                <p>
+                    <button type="submit" class="btn danger" name="force_overwrite" value="1">{{ t.edit_conflict_overwrite }}</button>
+                    <a class="btn" href="{{ reloadUrl }}">{{ t.edit_conflict_reload }}</a>
+                </p>
             </div>
         {% endif %}
-        <p class="hint">
-            {{ t.collections_title_from }} {{ ts.labels|join(', ') }}.
-            {% if ts.input == 'editable' %}
-                <span id="title-auto-hint" {{ titleInSync ? '' : 'hidden' }}>{{ t.collections_title_auto_hint }}</span>
-                <span id="title-override-hint" {{ titleInSync ? 'hidden' : '' }}>{{ t.collections_title_override }}</span>
+        {% if errorKey ?? false %}<p class="error" role="alert">{{ attribute(t, errorKey) }}</p>{% endif %}
+
+        {% if not isNew %}
+            {% include '@admin/pages/_language_tabs.twig' with {page: item, editKey: '', editUrl: editUrl, kind: 'item', editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
+        {% endif %}
+
+        {% if ts is null %}
+        <div class="edit-title">
+            <label for="f-title" class="visually-hidden">{{ t.page_field_title }}</label>
+            <input type="text" id="f-title" name="title" value="{{ item ? item.title : '' }}" required autofocus
+                   placeholder="{{ t.page_field_title }}" autocomplete="off">
+            {% if not isNew and not (editLang and not item.translated) %}
+                <span class="edit-title-state">{% include '@admin/_visibility_status.twig' with {entry: item} only %}</span>
             {% endif %}
-        </p>
-    </div>
-    {% endif %}
-
-    {% if not editLang %}{# slug / sort: default language only #}
-    <div class="meta-row">
-        <div class="field">
-            <label for="f-slug">{{ t.page_field_slug }}</label>
-            <input type="text" id="f-slug" name="slug" value="{{ item ? item.slug : '' }}" placeholder="{{ t.page_field_slug_hint }}">
         </div>
-        <div class="field">
-            <label for="f-sort">{{ t.collections_field_sort }}</label>
-            <input type="number" id="f-sort" name="sort" value="{{ item and item.sort is not null ? item.sort : '' }}" style="width:90px;" placeholder="—">
-        </div>
-    </div>
-    {% endif %}
-
-    {% include '@admin/_visibility_fields.twig' with {
-        entry: item ?? {status: 'published', publishAt: null, expireAt: null},
-        isPage: false,
-        isNew: isNew or (editLang and not item.translated),
-    } only %}
-
-    {# ── Schema-defined extra fields ── #}
-    {% if fields is not empty %}
-        <hr style="margin: 1rem 0; border-color: var(--border-subtle);">
-        {# 12-column grid like the page editor: `width: 1/2` … narrows a field #}
-        <div class="block-fields collection-fields">
-        {% for field in fields %}
-            {% set fname = field.name %}
-            {% set ftype = field.type ?? 'text' %}
-            {% set flabel = field.label ?? fname %}
-            {% set fvalue = item and item.extra[fname] is defined ? item.extra[fname] : (field.default ?? '') %}
-            {% set _w = field.width is defined and field.width is not iterable ? (field.width ~ '')|trim|replace({'/': '-'}) : '' %}
-            <div class="fcell{{ _w in ['1-2', '1-3', '2-3', '1-4', '3-4'] ? ' w-' ~ _w : '' }}">
-
-            {% if ftype == 'info' %}
-                <div class="field-info">
-                    {% if field.label is defined and field.label %}<strong class="field-info-title">{{ field.label }}</strong>{% endif %}
-                    {% if field.text is defined and field.text %}{{ (field.text ~ '')|markdown }}{% endif %}
-                </div>
-
-            {% elseif editLang and fname|lower in sharedFields %}
-                {# `translate: false`: edited in the default language; kept for the title preview. #}
-                <input type="hidden" name="{{ fname }}" value="{{ fvalue is iterable ? '' : fvalue }}" data-shared>
-
-            {% elseif ftype == 'textarea' %}
-                <div class="field">
-                    <label for="f-{{ fname }}">{{ flabel }}</label>
-                    <textarea id="f-{{ fname }}" name="{{ fname }}" rows="4">{{ fvalue }}</textarea>
-                </div>
-
-            {% elseif ftype == 'image' %}
-                <div class="field">
-                    <label for="f-{{ fname }}">{{ flabel }}</label>
-                    <div class="input-with-btn">
-                        <input type="text" id="f-{{ fname }}" name="{{ fname }}" value="{{ fvalue }}"
-                               placeholder="filename.jpg or https://...">
-                        <button type="button" class="btn btn-sm upload-image-btn"
-                                data-target="f-{{ fname }}"
-                                data-preview="prev-{{ fname }}"
-                                {% if not isNew %}
-                                data-collection="{{ collectionName }}"
-                                data-slug="{{ item.slug }}"
-                                {% else %}
-                                data-collection="{{ collectionName }}"
-                                data-slug="__new__"
-                                {% endif %}>
-                            {{ t.block_upload }}
-                        </button>
-                    </div>
-                    {% if fvalue and not ('://' in fvalue) and not fvalue starts with '/' %}
-                        <img id="prev-{{ fname }}"
-                             src="{{ ('/media/_collections/' ~ collectionName ~ '/' ~ item.slug ~ '/' ~ fvalue)|thumb(160, 160, 'cover') }}"
-                             class="img-preview"
-                             style="display:block;"
-                             onerror="this.style.display='none'">
-                    {% elseif fvalue %}
-                        <img id="prev-{{ fname }}"
-                             src="{{ fvalue }}"
-                             class="img-preview"
-                             style="display:block;"
-                             onerror="this.style.display='none'">
-                    {% else %}
-                        <img id="prev-{{ fname }}" src="" class="img-preview">
+        {% else %}
+        {# Computed title (_collection.yaml `title`); kept in sync by the script below. #}
+        <div class="field" id="title-field"
+             data-from="{{ ts.from }}" data-mode="{{ ts.input }}"
+             data-sync="{{ titleInSync ? '1' : '0' }}" data-collection="{{ collectionName }}">
+            {% if ts.input == 'hidden' %}
+                <label>{{ t.page_field_title }}</label>
+                <p class="computed-title"><strong id="f-title-preview">{{ item ? item.title : '' }}</strong></p>
+            {% else %}
+                <label for="f-title">{{ t.page_field_title }}</label>
+                <div class="input-with-btn">
+                    <input type="text" id="f-title" name="title" value="{{ item ? item.title : '' }}"
+                           {{ ts.input == 'readonly' ? 'readonly tabindex="-1"' : 'autofocus' }}>
+                    {% if ts.input == 'editable' %}
+                        <button type="button" class="btn btn-sm" id="title-reset"
+                                {{ titleInSync ? 'hidden' : '' }}>{{ t.collections_title_reset }}</button>
                     {% endif %}
                 </div>
-
-            {% elseif ftype == 'number' %}
-                <div class="field">
-                    <label for="f-{{ fname }}">{{ flabel }}</label>
-                    <input type="number" id="f-{{ fname }}" name="{{ fname }}"
-                           value="{{ fvalue|replace({',': '.'}) }}" step="{{ field.step ?? 'any' }}"
-                           {% if field.min is defined %}min="{{ field.min }}"{% endif %}
-                           {% if field.max is defined %}max="{{ field.max }}"{% endif %}
-                           style="width:120px;">
-                </div>
-
-            {% elseif ftype == 'select' %}
-                <div class="field">
-                    <label for="f-{{ fname }}">{{ flabel }}</label>
-                    <select id="f-{{ fname }}" name="{{ fname }}">
-                        {% include '@admin/_select_options.twig' with { field: field, current: fvalue } %}
-                    </select>
-                </div>
-
-            {% elseif ftype == 'boolean' %}
-                <div class="field">
-                    <label>
-                        <input type="checkbox" name="{{ fname }}" value="1"
-                               {{ fvalue == 'true' or fvalue == '1' ? 'checked' : '' }}>
-                        {{ flabel }}
-                    </label>
-                </div>
-
-            {% elseif ftype == 'color' %}
-                <div class="field">
-                    <label for="f-{{ fname }}">{{ flabel }}</label>
-                    <div style="display:flex; gap:.5rem; align-items:center;">
-                        <input type="color" id="f-{{ fname }}-picker" value="{{ fvalue ?: '#ffffff' }}"
-                               oninput="document.getElementById('f-{{ fname }}').value=this.value">
-                        <input type="text" id="f-{{ fname }}" name="{{ fname }}" value="{{ fvalue }}"
-                               style="width:120px; font-family:monospace;"
-                               oninput="document.getElementById('f-{{ fname }}-picker').value=this.value">
-                    </div>
-                </div>
-
-            {% else %} {# text (default) #}
-                <div class="field">
-                    <label for="f-{{ fname }}">{{ flabel }}</label>
-                    <input type="text" id="f-{{ fname }}" name="{{ fname }}" value="{{ fvalue }}">
-                </div>
             {% endif %}
-            </div>{# /.fcell #}
-        {% endfor %}
+            <p class="hint">
+                {{ t.collections_title_from }} {{ ts.labels|join(', ') }}.
+                {% if ts.input == 'editable' %}
+                    <span id="title-auto-hint" {{ titleInSync ? '' : 'hidden' }}>{{ t.collections_title_auto_hint }}</span>
+                    <span id="title-override-hint" {{ titleInSync ? 'hidden' : '' }}>{{ t.collections_title_override }}</span>
+                {% endif %}
+            </p>
         </div>
-    {% endif %}
-
-    {# ── Body ── #}
-    <hr style="margin: 1rem 0; border-color: var(--border-subtle);">
-    <div class="field">
-        <label for="f-body">{{ t.collections_field_body }}</label>
-        <textarea id="f-body" name="body" class="body-area" rows="10">{{ item ? item.body : '' }}</textarea>
-        <p class="hint">{{ t.collections_field_body_hint }}</p>
-    </div>
-
-    <div class="form-actions">
-        <button type="submit" class="btn btn-primary">{{ t.page_save }}</button>
-        <a href="{{ app.adminPath }}/collections/{{ collectionName }}" class="btn">{{ t.page_cancel }}</a>
-        {% if editLang and item.translated %}
-            <button type="submit" class="btn danger" form="delete-translation-form">{{ t.lang_delete_translation }}</button>
         {% endif %}
+
+        {# ── Fields + body, in tabs from `_collection.yaml` `tabs:` (TemplateBlocks::arrange()) ── #}
+        {% set layout = fieldLayout ?? {tabs: [{id: 'content', label: null, fields: fields|map(f => f.name), blocks: true}], meta: []} %}
+        {% set tabbed = layout.tabs|length > 1 %}
+        {% if tabbed %}
+        <div class="edit-tabs" role="tablist" aria-label="{{ t.page_tabs }}">
+            {% for tab in layout.tabs %}
+                <button type="button" role="tab" class="edit-tab" id="tab-{{ tab.id }}" data-tab="{{ tab.id }}" aria-controls="tabpanel-{{ tab.id }}"
+                        aria-selected="{{ loop.first ? 'true' : 'false' }}"{% if not loop.first %} tabindex="-1"{% endif %}>{{ tab.label ?? t.page_tab_content }}</button>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% for tab in layout.tabs %}
+        {% set tabFields = fields|filter(f => f.name in tab.fields) %}
+        <section class="edit-tabpanel" id="tabpanel-{{ tab.id }}"{% if tabbed %} data-tab-panel="{{ tab.id }}" role="tabpanel" aria-labelledby="tab-{{ tab.id }}"{% if not loop.first %} hidden{% endif %}{% endif %}>
+            {% if tabFields is not empty %}
+            {# 12-column grid like the page editor: `width: 1/2` … narrows a field #}
+            <div class="block-fields collection-fields">
+                {% include '@admin/collections/_fields.twig' with {subset: tabFields} %}
+            </div>
+            {% endif %}
+            {% if tab.blocks %}
+            <div class="field collection-body">
+                <label for="f-body">{{ t.collections_field_body }}</label>
+                <textarea id="f-body" name="body" class="body-area" rows="12">{{ item ? item.body : '' }}</textarea>
+                <p class="hint">{{ t.collections_field_body_hint }}</p>
+            </div>
+            {% endif %}
+        </section>
+        {% endfor %}
     </div>
+
+    {# ── Meta column: visibility, slug & sort, delete ── #}
+    <aside class="edit-aside" aria-label="{{ t.page_meta }}">
+        {% include '@admin/_visibility_fields.twig' with {
+            entry: item ?? {status: 'published', publishAt: null, expireAt: null},
+            isPage: false,
+            isNew: isNew or (editLang and not item.translated),
+        } only %}
+
+        {% if not editLang %}{# slug / sort: default language only #}
+        <fieldset class="edit-card" id="item-address">
+            <legend>{{ t.collections_card_item }}</legend>
+            <div class="field">
+                <label for="f-slug">{{ t.page_field_slug }}</label>
+                <input type="text" id="f-slug" name="slug" value="{{ item ? item.slug : '' }}" placeholder="{{ t.page_field_slug_hint }}">
+            </div>
+            <div class="field">
+                <label for="f-sort">{{ t.collections_field_sort }}</label>
+                <input type="number" id="f-sort" name="sort" value="{{ item and item.sort is not null ? item.sort : '' }}" class="input-narrow" placeholder="—">
+            </div>
+        </fieldset>
+        {% endif %}
+
+        {# Fields with `section: meta` #}
+        {% set metaFields = fields|filter(f => f.name in layout.meta) %}
+        {% if metaFields is not empty %}
+        <fieldset class="edit-card" id="item-fields-meta">
+            <legend>{{ t.collections_card_fields }}</legend>
+            <div class="block-fields collection-fields">
+                {% include '@admin/collections/_fields.twig' with {subset: metaFields} %}
+            </div>
+        </fieldset>
+        {% endif %}
+
+        {% if not isNew %}
+        <div class="edit-info">
+            {% if editLang and item.translated %}
+                <button type="submit" class="link danger" form="delete-translation-form">{{ t.lang_delete_translation }}</button>
+            {% elseif not editLang %}
+                <button type="submit" class="link danger" form="delete-item-form">{{ t.collections_delete_item }}</button>
+            {% endif %}
+        </div>
+        {% endif %}
+    </aside>
 </form>
 
-{% if editLang and item.translated %}
+{# Plugin panels stay outside the form (they may hold forms of their own) #}
+{% set panels = plugin_panels('collectionItem', isNew ? null : item, csrf) %}
+{% if panels is not empty %}
+<div class="edit-panels">
+    {% include '@admin/_plugin_panels.twig' with {kind: 'collectionItem', entity: isNew ? null : item, panels: panels} %}
+</div>
+{% endif %}
+</div>{# /.edit-page #}
+
+{% if not isNew and editLang and item.translated %}
 <form method="post" id="delete-translation-form" hidden
-      action="{{ app.adminPath }}/collections/{{ collectionName }}/{{ item.slug }}/delete?lang={{ editLang }}"
+      action="{{ itemsUrl }}/{{ item.slug }}/delete?lang={{ editLang }}"
       onsubmit="return confirm({{ t.lang_delete_translation_confirm_item|json_encode }})">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>
+{% elseif not isNew and not editLang %}
+<form method="post" id="delete-item-form" hidden
+      action="{{ itemsUrl }}/{{ item.slug }}/delete"
+      onsubmit="return confirm({{ t.collections_delete_confirm|json_encode }})">
+    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+</form>
 {% endif %}
 
-{% include '@admin/_plugin_panels.twig' with {kind: 'collectionItem', entity: isNew ? null : item} %}
+
 
 {# Hidden file input for image field uploads #}
 <input type="file" id="collection-file-input" accept="image/*" style="display:none;">
+
+{% if tabbed %}
+<script>
+(function () {
+    const form = document.getElementById('collection-form');
+    {% include '@admin/_edit_tabs.js.twig' %}
+})();
+</script>
+{% endif %}
 
 {% if ts is not null %}
 <script>

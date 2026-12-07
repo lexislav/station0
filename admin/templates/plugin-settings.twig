@@ -1,9 +1,14 @@
 {% extends '@admin/layout.twig' %}
 {% block title %}{{ label }} · {{ app.name }}{% endblock %}
 {% block body %}
+{% if backUrl %}
+<nav class="breadcrumb" aria-label="{{ t.page_breadcrumb }}">
+    <a href="{{ backUrl }}">{{ t.settings_title }}</a>
+    <span aria-hidden="true">›</span><span aria-current="page">{{ label }}</span>
+</nav>
+{% endif %}
 <div class="toolbar">
     <h1>{{ label }}</h1>
-    {% if backUrl %}<a class="btn" href="{{ backUrl }}">{{ t.plugin_settings_back }}</a>{% endif %}
 </div>
 
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
@@ -13,7 +18,10 @@
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 
+    <div class="form-grid">
     {% for f in fields %}
+        {% set _w = f.width is defined and f.width is not iterable ? (f.width ~ '')|trim|replace({'/': '-'}) : '' %}
+        <div class="fcell{{ _w in ['1-2', '1-3', '2-3', '1-4', '3-4'] ? ' w-' ~ _w : '' }}">
         {% set id = 'setting-' ~ f.name|replace({'.': '-'}) %}
         {% set fname = 'settings[' ~ f.name ~ ']' %}
         {% set off = f.locked ? ' disabled' : '' %}
@@ -44,9 +52,11 @@
                 {% if f.help is defined and f.help %}<small class="muted">{{ f.help }}</small>{% endif %}
                 {% if f.locked %}<small class="muted setting-locked">🔒 {{ t.plugin_settings_locked }}</small>{% endif %}
             </div>
+        </div>{# /.fcell #}
     {% endfor %}
+    </div>{# /.form-grid #}
 
-    <div class="toolbar" style="justify-content:flex-start;">
+    <div class="form-actions">
         <button type="submit" class="btn primary">{{ t.plugin_settings_save }}</button>
     </div>
 </form>

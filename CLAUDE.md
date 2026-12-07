@@ -1215,6 +1215,45 @@ the field's tab. Add-block picker:
 values). Tests: `tests/Admin/AdminLayoutAppTest.php`,
 `tests/Admin/PageEditLayoutAppTest.php`.
 
+**Collection item form** (`collections/form.twig`): the same grid
+(`.edit-page.collection-edit`): head (breadcrumb `backUrl` › collection ›
+`#item-heading`, `#save-btn`), main (`#f-title` or computed `#title-field`,
+fields grid, `#f-body`), aside (visibility, `#item-address` slug / sort,
+delete via `form=` to `#delete-item-form` / `#delete-translation-form`
+outside the form), plugin panels in `.edit-panels`.
+**Profile:** `ProfileController` — `GET {adminPath}/profile`, `POST
+/profile/password` (current password via `UserRepository::verifyPassword()`,
+`RateLimiter` key `admin-password:{id}` 5 / 15 min, min length
+`Members::MIN_PASSWORD`, 303 `?saved=1`); `profile` is a reserved plugin
+name. `POST /profile/appearance` (`theme` = system | dark | light, else
+422; 303 `?saved=appearance`) → `Service\UserPrefs` (table
+`station0_user_prefs` `user_id` / `key` / `value`, `CREATE IF NOT EXISTS`
+on construction; `theme()` / `setTheme()`, System = no row; `forget()` from
+`UserRepository::delete()`). Twig `admin_theme()` = `''` | `dark` | `light`
+→ `<html data-theme>` in `layout.twig` (sign-in / setup pages have none).
+**Dark mode:** dark tokens in `admin.css` twice — `:root[data-theme="dark"]`
+and `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) }`
+— keep them in step; new colours go into both token sets, never as hex in a
+rule (plugin templates: tokens, or local vars overridden the same two ways,
+see `seo/preview.twig`). ToastUI: `toastui-editor-dark.min.css` + class
+`toastui-editor-dark` from `editorDark()` in `pages/edit.twig`.
+Sidebar user block = `.sidebar-user-link`. Shared list styles:
+`.cell-code`, `.cell-sub`, `td.row-links`, `.filter-pills`, `.user-cell`,
+`.badge-lang`. Tests: `tests/Admin/ProfileAppTest.php`.
+**Phase 5:** page files card `#page-files` in the edit aside
+(`MediaService::filesForPage()` = files of the content dir minus dirs, dot
+files, `*.txt`, unknown extensions; `PageController` gets `?MediaService`,
+`pageFiles`; rows `pages/_file_row.twig`, `<template id="page-file-row-tpl">`
+for uploads via `uploadFile()`). Block icon partial `pages/_block_icon.twig`
+(picker + `.block-label-icon` in `_block_item.twig`). Tab script shared:
+`_edit_tabs.js.twig` (expects `form`). Collections: `fieldLayout` =
+`TemplateBlocks::arrange($schema['tabs'], fields, true, false)` (static,
+also behind `layout()`; `body: true` = `blocks: true`), fields partial
+`collections/_fields.twig` (`subset`), meta card `#item-fields-meta`.
+`.form-grid` = 12-col grid for plugin settings / task params; list
+sub-field `.field.w-*` = flex share (JS `widthClass()`). Tests:
+`tests/Admin/EditorExtrasAppTest.php`.
+
 ## Common gotchas
 
 - `writable/` and `public/uploads/` live in the **skeleton project root**, not in `vendor/`. Paths come from `$projectRoot` in `site/config.php`.

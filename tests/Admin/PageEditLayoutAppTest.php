@@ -143,6 +143,35 @@ final class PageEditLayoutAppTest extends TestCase
         self::assertStringNotContainsString('data-field="howto"', $html, 'an info field has no input');
     }
 
+    public function testCollectionItemFormUsesTheEditorLayout(): void
+    {
+        $html = $this->html('/admin/collections/products/chair/edit');
+
+        $head = self::part($html, '<header class="edit-head">', '</header>');
+        self::assertStringContainsString('<a href="/admin/collections/products">', $head, 'breadcrumb leads to the items');
+        self::assertStringContainsString('id="save-btn"', $head);
+
+        $main = self::part($html, '<div class="edit-main">', '<aside class="edit-aside"');
+        self::assertStringContainsString('id="f-title"', $main);
+        self::assertStringContainsString('id="f-body"', $main);
+
+        $aside = self::part($html, '<aside class="edit-aside"', '</aside>');
+        self::assertStringContainsString('id="visibility"', $aside);
+        self::assertStringContainsString('id="f-slug"', $aside);
+        self::assertStringContainsString('form="delete-item-form"', $aside);
+        self::assertStringContainsString('id="delete-item-form" hidden' . "\n" . '      action="/admin/collections/products/chair/delete"', $html, 'delete form sits outside the edit form');
+
+        self::assertStringNotContainsString('delete-item-form', $this->html('/admin/collections/products/new'), 'nothing to delete yet');
+    }
+
+    public function testStructureTreeHasColumnHeadings(): void
+    {
+        $html = $this->html('/admin/pages');
+        $head = self::part($html, '<div class="tree-head" aria-hidden="true">', '</div>');
+        self::assertStringContainsString('Template', $head);
+        self::assertStringContainsString('<svg class="icon"', self::part($html, '<a class="btn primary" href="/admin/pages/new">', '</a>'), 'plus icon on the primary button');
+    }
+
     public function testCollectionFormGridAndInfoFieldNotStored(): void
     {
         $app = $this->boot([], prepare: function (TestSite $site) {

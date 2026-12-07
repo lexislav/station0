@@ -290,14 +290,31 @@ fields:
   the first tab. A tab with no fields and no builder is not shown. Without
   `tabs:` there is one *Content* tab, as before.
 - **`width`** (`1/2`, `1/3`, `2/3`, `1/4`, `3/4`; default full) places fields
-  side by side on a 12-column grid — in page fields, block schemas and
-  collection schemas. Below 760 px, and in the right column, every field
-  takes the full row. List item sub-fields ignore it.
+  side by side on a 12-column grid — in page fields, block schemas,
+  collection schemas, plugin settings and task params. On list item
+  sub-fields it is the share of the row. Below 760 px, and in the right
+  column, every field takes the full row.
 - **`type: info`** shows `label` (optional heading) and `text` (Markdown) in
   the form. It is never posted, stored or given to templates; it works in
   page fields, block schemas and collection schemas.
-- Block schemas may set `icon:` (inline `<svg>` or an emoji) for the
-  "Add block" list.
+- Block schemas may set `icon:` (inline `<svg>` or an emoji), shown in the
+  "Add block" list and in the block's header.
+- **Collections** take the same `tabs:`, `tab:` and `section: meta` in
+  `_collection.yaml`; a tab holds the item's body with `body: true` (else
+  the first tab). There is no SEO tab, so `seo` is an ordinary tab id there.
+
+```yaml
+# site/content/collections/products/_collection.yaml
+tabs:
+  main:  { label: Product, body: true }
+  specs: { label: Specs, fields: [weight, size] }
+fields:
+  price: { type: number, label: Price, section: meta }
+```
+
+The page form's right column also lists the page's files (images and
+documents next to the content file): open, copy the file name (what fields
+and Markdown store), or upload more.
 
 ## Select options from a collection
 
