@@ -151,10 +151,23 @@ final class TemplateBlocks
     public function layout(string $template): array
     {
         $resolved = $this->resolve($template);
-        $builder  = $resolved['builder'];
+        return self::arrange($resolved['tabs'], $resolved['fields'], $resolved['builder']);
+    }
 
+    /**
+     * The tab arrangement behind layout(), shared with collection item forms
+     * (`_collection.yaml` `tabs:`; there the "builder" is the body, a tab
+     * asks for it with `body: true` or `blocks: true`, and with $seoTab false
+     * `seo` is an ordinary tab id).
+     *
+     * @param mixed $tabsDef the manifest's `tabs:` value
+     * @param list<array<string, mixed>> $fields normalized field definitions
+     * @return array{tabs: list<array{id: string, label: ?string, fields: list<string>, blocks: bool}>, meta: list<string>, seo: list<string>}
+     */
+    public static function arrange(mixed $tabsDef, array $fields, bool $builder, bool $seoTab = true): array
+    {
         $tabs = [];
-        foreach (is_array($resolved['tabs']) ? $resolved['tabs'] : [] as $id => $def) {
+        foreach (is_array($tabsDef) ? $tabsDef : [] as $id => $def) {
             $id  = is_string($id) ? strtolower(trim($id)) : '';
             $def = is_array($def) ? $def : (is_string($def) ? ['label' => $def] : []);
             if (!preg_match('/^[a-z][a-z0-9_-]*$/', $id) || isset($tabs[$id])) {
@@ -164,12 +177,15 @@ final class TemplateBlocks
                 'id'     => $id,
                 'label'  => is_string($def['label'] ?? null) && trim($def['label']) !== '' ? trim($def['label']) : null,
                 'fields' => [],
-                'blocks' => ($def['blocks'] ?? false) === true,
-                'lists'  => array_map('strtolower', $this->stringList($def['fields'] ?? null)),
+                'blocks' => ($def['blocks'] ?? false) === true || ($def['body'] ?? false) === true,
+                'lists'  => array_map('strtolower', self::stringList($def['fields'] ?? null)),
             ];
         }
-        $seoListed = $tabs[self::SEO_TAB]['lists'] ?? [];
-        unset($tabs[self::SEO_TAB]);
+        $seoListed = [];
+        if ($seoTab) {
+            $seoListed = $tabs[self::SEO_TAB]['lists'] ?? [];
+            unset($tabs[self::SEO_TAB]);
+        }
         if ($tabs === []) {
             $tabs['content'] = ['id' => 'content', 'label' => null, 'fields' => [], 'blocks' => false, 'lists' => []];
         }
@@ -177,7 +193,7 @@ final class TemplateBlocks
 
         $meta = [];
         $seo  = [];
-        foreach ($resolved['fields'] as $field) {
+        foreach ($fields as $field) {
             $name = (string) $field['name'];
             $key  = strtolower($name);
             $tab  = is_string($field['tab'] ?? null) ? strtolower(trim($field['tab'])) : null;
@@ -185,7 +201,10 @@ final class TemplateBlocks
                 $meta[] = $name;
                 continue;
             }
-            if ($tab === null || ($tab !== self::SEO_TAB && !isset($tabs[$tab]))) {
+            if (!$seoTab && $tab === self::SEO_TAB && !isset($tabs[$tab])) {
+                $tab = null;
+            }
+            if ($tab === null || (($tab !== self::SEO_TAB || !$seoTab) && !isset($tabs[$tab]))) {
                 $tab = in_array($key, $seoListed, true) ? self::SEO_TAB : null;
                 foreach ($tabs as $id => $t) {
                     if ($tab === null && in_array($key, $t['lists'], true)) {
@@ -193,7 +212,7 @@ final class TemplateBlocks
                     }
                 }
             }
-            if ($tab === self::SEO_TAB) {
+            if ($seoTab && $tab === self::SEO_TAB) {
                 $seo[] = $name;
             } else {
                 $tabs[$tab ?? $first]['fields'][] = $name;
@@ -304,7 +323,7 @@ final class TemplateBlocks
      *
      * @return list<string>
      */
-    private function stringList(mixed $raw): array
+    private static function stringList(mixed $raw): array
     {
         if (!is_array($raw)) {
             return [];

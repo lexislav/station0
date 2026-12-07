@@ -18,6 +18,7 @@ use Station0\Service\MediaService;
 use Station0\Service\ThumbService;
 use Station0\Support\Events;
 use Station0\Support\ContentVersion;
+use Station0\Service\TemplateBlocks;
 use Station0\Support\FieldSchema;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
@@ -133,6 +134,7 @@ final class CollectionController
             'collectionLabel' => $schema['label'] ?? $this->labelFromName($name),
             'schema'          => $schema,
             'fields'          => $this->fieldOptions->resolveFields(FieldSchema::normalize($schema['fields'] ?? [])),
+            'fieldLayout'     => TemplateBlocks::arrange($schema['tabs'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), true, false),
             'item'            => null,
             ...$this->titleContext($name, null),
             'csrf'            => $this->csrfFields($request),
@@ -223,6 +225,7 @@ final class CollectionController
             'collectionLabel' => $schema['label'] ?? $this->labelFromName($name),
             'schema'          => $schema,
             'fields'          => $this->fieldOptions->resolveFields(FieldSchema::normalize($schema['fields'] ?? [])),
+            'fieldLayout'     => TemplateBlocks::arrange($schema['tabs'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), true, false),
             'item'            => $item,
             ...$this->titleContext($name, $item, $lang),
             ...$this->languageData($name, $lang),
@@ -551,6 +554,7 @@ final class CollectionController
             'collectionLabel' => $schema['label'] ?? $this->labelFromName($name),
             'schema'          => $schema,
             'fields'          => $this->fieldOptions->resolveFields(FieldSchema::normalize($schema['fields'] ?? [])),
+            'fieldLayout'     => TemplateBlocks::arrange($schema['tabs'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), true, false),
             'item'            => $item,
             'isNew'           => $isNew,
             ...$this->titleContext($name, $item, $lang),

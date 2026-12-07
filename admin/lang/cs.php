@@ -332,4 +332,12 @@ return [
     'edit_conflict_overwrite'         => 'Přepsat mou verzí',
     'edit_conflict_reload'            => 'Načíst znovu (zahodit mé změny)',
     'lang_slug_taken'                 => 'Tento slug už v tomto jazyce používá jiná stránka na stejné úrovni.',
+
+    // Page files (edit aside)
+    'page_files' => 'Soubory',
+    'page_files_empty' => 'Zatím žádné soubory.',
+    'page_files_upload' => 'Nahrát',
+    'page_files_copy' => 'Kopírovat název souboru',
+    'page_files_copied' => 'Zkopírováno',
+    'collections_card_fields' => 'Pole',
 ];

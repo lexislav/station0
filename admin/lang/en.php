@@ -347,4 +347,12 @@ return [
     'edit_conflict_overwrite'         => 'Overwrite with my version',
     'edit_conflict_reload'            => 'Reload (discard my changes)',
     'lang_slug_taken'                 => 'Another page at this level already uses this slug in this language.',
+
+    // Page files (edit aside)
+    'page_files' => 'Files',
+    'page_files_empty' => 'No files yet.',
+    'page_files_upload' => 'Upload',
+    'page_files_copy' => 'Copy file name',
+    'page_files_copied' => 'Copied',
+    'collections_card_fields' => 'Fields',
 ];

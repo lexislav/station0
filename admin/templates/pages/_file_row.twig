@@ -1,0 +1,11 @@
+{#- One row of the page files list: f = {name, url, size, image}. -#}
+{%- import '@admin/_icons.twig' as icons -%}
+<li class="page-file" data-name="{{ f.name }}">
+    <span class="page-file-thumb" aria-hidden="true">
+        {%- if f.image %}<img src="{{ f.url|thumb(64, 64, 'cover') }}" alt="" loading="lazy">
+        {%- else %}<span class="page-file-ext">{{ f.name|split('.')|last|upper|slice(0, 4) }}</span>{% endif -%}
+    </span>
+    <a class="page-file-name" href="{{ f.url }}" target="_blank" rel="noopener">{{ f.name }}</a>
+    {% if f.size is not null %}<span class="page-file-size">{{ f.size >= 1048576 ? (f.size / 1048576)|number_format(1) ~ ' MB' : (f.size / 1024)|round ~ ' kB' }}</span>{% endif %}
+    <button type="button" class="icon-btn page-file-copy" title="{{ t.page_files_copy }}" aria-label="{{ t.page_files_copy }}">{{ icons.icon('copy', 14) }}</button>
+</li>

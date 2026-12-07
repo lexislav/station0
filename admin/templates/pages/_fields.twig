@@ -132,7 +132,8 @@
                     <div class="list-item">
                         {% for subfield in field.item_fields %}
                             {% set _subShared = _sharedSub and subfield.translate is defined and subfield.translate is same as(false) %}
-                            <div class="field{% if subfield.type == 'image' %} field--img{% endif %}{% if _subShared %} field-shared{% endif %}"
+                            {% set _sw = subfield.width is defined and subfield.width is not iterable ? (subfield.width ~ '')|trim|replace({'/': '-'}) : '' %}
+                            <div class="field{% if subfield.type == 'image' %} field--img{% endif %}{% if _sw in ['1-2', '1-3', '2-3', '1-4', '3-4'] %} w-{{ _sw }}{% endif %}{% if _subShared %} field-shared{% endif %}"
                                  {% if _subShared %}inert title="{{ t.lang_shared_field }}"{% endif %}>
                                 {% if subfield.type == 'image' %}
                                     {% set _fname = attribute(item, subfield.name)|default('') %}

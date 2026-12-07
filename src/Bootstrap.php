@@ -825,6 +825,7 @@ final class Bootstrap
             $c->get(NavGroups::class),
             $c->get(Languages::class),
             $plugins->all('pageFields') === [] ? null : $c->get(PluginFields::class),
+            $c->get(MediaService::class),
         ));
 
         $container->set(UserController::class, fn ($c) => new UserController(

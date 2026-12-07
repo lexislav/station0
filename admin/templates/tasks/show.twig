@@ -2,14 +2,18 @@
 {% block title %}{{ task.label }} · {{ app.name }}{% endblock %}
 
 {% block body %}
+{% import '@admin/_icons.twig' as icons %}
+<nav class="breadcrumb" aria-label="{{ t.page_breadcrumb }}">
+    <a href="{{ app.adminPath }}/tasks">{{ t.tasks_title }}</a>
+    <span aria-hidden="true">›</span><span aria-current="page">{{ task.label }}</span>
+</nav>
 <div class="toolbar">
-    <h1>{{ task.label }} <code class="muted" style="font-size:.9rem; font-weight:normal;">{{ task.name }}</code></h1>
-    <a class="btn" href="{{ app.adminPath }}/tasks">← {{ t.tasks_title }}</a>
+    <h1>{{ task.label }} <code class="cell-code">{{ task.name }}</code></h1>
 </div>
 
 {% if task.description %}<p class="muted">{{ task.description }}</p>{% endif %}
 {% if task.on %}
-    <p class="muted" style="font-size:.85rem;">{{ t.tasks_hooks }}
+    <p class="cell-sub">{{ t.tasks_hooks }}
         {% for e in task.on %}<code>{{ e }}</code>{{ not loop.last ? ', ' }}{% endfor %}</p>
 {% endif %}
 
@@ -23,7 +27,10 @@
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 
+    <div class="form-grid">
     {% for p in params %}
+        {% set _w = p.width is defined and p.width is not iterable ? (p.width ~ '')|trim|replace({'/': '-'}) : '' %}
+        <div class="fcell{{ _w in ['1-2', '1-3', '2-3', '1-4', '3-4'] ? ' w-' ~ _w : '' }}">
         {% set v = values[p.name] is defined ? values[p.name] : (p.default ?? '') %}
         {% set err = errors[p.name] ?? null %}
         {% if p.type == 'boolean' %}
@@ -50,10 +57,12 @@
                 {% if p.help is defined %}<small class="muted">{{ p.help }}</small>{% endif %}
                 {% if err %}<small class="task-error">{{ err }}</small>{% endif %}
             </div>
+        </div>{# /.fcell #}
     {% endfor %}
+    </div>{# /.form-grid #}
 
-    <div class="toolbar" style="justify-content:flex-start;">
-        <button type="submit" class="btn primary"{{ busy ? ' disabled' }}>▶ {{ t.tasks_run }}</button>
+    <div class="form-actions">
+        <button type="submit" class="btn primary"{{ busy ? ' disabled' }}>{{ icons.icon('tasks', 14) }} {{ t.tasks_run }}</button>
         <span class="muted task-running"{{ busy ? '' : ' hidden' }}>{{ t.tasks_running }}</span>
     </div>
 </form>
@@ -65,7 +74,7 @@
         <h2>{{ t.tasks_run_heading }}</h2>
         <p>{% include '@admin/tasks/_status.twig' with { run: run, t: t } only %}</p>
         {% if run.params %}
-            <p class="muted" style="font-size:.85rem;">
+            <p class="cell-sub">
                 {% for k, v in run.params %}<code>{{ k }}={{ v is same as(true) ? 'true' : (v is same as(false) ? 'false' : v) }}</code> {% endfor %}
             </p>
         {% endif %}

@@ -1228,6 +1228,19 @@ outside the form), plugin panels in `.edit-panels`.
 name. Sidebar user block = `.sidebar-user-link`. Shared list styles:
 `.cell-code`, `.cell-sub`, `td.row-links`, `.filter-pills`, `.user-cell`,
 `.badge-lang`. Tests: `tests/Admin/ProfileAppTest.php`.
+**Phase 5:** page files card `#page-files` in the edit aside
+(`MediaService::filesForPage()` = files of the content dir minus dirs, dot
+files, `*.txt`, unknown extensions; `PageController` gets `?MediaService`,
+`pageFiles`; rows `pages/_file_row.twig`, `<template id="page-file-row-tpl">`
+for uploads via `uploadFile()`). Block icon partial `pages/_block_icon.twig`
+(picker + `.block-label-icon` in `_block_item.twig`). Tab script shared:
+`_edit_tabs.js.twig` (expects `form`). Collections: `fieldLayout` =
+`TemplateBlocks::arrange($schema['tabs'], fields, true, false)` (static,
+also behind `layout()`; `body: true` = `blocks: true`), fields partial
+`collections/_fields.twig` (`subset`), meta card `#item-fields-meta`.
+`.form-grid` = 12-col grid for plugin settings / task params; list
+sub-field `.field.w-*` = flex share (JS `widthClass()`). Tests:
+`tests/Admin/EditorExtrasAppTest.php`.
 
 ## Common gotchas
 
