@@ -338,6 +338,23 @@ final class SeoSchemaAppTest extends TestCase
         ]], $about['mainEntity']);
     }
 
+    public function testFaqAnswersAreRenderedMarkdownAsPlainText(): void
+    {
+        $app = $this->app([], function (TestSite $site) {
+            $site->write('site/content/pages/about/page.txt', "Title: About\nStatus: published\n---\n"
+                . "- type: faq\n  items:\n    - question: How?\n      answer: |\n"
+                . "        Turn off *AI training* in **Settings →\n"
+                . "        Plugins → seo** (or `ai.training: false`).\n"
+                . "\n"
+                . "        Keep \\*literal* stars and snake_case_names.\n");
+        });
+        $about = $this->graph($this->html($app, '/about'))['https://example.com/about#webpage'];
+        self::assertSame(
+            'Turn off AI training in Settings → Plugins → seo (or ai.training: false). Keep *literal* stars and snake_case_names.',
+            $about['mainEntity'][0]['acceptedAnswer']['text'],
+        );
+    }
+
     // ── Languages ────────────────────────────────────────────────────────
 
     public function testMultilingualIdsAndTranslationLinks(): void

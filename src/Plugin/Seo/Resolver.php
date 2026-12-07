@@ -689,7 +689,7 @@ final class Resolver
             }
             foreach ($block[$f['items']] as $item) {
                 $q = Text::plain(is_array($item) ? (string) ($item[$f['question']] ?? '') : '');
-                $a = Text::plain(is_array($item) ? (string) ($item[$f['answer']] ?? '') : '');
+                $a = Text::fromMarkdown(is_array($item) ? (string) ($item[$f['answer']] ?? '') : '');
                 if ($q !== '' && $a !== '') {
                     $out[] = ['question' => $q, 'answer' => $a];
                 }
