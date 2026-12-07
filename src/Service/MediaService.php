@@ -149,6 +149,40 @@ final class MediaService
     }
 
     /**
+     * The files stored next to a page's content file (the admin's file list):
+     * no sub-directories (child pages), dot files or `*.txt` (content files and
+     * their translations). Sorted by name.
+     *
+     * @return list<array{name: string, url: string, size: int, image: bool}>
+     */
+    public function filesForPage(Page $page): array
+    {
+        if (!$page->filePath) {
+            return [];
+        }
+        $dir   = dirname($page->filePath);
+        $files = [];
+        foreach (scandir($dir) ?: [] as $name) {
+            $path = $dir . '/' . $name;
+            $ext  = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+            if ($name[0] === '.' || $ext === 'txt' || !is_file($path)) {
+                continue;
+            }
+            if (!isset(self::ALLOWED_EXT[$ext]) && !isset(self::DOCUMENT_EXT[$ext])) {
+                continue;
+            }
+            $files[] = [
+                'name'  => $name,
+                'url'   => $this->urlFor($page->urlPath, $name),
+                'size'  => (int) filesize($path),
+                'image' => isset(self::ALLOWED_EXT[$ext]),
+            ];
+        }
+        usort($files, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+        return $files;
+    }
+
+    /**
      * Build the public URL for a page-local asset.
      */
     public function urlFor(string $pageUrlPath, string $filename): string

@@ -1,4 +1,5 @@
 {% extends '@admin/layout.twig' %}
+{% import '@admin/_icons.twig' as icons %}
 {% block head %}
 <style>
 .page-tree, .page-children {
@@ -6,12 +7,22 @@
     margin: 0;
     padding: 0;
 }
-.page-tree {
+.tree-card {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    padding: .4rem;
 }
+.page-tree { padding: .4rem; }
+/* Column labels, aligned with each row's .right-meta grid */
+.tree-head {
+    display: flex; align-items: center; gap: .5rem;
+    padding: .55rem .95rem .55rem 2.65rem;
+    font-size: var(--text-xs); font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+    color: var(--text-muted); background: var(--surface-sunken);
+    border-bottom: 1px solid var(--border-subtle); border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.tree-head .title { flex: 1 1 auto; }
+.tree-hint { margin: var(--s-3) 2px 0; }
 .page-children {
     margin-left: 1.4rem;
     border-left: 1px dashed var(--border);
@@ -29,10 +40,10 @@
 .page-row .drag-handle { flex: 0 0 1.6rem; }
 .page-row .title       { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: .4rem; }
 .page-row .title a     { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.page-row .right-meta {
+.page-row .right-meta, .tree-head .right-meta {
     margin-left: auto;
     display: grid;
-    grid-template-columns: 7rem 6rem 2.2rem;
+    grid-template-columns: 7rem 6rem 6rem 2.2rem;
     align-items: center;
     gap: .5rem;
     flex: 0 0 auto;
@@ -41,40 +52,38 @@
 .page-row.root { background: var(--surface-sunken); }
 .drag-handle {
     cursor: grab;
-    color: var(--border-strong);
+    color: var(--text-subtle);
     user-select: none;
-    text-align: center;
-    font-size: 1rem;
-    line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 24px; border-radius: var(--radius-sm);
 }
+.drag-handle:hover { color: var(--text); background: var(--surface-hover); }
+.page-row .tpl, .stream-record-row .tpl { font-size: .8rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drag-handle:active { cursor: grabbing; }
 .page-tree .page-row.root .drag-handle { visibility: hidden; }
-.page-tree .page-row.root .drag-handle.home-icon { visibility: visible; cursor: default; color: var(--text-subtle); font-size: 1.1rem; }
+.page-tree .page-row.root .drag-handle.home-icon { visibility: visible; cursor: default; color: var(--text-muted); background: none; }
 .page-row .title a { text-decoration: none; color: var(--text); font-weight: 500; }
 .page-row .title a:hover { text-decoration: underline; }
 .page-row .url code { font-size: .8rem; color: var(--text-muted); }
 .page-row .updated { font-size: .8rem; color: var(--text-muted); }
 .sortable-ghost { opacity: .35; }
-.sortable-drag  { background: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+.sortable-drag  { background: var(--surface); box-shadow: 0 6px 18px rgba(0,0,0,.12); }
 .row-actions { position: relative; }
 .row-actions summary {
     list-style: none;
     cursor: pointer;
-    padding: .2rem .55rem;
-    border: 1px solid var(--border-strong);
-    border-radius: 4px;
-    background: #fff;
+    width: 30px; height: 28px;
+    border-radius: var(--radius);
     color: var(--text-muted);
-    font-size: .85rem;
-    display: inline-block;
+    display: inline-flex; align-items: center; justify-content: center;
 }
 .row-actions summary::-webkit-details-marker { display: none; }
-.row-actions summary:hover { background: var(--surface-hover); }
-.row-actions[open] summary { background: var(--surface-hover); }
+.row-actions summary:hover { background: var(--surface-hover); color: var(--text); }
+.row-actions[open] summary { background: var(--surface-hover); color: var(--text); }
 .row-actions .menu {
     position: fixed;
     min-width: 160px;
-    background: #fff;
+    background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 6px;
     box-shadow: 0 4px 12px rgba(0,0,0,.08);
@@ -102,21 +111,17 @@
 /* ── Stream badges ─────────────────────────────────────────────────────── */
 .right-meta .langs { white-space: nowrap; }
 /* Multilingual sites: one more column for the translation badges. */
-.page-row .right-meta:has(.langs),
+.page-row .right-meta:has(.langs), .tree-head .right-meta:has(.langs),
 .stream-preview-row .right-meta:has(.langs),
-.stream-record-row .right-meta:has(.langs) { grid-template-columns: 7rem auto 6rem 2.2rem; }
-.badge-lang { display: inline-block; font-size: .7rem; font-weight: 600; padding: 0 .3rem; margin-left: .25rem;
-              border-radius: 3px; background: var(--accent-soft); color: var(--accent-strong); text-decoration: none; }
-.badge-lang.missing { background: transparent; color: var(--text-subtle); border: 1px dashed var(--border-strong); }
+.stream-record-row .right-meta:has(.langs) { grid-template-columns: 7rem 5rem 6rem 6rem 2.2rem; }
 .badge-stream {
     display: inline-flex; align-items: center;
-    padding: .1rem .45rem;
-    border-radius: 99px;
-    background: var(--text);
-    color: #fff;
-    font-size: .63rem;
-    font-weight: 700;
-    letter-spacing: .06em;
+    padding: .05rem .45rem;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: .7rem;
+    font-weight: 600;
     flex-shrink: 0;
 }
 .badge-count {
@@ -124,8 +129,8 @@
     min-width: 1.4rem;
     padding: .1rem .35rem;
     border-radius: 99px;
-    background: var(--text);
-    color: #fff;
+    background: var(--neutral-soft);
+    color: var(--text-muted);
     font-size: .72rem;
     font-weight: 600;
     flex-shrink: 0;
@@ -133,10 +138,10 @@
 .badge-drafts {
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 1.4rem;
-    padding: .1rem .35rem;
+    padding: .05rem .35rem;
     border-radius: 99px;
-    background: var(--text-subtle);
-    color: #fff;
+    background: var(--warn-soft);
+    color: var(--warn);
     font-size: .72rem;
     font-weight: 600;
     flex-shrink: 0;
@@ -152,24 +157,29 @@
     display: flex;
     align-items: center;
     gap: .5rem;
-    padding: .18rem .55rem;
-    font-size: .85rem;
+    padding: .1rem .55rem;
+    font-size: .8rem;
+    color: var(--text-muted);
 }
+/* A static glimpse of the newest records: quieter than the tree rows */
+.stream-preview-row .tag { font-size: .68rem; padding: 0 .4rem; opacity: .85; }
+.stream-preview-row .updated { font-size: .75rem; }
 .stream-preview-row .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stream-preview-row .title a { text-decoration: none; color: var(--text-muted); font-weight: 400; }
 .stream-preview-row .title a:hover { text-decoration: underline; color: var(--text); }
 .stream-preview-row .right-meta {
     margin-left: auto;
     display: grid;
-    grid-template-columns: 7rem 6rem 2.2rem;
+    grid-template-columns: 7rem 6rem 6rem 2.2rem;
     align-items: center;
     gap: .5rem;
     flex: 0 0 auto;
 }
 .stream-see-all {
-    display: block;
-    margin: .05rem 0 .4rem 2.6rem;
-    font-size: .82rem;
+    display: inline-block;
+    margin: .2rem 0 .5rem 2.6rem;
+    font-size: .8rem;
+    font-weight: 600;
     color: var(--accent);
     text-decoration: none;
 }
@@ -187,14 +197,14 @@
     padding: .3rem .8rem;
     border: 1px solid var(--border-strong);
     border-radius: 99px;
-    background: #fff;
+    background: var(--surface);
     cursor: pointer;
     font: inherit;
     font-size: .82rem;
     color: var(--text-muted);
 }
-.stream-selector-btn.active { background: var(--text); border-color: var(--text); color: #fff; }
-.stream-selector-btn.active .badge-count { background: rgba(255,255,255,.25); }
+.stream-selector-btn.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.stream-selector-btn.active .badge-count { background: rgba(255,255,255,.22); color: var(--on-accent); }
 .stream-selector-btn:not(.active):hover { background: var(--surface-hover); }
 
 .stream-records-view { display: none; }
@@ -207,7 +217,10 @@
 .stream-records-header strong { font-size: 1rem; }
 .stream-records-header .stream-meta { font-size: .82rem; color: var(--text-subtle); margin-left: .5rem; }
 
-.stream-records-list { list-style: none; margin: 0; padding: 0; }
+.stream-records-list {
+    list-style: none; margin: 0; padding: .4rem;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+}
 .stream-record-row {
     display: flex;
     align-items: center;
@@ -223,7 +236,7 @@
 .stream-record-row .right-meta {
     margin-left: auto;
     display: grid;
-    grid-template-columns: 7rem 6rem 2.2rem;
+    grid-template-columns: 7rem 6rem 6rem 2.2rem;
     align-items: center;
     gap: .5rem;
     flex: 0 0 auto;
@@ -242,7 +255,7 @@
     padding: .3rem .7rem;
     border: 1px solid var(--border-strong);
     border-radius: 4px;
-    background: #fff;
+    background: var(--surface);
     cursor: pointer;
     font: inherit;
     font-size: .82rem;
@@ -255,11 +268,11 @@
 /* ── Menu groups ───────────────────────────────────────────────────────── */
 .badge-group {
     display: inline-flex; align-items: center;
-    padding: .1rem .45rem;
-    border-radius: 99px;
-    border: 1px solid var(--border-strong);
+    padding: .05rem .45rem;
+    border-radius: var(--radius-sm);
+    background: var(--neutral-soft);
     color: var(--text-muted);
-    font-size: .68rem;
+    font-size: .7rem;
     font-weight: 600;
     text-decoration: none;
     flex-shrink: 0;
@@ -277,7 +290,9 @@ a.badge-group:hover { background: var(--surface-hover); }
     .stream-preview-row .right-meta:has(.langs), .stream-record-row .right-meta:has(.langs) {
         margin-left: 2.1rem; grid-template-columns: repeat(4, auto); justify-content: start;
     }
-    .page-row .updated, .stream-preview-row .updated, .stream-record-row .updated { display: none; }
+    .page-row .updated, .stream-preview-row .updated, .stream-record-row .updated,
+    .page-row .tpl, .stream-preview-row .tpl, .stream-record-row .tpl { display: none; }
+    .tree-head { display: none; }
 }
 </style>
 {% endblock %}
@@ -292,11 +307,11 @@ a.badge-group:hover { background: var(--surface-hover); }
     {% if currentView == 'group' %}
         <h1 id="view-title">{{ group.label }}</h1>
         {% if tree|length == 1 and streams is empty %}
-            <a class="btn primary" href="{{ app.adminPath }}/pages/new?parent={{ tree[0].page.urlPath|url_encode }}">{{ t.pages_new }}</a>
+            <a class="btn primary" href="{{ app.adminPath }}/pages/new?parent={{ tree[0].page.urlPath|url_encode }}">{{ icons.icon('plus', 16) }} {{ t.pages_new }}</a>
         {% endif %}
     {% else %}
         <h1 id="view-title">{{ t.pages_title }}</h1>
-        {% if currentView != 'streams' %}<a class="btn primary" href="{{ app.adminPath }}/pages/new">{{ t.pages_new }}</a>{% endif %}
+        {% if currentView != 'streams' %}<a class="btn primary" href="{{ app.adminPath }}/pages/new">{{ icons.icon('plus', 16) }} {{ t.pages_new }}</a>{% endif %}
     {% endif %}
     {% if (languages ?? [])|length > 1 %}
         {# Translation filter (client-side): pages missing a language, with their ancestors as context. #}
@@ -315,6 +330,7 @@ a.badge-group:hover { background: var(--surface-hover); }
    a recursive .page-children list so they don't bloat the tree.
 ────────────────────────────────────────────────────────────────────────────── #}
 {% macro node(item, csrf, adminPath, badges) %}
+    {% import '@admin/_icons.twig' as icons %}
     {% set p        = item.page %}
     {% set isRoot   = p.urlPath == '/' %}
     {% set isStream = item.isStream ?? false %}
@@ -326,9 +342,9 @@ a.badge-group:hover { background: var(--surface-hover); }
 
         <div class="page-row {% if isRoot %}root{% endif %}">
             {% if isRoot %}
-                <span class="drag-handle home-icon" aria-hidden="true">⌂</span>
+                <span class="drag-handle home-icon" aria-hidden="true">{{ icons.icon('home', 16) }}</span>
             {% else %}
-                <span class="drag-handle" aria-hidden="true">⋮⋮</span>
+                <span class="drag-handle" aria-hidden="true" title="{{ t.pages_drag }}">{{ icons.icon('grip', 16) }}</span>
             {% endif %}
 
             <span class="title">
@@ -340,10 +356,9 @@ a.badge-group:hover { background: var(--surface-hover); }
                 {% endif %}
                 {% include '@admin/_plugin_badges.twig' with {entity: p} %}
                 {% if isStream %}
-                    <span class="badge-stream">STREAM</span>
-                    <span class="badge-count">{{ item.children|length }}</span>
+                    <span class="badge-stream">{{ t.pages_badge_stream }} · {{ item.children|length }}</span>
                     {% if (item.draftCount ?? 0) > 0 %}
-                        <span class="badge-drafts">{{ item.draftCount }}</span>
+                        <span class="badge-drafts" title="{{ t.pages_badge_drafts_title }}">{{ item.draftCount }}</span>
                     {% endif %}
                 {% endif %}
             </span>
@@ -353,10 +368,11 @@ a.badge-group:hover { background: var(--surface-hover); }
                     {% include '@admin/_visibility_status.twig' with {entry: p} only %}
                 </span>
                 {% if (languages ?? [])|length > 1 %}<span class="langs">{% include '@admin/_language_badges.twig' with {entry: p, languages: languages, app: app, t: t} only %}</span>{% endif %}
-                <span class="updated">{{ p.updated ? p.updated|slice(0, 10) : '' }}</span>
+                <span class="tpl">{{ p.template }}</span>
+                <span class="updated">{{ p.updated matches '/^\\d{4}-\\d{2}-\\d{2}/' ? p.updated|date('j. n. Y') : p.updated }}</span>
                 <span class="actions">
                     <details class="row-actions">
-                        <summary>⋯</summary>
+                        <summary aria-label="{{ t.pages_actions }}" title="{{ t.pages_actions }}">{{ icons.icon('more', 18) }}</summary>
                         <div class="menu">
                             <a href="{{ p.urlPath }}" target="_blank" rel="noopener">{{ t.pages_view }}</a>
                             <a href="{{ adminPath }}/pages/new?parent={{ p.urlPath|url_encode }}">{{ t.pages_add_child }}</a>
@@ -391,14 +407,15 @@ a.badge-group:hover { background: var(--surface-hover); }
                                 {% include '@admin/_visibility_status.twig' with {entry: cp} only %}
                             </span>
                             {% if (languages ?? [])|length > 1 %}<span class="langs">{% include '@admin/_language_badges.twig' with {entry: cp, languages: languages, app: app, t: t} only %}</span>{% endif %}
-                            <span class="updated">{{ cp.updated ? cp.updated|slice(0, 10) : '' }}</span>
+                            <span class="tpl"></span>
+                            <span class="updated">{{ cp.updated matches '/^\\d{4}-\\d{2}-\\d{2}/' ? cp.updated|date('j. n. Y') : cp.updated }}</span>
                             <span></span>{# keeps right-meta grid aligned #}
                         </span>
                     </li>
                 {% endfor %}
             </ul>
             <a class="stream-see-all" href="{{ app.adminPath }}/pages?view=streams" data-stream="{{ p.urlPath }}">
-                {{ t.pages_all_records|replace({'%count%': item.children|length}) }}
+                {{ t.pages_manage_stream|replace({'%title%': p.title, '%count%': item.children|length}) }} →
             </a>
             {% endif %}
 
@@ -425,11 +442,24 @@ a.badge-group:hover { background: var(--surface-hover); }
         <p class="empty">{{ t.pages_empty }} <a href="{{ app.adminPath }}/pages/new">{{ t.pages_empty_create }}</a></p>
     {% endif %}
     {% if tree is not empty %}
+    <div class="tree-card">
+    <div class="tree-head" aria-hidden="true">
+        <span class="title">{{ t.pages_col_page }}</span>
+        <span class="right-meta">
+            <span>{{ t.pages_col_status }}</span>
+            {% if (languages ?? [])|length > 1 %}<span class="langs">{{ t.pages_col_languages }}</span>{% endif %}
+            <span>{{ t.pages_col_template }}</span>
+            <span>{{ t.pages_col_updated }}</span>
+            <span></span>
+        </span>
+    </div>
     <ul class="page-tree" data-parent="/">
         {% for item in tree %}
             {{ _self.node(item, csrf, app.adminPath, pageGroups) }}
         {% endfor %}
     </ul>
+    </div>
+    {% if not isGroup %}<p class="hint tree-hint">{{ t.pages_tree_hint }}</p>{% endif %}
     {% endif %}
 </div>
 
@@ -474,7 +504,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                         <strong>{{ sp.title }}</strong>
                         <span class="stream-meta">{{ sp.urlPath }}</span>
                     </div>
-                    <a class="btn primary" href="{{ app.adminPath }}/pages/new?parent={{ sp.urlPath|url_encode }}">{{ t.streams_new_record }}</a>
+                    <a class="btn primary" href="{{ app.adminPath }}/pages/new?parent={{ sp.urlPath|url_encode }}">{{ icons.icon('plus', 16) }} {{ t.streams_new_record }}</a>
                 </div>
 
                 <ul class="stream-records-list" data-parent="{{ sp.urlPath }}">
@@ -483,7 +513,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                         {% set cEdit   = cp.urlPath|trim('/') %}
                         <li data-slug="{{ cp.slug }}" data-url="{{ cp.urlPath }}">
                             <div class="stream-record-row">
-                                <span class="drag-handle" aria-hidden="true">⋮⋮</span>
+                                <span class="drag-handle" aria-hidden="true" title="{{ t.pages_drag }}">{{ icons.icon('grip', 16) }}</span>
                                 <span class="title">
                                     <a href="{{ app.adminPath }}/pages/{{ cEdit }}/edit">{{ cp.title }}</a>
                                     {% include '@admin/_plugin_badges.twig' with {entity: cp} %}
@@ -493,10 +523,11 @@ a.badge-group:hover { background: var(--surface-hover); }
                                         {% include '@admin/_visibility_status.twig' with {entry: cp} only %}
                                     </span>
                                     {% if (languages ?? [])|length > 1 %}<span class="langs">{% include '@admin/_language_badges.twig' with {entry: cp, languages: languages, app: app, t: t} only %}</span>{% endif %}
-                                    <span class="updated">{{ cp.updated ? cp.updated|slice(0, 10) : '' }}</span>
+                                    <span class="tpl">{{ cp.template }}</span>
+                                    <span class="updated">{{ cp.updated matches '/^\\d{4}-\\d{2}-\\d{2}/' ? cp.updated|date('j. n. Y') : cp.updated }}</span>
                                     <span class="actions">
                                         <details class="row-actions">
-                                            <summary>⋯</summary>
+                                            <summary aria-label="{{ t.pages_actions }}" title="{{ t.pages_actions }}">{{ icons.icon('more', 18) }}</summary>
                                             <div class="menu">
                                                 <a href="{{ cp.urlPath }}" target="_blank" rel="noopener">{{ t.pages_view }}</a>
                                                 <a href="{{ app.adminPath }}/pages/{{ cEdit }}/edit">{{ t.pages_edit }}</a>
@@ -538,7 +569,7 @@ a.badge-group:hover { background: var(--surface-hover); }
 
 {% if (languages ?? [])|length > 1 %}
 <style>
-#lang-filter { margin-left: auto; padding: .4rem .6rem; border: 1px solid var(--border, var(--border)); border-radius: var(--radius, 6px); font: inherit; font-size: .9rem; background: #fff; }
+#lang-filter { margin-left: auto; padding: .4rem .6rem; border: 1px solid var(--border, var(--border)); border-radius: var(--radius, 6px); font: inherit; font-size: .9rem; background: var(--surface); color: var(--text); }
 .lang-filter-hidden { display: none !important; }
 .lang-filter-context > .page-row, .lang-filter-context > .stream-record-row { opacity: .45; }
 </style>

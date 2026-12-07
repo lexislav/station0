@@ -16,6 +16,7 @@ use Station0\Service\FileCache;
 use Station0\Service\Languages;
 use Station0\Service\NavGroups;
 use Station0\Service\Page;
+use Station0\Service\MediaService;
 use Station0\Service\PageFields;
 use Station0\Service\PageRenderer;
 use Station0\Service\TemplateBlocks;
@@ -46,6 +47,7 @@ final class PageController
         private readonly ?NavGroups $groups = null,
         private readonly ?Languages $languages = null,
         private readonly ?PluginFields $pluginFields = null,
+        private readonly ?MediaService $media = null,
     ) {}
 
     // ─── Languages ───
@@ -564,6 +566,7 @@ final class PageController
             // Optimistic locking: the version of the file this form edits.
             'baseVersion'        => ContentVersion::of($this->versionedFile($page, $lang)),
             'reloadUrl'          => $this->adminPath . '/pages/' . $editKey . '/edit' . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
+            'pageFiles'          => $this->media?->filesForPage($page) ?? [],
             ...$extra,
         ]);
     }
@@ -874,6 +877,7 @@ final class PageController
             'sharedBlocks'  => $sharedBlocks,
             'builder'       => $this->templateBlocks->builderEnabled($page->template),
             'pageFields'    => $this->fieldOptions->resolveFields($fields),
+            'fieldLayout'   => $this->templateBlocks->layout($page->template),
             'fieldValues'   => $this->pageFields->values($page, $fields),
             'pluginFieldSections' => $this->pluginFieldSections($page, $lang !== null),
         ];

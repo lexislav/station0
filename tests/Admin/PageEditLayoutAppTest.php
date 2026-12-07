@@ -88,4 +88,111 @@ final class PageEditLayoutAppTest extends TestCase
         self::assertMatchesRegularExpression('#data-type="plain">\s*<span class="block-type-icon" aria-hidden="true"><svg class="icon"#', $menu, 'no icon: a generic one');
         self::assertStringContainsString('aria-controls="block-add-menu"', $html);
     }
+
+    // ── Manifest layout: tabs, section: meta, width, info ────────────────
+
+    private const MANIFEST = <<<YAML
+        tabs:
+          content: { label: Story, blocks: true }
+          specs: { label: Specs, fields: [weight] }
+        fields:
+          howto: { type: info, label: How to, text: "Prices go **right**." }
+          subtitle: { type: text, label: Subtitle, width: 2/3 }
+          badge: { type: text, label: Badge, width: 1/3 }
+          weight: { type: number, label: Weight, width: 1/2 }
+          price: { type: number, label: Price, section: meta }
+          odd: { type: text, label: Odd, width: 5/7 }
+        YAML;
+
+    private function manifestHtml(): string
+    {
+        return $this->html('/admin/pages/about/edit', prepare: function (TestSite $site) {
+            $site->write('site/templates/page.blocks.yaml', self::MANIFEST);
+        });
+    }
+
+    public function testManifestTabsHoldTheirFieldsAndTheBuilder(): void
+    {
+        $html = $this->manifestHtml();
+
+        self::assertMatchesRegularExpression('#id="tab-content" data-tab="content"[^>]*\s+aria-selected="true">Story</button>#', $html);
+        self::assertMatchesRegularExpression('#id="tab-specs" data-tab="specs"[^>]*\s+aria-selected="false" tabindex="-1">Specs</button>#', $html);
+
+        $story = self::part($html, 'id="tabpanel-content"', '</section>');
+        self::assertStringContainsString('data-field="subtitle"', $story);
+        self::assertStringContainsString('id="block-list"', $story, 'the builder sits on the tab with blocks: true');
+        self::assertStringNotContainsString('data-field="weight"', $story);
+
+        $specs = self::part($html, 'id="tabpanel-specs"', '</section>');
+        self::assertStringContainsString('data-field="weight"', $specs);
+        self::assertStringNotContainsString('id="block-list"', $specs);
+
+        $aside = self::part($html, '<aside class="edit-aside"', '</aside>');
+        self::assertStringContainsString('id="page-fields-meta"', $aside);
+        self::assertStringContainsString('data-field="price"', $aside);
+    }
+
+    public function testFieldWidthsAndInfoFields(): void
+    {
+        $html = $this->manifestHtml();
+
+        self::assertMatchesRegularExpression('#<div class="fcell w-2-3">\s*<div class="field">\s*<label>Subtitle</label>#', $html);
+        self::assertMatchesRegularExpression('#<div class="fcell w-1-3">\s*<div class="field">\s*<label>Badge</label>#', $html);
+        self::assertMatchesRegularExpression('#<div class="fcell">\s*<div class="field">\s*<label>Odd</label>#', $html, 'an unknown width is full width');
+        self::assertMatchesRegularExpression('#<div class="field-info">\s*<strong class="field-info-title">How to</strong>\s*<p>Prices go <strong>right</strong>.</p>#', $html);
+        self::assertStringNotContainsString('data-field="howto"', $html, 'an info field has no input');
+    }
+
+    public function testCollectionItemFormUsesTheEditorLayout(): void
+    {
+        $html = $this->html('/admin/collections/products/chair/edit');
+
+        $head = self::part($html, '<header class="edit-head">', '</header>');
+        self::assertStringContainsString('<a href="/admin/collections/products">', $head, 'breadcrumb leads to the items');
+        self::assertStringContainsString('id="save-btn"', $head);
+
+        $main = self::part($html, '<div class="edit-main">', '<aside class="edit-aside"');
+        self::assertStringContainsString('id="f-title"', $main);
+        self::assertStringContainsString('id="f-body"', $main);
+
+        $aside = self::part($html, '<aside class="edit-aside"', '</aside>');
+        self::assertStringContainsString('id="visibility"', $aside);
+        self::assertStringContainsString('id="f-slug"', $aside);
+        self::assertStringContainsString('form="delete-item-form"', $aside);
+        self::assertStringContainsString('id="delete-item-form" hidden' . "\n" . '      action="/admin/collections/products/chair/delete"', $html, 'delete form sits outside the edit form');
+
+        self::assertStringNotContainsString('delete-item-form', $this->html('/admin/collections/products/new'), 'nothing to delete yet');
+    }
+
+    public function testStructureTreeHasColumnHeadings(): void
+    {
+        $html = $this->html('/admin/pages');
+        $head = self::part($html, '<div class="tree-head" aria-hidden="true">', '</div>');
+        self::assertStringContainsString('Template', $head);
+        self::assertStringContainsString('<svg class="icon"', self::part($html, '<a class="btn primary" href="/admin/pages/new">', '</a>'), 'plus icon on the primary button');
+    }
+
+    public function testCollectionFormGridAndInfoFieldNotStored(): void
+    {
+        $app = $this->boot([], prepare: function (TestSite $site) {
+            $site->write('site/content/collections/products/_collection.yaml', <<<YAML
+                label: Products
+                fields:
+                  howto: { type: info, text: "Use *net* prices." }
+                  sku: { type: text, label: SKU, width: 1/2 }
+                YAML);
+        });
+        $form = '/admin/collections/products/chair/edit';
+        $html = (string) $this->get($app, $form)->getBody();
+        self::assertStringContainsString('<div class="block-fields collection-fields">', $html);
+        self::assertMatchesRegularExpression('#<div class="fcell w-1-2">\s*<div class="field">\s*<label for="f-sku">SKU</label>#', $html);
+        self::assertMatchesRegularExpression('#<div class="field-info">\s*<p>Use <em>net</em> prices.</p>#', $html);
+
+        $res = $this->post($app, '/admin/collections/products/chair/update',
+            ['title' => 'Chair', 'slug' => 'chair', 'sku' => 'C-1', 'howto' => 'posted anyway'], $form);
+        self::assertSame(302, $res->getStatusCode());
+        $stored = (string) file_get_contents($this->site->dir . '/site/content/collections/products/chair/item.txt');
+        self::assertStringContainsString('Sku: C-1', $stored);
+        self::assertStringNotContainsStringIgnoringCase('howto', $stored);
+    }
 }

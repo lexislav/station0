@@ -69,6 +69,7 @@ use Station0\Service\TaskLauncher;
 use Station0\Service\TaskRegistry;
 use Station0\Service\TemplateBlocks;
 use Station0\Service\ThumbService;
+use Station0\Service\UserPrefs;
 use Station0\Service\UserRepository;
 use Station0\Service\VisibilityHorizon;
 use Station0\Service\Visitor;
@@ -442,6 +443,20 @@ final class Bootstrap
                 fn (): array => ($c->get('admin.user'))()
             ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                // The signed-in user's admin colour scheme for <html data-theme>:
+                // 'dark' / 'light', '' = follow the system (also when nobody is
+                // signed in — sign-in and setup pages).
+                'admin_theme',
+                function () use ($c): string {
+                    $id = (int) (($c->get('admin.user'))()['id'] ?? 0);
+                    if ($id <= 0) {
+                        return '';
+                    }
+                    $theme = $c->get(UserPrefs::class)->theme($id);
+                    return $theme === UserPrefs::THEME_SYSTEM ? '' : $theme;
+                }
+            ));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'nav_groups',
                 function () use ($c, $config) {
                     // Menu tabs the current user may see (collections + page subtrees).
@@ -627,8 +642,10 @@ final class Bootstrap
         $container->set(UserRepository::class, fn ($c) => new UserRepository(
             $c->get(Auth::class),
             $c->get(PDO::class),
-            $roles
+            $roles,
+            $c->get(UserPrefs::class),
         ));
+        $container->set(UserPrefs::class, fn ($c) => new UserPrefs($c->get(PDO::class)));
 
         $container->set(MailerService::class, fn () => new MailerService($config['mail']));
 
@@ -759,6 +776,16 @@ final class Bootstrap
             ];
         });
 
+        $container->set(\Station0\Controller\Admin\ProfileController::class, fn ($c) => new \Station0\Controller\Admin\ProfileController(
+            $c->get(UserRepository::class),
+            $c->get(Twig::class),
+            $c->get(Guard::class),
+            $c->get(RateLimiter::class),
+            $c->get('admin.user'),
+            $config['adminPath'],
+            $c->get(UserPrefs::class),
+        ));
+
         $container->set(DashboardController::class, fn ($c) => new DashboardController(
             $c->get(Auth::class),
             $c->get(Twig::class),
@@ -816,6 +843,7 @@ final class Bootstrap
             $c->get(NavGroups::class),
             $c->get(Languages::class),
             $plugins->all('pageFields') === [] ? null : $c->get(PluginFields::class),
+            $c->get(MediaService::class),
         ));
 
         $container->set(UserController::class, fn ($c) => new UserController(
@@ -1056,6 +1084,11 @@ final class Bootstrap
                 $authed->get('/tasks/{name}', [TaskController::class, 'show'])->setName('admin.tasks.show');
                 $authed->post('/tasks/{name}/run', [TaskController::class, 'run'])->setName('admin.tasks.run');
                 $authed->get('/tasks/{name}/runs/{id}', [TaskController::class, 'runStatus'])->setName('admin.tasks.run-status');
+
+                // The signed-in user's own account (any admin role).
+                $authed->get('/profile', [\Station0\Controller\Admin\ProfileController::class, 'show'])->setName('admin.profile');
+                $authed->post('/profile/password', [\Station0\Controller\Admin\ProfileController::class, 'updatePassword'])->setName('admin.profile.password');
+                $authed->post('/profile/appearance', [\Station0\Controller\Admin\ProfileController::class, 'updateAppearance'])->setName('admin.profile.appearance');
 
                 $authed->group('/users', function ($admin) {
                     $admin->get('', [UserController::class, 'index'])->setName('admin.users.index');

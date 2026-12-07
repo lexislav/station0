@@ -25,6 +25,9 @@ final class PageFieldsTest extends TestCase
 
         $this->fx->addTemplate('product', <<<YAML
             fields:
+              howto:
+                type: info
+                text: Fill in the **price**.
               subtitle:
                 type: text
                 default: Hello
@@ -159,5 +162,15 @@ final class PageFieldsTest extends TestCase
         self::assertSame(99, $values['price']);
         self::assertFalse($values['featured']);
         self::assertSame([['photo' => 'g.jpg', 'title' => 'Grip']], $values['features']);
+    }
+
+    public function testInfoFieldsAreNeverValuesNorStored(): void
+    {
+        self::assertArrayNotHasKey('howto', $this->make()->values($this->page(saved: false)));
+
+        $page = $this->page();
+        $this->make()->apply($page, ['howto' => 'posted anyway', 'subtitle' => 'x']);
+        self::assertArrayNotHasKey('howto', $page->extra);
+        self::assertSame('x', $page->extra['subtitle']);
     }
 }

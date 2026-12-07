@@ -2,6 +2,7 @@
 {% import '@admin/_icons.twig' as icons %}
 {% block head %}
 <link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css">
+<link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/theme/toastui-editor-dark.min.css">
 {% endblock %}
 
 {% block body %}
@@ -81,26 +82,32 @@
             {% endif %}
         </div>
 
+        {# Tabs: the template's content tabs (TemplateBlocks::layout()), then SEO & sharing #}
+        {% set layout = fieldLayout ?? {tabs: [{id: 'content', label: null, fields: pageFields|map(f => f.name), blocks: builder ?? true}], meta: [], seo: []} %}
         <div class="edit-tabs" role="tablist" aria-label="{{ t.page_tabs }}">
-            <button type="button" role="tab" class="edit-tab" id="tab-content" data-tab="content" aria-controls="tabpanel-content" aria-selected="true">{{ t.page_tab_content }}</button>
+            {% for tab in layout.tabs %}
+                <button type="button" role="tab" class="edit-tab" id="tab-{{ tab.id }}" data-tab="{{ tab.id }}" aria-controls="tabpanel-{{ tab.id }}"
+                        aria-selected="{{ loop.first ? 'true' : 'false' }}"{% if not loop.first %} tabindex="-1"{% endif %}>{{ tab.label ?? t.page_tab_content }}</button>
+            {% endfor %}
             <button type="button" role="tab" class="edit-tab" id="tab-seo" data-tab="seo" aria-controls="tabpanel-seo" aria-selected="false" tabindex="-1">{{ t.page_tab_seo }}</button>
         </div>
 
-        {# ── Tab: content — page fields + builder ── #}
-        <section class="edit-tabpanel" id="tabpanel-content" data-tab-panel="content" role="tabpanel" aria-labelledby="tab-content">
+        {% for tab in layout.tabs %}
+        {% set tabFields = pageFields|filter(f => f.name in tab.fields) %}
+        <section class="edit-tabpanel" id="tabpanel-{{ tab.id }}" data-tab-panel="{{ tab.id }}" role="tabpanel" aria-labelledby="tab-{{ tab.id }}"{% if not loop.first %} hidden{% endif %}>
             {# Page fields – declared by the template's manifest (`fields:`) #}
-            {% if pageFields is not empty %}
-            <fieldset class="page-fields" id="page-fields">
-                <legend>{{ t.page_fields }}</legend>
+            {% if tabFields is not empty %}
+            <fieldset class="page-fields template-fields{{ tab.blocks ? '' : ' is-plain' }}"{% if loop.first %} id="page-fields"{% endif %}>
+                {% if tab.blocks %}<legend>{{ t.page_fields }}</legend>{% endif %}
                 <div class="block-fields">
-                    {% include '@admin/pages/_fields.twig' with {fields: pageFields, values: fieldValues} %}
+                    {% include '@admin/pages/_fields.twig' with {fields: tabFields, values: fieldValues} %}
                 </div>
             </fieldset>
             {% endif %}
 
             {# Page builder – ordered list of content blocks
                (off when the template's manifest says `blocks: false`) #}
-            {% if builder ?? true %}
+            {% if tab.blocks %}
             <div class="page-builder">
                 <div id="block-list">
                     {% for i, block in blocks %}
@@ -115,9 +122,7 @@
                         {% for bt in blockTypes %}
                             <button type="button" class="block-type-btn" data-type="{{ bt.type }}">
                                 <span class="block-type-icon" aria-hidden="true">
-                                    {%- if bt.icon starts with '<svg' %}{{ bt.icon|raw }}
-                                    {%- elseif bt.icon %}<span class="block-type-icon-text">{{ bt.icon }}</span>
-                                    {%- else %}{{ icons.icon(bt.type == 'text' ? 'text' : 'block', 18) }}{% endif -%}
+                                    {%- include '@admin/pages/_block_icon.twig' with {type: bt.type, icon: bt.icon, size: 18} only -%}
                                 </span>
                                 <span class="block-type-label">{{ bt.label }}</span>
                             </button>
@@ -130,15 +135,19 @@
             <textarea name="body" id="body-field" hidden></textarea>
 
             {# Block templates for JS cloning (server-rendered, one per type) #}
+        {% if mode == 'edit' and not editLang %}
+        <template id="page-file-row-tpl">{% include '@admin/pages/_file_row.twig' with {f: {name: '', url: '', size: null, image: false}} %}</template>
+        {% endif %}
             {% for bt in blockTypes %}
             <template id="block-tpl-{{ bt.type }}">
                 {% include '@admin/pages/_block_item.twig' with {block: {type: bt.type}, id: '__ID__'} %}
             </template>
             {% endfor %}
-            {% elseif pageFields is empty %}
+            {% elseif tabFields is empty %}
                 <p class="empty">{{ t.page_no_content_fields }}</p>
             {% endif %}{# /builder #}
         </section>
+        {% endfor %}
 
         {# ── Tab: SEO & sharing — meta title + plugin field sections ── #}
         <section class="edit-tabpanel" id="tabpanel-seo" data-tab-panel="seo" role="tabpanel" aria-labelledby="tab-seo" hidden>
@@ -148,6 +157,16 @@
                     <input type="text" name="metatitle" id="page-metatitle" value="{{ page.metatitle }}" placeholder="{{ page.title }}">
                 </div>
             </fieldset>
+
+            {# Template fields with `tab: seo` #}
+            {% set seoFields = pageFields|filter(f => f.name in layout.seo) %}
+            {% if seoFields is not empty %}
+            <fieldset class="page-fields template-fields is-plain">
+                <div class="block-fields">
+                    {% include '@admin/pages/_fields.twig' with {fields: seoFields, values: fieldValues} %}
+                </div>
+            </fieldset>
+            {% endif %}
 
             {# Plugin fields – sections declared by plugins (Registrar::pageFields) #}
             {% for section in pluginSections %}
@@ -217,6 +236,34 @@
                 <input type="text" name="slug" value="{{ page.translatedSlug }}" placeholder="{{ page.slug }}">
                 <small class="muted">{{ t.lang_slug_hint|format(page.slug) }}</small>
             </div>
+        </fieldset>
+        {% endif %}
+
+        {# Template fields with `section: meta` #}
+        {% set metaFields = pageFields|filter(f => f.name in layout.meta) %}
+        {% if metaFields is not empty %}
+        <fieldset class="page-fields template-fields edit-card" id="page-fields-meta">
+            <legend>{{ t.page_fields }}</legend>
+            <div class="block-fields">
+                {% include '@admin/pages/_fields.twig' with {fields: metaFields, values: fieldValues} %}
+            </div>
+        </fieldset>
+        {% endif %}
+
+        {# Files stored next to the page (MediaService::filesForPage()) #}
+        {% if mode == 'edit' and not editLang %}
+        <fieldset class="edit-card page-files" id="page-files">
+            <legend>{{ t.page_files }} <span class="page-files-count">{{ pageFiles|length ?: '' }}</span></legend>
+            <ul class="page-files-list" id="page-files-list">
+                {% for f in pageFiles %}
+                    {% include '@admin/pages/_file_row.twig' with {f: f} %}
+                {% endfor %}
+            </ul>
+            <p class="page-files-empty muted"{% if pageFiles is not empty %} hidden{% endif %}>{{ t.page_files_empty }}</p>
+            <label class="btn btn-sm page-files-upload">
+                {{ icons.icon('plus', 14) }} {{ t.page_files_upload }}
+                <input type="file" id="page-files-input" hidden multiple>
+            </label>
         </fieldset>
         {% endif %}
 
@@ -306,6 +353,19 @@ const i18n = {{ {
 
     // ── ToastUI ────────────────────────────────────────────────────────────
 
+    // ToastUI has its own dark theme (class toastui-editor-dark): follow the
+    // admin scheme — the stored choice, else the system setting, live.
+    const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const editorDark = () => {
+        const chosen = document.documentElement.dataset.theme;
+        return chosen ? chosen === 'dark' : darkQuery.matches;
+    };
+    const syncEditorTheme = () => {
+        document.querySelectorAll('.toastui-editor-defaultUI')
+            .forEach(el => el.classList.toggle('toastui-editor-dark', editorDark()));
+    };
+    darkQuery.addEventListener?.('change', syncEditorTheme);
+
     function initTextEditor(blockEl) {
         const editorDiv = blockEl.querySelector('.block-editor');
         const textarea  = blockEl.querySelector('[data-field="body"]');
@@ -317,6 +377,7 @@ const i18n = {{ {
             height: '280px',
             initialEditType: 'wysiwyg',
             previewStyle: 'tab',
+            theme: editorDark() ? 'dark' : 'light',
             usageStatistics: false,
             autofocus: false,   // keep the focus (and the scroll position) on the title
             initialValue: textarea.value,
@@ -469,13 +530,19 @@ const i18n = {{ {
         return html;
     }
 
+    // `width: 1/2` … on a list sub-field → .w-1-2 (same rule as _fields.twig)
+    function widthClass(sf) {
+        const w = String(sf.width ?? '').trim().replace('/', '-');
+        return ['1-2', '1-3', '2-3', '1-4', '3-4'].includes(w) ? ' w-' + w : '';
+    }
+
     function createListItem(itemFields) {
         const div = document.createElement('div');
         div.className = 'list-item';
         let html = '';
         (itemFields || []).forEach(sf => {
             if (sf.type === 'image') {
-                html += `<div class="field field--img">`
+                html += `<div class="field field--img${widthClass(sf)}">`
                       + `<div class="img-thumb-upload">`
                       + `<input type="hidden" data-subfield="${sf.name}" value="">`
                       + `<label class="img-thumb-wrap" title="Click to upload image">`
@@ -484,7 +551,7 @@ const i18n = {{ {
                       + `<input type="file" class="upload-file-input" hidden accept="image/*,.svg">`
                       + `</div></div>`;
             } else if (sf.type === 'file') {
-                html += `<div class="field">`
+                html += `<div class="field${widthClass(sf)}">`
                       + `<label>${sf.label}</label>`
                       + `<div class="file-upload-widget" data-field="${sf.name}">`
                       + `<div class="input-with-btn">`
@@ -497,10 +564,10 @@ const i18n = {{ {
                       + `<p class="file-upload-name" style="margin:.35rem 0 0;font-size:.82rem;color:var(--text-muted);display:none;"></p>`
                       + `</div></div>`;
             } else if (sf.type === 'select') {
-                html += `<div class="field"><label>${escHtml(sf.label ?? sf.name)}</label>`
+                html += `<div class="field${widthClass(sf)}"><label>${escHtml(sf.label ?? sf.name)}</label>`
                       + `<select data-subfield="${escHtml(sf.name)}">${selectOptionsHtml(sf)}</select></div>`;
             } else {
-                html += `<div class="field"><label>${sf.label}</label>`
+                html += `<div class="field${widthClass(sf)}"><label>${sf.label}</label>`
                       + `<input type="text" data-subfield="${sf.name}" value=""></div>`;
             }
         });
@@ -555,6 +622,50 @@ const i18n = {{ {
             xhr.send(fd);
         });
     }
+
+    // ── Page files (right column) ─────────────────────────────────────────
+    (function () {
+        const list  = document.getElementById('page-files-list');
+        const input = document.getElementById('page-files-input');
+        if (!list || !input) return;
+        const card  = document.getElementById('page-files');
+        const empty = card.querySelector('.page-files-empty');
+        const count = card.querySelector('.page-files-count');
+        const tpl   = document.getElementById('page-file-row-tpl');
+
+        input.addEventListener('change', async () => {
+            for (const file of Array.from(input.files)) {
+                const res = await uploadFile(file);
+                if (!res) continue;
+                const row = tpl.content.firstElementChild.cloneNode(true);
+                row.dataset.name = res.filename;
+                row.querySelector('.page-file-name').textContent = res.filename;
+                row.querySelector('.page-file-name').href = res.url;
+                const thumb = row.querySelector('.page-file-thumb');
+                if (/\.(jpe?g|png|gif|webp|svg)$/i.test(res.filename)) {
+                    thumb.innerHTML = '';
+                    const img = document.createElement('img');
+                    img.src = res.thumb || res.url; img.alt = ''; img.loading = 'lazy';
+                    thumb.appendChild(img);
+                }
+                list.appendChild(row);
+            }
+            input.value = '';
+            empty.hidden = list.children.length > 0;
+            count.textContent = list.children.length || '';
+        });
+
+        // Copy a file name (what fields and Markdown store)
+        list.addEventListener('click', async e => {
+            const btn = e.target.closest('.page-file-copy');
+            if (!btn) return;
+            const name = btn.closest('.page-file').dataset.name;
+            try { await navigator.clipboard.writeText(name); } catch { window.prompt('', name); return; }
+            btn.classList.add('copied');
+            btn.title = {{ t.page_files_copied|json_encode|raw }};
+            setTimeout(() => { btn.classList.remove('copied'); btn.title = {{ t.page_files_copy|json_encode|raw }}; }, 1500);
+        });
+    })();
 
     // ── Gallery multi-upload ───────────────────────────────────────────────
 
@@ -1016,39 +1127,7 @@ const i18n = {{ {
         stuck();
     }
 
-    // ── Tabs (content / SEO & sharing) ─────────────────────────────────────
-    // Panels are [data-tab-panel] (the plugin panels outside the form too);
-    // the open tab is kept in the URL hash (#tab-seo) so a reload keeps it.
-    const tabs = Array.from(document.querySelectorAll('.edit-tab'));
-    function showTab(name, focus) {
-        if (!tabs.some(t => t.dataset.tab === name)) name = 'content';
-        tabs.forEach(t => {
-            const on = t.dataset.tab === name;
-            t.setAttribute('aria-selected', on ? 'true' : 'false');
-            t.tabIndex = on ? 0 : -1;
-            if (on && focus) t.focus();
-        });
-        document.querySelectorAll('[data-tab-panel]').forEach(p => { p.hidden = p.dataset.tabPanel !== name; });
-        const hash = name === 'content' ? '' : '#tab-' + name;
-        if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
-    }
-    tabs.forEach((t, i) => {
-        t.addEventListener('click', () => showTab(t.dataset.tab));
-        t.addEventListener('keydown', e => {
-            const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-            if (!d) return;
-            e.preventDefault();
-            showTab(tabs[(i + d + tabs.length) % tabs.length].dataset.tab, true);
-        });
-    });
-    showTab((location.hash.match(/^#tab-([\w-]+)$/) || [])[1] || 'content');
-
-    // A required / invalid field on a hidden tab: open that tab first, so the
-    // browser can focus it and show its message.
-    form.addEventListener('invalid', e => {
-        const panel = e.target.closest && e.target.closest('[data-tab-panel]');
-        if (panel && panel.hidden) showTab(panel.dataset.tabPanel);
-    }, true);
+    {% include '@admin/_edit_tabs.js.twig' %}
 
     // ── Parent → template select sync ─────────────────────────────────────
     // Only active on "new page" form where both selects are present.
