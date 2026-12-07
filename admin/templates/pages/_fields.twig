@@ -53,11 +53,11 @@
                        accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.csv,.txt,.rtf,.zip,.gz,.tar,.7z,.rar,.mp3,.wav,.ogg,.mp4,.webm,.json,.xml,.md">
                 {% set _fname = _value ?? '' %}
                 {% if _fname %}
-                    <p class="file-upload-name" style="margin:.35rem 0 0; font-size:.82rem; color:#5a6478;">
+                    <p class="file-upload-name" style="margin:.35rem 0 0; font-size:.82rem; color:var(--text-muted);">
                         📎 {{ _fname }}
                     </p>
                 {% else %}
-                    <p class="file-upload-name" style="margin:.35rem 0 0; font-size:.82rem; color:#5a6478; display:none;"></p>
+                    <p class="file-upload-name" style="margin:.35rem 0 0; font-size:.82rem; color:var(--text-muted); display:none;"></p>
                 {% endif %}
             </div>
         </div>
@@ -154,7 +154,7 @@
                                         <input type="file" class="file-upload-input" hidden
                                                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.csv,.txt,.rtf,.zip,.gz,.tar,.7z,.rar,.mp3,.wav,.ogg,.mp4,.webm,.json,.xml,.md">
                                         <p class="file-upload-name"
-                                           style="margin:.35rem 0 0;font-size:.82rem;color:#5a6478;{% if not _fname %}display:none;{% endif %}">
+                                           style="margin:.35rem 0 0;font-size:.82rem;color:var(--text-muted);{% if not _fname %}display:none;{% endif %}">
                                             {% if _fname %}📎 {{ _fname }}{% endif %}
                                         </p>
                                     </div>

@@ -13,9 +13,18 @@ return [
     'nav_streams'       => 'Streams',
     'nav_pages'         => 'Pages',
     'nav_collections'   => 'Collections',
+    'nav_collections_hint' => 'no URL',
     'nav_site_settings' => 'Site Settings',
     'nav_users'         => 'Users',
     'nav_logout'        => 'Log out',
+    'nav_section_content' => 'Content',
+    'nav_section_tools'   => 'Tools',
+    'nav_open_site'       => 'Open site',
+    'nav_collapse'        => 'Collapse sidebar',
+    'nav_expand'          => 'Expand sidebar',
+    'nav_menu'            => 'Menu',
+    'role_admin'          => 'Administrator',
+    'role_editor'         => 'Editor',
 
     // Login
     'login_title'             => 'Log in',

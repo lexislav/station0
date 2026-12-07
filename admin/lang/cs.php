@@ -33,6 +33,7 @@ return [
     'nav_streams'       => 'Příspěvky',
     'nav_pages'         => 'Stránky',
     'nav_collections'   => 'Kolekce',
+    'nav_collections_hint' => 'bez URL',
     'collections_title' => 'Kolekce',
     'collections_title_from'      => 'Titulek se skládá z',
     'collections_title_auto_hint' => 'Vyplňuje se z polí, dokud nenapíšete vlastní titulek.',
@@ -42,6 +43,14 @@ return [
     'nav_site_settings' => 'Nastavení webu',
     'nav_users'         => 'Uživatelé',
     'nav_logout'        => 'Odhlásit',
+    'nav_section_content' => 'Obsah',
+    'nav_section_tools'   => 'Nástroje',
+    'nav_open_site'       => 'Otevřít web',
+    'nav_collapse'        => 'Sbalit panel',
+    'nav_expand'          => 'Rozbalit panel',
+    'nav_menu'            => 'Menu',
+    'role_admin'          => 'Administrátor',
+    'role_editor'         => 'Editor',
 
     // Přihlášení
     'login_title'            => 'Přihlášení',

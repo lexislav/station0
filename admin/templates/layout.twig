@@ -1,75 +1,156 @@
+{% import '@admin/_icons.twig' as icons %}
+{% set me = admin_user() %}
+{% set siteName = app.name ?: 'station0' %}
+{% set groups = nav_groups() %}
+{% set pluginNav = plugin_nav() %}
 <!doctype html>
 <html lang="{{ t.html_lang }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Admin · {{ app.name }}{% endblock %}</title>
-    <link rel="stylesheet" href="{{ app.adminPath }}/assets/admin.css">
+    <title>{% block title %}Admin · {{ siteName }}{% endblock %}</title>
+    <script>try{if(localStorage.getItem('s0_sidebar')==='collapsed')document.documentElement.classList.add('sidebar-collapsed')}catch(e){}</script>
+    <link rel="stylesheet" href="{{ app.adminPath }}/assets/admin.css?v={{ app.assetVersion }}">
     {% block head %}{% endblock %}
 </head>
 <body class="admin" data-nav="{{ activeNav|default('') }}">
 <div class="admin-layout">
-    <aside class="admin-sidebar">
-        <a class="sidebar-brand" href="{{ app.adminPath }}">{{ app.name }}</a>
+    <header class="admin-topbar">
+        <button type="button" class="icon-btn" data-sidebar-open aria-controls="admin-sidebar" aria-expanded="false" aria-label="{{ t.nav_menu }}">{{ icons.icon('menu', 20) }}</button>
+        <a class="admin-topbar-name" href="{{ app.adminPath }}">{{ siteName }}</a>
+    </header>
+    <div class="sidebar-backdrop" data-sidebar-close hidden></div>
+
+    <aside class="admin-sidebar" id="admin-sidebar" aria-label="{{ t.nav_menu }}">
+        <div class="sidebar-head">
+            <a class="sidebar-brand" href="{{ app.adminPath }}" title="{{ siteName }}">
+                <span class="sidebar-mark" aria-hidden="true">{{ siteName|first|upper }}</span>
+                <span class="sidebar-brand-text">
+                    <span class="sidebar-name">{{ siteName }}</span>
+                </span>
+            </a>
+            <button type="button" class="icon-btn sidebar-toggle" data-sidebar-toggle
+                    aria-label="{{ t.nav_collapse }}" title="{{ t.nav_collapse }}"
+                    data-label-collapse="{{ t.nav_collapse }}" data-label-expand="{{ t.nav_expand }}">{{ icons.icon('sidebar') }}</button>
+            <button type="button" class="icon-btn sidebar-close" data-sidebar-close aria-label="{{ t.nav_menu }}">{{ icons.icon('close') }}</button>
+        </div>
+        <a class="sidebar-site" href="{{ app.baseUrl ?: '/' }}" target="_blank" rel="noopener" title="{{ t.nav_open_site }}">
+            {{ icons.icon('external', 14) }}<span class="nav-label">{{ t.nav_open_site }}</span>
+        </a>
+
         <nav class="sidebar-nav">
-            <a data-nav="dashboard" href="{{ app.adminPath }}">{{ t.nav_dashboard }}</a>
-            <a data-nav="pages" href="{{ app.adminPath }}/pages">{{ t.nav_structure }}</a>
-            {% if has_streams() %}
-                <a data-nav="streams" href="{{ app.adminPath }}/pages?view=streams">{{ t.nav_streams }}</a>
-            {% endif %}
-            {% if has_collections() %}
-                <a data-nav="collections" href="{{ app.adminPath }}/collections">{{ t.nav_collections }}</a>
-            {% endif %}
-            {% for g in nav_groups() %}
-                <a data-nav="group-{{ g.id }}" href="{{ g.url }}">
-                    {%- if g.icon starts with '<svg' %}<span class="nav-icon">{{ g.icon|raw }}</span>
-                    {%- elseif g.icon %}<span class="nav-icon">{{ g.icon }}</span>{% endif -%}
-                    {{ g.label }}</a>
-            {% endfor %}
-            {% for item in plugin_nav() %}
-                <a data-nav="{{ item.id }}" href="{{ item.url }}">
-                    {%- if item.icon starts with '<svg' %}<span class="nav-icon">{{ item.icon|raw }}</span>
-                    {%- elseif item.icon %}<span class="nav-icon">{{ item.icon }}</span>{% endif -%}
-                    {{ attribute(t, item.label) ?? item.label }}</a>
-            {% endfor %}
-            {% if has_tasks() %}
-                <a data-nav="tasks" href="{{ app.adminPath }}/tasks">{{ t.nav_tasks }}</a>
-            {% endif %}
-            {% if user is defined and user.isAdmin %}
-                <a data-nav="settings" href="{{ app.adminPath }}/settings">{{ t.nav_site_settings }}</a>
+            <div class="nav-section">
+                <div class="nav-heading">{{ t.nav_section_content }}</div>
+                <a data-nav="dashboard" href="{{ app.adminPath }}" title="{{ t.nav_dashboard }}">{{ icons.navIcon(null, 'dashboard') }}<span class="nav-label">{{ t.nav_dashboard }}</span></a>
+                <a data-nav="pages" href="{{ app.adminPath }}/pages" title="{{ t.nav_structure }}">{{ icons.navIcon(null, 'pages') }}<span class="nav-label">{{ t.nav_structure }}</span></a>
+                {% if has_streams() %}
+                    <a data-nav="streams" href="{{ app.adminPath }}/pages?view=streams" title="{{ t.nav_streams }}">{{ icons.navIcon(null, 'streams') }}<span class="nav-label">{{ t.nav_streams }}</span></a>
+                {% endif %}
+                {% for g in groups %}
+                    <a data-nav="group-{{ g.id }}" href="{{ g.url }}" title="{{ g.label }}">{{ icons.navIcon(g.icon ?? null, 'group', g.label) }}<span class="nav-label">{{ g.label }}</span></a>
+                {% endfor %}
+                {# Headless content last: no URL, loaded by templates #}
+                {% if has_collections() %}
+                    <a data-nav="collections" href="{{ app.adminPath }}/collections" title="{{ t.nav_collections }} — {{ t.nav_collections_hint }}">{{ icons.navIcon(null, 'collections') }}<span class="nav-label">{{ t.nav_collections }}</span><span class="nav-hint">{{ t.nav_collections_hint }}</span></a>
+                {% endif %}
+            </div>
+
+            {% set isAdmin = me.isAdmin ?? false %}
+            {% if pluginNav is not empty or has_tasks() or isAdmin %}
+            <div class="nav-section">
+                <div class="nav-heading">{{ t.nav_section_tools }}</div>
+                {% for item in pluginNav %}
+                    {% set _label = attribute(t, item.label) ?? item.label %}
+                    <a data-nav="{{ item.id }}" href="{{ item.url }}" title="{{ _label }}">{{ icons.navIcon(item.icon ?? null, 'plugin', _label) }}<span class="nav-label">{{ _label }}</span></a>
+                {% endfor %}
+                {% if has_tasks() %}
+                    <a data-nav="tasks" href="{{ app.adminPath }}/tasks" title="{{ t.nav_tasks }}">{{ icons.navIcon(null, 'tasks') }}<span class="nav-label">{{ t.nav_tasks }}</span></a>
+                {% endif %}
+                {% if isAdmin %}
+                    <a data-nav="users" href="{{ app.adminPath }}/users" title="{{ t.nav_users }}">{{ icons.navIcon(null, 'users') }}<span class="nav-label">{{ t.nav_users }}</span></a>
+                    <a data-nav="settings" href="{{ app.adminPath }}/settings" title="{{ t.nav_site_settings }}">{{ icons.navIcon(null, 'settings') }}<span class="nav-label">{{ t.nav_site_settings }}</span></a>
+                {% endif %}
+            </div>
             {% endif %}
         </nav>
+
         <div class="sidebar-footer">
-            {% if user is defined %}
-                <div class="sidebar-user">{{ user.email }}</div>
+            {% if me.email ?? false %}
+            <div class="sidebar-user">
+                <span class="avatar" aria-hidden="true" title="{{ me.email }}">{{ me.email|first|upper }}</span>
+                <span class="sidebar-user-text">
+                    <span class="sidebar-user-email">{{ me.email }}</span>
+                    {% set _role = (me.roles ?? [])|filter(r => r in ['admin', 'editor'])|first %}
+                    {% if _role %}<span class="sidebar-user-role">{{ attribute(t, 'role_' ~ _role) }}</span>{% endif %}
+                </span>
+                {% if csrf is defined %}
                 <form method="post" action="{{ app.adminPath }}/logout" class="inline">
-                    {% if csrf is defined %}
-                        <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
-                        <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
-                    {% endif %}
-                    <button type="submit" class="link sidebar-logout">{{ t.nav_logout }}</button>
+                    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+                    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+                    <button type="submit" class="icon-btn sidebar-logout" aria-label="{{ t.nav_logout }}" title="{{ t.nav_logout }}">{{ icons.icon('logout', 16) }}</button>
                 </form>
+                {% endif %}
+            </div>
             {% endif %}
-            <div class="sidebar-sig">Station0</div>
+            <div class="sidebar-sig">station0{% if app.version is defined and app.version != 'dev' %} · {{ app.version|replace({'v': ''}) }}{% endif %}</div>
         </div>
     </aside>
+
     <main class="admin-main">
         {% block body %}{% endblock %}
     </main>
 </div>
 <script>
     (function() {
+        var root = document.documentElement;
         var ap = '{{ app.adminPath }}';
         var links = document.querySelectorAll('.sidebar-nav a');
 
+        // ── Collapse (desktop) — remembered per browser ──────────────────────
+        var toggle = document.querySelector('[data-sidebar-toggle]');
+        function syncToggle() {
+            var collapsed = root.classList.contains('sidebar-collapsed');
+            var label = toggle.getAttribute(collapsed ? 'data-label-expand' : 'data-label-collapse');
+            toggle.setAttribute('aria-label', label);
+            toggle.setAttribute('title', label);
+            toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        }
+        if (toggle) {
+            syncToggle();
+            toggle.addEventListener('click', function() {
+                var collapsed = root.classList.toggle('sidebar-collapsed');
+                try { localStorage.setItem('s0_sidebar', collapsed ? 'collapsed' : 'open'); } catch (e) {}
+                syncToggle();
+            });
+        }
+
+        // ── Drawer (narrow screens) ──────────────────────────────────────────
+        var opener = document.querySelector('[data-sidebar-open]');
+        var backdrop = document.querySelector('.sidebar-backdrop');
+        function setOpen(open) {
+            root.classList.toggle('sidebar-open', open);
+            if (backdrop) backdrop.hidden = !open;
+            if (opener) opener.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        if (opener) opener.addEventListener('click', function() { setOpen(true); });
+        document.querySelectorAll('[data-sidebar-close]').forEach(function(el) {
+            el.addEventListener('click', function() { setOpen(false); });
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && root.classList.contains('sidebar-open')) setOpen(false);
+        });
+
+        // ── Active item ──────────────────────────────────────────────────────
         // If the server told us which section is active, trust that — the URL
         // alone can't tell a stream record apart from a plain page (both live
         // under /pages/...).
+        function mark(a, on) {
+            a.classList.toggle('active', on);
+            if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+        }
         var hint = document.body.getAttribute('data-nav');
         if (hint) {
-            links.forEach(function(a) {
-                a.classList.toggle('active', a.getAttribute('data-nav') === hint);
-            });
+            links.forEach(function(a) { mark(a, a.getAttribute('data-nav') === hint); });
             return;
         }
 
@@ -87,7 +168,7 @@
             } else if (location.pathname.startsWith(a.pathname)) {
                 active = !searchOwners[location.pathname + location.search];
             }
-            a.classList.toggle('active', active);
+            mark(a, active);
         });
     })();
 </script>

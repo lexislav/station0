@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ t.setup_title }} · {{ app.name }}</title>
-    <link rel="stylesheet" href="{{ app.adminPath }}/assets/admin.css">
+    <link rel="stylesheet" href="{{ app.adminPath }}/assets/admin.css?v={{ app.assetVersion }}">
 </head>
 <body class="admin login-page">
 <form class="login-card" method="post" action="{{ app.adminPath }}/setup">

@@ -1164,6 +1164,25 @@ Reference: `docs/redirects.md`. Code: `src/Plugin/Redirects/`. Off unless
   in `phpunit.xml`). `BootsApp::reboot()` = next request on the same site
   (Twig globals freeze after the first render).
 
+## Admin UI (design system)
+
+`admin/assets/admin.css` = tokens (`:root`: `--canvas`, `--surface`,
+`--surface-sunken`, `--border(-strong|-subtle)`, `--text(-muted|-subtle)`,
+`--accent` bottle green + `-strong` / `-soft` / `-ring`, `--ok|warn|danger|info`
++ `-soft`, `--radius(-sm|-lg)`, `--s-1…8`, `--text-xs…2xl`; legacy aliases
+`--fg`, `--muted`, `--panel`, `--bg`) + components (`.btn` `.primary`
+`.danger` `.btn-sm`, `.field`, `.tag`, tables, `.error` / `.notice-ok` /
+`.notice`, `.card`, `.toolbar(.sticky)`). Templates use tokens, never hex
+(screen-specific `<style>` blocks in `pages/list.twig`, `pages/edit.twig`
+too). `layout.twig`: sidebar = brand (`app.name`, else `station0`) ·
+sections Content (core links, `nav_groups()`, collections last with a "no URL" hint) / Tools (`plugin_nav()`,
+tasks, Users + Settings for admins) · footer: `admin_user()`, `station0 ·
+app.version`. Icons: `_icons.twig` (`icons.icon(name)`, `icons.navIcon()`).
+Collapse = `html.sidebar-collapsed` (localStorage `s0_sidebar`), drawer
+below 761 px = `html.sidebar-open`. Stylesheet links carry
+`?v={{ app.assetVersion }}`. Next phases: `TODO/admin-ui-redesign.md`.
+Tests: `tests/Admin/AdminLayoutAppTest.php`.
+
 ## Common gotchas
 
 - `writable/` and `public/uploads/` live in the **skeleton project root**, not in `vendor/`. Paths come from `$projectRoot` in `site/config.php`.

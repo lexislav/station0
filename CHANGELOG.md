@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Admin: new look and sidebar (design system, phase 1).** `admin.css` is
+  rebuilt on design tokens (`--canvas`, `--surface`, `--border`, `--text`,
+  `--text-muted`, `--accent` = bottle green `#2e6a4e`, status colours,
+  radii, spacing); buttons, inputs, tags, tables, alerts and cards share
+  them. The old short names (`--fg`, `--muted`, `--panel`, `--bg`) stay as
+  aliases, so plugin templates keep working; hard-coded colours in the admin
+  templates now use the tokens.
+- The sidebar shows the site name (`name` in `site/config.php`, `station0`
+  when empty) and groups the menu into sections: Content (dashboard, pages,
+  streams, the menu groups, then collections marked "no URL"), Tools (plugin
+  tabs, tasks, and for admins Users + Site Settings); the bottom holds only
+  the signed-in user (role + sign-out). Station0 branding is only a small footer line with
+  the version. The sidebar collapses to icons (remembered per browser) and
+  becomes a drawer behind a menu button on narrow screens.
+- The page tree is a card, and its rows wrap on narrow screens.
+- `/admin/assets/admin.css` is linked with a `?v=` cache-buster (version +
+  file time), so an update is picked up despite `max-age`.
+
+### Added
+- Twig function `admin_user()` (admin templates): the signed-in user's
+  `id`, `email`, `roles`, `isAdmin`; global `app.version`.
+
 ## [0.15.11] - 2026-12-07
 
 ### Fixed
