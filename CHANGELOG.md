@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.11] - 2026-12-07
+
+### Fixed
+- `seo`: FAQ answers in the `FAQPage` JSON-LD are rendered through
+  CommonMark before they become plain text, so `**bold**` or `*italics*`
+  spanning a line break no longer keep their asterisks, and escaped
+  characters (`\*`) and underscores inside words (`snake_case`) stay as
+  written.
+
 ## [0.15.10] - 2026-12-06
 
 ### Added
@@ -864,6 +873,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.15.11]: https://github.com/lexislav/station0/compare/v0.15.10...v0.15.11
 [0.15.10]: https://github.com/lexislav/station0/compare/v0.15.9...v0.15.10
 [0.15.9]: https://github.com/lexislav/station0/compare/v0.15.8...v0.15.9
 [0.15.8]: https://github.com/lexislav/station0/compare/v0.15.7...v0.15.8
