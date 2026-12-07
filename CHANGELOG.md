@@ -59,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and users lists share table styles; users get role filter pills and
   avatars. Primary "New …" buttons carry a plus icon (the `+` is gone from
   their labels).
+- The admin's neutral greys (canvas, sidebar, borders, muted text) are
+  cooler — near-neutral instead of warm cream.
 
 ### Added
 - Field option `width: 1/2 | 1/3 | 2/3 | 1/4 | 3/4` puts fields side by side
