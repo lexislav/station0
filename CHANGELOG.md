@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Admin: new look and sidebar (design system, phase 1).** `admin.css` is
   rebuilt on design tokens (`--canvas`, `--surface`, `--border`, `--text`,
-  `--text-muted`, `--accent` = bottle green `#1b5e3f`, status colours,
+  `--text-muted`, `--accent` = bottle green `#2e6a4e`, status colours,
   radii, spacing); buttons, inputs, tags, tables, alerts and cards share
   them. The old short names (`--fg`, `--muted`, `--panel`, `--bg`) stay as
   aliases, so plugin templates keep working; hard-coded colours in the admin

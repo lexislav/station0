@@ -26,10 +26,10 @@
     --text-subtle: #8a8983;       /* decoration, placeholders — not for body text */
 
     /* Brand / actions — bottle green */
-    --accent: #1b5e3f;
-    --accent-strong: #0f3f29;
-    --accent-soft: #e7f0ea;
-    --accent-ring: rgba(27, 94, 63, .28);
+    --accent: #2e6a4e;
+    --accent-strong: #21503a;
+    --accent-soft: #eaf1ec;
+    --accent-ring: rgba(46, 106, 78, .28);
     --on-accent: #ffffff;
 
     /* Status */
