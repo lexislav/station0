@@ -2,6 +2,7 @@
 {% import '@admin/_icons.twig' as icons %}
 {% block head %}
 <link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css">
+<link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/theme/toastui-editor-dark.min.css">
 {% endblock %}
 
 {% block body %}
@@ -352,6 +353,19 @@ const i18n = {{ {
 
     // ── ToastUI ────────────────────────────────────────────────────────────
 
+    // ToastUI has its own dark theme (class toastui-editor-dark): follow the
+    // admin scheme — the stored choice, else the system setting, live.
+    const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const editorDark = () => {
+        const chosen = document.documentElement.dataset.theme;
+        return chosen ? chosen === 'dark' : darkQuery.matches;
+    };
+    const syncEditorTheme = () => {
+        document.querySelectorAll('.toastui-editor-defaultUI')
+            .forEach(el => el.classList.toggle('toastui-editor-dark', editorDark()));
+    };
+    darkQuery.addEventListener?.('change', syncEditorTheme);
+
     function initTextEditor(blockEl) {
         const editorDiv = blockEl.querySelector('.block-editor');
         const textarea  = blockEl.querySelector('[data-field="body"]');
@@ -363,6 +377,7 @@ const i18n = {{ {
             height: '280px',
             initialEditType: 'wysiwyg',
             previewStyle: 'tab',
+            theme: editorDark() ? 'dark' : 'light',
             usageStatistics: false,
             autofocus: false,   // keep the focus (and the scroll position) on the title
             initialValue: textarea.value,

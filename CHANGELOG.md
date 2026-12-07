@@ -66,6 +66,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sign-in pages a small station0 line under the card.
 
 ### Added
+- **Admin: dark mode (phase 6).** Profile page → Appearance: System
+  (default) | Dark | Light, stored per account in the new SQLite table
+  `station0_user_prefs` (`Service\UserPrefs`; created on first use, rows
+  removed with the account; System is not stored). `layout.twig` renders
+  `<html data-theme="dark|light">` for a stored choice — server-side, so no
+  light flash; with System (and on sign-in / setup pages) the OS decides
+  through `prefers-color-scheme`. `admin.css` has a dark token set
+  (`:root[data-theme="dark"]` + the media query), lightened bottle green
+  for text and buttons on dark, `color-scheme` for native controls; the
+  remaining hard-coded colours (sidebar links, avatar, sticky bars, row
+  hover, blocks, ToastUI mode switch, language tabs, page tree, task
+  output, redirects forms, SEO preview incl. dark search-result colours) use
+  tokens. ToastUI follows with its `toastui-editor-dark` theme, live on an
+  OS switch. New tokens: `--row-hover`, `--canvas-glass`, `--surface-glass`,
+  `--overlay`, `--terminal-bg`, `--sidebar-text`, `--avatar-bg`.
 - Field option `width: 1/2 | 1/3 | 2/3 | 1/4 | 3/4` puts fields side by side
   on a 12-column grid (page fields, block schemas, collection schemas; full
   width on narrow screens and in the right column).

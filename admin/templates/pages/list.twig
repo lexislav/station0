@@ -67,7 +67,7 @@
 .page-row .url code { font-size: .8rem; color: var(--text-muted); }
 .page-row .updated { font-size: .8rem; color: var(--text-muted); }
 .sortable-ghost { opacity: .35; }
-.sortable-drag  { background: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+.sortable-drag  { background: var(--surface); box-shadow: 0 6px 18px rgba(0,0,0,.12); }
 .row-actions { position: relative; }
 .row-actions summary {
     list-style: none;
@@ -83,7 +83,7 @@
 .row-actions .menu {
     position: fixed;
     min-width: 160px;
-    background: #fff;
+    background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 6px;
     box-shadow: 0 4px 12px rgba(0,0,0,.08);
@@ -197,7 +197,7 @@
     padding: .3rem .8rem;
     border: 1px solid var(--border-strong);
     border-radius: 99px;
-    background: #fff;
+    background: var(--surface);
     cursor: pointer;
     font: inherit;
     font-size: .82rem;
@@ -255,7 +255,7 @@
     padding: .3rem .7rem;
     border: 1px solid var(--border-strong);
     border-radius: 4px;
-    background: #fff;
+    background: var(--surface);
     cursor: pointer;
     font: inherit;
     font-size: .82rem;
@@ -569,7 +569,7 @@ a.badge-group:hover { background: var(--surface-hover); }
 
 {% if (languages ?? [])|length > 1 %}
 <style>
-#lang-filter { margin-left: auto; padding: .4rem .6rem; border: 1px solid var(--border, var(--border)); border-radius: var(--radius, 6px); font: inherit; font-size: .9rem; background: #fff; }
+#lang-filter { margin-left: auto; padding: .4rem .6rem; border: 1px solid var(--border, var(--border)); border-radius: var(--radius, 6px); font: inherit; font-size: .9rem; background: var(--surface); color: var(--text); }
 .lang-filter-hidden { display: none !important; }
 .lang-filter-context > .page-row, .lang-filter-context > .stream-record-row { opacity: .45; }
 </style>
