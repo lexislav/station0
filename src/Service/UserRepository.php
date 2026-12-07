@@ -13,6 +13,7 @@ final class UserRepository
         private readonly Auth $auth,
         private readonly PDO $pdo,
         private readonly array $rolesMap,
+        private readonly ?UserPrefs $prefs = null,
     ) {}
 
     /**
@@ -50,6 +51,7 @@ final class UserRepository
     public function delete(int $id): void
     {
         $this->auth->admin()->deleteUserById($id);
+        $this->prefs?->forget($id);
     }
 
     public function setPassword(int $id, string $newPassword): void

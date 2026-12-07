@@ -1225,7 +1225,19 @@ outside the form), plugin panels in `.edit-panels`.
 /profile/password` (current password via `UserRepository::verifyPassword()`,
 `RateLimiter` key `admin-password:{id}` 5 / 15 min, min length
 `Members::MIN_PASSWORD`, 303 `?saved=1`); `profile` is a reserved plugin
-name. Sidebar user block = `.sidebar-user-link`. Shared list styles:
+name. `POST /profile/appearance` (`theme` = system | dark | light, else
+422; 303 `?saved=appearance`) → `Service\UserPrefs` (table
+`station0_user_prefs` `user_id` / `key` / `value`, `CREATE IF NOT EXISTS`
+on construction; `theme()` / `setTheme()`, System = no row; `forget()` from
+`UserRepository::delete()`). Twig `admin_theme()` = `''` | `dark` | `light`
+→ `<html data-theme>` in `layout.twig` (sign-in / setup pages have none).
+**Dark mode:** dark tokens in `admin.css` twice — `:root[data-theme="dark"]`
+and `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) }`
+— keep them in step; new colours go into both token sets, never as hex in a
+rule (plugin templates: tokens, or local vars overridden the same two ways,
+see `seo/preview.twig`). ToastUI: `toastui-editor-dark.min.css` + class
+`toastui-editor-dark` from `editorDark()` in `pages/edit.twig`.
+Sidebar user block = `.sidebar-user-link`. Shared list styles:
 `.cell-code`, `.cell-sub`, `td.row-links`, `.filter-pills`, `.user-cell`,
 `.badge-lang`. Tests: `tests/Admin/ProfileAppTest.php`.
 **Phase 5:** page files card `#page-files` in the edit aside
