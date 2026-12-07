@@ -510,6 +510,11 @@ final class Bootstrap
                 fn () => $c->get(TaskRegistry::class)->visible() !== []
             ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                'search_log_enabled',
+                // Admin nav: the "Search log" link (search.log on).
+                fn (): bool => !empty($config['search']['log'])
+            ));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'search',
                 // Site search: search(q, {limit, offset, kinds, collections}) ⇒
                 // {query, total, results: [{kind, title, url, page, item, collection,
@@ -809,6 +814,17 @@ final class Bootstrap
             $c->get(Languages::class),
             $c->get(AccessPolicy::class),
             $config['adminPath'],
+            !empty($config['search']['log']) ? $c->get(\Station0\Service\SearchLog::class) : null,
+        ));
+        // Search log (`search.log`): station0_search_log in the main database.
+        $container->set(\Station0\Service\SearchLog::class, fn ($c) => new \Station0\Service\SearchLog(
+            $c->get(PDO::class),
+            max(1, (int) ($config['search']['logDays'] ?? 365)),
+        ));
+        $container->set(\Station0\Controller\Admin\SearchLogController::class, fn ($c) => new \Station0\Controller\Admin\SearchLogController(
+            $c->get(\Station0\Service\SearchLog::class),
+            $c->get(Twig::class),
+            $config['adminPath'],
         ));
         $container->set(\Station0\Controller\Admin\SearchController::class, fn ($c) => new \Station0\Controller\Admin\SearchController(
             $c->get(\Station0\Service\ContentSearch::class),
@@ -1075,6 +1091,7 @@ final class Bootstrap
         $plugins   = $container->get(Plugins::class);
         $roles     = $container->get('roles');
         $logger    = $container->get(Logger::class);
+        $searchLog = !empty($container->get('config')['search']['log']);
 
         $access     = $container->get(AccessPolicy::class);
         $visitor    = $container->get(Visitor::class);
@@ -1083,7 +1100,7 @@ final class Bootstrap
 
         $app->get('/', [PageController::class, 'home'])->setName('home')->add($pageAccess);
 
-        $app->group($adminPath, function ($group) use ($roleMiddleware, $plugins, $roles, $logger) {
+        $app->group($adminPath, function ($group) use ($roleMiddleware, $plugins, $roles, $logger, $searchLog) {
             $group->get('/setup', [SetupController::class, 'showSetup'])->setName('admin.setup');
             $group->post('/setup', [SetupController::class, 'setup']);
             $group->get('/login', [AuthController::class, 'showLogin'])->setName('admin.login');
@@ -1093,7 +1110,7 @@ final class Bootstrap
             $group->get('/reset-password', [AuthController::class, 'showResetPassword'])->setName('admin.reset-password');
             $group->post('/reset-password', [AuthController::class, 'resetPassword']);
 
-            $group->group('', function ($authed) use ($roleMiddleware, $plugins, $roles, $logger) {
+            $group->group('', function ($authed) use ($roleMiddleware, $plugins, $roles, $logger, $searchLog) {
                 $authed->post('/logout', [AuthController::class, 'logout'])->setName('admin.logout');
                 $authed->get('', [DashboardController::class, 'index'])->setName('admin.dashboard');
                 $authed->get('/', [DashboardController::class, 'index']);
@@ -1126,6 +1143,11 @@ final class Bootstrap
                 $authed->get('/tasks/{name}/runs/{id}', [TaskController::class, 'runStatus'])->setName('admin.tasks.run-status');
 
                 $authed->get('/search', [\Station0\Controller\Admin\SearchController::class, 'search'])->setName('admin.search');
+                if ($searchLog) {
+                    $authed->get('/search-log', [\Station0\Controller\Admin\SearchLogController::class, 'index'])->setName('admin.search-log');
+                    $authed->post('/search-log/clear', [\Station0\Controller\Admin\SearchLogController::class, 'clear'])
+                        ->setName('admin.search-log.clear')->add($roleMiddleware('admin'));
+                }
 
                 // The signed-in user's own account (any admin role).
                 $authed->get('/profile', [\Station0\Controller\Admin\ProfileController::class, 'show'])->setName('admin.profile');

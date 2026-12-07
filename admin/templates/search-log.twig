@@ -1,0 +1,63 @@
+{% extends '@admin/layout.twig' %}
+{% block title %}{{ t.search_log_title }} · {{ app.name }}{% endblock %}
+{% block body %}
+{% set base = app.adminPath ~ '/search-log' %}
+{% set isAdmin = (admin_user().isAdmin ?? false) %}
+<div class="toolbar">
+    <h1>{{ t.search_log_title }}</h1>
+    {% if isAdmin and report.queries > 0 %}
+    <form method="post" action="{{ base }}/clear" class="inline" onsubmit="return confirm({{ t.search_log_clear_confirm|json_encode }})">
+        <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+        <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+        <button type="submit" class="link danger">{{ t.search_log_clear }}</button>
+    </form>
+    {% endif %}
+</div>
+<p class="muted search-log-intro">{{ t.search_log_intro }}</p>
+{% if cleared %}<p class="notice-ok">{{ t.search_log_cleared }}</p>{% endif %}
+
+<nav class="filter-pills" aria-label="{{ t.search_log_period }}">
+    {% for d in periods %}
+        <a href="{{ base }}?{{ {days: d, show: onlyNone ? 'none' : null}|filter(v => v)|url_encode }}" {{ d == days ? 'aria-current="true" class="active"' }}>{{ t.search_log_days|replace({'%d': d}) }}</a>
+    {% endfor %}
+</nav>
+<nav class="filter-pills" aria-label="{{ t.search_log_show }}">
+    <a href="{{ base }}?days={{ days }}" {{ not onlyNone ? 'aria-current="true" class="active"' }}>{{ t.search_log_all }} · {{ report.queries }}</a>
+    <a href="{{ base }}?days={{ days }}&amp;show=none" {{ onlyNone ? 'aria-current="true" class="active"' }}>{{ t.search_log_none }} · {{ report.empty }}</a>
+</nav>
+
+<p class="muted">{{ t.search_log_summary|replace({'%searches': report.searches, '%queries': report.queries, '%empty': report.empty}) }}</p>
+
+{% if report.entries is empty %}
+    <p class="empty">{{ onlyNone ? t.search_log_empty_none : t.search_log_empty }}</p>
+{% else %}
+<table class="search-log">
+    <thead><tr>
+        <th>{{ t.search_log_th_query }}</th>
+        <th class="text-right">{{ t.search_log_th_hits }}</th>
+        <th class="text-right">{{ t.search_log_th_results }}</th>
+        <th>{{ t.search_log_th_last }}</th>
+        <th></th>
+    </tr></thead>
+    <tbody>
+    {% for e in report.entries %}
+        <tr>
+            <td><span class="search-log-query">{{ e.query }}</span>{% if e.lang %}<span class="badge-lang">{{ e.lang|upper }}</span>{% endif %}
+                {% if e.days > 1 %}<div class="cell-sub">{{ t.search_log_on_days|replace({'%d': e.days}) }}</div>{% endif %}</td>
+            <td class="text-right">{{ e.hits }}</td>
+            <td class="text-right">{% if e.results == 0 %}<span class="tag gone">{{ t.search_log_no_results }}</span>{% else %}{{ e.results }}{% endif %}</td>
+            <td class="muted">{{ e.last|date('j. n. Y') }}</td>
+            <td class="text-right"><button type="button" class="link" data-qs-open data-qs-query="{{ e.query }}">{{ t.search_log_try }}</button></td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% if pages > 1 %}
+<nav class="filter-pills search-log-pages" aria-label="{{ t.search_log_pages }}">
+    {% for p in 1..pages %}
+        <a href="{{ base }}?{{ {days: days, show: onlyNone ? 'none' : null, p: p > 1 ? p : null}|filter(v => v)|url_encode }}" {{ p == page ? 'aria-current="true" class="active"' }}>{{ p }}</a>
+    {% endfor %}
+</nav>
+{% endif %}
+{% endif %}
+{% endblock %}

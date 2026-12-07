@@ -120,7 +120,10 @@ language, members-only pages only for signed-in visitors, items of
 collections with `search: true` — and **⌘K / Ctrl+K** in the admin (every
 page and item, drafts and translations included). Diacritics-insensitive,
 every word a prefix. `php vendor/bin/console search:rebuild` builds it
-ahead (deploys, large sites). Reference: [docs/search.md](docs/search.md).
+ahead (deploys, large sites). *(0.17.1)* `'search' => ['log' => true]`
+counts what visitors search for (words only, no visitor data) — **Tools →
+Search log** shows top queries and those without results. Reference:
+[docs/search.md](docs/search.md).
 
 ## Edit conflicts
 

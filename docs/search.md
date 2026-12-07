@@ -115,6 +115,43 @@ menu group's `roles` exclude the user are left out (as their admin screens
 answer 403). Endpoint: `GET {adminPath}/search?q=` (JSON, `private,
 no-store`).
 
+## Search log
+
+What visitors search for — and above all what they search for and do not
+find — shows what content is missing. Turn the log on in
+`site/config.php`:
+
+```php
+'search' => [
+    'log'     => true,   // default false
+    'logDays' => 365,    // keep this many days (default 365)
+],
+```
+
+Every `search()` on the site then counts its query in the table
+`station0_search_log` of the main database (`writable/db.sqlite`): one row
+per query, language and day, with the number of searches and what the
+latest one found. The query is stored normalized — lower-case, whitespace
+collapsed, at most 100 characters. **No IP address, visitor, cookie or time
+of day is stored**, only the words.
+
+- Only the first results page counts (`offset: 0`), and a query once per
+  request; the admin's ⌘K search is never logged. A template can leave a
+  search out with `search(q, {log: false})` (e.g. a "related pages" box).
+- Rows older than `logDays` and rows above 20,000 are pruned on about
+  every 50th write.
+- A browser that reloads a results page it already has may get a `304`
+  without running the template — such repeats are not counted.
+
+**Tools → Search log** (`{adminPath}/search-log`, editors and admins): the
+queries of the last 7 / 30 / 90 / 365 days, most searched first, with the
+number of searches, the days they were searched on, the latest result count
+and when; **Without results** lists only queries whose latest search found
+nothing. "Search in admin" opens ⌘K with the query, so you see what an
+editor would find (drafts included). Admins can clear the log.
+
+![Search log in the admin](images/search-log.jpg)
+
 ## Freshness
 
 The index follows the [content index](content-index.md). Before the first

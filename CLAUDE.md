@@ -107,7 +107,14 @@ only with `search: true` in `_collection.yaml`, gated in members mode) →
 Twig `search(q, {limit, offset, kinds, collections})`; `admin()` → `GET
 {adminPath}/search?q=` (`SearchController`, JSON) for the ⌘K dialog
 (`admin/templates/_quick_search.twig`, trigger `.sidebar-search` /
-`.topbar-search` `[data-qs-open]`). Page templates get `query` (GET params,
+`.topbar-search` `[data-qs-open]`, `data-qs-query` = search that text).
+Search log (`search.log`, `logDays`): `Service\SearchLog` — table
+`station0_search_log` (query normalized, lang, day, hits, latest results;
+no visitor data) in the main PDO, written by `site()` (offset 0, option
+`log` ≠ false, once per query + lang per instance), pruned ~1/50 writes
+(age, cap 20 000); `SearchLogController` `GET {adminPath}/search-log`
+(`?days=7|30|90|365`, `show=none`, `p`), `POST /search-log/clear` (admin),
+Tools nav via `search_log_enabled()`. Page templates get `query` (GET params,
 strings). No FTS5 ⇒ empty results + `available: false`. Reference:
 `docs/search.md`. Tests: `tests/Service/SearchIndexTest.php`,
 `tests/Admin/SearchAppTest.php`.
@@ -185,6 +192,7 @@ Route middleware:
 | `ContentRepository` | `src/Service/ContentRepository.php` | Flat-file CRUD, front-matter parsing |
 | `ContentIndex` | `src/Service/ContentIndex.php` | Compiled index of pages + collections (structure, front matter, translations), freshness `mtime` / `version`, change sets |
 | `SearchIndex` | `src/Service/SearchIndex.php` | FTS5 index `writable/cache/search.sqlite`: text extraction, sync against `ContentIndex::documents()`, ranked matches |
+| `SearchLog` | `src/Service/SearchLog.php` | Opt-in log of public search queries (`station0_search_log`): record, prune, report for the admin "Search log" |
 | `ContentSearch` | `src/Service/ContentSearch.php` | Search rules: public `site()` (live, language, access, collections opt-in), admin `admin()` (all states, group roles) |
 | `Page` | `src/Service/Page.php` | Page entity |
 | `PageRenderer` | `src/Service/PageRenderer.php` | Markdown + block rendering, cache |

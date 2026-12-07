@@ -28,6 +28,7 @@ final class ContentSearch
         private readonly ?Languages $languages = null,
         private readonly ?AccessPolicy $access = null,
         private readonly string $adminPath = '/admin',
+        private readonly ?SearchLog $log = null,
     ) {
     }
 
@@ -36,10 +37,17 @@ final class ContentSearch
         return $this->index;
     }
 
+    /** The search log, null when `search.log` is off. */
+    public function log(): ?SearchLog
+    {
+        return $this->log;
+    }
+
     /**
      * Public search. Options: `limit` (1–100, default 10), `offset`,
      * `kinds` ('page' / 'item' or a list), `collections` (names; items only
-     * from these — each still needs `search: true`).
+     * from these — each still needs `search: true`), `log` (false = not
+     * counted in the search log; only the first page, offset 0, is counted).
      *
      * @param array<string, mixed> $options
      * @return array{query: string, total: int, results: list<array<string, mixed>>}
@@ -107,6 +115,10 @@ final class ContentSearch
                 'snippetHtml' => $hit['snippetHtml'],
                 'score'       => $hit['score'],
             ];
+        }
+
+        if ($this->log !== null && $offset === 0 && ($options['log'] ?? true) !== false) {
+            $this->log->record($query, $default ? '' : $lang, count($out));
         }
 
         return [
