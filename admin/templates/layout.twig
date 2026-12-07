@@ -3,8 +3,11 @@
 {% set siteName = app.name ?: 'station0' %}
 {% set groups = nav_groups() %}
 {% set pluginNav = plugin_nav() %}
+{% set _htmlTheme = admin_theme() %}
 <!doctype html>
-<html lang="{{ t.html_lang }}">
+{# data-theme = the user's stored choice; without it (System) the OS decides
+   through prefers-color-scheme — server-rendered, so no light flash. #}
+<html lang="{{ t.html_lang }}"{% if _htmlTheme %} data-theme="{{ _htmlTheme }}"{% endif %}>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -77,12 +80,14 @@
         <div class="sidebar-footer">
             {% if me.email ?? false %}
             <div class="sidebar-user">
-                <span class="avatar" aria-hidden="true" title="{{ me.email }}">{{ me.email|first|upper }}</span>
-                <span class="sidebar-user-text">
-                    <span class="sidebar-user-email">{{ me.email }}</span>
-                    {% set _role = (me.roles ?? [])|filter(r => r in ['admin', 'editor'])|first %}
-                    {% if _role %}<span class="sidebar-user-role">{{ attribute(t, 'role_' ~ _role) }}</span>{% endif %}
-                </span>
+                <a class="sidebar-user-link{{ activeNav|default('') == 'profile' ? ' active' : '' }}" href="{{ app.adminPath }}/profile" title="{{ t.nav_profile }}"{% if activeNav|default('') == 'profile' %} aria-current="page"{% endif %}>
+                    <span class="avatar" aria-hidden="true">{{ me.email|first|upper }}</span>
+                    <span class="sidebar-user-text">
+                        <span class="sidebar-user-email">{{ me.email }}</span>
+                        {% set _role = (me.roles ?? [])|filter(r => r in ['admin', 'editor'])|first %}
+                        {% if _role %}<span class="sidebar-user-role">{{ attribute(t, 'role_' ~ _role) }}</span>{% endif %}
+                    </span>
+                </a>
                 {% if csrf is defined %}
                 <form method="post" action="{{ app.adminPath }}/logout" class="inline">
                     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">

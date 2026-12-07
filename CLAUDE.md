@@ -203,6 +203,7 @@ composer install
 
 ```yaml
 label: Gallery
+icon: "🖼"        # optional: add-block list icon (inline <svg> or text / emoji)
 fields:
   columns:
     type: number
@@ -220,7 +221,9 @@ fields:
         label: Alt text
 ```
 
-Supported field types: `text`, `textarea`, `image`, `file`, `number`, `select`, `boolean`, `color`, `list`.
+Supported field types: `text`, `textarea`, `image`, `file`, `number`, `select`, `boolean`, `color`, `list`,
+and the display-only `info` (Markdown `text`, never stored). Any field may set
+`width: 1/2 | 1/3 | 2/3 | 1/4 | 3/4` (admin form grid).
 Rich text in a block = a `textarea` rendered with `{{ block.body|markdown }}`
 (alias `markdown_to_html`): `PageRenderer::markdown()`, the text-block path —
 page-local images resolved against `page_path` (passed by
@@ -501,6 +504,17 @@ allowedBlocks:       # optional, as before, when the builder stays on
   - text
 ```
 
+- **Layout** (`TemplateBlocks::layout()` → `fieldLayout` in
+  `PageController::editorData()`): `tabs:` dict (`label`, `fields: [...]`,
+  `blocks: true`), per field `tab:`, `section: meta` (aside card
+  `#page-fields-meta`), `tab: seo` (SEO tab); see README "Editor layout".
+  `width:` (`1/2` `1/3` `2/3` `1/4` `3/4`) → `.fcell.w-1-2` in the
+  12-column `.block-fields` grid (`_fields.twig`, `collections/form.twig`).
+  `type: info` (`label`, Markdown `text`) = `FieldSchema::DISPLAY_TYPES`:
+  no input, skipped by `PageFields::values()` / `apply()`,
+  `BlockRegistry::defaults()`, `CollectionController::extractExtraFields()`
+  (`FieldSchema::isDisplay()` / `stored()`). Template field fieldsets carry
+  `.template-fields` (the SEO preview reads them).
 - **Combinations:** `fields` only + `blocks: false` ⇒ fields-only page;
   `fields` + builder (default) ⇒ both; no `fields` ⇒ historic behavior.
 - **Schema:** same format and types as block schemas, including select
@@ -1173,15 +1187,72 @@ Reference: `docs/redirects.md`. Code: `src/Plugin/Redirects/`. Off unless
 `--fg`, `--muted`, `--panel`, `--bg`) + components (`.btn` `.primary`
 `.danger` `.btn-sm`, `.field`, `.tag`, tables, `.error` / `.notice-ok` /
 `.notice`, `.card`, `.toolbar(.sticky)`). Templates use tokens, never hex
-(screen-specific `<style>` blocks in `pages/list.twig`, `pages/edit.twig`
-too). `layout.twig`: sidebar = brand (`app.name`, else `station0`) ·
+(a screen-specific `<style>` block in `pages/list.twig` too; the page
+editor's styles are in `admin.css`, "Page edit"). `layout.twig`: sidebar = brand (`app.name`, else `station0`) ·
 sections Content (core links, `nav_groups()`, collections last with a "no URL" hint) / Tools (`plugin_nav()`,
 tasks, Users + Settings for admins) · footer: `admin_user()`, `station0 ·
 app.version`. Icons: `_icons.twig` (`icons.icon(name)`, `icons.navIcon()`).
 Collapse = `html.sidebar-collapsed` (localStorage `s0_sidebar`), drawer
 below 761 px = `html.sidebar-open`. Stylesheet links carry
 `?v={{ app.assetVersion }}`. Next phases: `TODO/admin-ui-redesign.md`.
-Tests: `tests/Admin/AdminLayoutAppTest.php`.
+
+**Page edit form** (`pages/edit.twig`): `.edit-page` grid = `.edit-head`
+(sticky: breadcrumb, Preview = `url(page, editLang)`, Cancel, `#save-btn`) ·
+`.edit-main` (notices, language tabs, `#page-title` + state pill, tabs
+`.edit-tab[data-tab]`, panels `[data-tab-panel]` `content` / `seo`) ·
+`.edit-aside` (`_visibility_fields.twig` stacked by CSS, `#page-address`
+slug / parent / template, `section: meta` fields, updated + delete via `form=` to the hidden
+`#delete-page-form` / `#delete-translation-form` outside the form). The
+`<form>` is `display: contents`, so plugin panels (outside the form,
+`.edit-panels[data-tab-panel=seo]`, `_plugin_panels.twig` with a
+precomputed `panels`) share the grid. Content tabs come from
+`fieldLayout.tabs` (manifest `tabs:`), `seo` always last. Tab in
+`location.hash` (`#tab-<id>`, none for the first; also appended to the form
+`action`, so the redirect after saving keeps it); `invalid` (capture) opens
+the field's tab. Add-block picker:
+`.block-add-toggle` → `#block-add-menu` of `.block-type-btn` (schema
+`icon` from `PageController::blockTypeData()`). Inline JS stays (Twig
+values). Tests: `tests/Admin/AdminLayoutAppTest.php`,
+`tests/Admin/PageEditLayoutAppTest.php`.
+
+**Collection item form** (`collections/form.twig`): the same grid
+(`.edit-page.collection-edit`): head (breadcrumb `backUrl` › collection ›
+`#item-heading`, `#save-btn`), main (`#f-title` or computed `#title-field`,
+fields grid, `#f-body`), aside (visibility, `#item-address` slug / sort,
+delete via `form=` to `#delete-item-form` / `#delete-translation-form`
+outside the form), plugin panels in `.edit-panels`.
+**Profile:** `ProfileController` — `GET {adminPath}/profile`, `POST
+/profile/password` (current password via `UserRepository::verifyPassword()`,
+`RateLimiter` key `admin-password:{id}` 5 / 15 min, min length
+`Members::MIN_PASSWORD`, 303 `?saved=1`); `profile` is a reserved plugin
+name. `POST /profile/appearance` (`theme` = system | dark | light, else
+422; 303 `?saved=appearance`) → `Service\UserPrefs` (table
+`station0_user_prefs` `user_id` / `key` / `value`, `CREATE IF NOT EXISTS`
+on construction; `theme()` / `setTheme()`, System = no row; `forget()` from
+`UserRepository::delete()`). Twig `admin_theme()` = `''` | `dark` | `light`
+→ `<html data-theme>` in `layout.twig` (sign-in / setup pages have none).
+**Dark mode:** dark tokens in `admin.css` twice — `:root[data-theme="dark"]`
+and `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) }`
+— keep them in step; new colours go into both token sets, never as hex in a
+rule (plugin templates: tokens, or local vars overridden the same two ways,
+see `seo/preview.twig`). ToastUI: `toastui-editor-dark.min.css` + class
+`toastui-editor-dark` from `editorDark()` in `pages/edit.twig`.
+Sidebar user block = `.sidebar-user-link`. Shared list styles:
+`.cell-code`, `.cell-sub`, `td.row-links`, `.filter-pills`, `.user-cell`,
+`.badge-lang`. Tests: `tests/Admin/ProfileAppTest.php`.
+**Phase 5:** page files card `#page-files` in the edit aside
+(`MediaService::filesForPage()` = files of the content dir minus dirs, dot
+files, `*.txt`, unknown extensions; `PageController` gets `?MediaService`,
+`pageFiles`; rows `pages/_file_row.twig`, `<template id="page-file-row-tpl">`
+for uploads via `uploadFile()`). Block icon partial `pages/_block_icon.twig`
+(picker + `.block-label-icon` in `_block_item.twig`). Tab script shared:
+`_edit_tabs.js.twig` (expects `form`). Collections: `fieldLayout` =
+`TemplateBlocks::arrange($schema['tabs'], fields, true, false)` (static,
+also behind `layout()`; `body: true` = `blocks: true`), fields partial
+`collections/_fields.twig` (`subset`), meta card `#item-fields-meta`.
+`.form-grid` = 12-col grid for plugin settings / task params; list
+sub-field `.field.w-*` = flex share (JS `widthClass()`). Tests:
+`tests/Admin/EditorExtrasAppTest.php`.
 
 ## Common gotchas
 

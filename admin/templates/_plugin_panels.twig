@@ -1,9 +1,10 @@
 {#
   Plugin content panels (Registrar::contentPanel) below an edit form.
-  kind: 'page' | 'collectionItem'; entity: the saved page / item, null when new.
+  kind: 'page' | 'collectionItem'; entity: the saved page / item, null when new;
+  panels: optional, the result of plugin_panels() when the caller already has it.
   Panels act through their plugin's admin routes — never through the form's save.
 #}
-{% set panels = plugin_panels(kind, entity, csrf) %}
+{% set panels = panels ?? plugin_panels(kind, entity, csrf) %}
 {% if panels is not empty %}
 <section class="content-panels"
          data-csrf-name-key="{{ csrf.nameKey }}" data-csrf-name="{{ csrf.name }}"

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Service;
 
 use Psr\Log\LoggerInterface;
+use Station0\Support\FieldSchema;
 use Slim\Views\Twig;
 use Symfony\Component\Yaml\Yaml;
 
@@ -100,7 +101,7 @@ final class BlockRegistry
         $block  = ['type' => $type];
         $schema = $this->schema($type);
         foreach (($schema['fields'] ?? []) as $name => $def) {
-            if (!is_string($name) || !is_array($def)) {
+            if (!is_string($name) || !is_array($def) || FieldSchema::isDisplay($def)) {
                 continue;
             }
             $block[$name] = self::fieldDefault($def);
@@ -118,6 +119,9 @@ final class BlockRegistry
             $name = $field['name'];
             $type = $field['type'] ?? 'text';
 
+            if (FieldSchema::isDisplay($field)) {
+                continue;
+            }
             if ($type === 'list') {
                 $out       .= $pad . $name . ":\n";
                 $subFields  = $field['item_fields'] ?? [];

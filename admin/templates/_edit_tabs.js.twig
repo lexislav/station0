@@ -1,0 +1,44 @@
+{#- Edit-form tabs (pages/edit.twig, collections/form.twig): .edit-tab buttons and
+    [data-tab-panel] panels (plugin panels outside the form too); the open tab is
+    kept in the URL hash (#tab-seo) so a reload keeps it. Expects `form` in scope. -#}
+    // ── Tabs ───────────────────────────────────────────────────────────────
+    (function () {
+        // Panels are [data-tab-panel] (the plugin panels outside the form too);
+        // the open tab is kept in the URL hash (#tab-seo) so a reload keeps it.
+        const tabs = Array.from(document.querySelectorAll('.edit-tab'));
+        if (!tabs.length) return;
+        function showTab(name, focus) {
+            if (!tabs.some(t => t.dataset.tab === name)) name = tabs[0] ? tabs[0].dataset.tab : '';
+            tabs.forEach(t => {
+                const on = t.dataset.tab === name;
+                t.setAttribute('aria-selected', on ? 'true' : 'false');
+                t.tabIndex = on ? 0 : -1;
+                if (on && focus) t.focus();
+            });
+            document.querySelectorAll('[data-tab-panel]').forEach(p => { p.hidden = p.dataset.tabPanel !== name; });
+            const hash = tabs[0] && name === tabs[0].dataset.tab ? '' : '#tab-' + name;
+            if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
+            // The form posts with the tab as fragment: the redirect after saving
+            // (no fragment of its own) keeps it, so the editor stays on the tab.
+            form.action = form.action.replace(/#.*$/, '') + hash;
+        }
+        tabs.forEach((t, i) => {
+            t.addEventListener('click', () => showTab(t.dataset.tab));
+            t.addEventListener('keydown', e => {
+                const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+                if (!d) return;
+                e.preventDefault();
+                showTab(tabs[(i + d + tabs.length) % tabs.length].dataset.tab, true);
+            });
+        });
+        const hashTab = () => (location.hash.match(/^#tab-([\w-]+)$/) || [])[1] || (tabs[0] && tabs[0].dataset.tab);
+        showTab(hashTab());
+        window.addEventListener('hashchange', () => showTab(hashTab()));
+
+        // A required / invalid field on a hidden tab: open that tab first, so the
+        // browser can focus it and show its message.
+        form.addEventListener('invalid', e => {
+            const panel = e.target.closest && e.target.closest('[data-tab-panel]');
+            if (panel && panel.hidden) showTab(panel.dataset.tabPanel);
+        }, true);
+    })();

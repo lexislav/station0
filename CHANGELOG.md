@@ -25,10 +25,87 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The page tree is a card, and its rows wrap on narrow screens.
 - `/admin/assets/admin.css` is linked with a `?v=` cache-buster (version +
   file time), so an update is picked up despite `max-age`.
+- **Admin: page edit layout (phase 2).** A sticky header holds the
+  breadcrumb, Preview (opens the public page), Cancel and Save (⌘S / Ctrl+S
+  as before); the bottom toolbar is gone. The title is a large input with
+  the page's state pill. Below it two tabs — *Content* (page fields + block
+  builder) and *SEO & sharing* (meta title, plugin field sections, plugin
+  panels) — kept in the URL hash (`#tab-seo`); a required field on a hidden
+  tab opens its tab. A right column holds Publication (the visibility
+  fields), Address & template (slug, parent, template; the translated slug
+  on a language tab), the last change and *Delete page* / *Delete
+  translation*. Below 1080 px the column moves under the content.
+- The "+ Add block" bar is a centred button that opens the list of block
+  types (with icons) and closes after adding one. Adding, moving or removing
+  a block now enables Save.
+- Text blocks no longer take the focus (and scroll the form) on load.
+
+- **Admin: editor layout from the template manifest (phase 3).** In
+  `<template>.blocks.yaml`: `tabs:` (content tabs with `label`, `fields:`,
+  `blocks: true` for the builder), per field `tab:` (`seo` = the SEO &
+  sharing tab) and `section: meta` (right column). Without `tabs:` the form
+  is as before. The open tab survives saving.
+- The page editor's right column no longer sticks while scrolling (it can
+  now be taller than the screen).
+
+- **Admin: other screens (phase 4).** The Structure tree gets column
+  headings (status, template, updated), a template column, grip handles
+  like the builder's, a home icon for the root, a "more" icon for row
+  actions; stream records under a stream are a quieter preview with a
+  "Manage stream · n records" link. The collection item form uses the page
+  editor's layout: header with breadcrumb, Cancel and Save, the title and
+  fields in the main column, Visibility, slug / sort and *Delete item* (new)
+  / *Delete translation* in the right column. Collections, items, tasks
+  and users lists share table styles; users get role filter pills and
+  avatars. Primary "New …" buttons carry a plus icon (the `+` is gone from
+  their labels).
+- The admin's neutral greys (canvas, sidebar, borders, muted text) are
+  cooler — near-neutral instead of warm cream.
+- Block headers in the builder show the block type's icon. Task detail and
+  plugin settings pages get a breadcrumb and the shared form styles; the
+  sign-in pages a small station0 line under the card.
 
 ### Added
+- **Admin: dark mode (phase 6).** Profile page → Appearance: System
+  (default) | Dark | Light, stored per account in the new SQLite table
+  `station0_user_prefs` (`Service\UserPrefs`; created on first use, rows
+  removed with the account; System is not stored). `layout.twig` renders
+  `<html data-theme="dark|light">` for a stored choice — server-side, so no
+  light flash; with System (and on sign-in / setup pages) the OS decides
+  through `prefers-color-scheme`. `admin.css` has a dark token set
+  (`:root[data-theme="dark"]` + the media query), lightened bottle green
+  for text and buttons on dark, `color-scheme` for native controls; the
+  remaining hard-coded colours (sidebar links, avatar, sticky bars, row
+  hover, blocks, ToastUI mode switch, language tabs, page tree, task
+  output, redirects forms, SEO preview incl. dark search-result colours) use
+  tokens. ToastUI follows with its `toastui-editor-dark` theme, live on an
+  OS switch. New tokens: `--row-hover`, `--canvas-glass`, `--surface-glass`,
+  `--overlay`, `--terminal-bg`, `--sidebar-text`, `--avatar-bg`.
+- Field option `width: 1/2 | 1/3 | 2/3 | 1/4 | 3/4` puts fields side by side
+  on a 12-column grid (page fields, block schemas, collection schemas; full
+  width on narrow screens and in the right column).
+- Field type `info`: Markdown instructions for editors (`label`, `text`) in
+  page fields, block schemas and collection schemas — no input, never stored.
 - Twig function `admin_user()` (admin templates): the signed-in user's
   `id`, `email`, `roles`, `isAdmin`; global `app.version`.
+- **Page files** in the page editor's right column: the images and
+  documents next to the content file, with thumbnails, size, a link, copying
+  the file name, and upload (`MediaService::filesForPage()`).
+- `_collection.yaml` takes `tabs:` (a tab holds the body with `body: true`),
+  per field `tab:` and `section: meta` like page manifests
+  (`TemplateBlocks::arrange()`).
+- `width:` also works on list item sub-fields (share of the row), plugin
+  settings (`Registrar::settings()`) and task params.
+- **Profile page** `/admin/profile` (the user block at the bottom of the
+  sidebar): account facts and changing one's own password (current
+  password required, 5 wrong tries per 15 minutes, then a pause).
+- Block schemas take an optional `icon:` (inline `<svg>` or text / emoji)
+  shown in the add-block list; without it a generic icon is used.
+
+### Fixed
+- Page editor: the floating Markdown (ToastUI) toolbar no longer overhangs
+  its block into the meta column; buttons that don't fit go into ToastUI's
+  ⋯ menu, which now opens above the text instead of under it.
 
 ## [0.15.11] - 2026-12-07
 

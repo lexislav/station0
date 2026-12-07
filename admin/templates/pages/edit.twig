@@ -1,258 +1,8 @@
 {% extends '@admin/layout.twig' %}
+{% import '@admin/_icons.twig' as icons %}
 {% block head %}
 <link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css">
-<style>
-/* ── Page builder ─────────────────────────────────────────────────────── */
-.page-builder { margin-top: 1.5rem; }
-
-.block-item {
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    margin-bottom: .75rem;
-    background: #fff;
-}
-.block-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: .45rem .75rem;
-    background: var(--surface-sunken);
-    border-bottom: 1px solid var(--border);
-    border-radius: 6px 6px 0 0;
-    cursor: pointer;
-}
-.block-label { font-size: .8rem; font-weight: 600; text-transform: uppercase; color: var(--text-muted); letter-spacing: .04em; }
-.block-actions { display: flex; gap: .25rem; }
-.block-btn {
-    background: none;
-    border: 1px solid var(--border-strong);
-    border-radius: 4px;
-    width: 26px; height: 26px;
-    font-size: .85rem;
-    cursor: pointer;
-    color: var(--text-muted);
-    line-height: 1;
-}
-.block-btn:hover { background: var(--surface-hover); }
-.block-btn.block-remove:hover { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
-
-/* ── Block collapse ────────────────────────────────────────────────────── */
-.block-item.collapsed .block-fields { display: none; }
-.block-item.collapsed .block-header { border-bottom: none; border-radius: 6px; }
-.block-toggle {
-    font-size: .75rem;
-    color: var(--text-subtle);
-    margin-left: .35rem;
-    flex-shrink: 0;
-    line-height: 1;
-    display: inline-block;
-    transition: transform .15s ease;
-    user-select: none;
-}
-.block-item.collapsed .block-toggle { transform: rotate(-90deg); }
-
-.block-fields { padding: .75rem; display: flex; flex-direction: column; gap: .6rem; }
-
-/* ── Page fields (template-level, see <template>.blocks.yaml `fields:`) ── */
-.page-fields {
-    margin: 1.5rem 0 0;
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: #fff;
-}
-.page-fields > legend {
-    margin-left: .6rem;
-    padding: 0 .35rem;
-    font-size: .8rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    letter-spacing: .04em;
-}
-.color-field { display: flex; gap: .5rem; align-items: center; }
-
-.block-add-bar {
-    display: flex;
-    align-items: center;
-    gap: .5rem;
-    flex-wrap: wrap;
-    padding: .6rem .75rem;
-    border: 1px dashed var(--border-strong);
-    border-radius: 6px;
-    background: var(--surface-sunken);
-    margin-top: .25rem;
-}
-
-/* ── List field (repeater) ─────────────────────────────────────────────── */
-.list-field { display: flex; flex-direction: column; gap: .5rem; }
-.list-item {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .5rem;
-    align-items: flex-start;
-    padding: .5rem;
-    background: var(--surface-sunken);
-    border-radius: 4px;
-    border: 1px solid var(--border);
-}
-.list-item .field { flex: 1; min-width: 140px; margin: 0; }
-.list-item .field--img { flex: 0 0 auto; min-width: 0; }
-.list-item-remove { flex-shrink: 0; }
-.list-item-btns { display: flex; gap: .35rem; align-items: flex-end; flex-shrink: 0; margin-left: auto; }
-@media (min-width: 768px) {
-    .list-item { align-items: center; }
-    .list-item-btns { align-items: center; }
-}
-
-/* ── Input with upload button ──────────────────────────────────────────── */
-.input-with-btn { display: flex; gap: .4rem; align-items: center; }
-.input-with-btn input[type="text"] { flex: 1; }
-
-/* ── Image thumbnail widget (gallery list items) ───────────────────────── */
-.img-thumb-upload { display: inline-flex; flex-direction: column; align-items: flex-start; gap: .3rem; }
-.img-thumb-wrap {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: .3rem;
-    cursor: pointer;
-}
-.img-thumb-wrap img {
-    width: 80px; height: 80px;
-    object-fit: cover;
-    border-radius: 4px;
-    border: 1px solid var(--border);
-    display: block;
-    background: var(--surface-hover);
-}
-.img-thumb-placeholder {
-    width: 80px; height: 80px;
-    border-radius: 4px;
-    border: 2px dashed var(--border-strong);
-    display: flex; align-items: center; justify-content: center;
-    background: var(--surface-sunken);
-    color: var(--text-subtle);
-    font-size: .7rem;
-    text-align: center;
-    box-sizing: border-box;
-}
-.img-thumb-name {
-    font-size: .72rem; color: var(--text-muted);
-    max-width: 80px;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-
-/* ── Gallery multi-upload ──────────────────────────────────────────────── */
-.gallery-uploader {
-    display: flex; align-items: center; justify-content: center; gap: .4rem;
-    padding: .9rem;
-    border: 2px dashed var(--border-strong);
-    border-radius: 6px;
-    background: var(--surface-sunken);
-    color: var(--text-muted);
-    font-size: .82rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: background .12s, border-color .12s, color .12s;
-}
-.gallery-uploader:hover { background: var(--surface-hover); border-color: var(--border-strong); color: var(--text); }
-.list-field--images.drag-over { outline: 2px dashed var(--text); outline-offset: 3px; }
-.list-field--images.drag-over .gallery-uploader {
-    border-color: var(--text);
-    background: var(--accent-soft);
-    color: var(--text);
-}
-.img-thumb-upload.uploading .img-thumb-wrap { position: relative; cursor: default; }
-.img-thumb-upload.uploading img { opacity: .55; }
-.img-thumb-progress {
-    position: absolute; left: 0; right: 0; bottom: 0;
-    height: 6px;
-    background: rgba(0,0,0,.3);
-    border-radius: 0 0 4px 4px;
-    overflow: hidden;
-}
-.img-thumb-progress-bar {
-    display: block; height: 100%; width: 0;
-    background: var(--accent);
-    transition: width .15s ease;
-}
-
-/* ── Files multi-upload drop zone ─────────────────────────────────────── */
-.files-uploader {
-    display: flex; align-items: center; justify-content: center; gap: .4rem;
-    padding: .9rem;
-    border: 2px dashed var(--border-strong);
-    border-radius: 6px;
-    background: var(--surface-sunken);
-    color: var(--text-muted);
-    font-size: .82rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: background .12s, border-color .12s, color .12s;
-}
-.files-uploader:hover { background: var(--surface-hover); border-color: var(--border-strong); color: var(--text); }
-.list-field--files.drag-over { outline: 2px dashed var(--text); outline-offset: 3px; }
-.list-field--files.drag-over .files-uploader {
-    border-color: var(--text);
-    background: var(--accent-soft);
-    color: var(--text);
-}
-
-/* ── ToastUI: no inner wrapper, floating toolbar dock ──────────────────── */
-.block-editor .toastui-editor-defaultUI {
-    border: none;
-    box-shadow: none;
-}
-.block-editor .toastui-editor-toolbar {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    background: rgba(248, 249, 251, .97);
-    backdrop-filter: blur(6px);
-    border: none;
-    border-bottom: 1px solid var(--border-subtle);
-    border-radius: 0;
-    box-shadow: 0 1px 4px rgba(0,0,0,.06);
-}
-/* Mode-switch re-parented into block header: split-button look, sits next to label */
-.block-header .toastui-editor-mode-switch {
-    display: flex;
-    flex-shrink: 0;
-    margin: 0;   /* let block-header's justify-content: space-between center it */
-    height: auto;
-    min-height: 0;
-    padding: 0;
-    border-radius: 5px;
-    overflow: hidden;
-    border: 1px solid var(--border-strong);
-    background: #fff;
-    box-sizing: border-box;
-}
-.block-header .toastui-editor-mode-switch .tab-item {
-    font-size: .7rem;
-    padding: 2px 9px;
-    margin: 0;
-    height: auto;
-    min-height: 0;
-    border: none;
-    border-left: 1px solid var(--border-strong);
-    background: #fff;
-    cursor: pointer;
-    color: var(--text-muted);
-    line-height: 1.7;
-    transition: background .1s, color .1s;
-    border-radius: 0;
-    text-transform: none;
-    letter-spacing: 0;
-    font-weight: 500;
-}
-.block-header .toastui-editor-mode-switch .tab-item:first-child { border-left: none; }
-.block-header .toastui-editor-mode-switch .tab-item.active { background: var(--text); color: #fff; }
-.block-header .toastui-editor-mode-switch .tab-item:not(.active):hover { background: var(--surface-hover); }
-</style>
+<link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/theme/toastui-editor-dark.min.css">
 {% endblock %}
 
 {% block body %}
@@ -263,173 +13,296 @@
     {% set editKey = page.urlPath == '/' ? '~' : page.urlPath|trim('/') %}
     {% set formAction = app.adminPath ~ '/pages/' ~ editKey ~ '/update' ~ (editLang ? '?lang=' ~ editLang : '') %}
 {% endif %}
+{% set untranslated = editLang and not page.translated %}
+{% set pluginSections = pluginFieldSections ?? [] %}
+{% set panels = plugin_panels('page', mode == 'edit' ? page : null, csrf) %}
 
+{#
+  Layout (admin.css "Page edit"): a grid of header / main column / meta aside.
+  The <form> is `display: contents`, so its parts sit in the grid next to the
+  plugin panels, which must stay outside it (they may hold forms of their own).
+  Tabs: [data-tab-panel] elements, shown by the script at the bottom.
+#}
+<div class="edit-page" id="edit-page">
 <form method="post" action="{{ formAction }}" class="page-edit" id="page-edit-form">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
-
     {% if baseVersion is defined %}<input type="hidden" name="base_version" value="{{ baseVersion }}">{% endif %}
-    {% if conflict ?? false %}
-        <div class="error edit-conflict" role="alert">
-            <p>{{ t.edit_conflict }}</p>
-            <p>
-                <button type="submit" class="btn danger" name="force_overwrite" value="1">{{ t.edit_conflict_overwrite }}</button>
-                <a class="btn" href="{{ reloadUrl }}">{{ t.edit_conflict_reload }}</a>
-            </p>
-        </div>
-    {% endif %}
-    {% if error %}<p class="error">{{ error }}</p>{% endif %}
-    {% if errorKey is defined and errorKey %}<p class="error">{{ attribute(t, errorKey) }}</p>{% endif %}
 
-    {% if mode == 'edit' %}
-        <p class="breadcrumb">
-            <a href="{{ app.adminPath }}/pages">Pages</a>
-            {% for crumb in breadcrumb %}
-                <span>›</span>
-                {% if not loop.last %}
-                    <a href="{{ app.adminPath }}/pages/{{ crumb.urlPath == '/' ? '~' : crumb.urlPath|trim('/') }}/edit">{{ crumb.title }}</a>
-                {% else %}
-                    {{ crumb.title }}
-                {% endif %}
-            {% endfor %}
-        </p>
-        {% include '@admin/pages/_language_tabs.twig' with {page: page, editKey: editKey, editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
-    {% endif %}
-
-    <div class="field">
-        <label>{{ t.page_field_title }}</label>
-        <input type="text" name="title" value="{{ page.title }}" required autofocus>
-    </div>
-
-    {% if not editLang %}
-    <div class="row">
-        {% if mode == 'new' %}
-        <div class="field">
-            <label>{{ t.page_field_slug }} <small>{{ t.page_field_slug_hint }}</small></label>
-            <input type="text" name="slug" value="{{ page.slug }}" placeholder="my-page-slug">
-        </div>
-        <div class="field">
-            <label>{{ t.page_field_parent }}</label>
-            <select name="parent">
-                {% for opt in parents %}
-                    <option value="{{ opt.url }}" {% if opt.url == (selectedParent|default('/')) %}selected{% endif %}>{{ opt.label }}</option>
+    {# ── Header: breadcrumb + actions (sticky) ─────────────────────────── #}
+    <header class="edit-head">
+        <nav class="breadcrumb" aria-label="{{ t.page_breadcrumb }}">
+            <a href="{{ app.adminPath }}/pages">{{ t.nav_structure }}</a>
+            {% if mode == 'edit' %}
+                {% for crumb in breadcrumb %}
+                    <span aria-hidden="true">›</span>
+                    {% if not loop.last %}
+                        <a href="{{ app.adminPath }}/pages/{{ crumb.urlPath == '/' ? '~' : crumb.urlPath|trim('/') }}/edit">{{ crumb.title }}</a>
+                    {% else %}
+                        <span aria-current="page">{{ crumb.title }}</span>
+                    {% endif %}
                 {% endfor %}
-            </select>
+            {% else %}
+                <span aria-hidden="true">›</span><span aria-current="page">{{ t.page_new }}</span>
+            {% endif %}
+        </nav>
+        <div class="edit-actions">
+            {% if mode == 'edit' and not untranslated %}
+                <a class="btn" href="{{ url(page, editLang) }}" target="_blank" rel="noopener" title="{{ t.page_preview }}"><span class="edit-preview-label">{{ t.page_preview }}</span> {{ icons.icon('external', 14) }}</a>
+            {% endif %}
+            <a class="btn" href="{{ cancelUrl|default(app.adminPath ~ '/pages') }}">{{ t.page_cancel }}</a>
+            <button type="submit" class="btn primary" id="save-btn" title="{{ t.page_save_shortcut }}" {% if not untranslated %}disabled{% endif %}>{{ t.page_save }}</button>
         </div>
-        {% elseif page.slug != '' %}
-        <div class="field">
-            <label>{{ t.page_field_slug }} <small class="muted">– <code>{{ page.urlPath }}</code></small></label>
-            <input type="text" name="slug" value="{{ page.slug }}" placeholder="my-page-slug">
-        </div>
+    </header>
+
+    {# ── Main column ───────────────────────────────────────────────────── #}
+    <div class="edit-main">
+        {% if conflict ?? false %}
+            <div class="error edit-conflict" role="alert">
+                <p>{{ t.edit_conflict }}</p>
+                <p>
+                    <button type="submit" class="btn danger" name="force_overwrite" value="1">{{ t.edit_conflict_overwrite }}</button>
+                    <a class="btn" href="{{ reloadUrl }}">{{ t.edit_conflict_reload }}</a>
+                </p>
+            </div>
+        {% endif %}
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        {% if errorKey is defined and errorKey %}<p class="error" role="alert">{{ attribute(t, errorKey) }}</p>{% endif %}
+
+        {% if mode == 'edit' %}
+            {% include '@admin/pages/_language_tabs.twig' with {page: page, editKey: editKey, editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
         {% endif %}
 
-        <div class="field">
-            <label>{{ t.page_field_template }}</label>
-            {% if availableTemplates is not empty %}
-                <select name="template" id="template-select">
-                    {% for tpl in availableTemplates %}
-                        <option value="{{ tpl }}" {% if tpl == (page.template|default('page')) %}selected{% endif %}>{{ tpl }}</option>
-                    {% endfor %}
-                </select>
-            {% else %}
-                <input type="text" name="template" value="{{ page.template|default('page') }}">
+        <div class="edit-title">
+            <label for="page-title" class="visually-hidden">{{ t.page_field_title }}</label>
+            <input type="text" name="title" id="page-title" value="{{ page.title }}" required autofocus
+                   placeholder="{{ t.page_field_title }}" autocomplete="off">
+            {% if mode == 'edit' and not untranslated %}
+                <span class="edit-title-state">{% include '@admin/_visibility_status.twig' with {entry: page} only %}</span>
             {% endif %}
         </div>
-    </div>
-    {% endif %}{# slug / template: default language only #}
 
-    {% if editLang and page.slug != '' %}
-    <div class="field">
-        <label>{{ t.page_field_slug }} <small class="muted">– {{ t.lang_slug_hint|format(page.slug) }}</small></label>
-        <input type="text" name="slug" value="{{ page.translatedSlug }}" placeholder="{{ page.slug }}">
-    </div>
-    {% endif %}
-
-    <div class="field">
-        <label>{{ t.page_field_metatitle }} <small>{{ t.page_field_metatitle_hint|raw }}</small></label>
-        <input type="text" name="metatitle" value="{{ page.metatitle }}" placeholder="{{ page.title }}">
-    </div>
-
-    {% include '@admin/_visibility_fields.twig' with {entry: page, isPage: true, isNew: mode == 'new' or (editLang and not page.translated), translation: editLang} only %}
-
-    {# ── Page fields – declared by the template's manifest (`fields:`) ── #}
-    {% if pageFields is not empty %}
-    <fieldset class="page-fields" id="page-fields">
-        <legend>{{ t.page_fields }}</legend>
-        <div class="block-fields">
-            {% include '@admin/pages/_fields.twig' with {fields: pageFields, values: fieldValues} %}
-        </div>
-    </fieldset>
-    {% endif %}
-
-    {# ── Plugin fields – sections declared by plugins (Registrar::pageFields) ── #}
-    {% for section in pluginFieldSections ?? [] %}
-    <fieldset class="page-fields plugin-fields" id="plugin-fields-{{ section.plugin }}-{{ section.id }}" data-plugin="{{ section.plugin }}">
-        <legend>{{ attribute(t, section.label) ?? section.label }}</legend>
-        <div class="block-fields">
-            {% include '@admin/pages/_fields.twig' with {fields: section.fields, values: section.values} %}
-        </div>
-    </fieldset>
-    {% endfor %}
-
-    {% if pageFields is not empty or (pluginFieldSections ?? []) is not empty %}
-    {# Serialised field values (JSON) – filled by JS before submit #}
-    <input type="hidden" name="fields" id="fields-field">
-    {% endif %}
-
-    {# ════════════════════════════════════════════════════════════════════
-       Page builder – ordered list of content blocks
-       (off when the template's manifest says `blocks: false`)
-       ════════════════════════════════════════════════════════════════════ #}
-    {% if builder ?? true %}
-    <div class="page-builder">
-        <div id="block-list">
-            {% for i, block in blocks %}
-                {% include '@admin/pages/_block_item.twig' with {block: block, id: i, lockShared: i in (sharedBlocks ?? [])} %}
+        {# Tabs: the template's content tabs (TemplateBlocks::layout()), then SEO & sharing #}
+        {% set layout = fieldLayout ?? {tabs: [{id: 'content', label: null, fields: pageFields|map(f => f.name), blocks: builder ?? true}], meta: [], seo: []} %}
+        <div class="edit-tabs" role="tablist" aria-label="{{ t.page_tabs }}">
+            {% for tab in layout.tabs %}
+                <button type="button" role="tab" class="edit-tab" id="tab-{{ tab.id }}" data-tab="{{ tab.id }}" aria-controls="tabpanel-{{ tab.id }}"
+                        aria-selected="{{ loop.first ? 'true' : 'false' }}"{% if not loop.first %} tabindex="-1"{% endif %}>{{ tab.label ?? t.page_tab_content }}</button>
             {% endfor %}
+            <button type="button" role="tab" class="edit-tab" id="tab-seo" data-tab="seo" aria-controls="tabpanel-seo" aria-selected="false" tabindex="-1">{{ t.page_tab_seo }}</button>
         </div>
-        <div class="block-add-bar">
-            <span class="muted" style="font-size:.85rem">{{ t.page_add_block }}</span>
-            {% for bt in blockTypes %}
-                <button type="button" class="btn btn-sm block-type-btn"
-                        data-type="{{ bt.type }}">{{ bt.label }}</button>
-            {% endfor %}
-        </div>
-    </div>
 
-    {# Serialised body – filled by JS before submit #}
-    <textarea name="body" id="body-field" hidden></textarea>
+        {% for tab in layout.tabs %}
+        {% set tabFields = pageFields|filter(f => f.name in tab.fields) %}
+        <section class="edit-tabpanel" id="tabpanel-{{ tab.id }}" data-tab-panel="{{ tab.id }}" role="tabpanel" aria-labelledby="tab-{{ tab.id }}"{% if not loop.first %} hidden{% endif %}>
+            {# Page fields – declared by the template's manifest (`fields:`) #}
+            {% if tabFields is not empty %}
+            <fieldset class="page-fields template-fields{{ tab.blocks ? '' : ' is-plain' }}"{% if loop.first %} id="page-fields"{% endif %}>
+                {% if tab.blocks %}<legend>{{ t.page_fields }}</legend>{% endif %}
+                <div class="block-fields">
+                    {% include '@admin/pages/_fields.twig' with {fields: tabFields, values: fieldValues} %}
+                </div>
+            </fieldset>
+            {% endif %}
 
-    {# ── Block templates for JS cloning (server-rendered, one per type) ── #}
-    {% for bt in blockTypes %}
-    <template id="block-tpl-{{ bt.type }}">
-        {% include '@admin/pages/_block_item.twig' with {block: {type: bt.type}, id: '__ID__'} %}
-    </template>
-    {% endfor %}
+            {# Page builder – ordered list of content blocks
+               (off when the template's manifest says `blocks: false`) #}
+            {% if tab.blocks %}
+            <div class="page-builder">
+                <div id="block-list">
+                    {% for i, block in blocks %}
+                        {% include '@admin/pages/_block_item.twig' with {block: block, id: i, lockShared: i in (sharedBlocks ?? [])} %}
+                    {% endfor %}
+                </div>
+                <div class="block-add">
+                    <button type="button" class="block-add-toggle" aria-expanded="false" aria-controls="block-add-menu">
+                        <span class="block-add-plus" aria-hidden="true">{{ icons.icon('plus', 16) }}</span>{{ t.page_add_block }}
+                    </button>
+                    <div class="block-add-menu" id="block-add-menu" hidden>
+                        {% for bt in blockTypes %}
+                            <button type="button" class="block-type-btn" data-type="{{ bt.type }}">
+                                <span class="block-type-icon" aria-hidden="true">
+                                    {%- include '@admin/pages/_block_icon.twig' with {type: bt.type, icon: bt.icon, size: 18} only -%}
+                                </span>
+                                <span class="block-type-label">{{ bt.label }}</span>
+                            </button>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
 
-    {% endif %}{# /builder #}
+            {# Serialised body – filled by JS before submit #}
+            <textarea name="body" id="body-field" hidden></textarea>
 
-    {# Block type schemas for JS (add-list-item, etc.) #}
-    <script id="block-schemas" type="application/json">{{ blockTypes|json_encode|raw }}</script>
-
-    <div class="toolbar sticky">
-        <a class="btn" href="{{ cancelUrl|default(app.adminPath ~ '/pages') }}">{{ t.page_cancel }}</a>
-        <button type="submit" class="btn primary" id="save-btn" {% if not (editLang and not page.translated) %}disabled{% endif %}>{{ t.page_save }}</button>
-        {% if editLang and page.translated %}
-            <button type="submit" class="btn danger" form="delete-translation-form">{{ t.lang_delete_translation }}</button>
+            {# Block templates for JS cloning (server-rendered, one per type) #}
+        {% if mode == 'edit' and not editLang %}
+        <template id="page-file-row-tpl">{% include '@admin/pages/_file_row.twig' with {f: {name: '', url: '', size: null, image: false}} %}</template>
         {% endif %}
+            {% for bt in blockTypes %}
+            <template id="block-tpl-{{ bt.type }}">
+                {% include '@admin/pages/_block_item.twig' with {block: {type: bt.type}, id: '__ID__'} %}
+            </template>
+            {% endfor %}
+            {% elseif tabFields is empty %}
+                <p class="empty">{{ t.page_no_content_fields }}</p>
+            {% endif %}{# /builder #}
+        </section>
+        {% endfor %}
+
+        {# ── Tab: SEO & sharing — meta title + plugin field sections ── #}
+        <section class="edit-tabpanel" id="tabpanel-seo" data-tab-panel="seo" role="tabpanel" aria-labelledby="tab-seo" hidden>
+            <fieldset class="edit-section">
+                <div class="field">
+                    <label for="page-metatitle">{{ t.page_field_metatitle }} <small>{{ t.page_field_metatitle_hint|raw }}</small></label>
+                    <input type="text" name="metatitle" id="page-metatitle" value="{{ page.metatitle }}" placeholder="{{ page.title }}">
+                </div>
+            </fieldset>
+
+            {# Template fields with `tab: seo` #}
+            {% set seoFields = pageFields|filter(f => f.name in layout.seo) %}
+            {% if seoFields is not empty %}
+            <fieldset class="page-fields template-fields is-plain">
+                <div class="block-fields">
+                    {% include '@admin/pages/_fields.twig' with {fields: seoFields, values: fieldValues} %}
+                </div>
+            </fieldset>
+            {% endif %}
+
+            {# Plugin fields – sections declared by plugins (Registrar::pageFields) #}
+            {% for section in pluginSections %}
+            <fieldset class="page-fields plugin-fields" id="plugin-fields-{{ section.plugin }}-{{ section.id }}" data-plugin="{{ section.plugin }}">
+                <legend>{{ attribute(t, section.label) ?? section.label }}</legend>
+                <div class="block-fields">
+                    {% include '@admin/pages/_fields.twig' with {fields: section.fields, values: section.values} %}
+                </div>
+            </fieldset>
+            {% endfor %}
+        </section>
+
+        {% if pageFields is not empty or pluginSections is not empty %}
+        {# Serialised field values (JSON) – filled by JS before submit #}
+        <input type="hidden" name="fields" id="fields-field">
+        {% endif %}
+
+        {# Block type schemas for JS (add-list-item, etc.) #}
+        <script id="block-schemas" type="application/json">{{ blockTypes|json_encode|raw }}</script>
     </div>
+
+    {# ── Meta column: publication, address & template, page info ──────── #}
+    <aside class="edit-aside" aria-label="{{ t.page_meta }}">
+        {% include '@admin/_visibility_fields.twig' with {entry: page, isPage: true, isNew: mode == 'new' or untranslated, translation: editLang} only %}
+
+        {% if not editLang %}
+        <fieldset class="edit-card" id="page-address">
+            <legend>{{ t.page_card_address }}</legend>
+            {% if mode == 'new' %}
+                <div class="field">
+                    <label>{{ t.page_field_slug }} <small>{{ t.page_field_slug_hint }}</small></label>
+                    <input type="text" name="slug" value="{{ page.slug }}" placeholder="my-page-slug">
+                </div>
+                <div class="field">
+                    <label for="page-parent">{{ t.page_field_parent }}</label>
+                    <select name="parent" id="page-parent">
+                        {% for opt in parents %}
+                            <option value="{{ opt.url }}" {% if opt.url == (selectedParent|default('/')) %}selected{% endif %}>{{ opt.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            {% elseif page.slug != '' %}
+                <div class="field">
+                    <label>{{ t.page_field_slug }}</label>
+                    <input type="text" name="slug" value="{{ page.slug }}" placeholder="my-page-slug">
+                    <small class="muted"><code>{{ page.urlPath }}</code></small>
+                </div>
+            {% endif %}
+            <div class="field">
+                <label for="template-select">{{ t.page_field_template }}</label>
+                {% if availableTemplates is not empty %}
+                    <select name="template" id="template-select">
+                        {% for tpl in availableTemplates %}
+                            <option value="{{ tpl }}" {% if tpl == (page.template|default('page')) %}selected{% endif %}>{{ tpl }}</option>
+                        {% endfor %}
+                    </select>
+                {% else %}
+                    <input type="text" name="template" id="template-select" value="{{ page.template|default('page') }}">
+                {% endif %}
+            </div>
+        </fieldset>
+        {% elseif page.slug != '' %}
+        <fieldset class="edit-card" id="page-address">
+            <legend>{{ t.page_card_address }}</legend>
+            <div class="field">
+                <label>{{ t.page_field_slug }}</label>
+                <input type="text" name="slug" value="{{ page.translatedSlug }}" placeholder="{{ page.slug }}">
+                <small class="muted">{{ t.lang_slug_hint|format(page.slug) }}</small>
+            </div>
+        </fieldset>
+        {% endif %}
+
+        {# Template fields with `section: meta` #}
+        {% set metaFields = pageFields|filter(f => f.name in layout.meta) %}
+        {% if metaFields is not empty %}
+        <fieldset class="page-fields template-fields edit-card" id="page-fields-meta">
+            <legend>{{ t.page_fields }}</legend>
+            <div class="block-fields">
+                {% include '@admin/pages/_fields.twig' with {fields: metaFields, values: fieldValues} %}
+            </div>
+        </fieldset>
+        {% endif %}
+
+        {# Files stored next to the page (MediaService::filesForPage()) #}
+        {% if mode == 'edit' and not editLang %}
+        <fieldset class="edit-card page-files" id="page-files">
+            <legend>{{ t.page_files }} <span class="page-files-count">{{ pageFiles|length ?: '' }}</span></legend>
+            <ul class="page-files-list" id="page-files-list">
+                {% for f in pageFiles %}
+                    {% include '@admin/pages/_file_row.twig' with {f: f} %}
+                {% endfor %}
+            </ul>
+            <p class="page-files-empty muted"{% if pageFiles is not empty %} hidden{% endif %}>{{ t.page_files_empty }}</p>
+            <label class="btn btn-sm page-files-upload">
+                {{ icons.icon('plus', 14) }} {{ t.page_files_upload }}
+                <input type="file" id="page-files-input" hidden multiple>
+            </label>
+        </fieldset>
+        {% endif %}
+
+        {% if mode == 'edit' %}
+        <div class="edit-info">
+            {% if page.updated %}<p>{{ t.page_updated }} {{ page.updated matches '/^\\d{4}-\\d{2}-\\d{2}/' ? page.updated|date('j. n. Y H:i') : page.updated }}{% if page.author %} · {{ page.author }}{% endif %}</p>{% endif %}
+            {% if editLang and page.translated %}
+                <button type="submit" class="link danger" form="delete-translation-form">{{ t.lang_delete_translation }}</button>
+            {% elseif not editLang and page.urlPath != '/' %}
+                <button type="submit" class="link danger" form="delete-page-form">{{ t.page_delete }}</button>
+            {% endif %}
+        </div>
+        {% endif %}
+    </aside>
 </form>
-{% if editLang and page.translated %}
+
+{# Plugin panels (outside the form) — shown on the SEO tab #}
+{% if panels is not empty %}
+<div class="edit-panels" data-tab-panel="seo" hidden>
+    {% include '@admin/_plugin_panels.twig' with {kind: 'page', entity: mode == 'edit' ? page : null, panels: panels} %}
+</div>
+{% endif %}
+</div>{# /.edit-page #}
+
+{% if mode == 'edit' and editLang and page.translated %}
 <form method="post" id="delete-translation-form" hidden
       action="{{ app.adminPath }}/pages/{{ editKey }}/delete?lang={{ editLang }}"
       onsubmit="return confirm({{ t.lang_delete_translation_confirm|json_encode }})">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>
+{% elseif mode == 'edit' and not editLang and page.urlPath != '/' %}
+<form method="post" id="delete-page-form" hidden
+      action="{{ app.adminPath }}/pages/{{ editKey }}/delete"
+      onsubmit="return confirm({{ t.page_delete_confirm|format(page.urlPath)|json_encode }})">
+    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+</form>
 {% endif %}
-
-{% include '@admin/_plugin_panels.twig' with {kind: 'page', entity: mode == 'edit' ? page : null} %}
 
 <script src="https://uicdn.toast.com/editor/latest/toastui-editor-all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
@@ -475,8 +348,23 @@ const i18n = {{ {
     const isNew   = {{ (mode == 'new')|json_encode|raw }};
     const saveBtn = document.getElementById('save-btn');
     function enableSave() { if (saveBtn) saveBtn.disabled = false; }
+    // Structural builder changes (add / move / remove a block) fire no input event.
+    function markDirty() { if (!isNew) enableSave(); }
 
     // ── ToastUI ────────────────────────────────────────────────────────────
+
+    // ToastUI has its own dark theme (class toastui-editor-dark): follow the
+    // admin scheme — the stored choice, else the system setting, live.
+    const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const editorDark = () => {
+        const chosen = document.documentElement.dataset.theme;
+        return chosen ? chosen === 'dark' : darkQuery.matches;
+    };
+    const syncEditorTheme = () => {
+        document.querySelectorAll('.toastui-editor-defaultUI')
+            .forEach(el => el.classList.toggle('toastui-editor-dark', editorDark()));
+    };
+    darkQuery.addEventListener?.('change', syncEditorTheme);
 
     function initTextEditor(blockEl) {
         const editorDiv = blockEl.querySelector('.block-editor');
@@ -489,7 +377,9 @@ const i18n = {{ {
             height: '280px',
             initialEditType: 'wysiwyg',
             previewStyle: 'tab',
+            theme: editorDark() ? 'dark' : 'light',
             usageStatistics: false,
+            autofocus: false,   // keep the focus (and the scroll position) on the title
             initialValue: textarea.value,
             events: { change: enableSave },
             hooks: {
@@ -554,11 +444,14 @@ const i18n = {{ {
 
         if (type === 'text') initTextEditor(blockEl);
         initNewBlockCollapse(blockEl);
+        markDirty();
+        return blockEl;
     }
 
     function removeBlock(blockEl) {
         destroyTextEditor(blockEl);
         blockEl.remove();
+        markDirty();
     }
 
     function moveBlock(blockEl, dir) {
@@ -566,6 +459,7 @@ const i18n = {{ {
         const next = blockEl.nextElementSibling;
         if (dir === 'up'   && prev) blockList.insertBefore(blockEl, prev);
         if (dir === 'down' && next) blockList.insertBefore(next, blockEl);
+        markDirty();
     }
 
     // ── Block collapse ─────────────────────────────────────────────────────
@@ -636,13 +530,19 @@ const i18n = {{ {
         return html;
     }
 
+    // `width: 1/2` … on a list sub-field → .w-1-2 (same rule as _fields.twig)
+    function widthClass(sf) {
+        const w = String(sf.width ?? '').trim().replace('/', '-');
+        return ['1-2', '1-3', '2-3', '1-4', '3-4'].includes(w) ? ' w-' + w : '';
+    }
+
     function createListItem(itemFields) {
         const div = document.createElement('div');
         div.className = 'list-item';
         let html = '';
         (itemFields || []).forEach(sf => {
             if (sf.type === 'image') {
-                html += `<div class="field field--img">`
+                html += `<div class="field field--img${widthClass(sf)}">`
                       + `<div class="img-thumb-upload">`
                       + `<input type="hidden" data-subfield="${sf.name}" value="">`
                       + `<label class="img-thumb-wrap" title="Click to upload image">`
@@ -651,7 +551,7 @@ const i18n = {{ {
                       + `<input type="file" class="upload-file-input" hidden accept="image/*,.svg">`
                       + `</div></div>`;
             } else if (sf.type === 'file') {
-                html += `<div class="field">`
+                html += `<div class="field${widthClass(sf)}">`
                       + `<label>${sf.label}</label>`
                       + `<div class="file-upload-widget" data-field="${sf.name}">`
                       + `<div class="input-with-btn">`
@@ -664,10 +564,10 @@ const i18n = {{ {
                       + `<p class="file-upload-name" style="margin:.35rem 0 0;font-size:.82rem;color:var(--text-muted);display:none;"></p>`
                       + `</div></div>`;
             } else if (sf.type === 'select') {
-                html += `<div class="field"><label>${escHtml(sf.label ?? sf.name)}</label>`
+                html += `<div class="field${widthClass(sf)}"><label>${escHtml(sf.label ?? sf.name)}</label>`
                       + `<select data-subfield="${escHtml(sf.name)}">${selectOptionsHtml(sf)}</select></div>`;
             } else {
-                html += `<div class="field"><label>${sf.label}</label>`
+                html += `<div class="field${widthClass(sf)}"><label>${sf.label}</label>`
                       + `<input type="text" data-subfield="${sf.name}" value=""></div>`;
             }
         });
@@ -722,6 +622,50 @@ const i18n = {{ {
             xhr.send(fd);
         });
     }
+
+    // ── Page files (right column) ─────────────────────────────────────────
+    (function () {
+        const list  = document.getElementById('page-files-list');
+        const input = document.getElementById('page-files-input');
+        if (!list || !input) return;
+        const card  = document.getElementById('page-files');
+        const empty = card.querySelector('.page-files-empty');
+        const count = card.querySelector('.page-files-count');
+        const tpl   = document.getElementById('page-file-row-tpl');
+
+        input.addEventListener('change', async () => {
+            for (const file of Array.from(input.files)) {
+                const res = await uploadFile(file);
+                if (!res) continue;
+                const row = tpl.content.firstElementChild.cloneNode(true);
+                row.dataset.name = res.filename;
+                row.querySelector('.page-file-name').textContent = res.filename;
+                row.querySelector('.page-file-name').href = res.url;
+                const thumb = row.querySelector('.page-file-thumb');
+                if (/\.(jpe?g|png|gif|webp|svg)$/i.test(res.filename)) {
+                    thumb.innerHTML = '';
+                    const img = document.createElement('img');
+                    img.src = res.thumb || res.url; img.alt = ''; img.loading = 'lazy';
+                    thumb.appendChild(img);
+                }
+                list.appendChild(row);
+            }
+            input.value = '';
+            empty.hidden = list.children.length > 0;
+            count.textContent = list.children.length || '';
+        });
+
+        // Copy a file name (what fields and Markdown store)
+        list.addEventListener('click', async e => {
+            const btn = e.target.closest('.page-file-copy');
+            if (!btn) return;
+            const name = btn.closest('.page-file').dataset.name;
+            try { await navigator.clipboard.writeText(name); } catch { window.prompt('', name); return; }
+            btn.classList.add('copied');
+            btn.title = {{ t.page_files_copied|json_encode|raw }};
+            setTimeout(() => { btn.classList.remove('copied'); btn.title = {{ t.page_files_copy|json_encode|raw }}; }, 1500);
+        });
+    })();
 
     // ── Gallery multi-upload ───────────────────────────────────────────────
 
@@ -866,7 +810,14 @@ const i18n = {{ {
         if (downBtn)   { moveBlock(downBtn.closest('.block-item'), 'down'); return; }
 
         // Add block
-        if (e.target.matches('.block-type-btn')) { addBlock(e.target.dataset.type); return; }
+        const typeBtn = e.target.closest('.block-type-btn');
+        if (typeBtn) {
+            const blockEl = addBlock(typeBtn.dataset.type);
+            setAddMenu(false);
+            if (blockEl) blockEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            return;
+        }
+        if (e.target.closest('.block-add-toggle')) { setAddMenu(addMenu && addMenu.hidden); return; }
 
         // List items
         if (e.target.matches('.list-item-add')) {
@@ -1154,6 +1105,29 @@ const i18n = {{ {
             form.requestSubmit();
         }
     });
+
+    // ── Add-block picker ───────────────────────────────────────────────────
+    const addToggle = document.querySelector('.block-add-toggle');
+    const addMenu   = document.getElementById('block-add-menu');
+    function setAddMenu(open) {
+        if (!addMenu || !addToggle) return;
+        addMenu.hidden = !open;
+        addToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) { const first = addMenu.querySelector('.block-type-btn'); if (first) first.focus(); }
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && addMenu && !addMenu.hidden) { setAddMenu(false); addToggle.focus(); }
+    });
+
+    // Header gets a bottom line once content scrolls under it.
+    const head = document.querySelector('.edit-head');
+    if (head) {
+        const stuck = () => head.classList.toggle('is-stuck', window.scrollY > 4);
+        window.addEventListener('scroll', stuck, { passive: true });
+        stuck();
+    }
+
+    {% include '@admin/_edit_tabs.js.twig' %}
 
     // ── Parent → template select sync ─────────────────────────────────────
     // Only active on "new page" form where both selects are present.

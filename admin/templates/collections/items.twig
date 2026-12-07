@@ -1,25 +1,18 @@
 {% extends '@admin/layout.twig' %}
 {% block title %}{{ collectionLabel }} · {{ sectionLabel ?? t.collections_title }} · {{ app.name }}{% endblock %}
 
-{% block head %}
-<style>
-.badge-lang { display: inline-block; font-size: .7rem; font-weight: 600; padding: 0 .3rem; margin-left: .25rem;
-              border-radius: 3px; background: var(--accent-soft); color: var(--accent-strong); text-decoration: none; }
-.badge-lang.missing { background: transparent; color: var(--text-subtle); border: 1px dashed var(--border-strong); }
-</style>
-{% endblock %}
-
 {% block body %}
-<div class="page-header">
-    <h1>{{ collectionLabel }}</h1>
-    <a class="btn" href="{{ app.adminPath }}/collections/{{ collectionName }}/new">{{ t.collections_new_item }}</a>
-</div>
-
+{% import '@admin/_icons.twig' as icons %}
 {% if backUrl is defined and backUrl %}
-<p style="margin-bottom:1.25rem;">
-    <a href="{{ backUrl }}">← {{ backLabel ?: t.collections_title }}</a>
-</p>
+<nav class="breadcrumb" aria-label="{{ t.page_breadcrumb }}">
+    <a href="{{ backUrl }}">{{ backLabel ?: t.collections_title }}</a>
+    <span aria-hidden="true">›</span><span aria-current="page">{{ collectionLabel }}</span>
+</nav>
 {% endif %}
+<div class="toolbar">
+    <h1>{{ collectionLabel }} <span class="tag subtle headless-tag">{{ t.nav_collections_hint }}</span></h1>
+    <a class="btn primary" href="{{ app.adminPath }}/collections/{{ collectionName }}/new">{{ icons.icon('plus', 16) }} {{ t.collections_new_item }}</a>
+</div>
 
 {% if items is empty %}
     <p class="muted">{{ t.collections_items_empty }}</p>
@@ -40,7 +33,7 @@
                     <a href="{{ app.adminPath }}/collections/{{ collectionName }}/{{ item.slug }}/edit">
                         {{ item.title }}
                     </a>
-                    <code class="muted" style="font-size:.78rem; margin-left:.4rem;">{{ item.slug }}</code>
+                    <code class="cell-code">{{ item.slug }}</code>
                     {% if (languages ?? [])|length > 1 %}{% include '@admin/_language_badges.twig' with {entry: item, editUrl: app.adminPath ~ '/collections/' ~ collectionName ~ '/' ~ item.slug ~ '/edit', languages: languages, app: app, t: t} only %}{% endif %}
                     {% include '@admin/_plugin_badges.twig' with {entity: item} %}
                 </td>
@@ -48,10 +41,9 @@
                     {% include '@admin/_visibility_status.twig' with {entry: item} only %}
                 </td>
                 <td class="muted">{{ item.sort ?? '—' }}</td>
-                <td class="text-right" style="white-space:nowrap;">
+                <td class="text-right row-links">
                     <a href="{{ app.adminPath }}/collections/{{ collectionName }}/{{ item.slug }}/edit">{{ t.pages_edit }}</a>
-                    &nbsp;
-                    <form method="post" action="{{ app.adminPath }}/collections/{{ collectionName }}/{{ item.slug }}/delete" style="display:inline;" onsubmit="return confirm('{{ t.collections_delete_confirm }}')">
+                    <form method="post" action="{{ app.adminPath }}/collections/{{ collectionName }}/{{ item.slug }}/delete" class="inline" onsubmit="return confirm({{ t.collections_delete_confirm|json_encode }})">
                         <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
                         <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
                         <button type="submit" class="link danger">{{ t.pages_delete }}</button>

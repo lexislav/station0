@@ -61,4 +61,11 @@ final class BlockRegistryDefaultsTest extends TestCase
     {
         self::assertSame(['type' => 'mystery'], $this->fx->registry()->defaults('mystery'));
     }
+
+    public function testInfoFieldsGetNoDefault(): void
+    {
+        $this->fx->addBlock('note', "fields:\n  howto:\n    type: info\n    text: Read me\n  body:\n    type: text\n");
+
+        self::assertSame(['type' => 'note', 'body' => ''], $this->fx->registry()->defaults('note'));
+    }
 }
