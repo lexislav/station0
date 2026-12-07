@@ -111,7 +111,12 @@ final class ContentRepositoryContentFileTest extends TestCase
         unlink($this->pagesDir . '/about/a.txt');
         $handler = new TestHandler();
         $this->repo(new Logger('test', [$handler]))->find('/about');
-        self::assertFalse($handler->hasWarningRecords());
+        // The index scans every folder (root and /blog stay ambiguous); /about is not.
+        $about = array_filter(
+            $handler->getRecords(),
+            fn ($r) => str_ends_with((string) ($r->context['dir'] ?? ''), '/about'),
+        );
+        self::assertSame([], $about);
     }
 
     public function testRealContentFileIsNotServedAsMedia(): void

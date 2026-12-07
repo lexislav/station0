@@ -128,7 +128,28 @@ switch ($command) {
     case 'cache:clear':
         $cache = new FileCache($config['paths']['cache']);
         $n = $cache->flush();
+        // Content edited by hand / deployed: the index is checked again on the next request.
+        \Station0\Service\ContentIndex::bumpVersion($config['paths']['cache']);
         echo "Smazáno {$n} položek cache.\n";
+        break;
+
+    case 'index:rebuild':
+        // Re-reads every content file into writable/cache/content-index.php
+        // (deploy scripts, or after editing content by hand in `version` mode).
+        $start = hrtime(true);
+        $index = \Station0\Bootstrap::contentIndex($config);
+        \Station0\Service\ContentIndex::bumpVersion($config['paths']['cache']);
+        $res   = $index->rebuild();
+        printf(
+            "Index obsahu: %d stránek, %d položek kolekcí, %.0f ms%s\n",
+            $res['pages'],
+            $res['items'],
+            (hrtime(true) - $start) / 1e6,
+            $res['written'] ? '' : ' (nezapsáno — zkontrolujte práva k ' . $config['paths']['cache'] . ')',
+        );
+        if (!$res['written']) {
+            exit(1);
+        }
         break;
 
     case 'thumbs:clear':
@@ -147,7 +168,7 @@ switch ($command) {
         // visitor does not wait for them.
         $baseUrl   = rtrim($args[0] ?? $config['baseUrl'], '/');
         $languages = \Station0\Service\Languages::fromConfig($config);
-        $repo      = new ContentRepository($config['paths']['content'] . '/pages', $config['paths']['templates'], null, $languages);
+        $repo      = new ContentRepository($config['paths']['content'] . '/pages', $config['paths']['templates'], null, $languages, null, null, \Station0\Bootstrap::contentIndex($config, $languages));
         $thumbs  = \Station0\Bootstrap::thumbService(
             $config,
             new MediaService($repo, $config['paths']['content'] . '/pages', $config['paths']['content'] . '/collections'),
@@ -190,7 +211,7 @@ switch ($command) {
 
     case 'assets:relink':
         $dryRun = in_array('--dry-run', $args, true);
-        $repo   = new ContentRepository($config['paths']['content'] . '/pages', $config['paths']['templates']);
+        $repo   = new ContentRepository($config['paths']['content'] . '/pages', $config['paths']['templates'], null, null, null, null, \Station0\Bootstrap::contentIndex($config));
         $changedFiles = 0;
         $changedRefs  = 0;
 
@@ -282,7 +303,7 @@ switch ($command) {
         $dryRun = in_array('--dry-run', $args, true);
         $given  = array_values(array_filter($args, fn ($a) => !str_starts_with($a, '--')));
         $languages = \Station0\Service\Languages::fromConfig($config);
-        $base   = new CollectionRepository($config['paths']['content'] . '/collections', $languages);
+        $base   = new CollectionRepository($config['paths']['content'] . '/collections', $languages, null, \Station0\Bootstrap::contentIndex($config, $languages));
         $changed = 0;
         foreach ($given ?: $base->names() as $name) {
             $spec = $base->titleSpec($name);
@@ -326,8 +347,11 @@ switch ($command) {
     case 'task:list':
     case 'task:run':
     case 'task:worker':
-        $pages       = new ContentRepository($config['paths']['content'] . '/pages', $config['paths']['templates']);
-        $collections = new CollectionRepository($config['paths']['content'] . '/collections', \Station0\Service\Languages::fromConfig($config));
+        // One index for both, persisted like the web app's: task writes reach it (and content.version).
+        $taskLanguages = \Station0\Service\Languages::fromConfig($config);
+        $taskIndex     = \Station0\Bootstrap::contentIndex($config, $taskLanguages);
+        $pages       = new ContentRepository($config['paths']['content'] . '/pages', $config['paths']['templates'], null, null, null, null, $taskIndex);
+        $collections = new CollectionRepository($config['paths']['content'] . '/collections', $taskLanguages, null, $taskIndex);
         $tasks = new TaskRegistry(
             $config['paths']['tasks'] ?? $siteRoot . '/tasks',
             $config['paths']['logs'] . '/tasks',
@@ -430,7 +454,8 @@ switch ($command) {
         echo "Station0 console\n";
         echo "  user:create <username> <email> [role]    Vytvoří uživatele (role: admin|editor)\n";
         echo "  user:reset-password <email>   Resetuje heslo\n";
-        echo "  cache:clear                   Vyčistí cache obsahu\n";
+        echo "  cache:clear                   Vyčistí cache obsahu (index obsahu se při dalším požadavku zkontroluje)\n";
+        echo "  index:rebuild                 Znovu sestaví index obsahu (writable/cache/content-index.php)\n";
         echo "  thumbs:clear                  Smaže vygenerované náhledy obrázků\n";
         echo "  thumbs:warm [baseUrl]         Předgeneruje náhledy všech publikovaných stránek (běžící server)\n";
         echo "  assets:relink [--dry-run]     Převede absolutní /media/... odkazy na page-local názvy\n";

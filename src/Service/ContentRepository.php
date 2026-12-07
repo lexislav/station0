@@ -44,7 +44,7 @@ use Station0\Support\Visibility;
  * Template = filename without .txt (authoritative; front-matter Template: is kept for readability)
  *
  * A directory should hold one content file. When it holds several `*.txt`
- * (e.g. a stray upload), contentFileIn() picks the one named after a template.
+ * (e.g. a stray upload), ContentIndex picks the one named after a template.
  *
  * Translations (multilingual sites, see Languages): `page.en.txt` next to
  * `page.txt` holds the English version of the page's text. It is never a
@@ -68,7 +68,24 @@ final class ContentRepository
         'template', 'sort', 'allowedchildtemplates', 'group', 'listing', 'cascade', 'access',
     ];
 
-    private array $parsedCache = [];
+    /**
+     * Bodies read this request (file ⇒ body), shared with the in() views.
+     * Front matter comes from the ContentIndex; a body only when a page's
+     * $body is used.
+     *
+     * @var array<string, string>
+     */
+    private array $bodies = [];
+
+    /**
+     * Content files and listed folders read this request (newestRead()),
+     * shared with the in() views.
+     *
+     * @var array<string, true>
+     */
+    private array $readPaths = [];
+
+    private ContentIndex $index;
 
     /** Fixed language of this instance (see in()); null = the request's current language. */
     private ?string $lang = null;
@@ -80,17 +97,6 @@ final class ContentRepository
     private array $languageViews = [];
 
     /**
-     * Languages each content file exists in (default + translation files),
-     * probed once per request. Shared with the in() views, like $parsedCache.
-     *
-     * @var array<string, list<string>>
-     */
-    private array $translationsOf = [];
-
-    /** @var array<string, true> directories already reported as ambiguous */
-    private array $warnedDirs = [];
-
-    /**
      * Translated slugs per directory and language: "<lang>\0<dir>" ⇒
      * [translated slug ⇒ folder name]. Shared with the in() views; cleared on
      * every write (a sibling set or a slug may have changed).
@@ -100,7 +106,7 @@ final class ContentRepository
     private array $slugMaps = [];
 
     /**
-     * @param ?string $templatesDir site templates; lets contentFileIn() tell the
+     * @param ?string $templatesDir site templates; lets the index tell the
      *                              content file (`<template>.txt`) from other `.txt` files
      */
     public function __construct(
@@ -122,10 +128,19 @@ final class ContentRepository
          * @var (\Closure(string): list<array<string, mixed>>)|null
          */
         private readonly ?\Closure $blockFields = null,
+        /** Shared compiled index (Bootstrap); null = an in-memory one for this repository. */
+        ?ContentIndex $index = null,
     ) {
         if (!is_dir($this->pagesDir)) {
             @mkdir($this->pagesDir, 0775, true);
         }
+        $this->index = $index ?? new ContentIndex($this->pagesDir, null, $this->languages, $this->templatesDir, $this->logger);
+    }
+
+    /** The index this repository reads its structure and front matter from. */
+    public function index(): ContentIndex
+    {
+        return $this->index;
     }
 
     // ─────────────────── Languages ───────────────────
@@ -150,10 +165,9 @@ final class ContentRepository
             $view->languageViews = [];
             // One parse cache for every view: a write through any of them
             // (or the base) is seen by all.
-            $view->parsedCache    = &$this->parsedCache;
-            $view->warnedDirs     = &$this->warnedDirs;
-            $view->translationsOf = &$this->translationsOf;
-            $view->slugMaps       = &$this->slugMaps;
+            $view->bodies    = &$this->bodies;
+            $view->readPaths = &$this->readPaths;
+            $view->slugMaps  = &$this->slugMaps;
             $this->languageViews[$key] = $view;
         }
         return $this->languageViews[$key];
@@ -325,12 +339,35 @@ final class ContentRepository
     public function children(string $parentUrl, bool $includeUnlisted = false): array
     {
         $parentUrl = $this->normalizePath($parentUrl);
-        return array_values(array_filter(
-            $this->all(false),
-            fn (Page $p): bool => $p->urlPath !== '/'
-                && (rtrim(dirname($p->urlPath), '/') ?: '/') === $parentUrl
-                && ($includeUnlisted || $p->isListed()),
-        ));
+        if ($parentUrl === '/') {
+            $parent = null;
+            $dir    = rtrim($this->pagesDir, '/');
+        } else {
+            $segments = array_values(array_filter(explode('/', $parentUrl), 'strlen'));
+            foreach ($segments as $segment) {
+                if ($segment === '.' || $segment === '..' || str_contains($segment, '\\')
+                    || preg_match('/[\x00-\x1F]/', $segment)) {
+                    return [];
+                }
+            }
+            // The parent itself may be untranslated ('404' mode) — its translated children still count.
+            $parent = $this->findBySegments($this->pagesDir, $segments, '');
+            if ($parent === null) {
+                return [];
+            }
+            $dir = dirname($parent->filePath);
+        }
+        $this->readPaths[$dir] = true;
+
+        $children = [];
+        foreach ($this->siblings($dir, $parentUrl === '/' ? '' : $parentUrl, $parent) as $page) {
+            if (($this->hidesUntranslated() && !$page->translated) || !$page->isLive()
+                || (!$includeUnlisted && !$page->isListed())) {
+                continue;
+            }
+            $children[] = $page;
+        }
+        return $children;
     }
 
     /**
@@ -373,8 +410,9 @@ final class ContentRepository
         file_put_contents($tmp, $content);
         rename($tmp, $filePath);
 
-        unset($this->parsedCache[$filePath]);
+        unset($this->bodies[$filePath]);
         $this->slugMaps = [];
+        $this->index->pagesChanged($dir);
     }
 
     /**
@@ -414,14 +452,15 @@ final class ContentRepository
         // Shared block fields stay in the default file (see BlockMerge).
         $body = $page->body;
         if ($this->blockFields !== null) {
-            $body = BlockMerge::stripBody($this->parseFrontMatterFromFile($page->filePath)[1], $body, $this->blockFields);
+            $body = BlockMerge::stripBody($this->readBody($page->filePath), $body, $this->blockFields);
         }
 
         $tmp = $file . '.tmp.' . bin2hex(random_bytes(4));
         file_put_contents($tmp, FrontMatter::serialize($fields, $body));
         rename($tmp, $file);
-        unset($this->parsedCache[$file], $this->translationsOf[$page->filePath]);
+        unset($this->bodies[$file]);
         $this->slugMaps = [];
+        $this->index->pagesChanged(dirname($page->filePath));
 
         $page->translationFile = $file;
         $page->publicPath      = $this->publicPathFor($page->parent, $page->translatedSlug ?? $page->slug);
@@ -439,9 +478,11 @@ final class ContentRepository
             return false;
         }
         $file = Languages::translationFile($page->filePath, $lang);
-        unset($this->parsedCache[$file], $this->translationsOf[$page->filePath]);
+        unset($this->bodies[$file]);
         $this->slugMaps = [];
-        return is_file($file) && @unlink($file);
+        $deleted = is_file($file) && @unlink($file);
+        $this->index->pagesChanged(dirname($page->filePath));
+        return $deleted;
     }
 
     /**
@@ -481,6 +522,8 @@ final class ContentRepository
         $page->publicPath  = $this->translating() ? $page->publicPath : $page->urlPath;
 
         $this->forgetDir($oldDir);
+        $this->index->pagesChanged($oldDir);
+        $this->index->pagesChanged($newDir);
     }
 
     /**
@@ -532,6 +575,8 @@ final class ContentRepository
         $page->publicPath  = $this->translating() ? $page->publicPath : $page->urlPath;
 
         $this->forgetDir($oldDir);
+        $this->index->pagesChanged($oldDir);
+        $this->index->pagesChanged($newDir);
     }
 
     /** Delete page by URL path. Returns true on success. */
@@ -564,6 +609,7 @@ final class ContentRepository
                 }
             }
         }
+        $this->index->pagesChanged(dirname($page->filePath));
 
         return $deleted;
     }
@@ -736,14 +782,14 @@ final class ContentRepository
     /** Root page: the content file directly in $dir. */
     private function findRoot(string $dir, string $urlPath): ?Page
     {
-        $file = $this->contentFileIn($dir);
+        $file = $this->index->pageFile($dir);
         return $file !== null ? $this->buildPage($file, $urlPath) : null;
     }
 
     /**
-     * Walks the path one segment at a time. Every ancestor is built too (its
-     * file parse is memoized in $parsedCache), so the result carries its
-     * parent chain for visibility inheritance.
+     * Walks the path one segment at a time. Every ancestor is built too (from
+     * the index), so the result carries its parent chain for visibility
+     * inheritance.
      */
     private function findBySegments(string $dir, array $segments, string $currentUrl, ?Page $parent = null): ?Page
     {
@@ -770,61 +816,12 @@ final class ContentRepository
     }
 
     /**
-     * Find the content .txt file for $slug inside $dir.
-     * With the new convention, each page has its own sub-directory named after the slug,
-     * and the content file inside is named after the template.
+     * The content file of the page $slug inside $dir (its own folder, the
+     * file named after the template); null when there is no such page.
      */
     private function findFileBySlug(string $dir, string $slug): ?string
     {
-        $pageDir = rtrim($dir, '/') . '/' . $slug;
-
-        if (!is_dir($pageDir)) {
-            return null;
-        }
-
-        return $this->contentFileIn($pageDir);
-    }
-
-    /**
-     * The content file of the page directory $dir, or null when it has none.
-     *
-     * Normally the only `*.txt` there. When there are several, the first one
-     * named after an existing template (`<name>.twig`) wins, then `page.txt`,
-     * then the first alphabetically — never just whichever sorts first, so a
-     * stray `a.txt` cannot replace the page. The clash is logged once per dir.
-     */
-    private function contentFileIn(string $dir): ?string
-    {
-        $dir   = rtrim($dir, '/');
-        $files = array_values(array_filter(glob($dir . '/*.txt') ?: [], 'is_file'));
-        if ($this->languages !== null && $this->languages->enabled()) {
-            // `page.en.txt` is a translation, never a content file of its own.
-            $files = array_values(array_filter($files, fn (string $f) => !$this->languages->isTranslationFile($f)));
-        }
-        if (count($files) <= 1) {
-            return $files[0] ?? null;
-        }
-
-        $pick = null;
-        if ($this->templatesDir !== null) {
-            foreach ($files as $file) {
-                if (is_file(rtrim($this->templatesDir, '/') . '/' . basename($file, '.txt') . '.twig')) {
-                    $pick = $file;
-                    break;
-                }
-            }
-        }
-        $pick ??= in_array($dir . '/page.txt', $files, true) ? $dir . '/page.txt' : $files[0];
-
-        if ($this->logger !== null && !isset($this->warnedDirs[$dir])) {
-            $this->warnedDirs[$dir] = true;
-            $this->logger->warning('Several .txt files in a page directory; using ' . basename($pick), [
-                'dir'   => $dir,
-                'files' => array_map('basename', $files),
-            ]);
-        }
-
-        return $pick;
+        return $this->index->pageFile(rtrim($dir, '/') . '/' . $slug);
     }
 
     // ─────────────────── Recursive scan ───────────────────
@@ -839,50 +836,54 @@ final class ContentRepository
 
         if ($includeDirectTxt) {
             // Root page: a .txt file living directly in pagesDir
-            $file = $this->contentFileIn($dir);
+            $file = $this->index->pageFile($dir);
             if ($file !== null) {
                 $pages[] = $this->buildPage($file, '/');
             }
         }
 
-        // Build sibling list first so we can sort by ($sort, title) before recursing.
-        $siblings = [];
-        foreach (glob($dir . '/*', GLOB_ONLYDIR) ?: [] as $subDir) {
-            $slug  = basename($subDir);
-            $file  = $this->contentFileIn($subDir);
-
-            if ($file === null) {
-                continue;
-            }
-
-            $urlPath = ($urlBase === '' ? '' : rtrim($urlBase, '/')) . '/' . $slug;
-            $page    = $this->buildPage($file, $urlPath, $parent);
-            $siblings[] = ['subDir' => $subDir, 'urlPath' => $urlPath, 'page' => $page];
-        }
-
-        usort($siblings, function (array $a, array $b) {
-            $sa = $a['page']->sort ?? PHP_INT_MAX;
-            $sb = $b['page']->sort ?? PHP_INT_MAX;
-            if ($sa !== $sb) {
-                return $sa <=> $sb;
-            }
-            return strcmp(strtolower($a['page']->title), strtolower($b['page']->title));
-        });
-
-        foreach ($siblings as $s) {
-            $pages[] = $s['page'];
-            $children = $this->scanDir($s['subDir'], $s['urlPath'], false, $s['page']);
-            $pages    = array_merge($pages, $children);
+        foreach ($this->siblings($dir, $urlBase, $parent) as $page) {
+            $pages[] = $page;
+            array_push($pages, ...$this->scanDir(dirname($page->filePath), $page->urlPath, false, $page));
         }
 
         return $pages;
+    }
+
+    /**
+     * The pages directly in $dir, sorted by (sort, title).
+     *
+     * @return list<Page>
+     */
+    private function siblings(string $dir, string $urlBase, ?Page $parent): array
+    {
+        $siblings = [];
+        foreach ($this->index->pageChildDirs($dir) as $subDir) {
+            $file = $this->index->pageFile($subDir);
+            if ($file === null) {
+                continue;
+            }
+            $siblings[] = $this->buildPage($file, rtrim($urlBase, '/') . '/' . basename($subDir), $parent);
+        }
+
+        usort($siblings, function (Page $a, Page $b) {
+            $sa = $a->sort ?? PHP_INT_MAX;
+            $sb = $b->sort ?? PHP_INT_MAX;
+            if ($sa !== $sb) {
+                return $sa <=> $sb;
+            }
+            return strcmp(strtolower($a->title), strtolower($b->title));
+        });
+
+        return $siblings;
     }
 
     // ─────────────────── Page builder ───────────────────
 
     private function buildPage(string $filePath, string $urlPath, ?Page $parent = null): Page
     {
-        [$meta, $body] = $this->parseFrontMatterFromFile($filePath);
+        $meta = $this->index->pageMeta($filePath);
+        $this->readPaths[$filePath] = true;
 
         $lang         = $this->language();
         $translated   = true;
@@ -893,7 +894,8 @@ final class ContentRepository
             $translation = Languages::translationFile($filePath, $lang);
             $translated  = in_array($lang, $translations, true);
             if ($translated) {
-                [$meta, $body, $translatedSlug] = $this->mergeTranslation($meta, $body, $translation, (string) ($meta['template'] ?? basename($filePath, '.txt')));
+                $this->readPaths[$translation] = true;
+                [$meta, $translatedSlug] = $this->mergeTranslation($meta, $translation, (string) ($meta['template'] ?? basename($filePath, '.txt')));
             }
         }
 
@@ -905,14 +907,14 @@ final class ContentRepository
         $page = new Page(
             slug:      $slug,
             title:     (string) ($meta['title'] ?? $slug),
-            body:      $body,
+            body:      '',
             metatitle: isset($meta['metatitle']) && $meta['metatitle'] !== '' ? $meta['metatitle'] : null,
             author:    $meta['author'] ?? null,
             updated:   $meta['updated'] ?? null,
             template:  $template,
             publishedAt: isset($meta['publishedat']) && $meta['publishedat'] !== '' ? $meta['publishedat'] : null,
             sort:      isset($meta['sort']) && $meta['sort'] !== '' ? (int) $meta['sort'] : null,
-            allowedChildTemplates: $this->parseTemplateList($meta['allowedchildtemplates'] ?? ''),
+            allowedChildTemplates: $this->parseTemplateList((string) ($meta['allowedchildtemplates'] ?? '')),
             extra:     array_diff_key($meta, array_flip(self::RESERVED_KEYS)),
             group:     isset($meta['group']) && is_string($meta['group']) && trim($meta['group']) !== '' ? trim($meta['group']) : null,
             status:    Visibility::statusFromMeta($meta),
@@ -921,6 +923,8 @@ final class ContentRepository
             listing:   Visibility::listingFromMeta($meta),
             cascade:   filter_var($meta['cascade'] ?? 'true', FILTER_VALIDATE_BOOLEAN),
         );
+        $mergeFrom = $translated ? $translation : null;
+        $page->deferBody(fn (): string => $this->bodyOf($filePath, $mergeFrom));
         $page->parent = $parent;
 
         $page->urlPath    = $urlPath ?: '/';
@@ -937,17 +941,17 @@ final class ContentRepository
     }
 
     /**
-     * Translation over the default file: its keys win except SHARED_KEYS and
-     * `translate: false` fields; an empty translated body keeps the default one.
-     * `Slug:` is not merged; it is returned as the third element.
+     * Translation over the default front matter: its keys win except
+     * SHARED_KEYS and `translate: false` fields. `Slug:` is not merged; it is
+     * returned as the second element.
      *
-     * @return array{array<string, mixed>, string, ?string}
+     * @return array{array<string, mixed>, ?string}
      */
-    private function mergeTranslation(array $meta, string $body, string $translationFile, string $template): array
+    private function mergeTranslation(array $meta, string $translationFile, string $template): array
     {
-        [$tMeta, $tBody] = $this->parseFrontMatterFromFile($translationFile);
-        $shared   = array_flip([...self::SHARED_KEYS, ...$this->sharedFieldsOf($template)]);
-        $slug     = self::translatedSlugIn($tMeta);
+        $tMeta  = $this->index->pageMeta($translationFile);
+        $shared = array_flip([...self::SHARED_KEYS, ...$this->sharedFieldsOf($template)]);
+        $slug   = self::translatedSlugIn($tMeta);
         unset($tMeta['slug']);
 
         // Status and its legacy mirror travel together.
@@ -959,10 +963,25 @@ final class ContentRepository
                 $meta[$key] = $value;
             }
         }
-        if (trim($tBody) === '') {
-            return [$meta, $body, $slug];
+        return [$meta, $slug];
+    }
+
+    /**
+     * Body of the page in $filePath; with $translationFile its body over the
+     * default one (an empty translated body keeps the default, shared block
+     * fields come from the default — see BlockMerge).
+     */
+    private function bodyOf(string $filePath, ?string $translationFile): string
+    {
+        $body = $this->readBody($filePath);
+        if ($translationFile === null) {
+            return $body;
         }
-        return [$meta, $this->blockFields !== null ? BlockMerge::mergeBody($body, $tBody, $this->blockFields) : $tBody, $slug];
+        $tBody = $this->readBody($translationFile);
+        if (trim($tBody) === '') {
+            return $body;
+        }
+        return $this->blockFields !== null ? BlockMerge::mergeBody($body, $tBody, $this->blockFields) : $tBody;
     }
 
     /** A translation's `Slug:`, sanitized; null when absent or empty. */
@@ -992,12 +1011,12 @@ final class ContentRepository
         if (!isset($this->slugMaps[$key])) {
             $map  = [];
             $lang = $this->language();
-            foreach (glob($dir . '/*', GLOB_ONLYDIR) ?: [] as $subDir) {
-                $file = $this->contentFileIn($subDir);
+            foreach ($this->index->pageChildDirs($dir) as $subDir) {
+                $file = $this->index->pageFile($subDir);
                 if ($file === null || !in_array($lang, $this->translationsOf($file), true)) {
                     continue;
                 }
-                $slug = self::translatedSlugIn($this->parseFrontMatterFromFile(Languages::translationFile($file, $lang))[0]);
+                $slug = self::translatedSlugIn($this->index->pageMeta(Languages::translationFile($file, $lang)));
                 if ($slug !== null && $slug !== basename($subDir)) {
                     $map[$slug] ??= basename($subDir);
                 }
@@ -1007,15 +1026,13 @@ final class ContentRepository
         return $this->slugMaps[$key];
     }
 
-    /** Drop cached parses / translation lists of everything under $dir (renamed, moved, deleted). */
+    /** Drop bodies read from everything under $dir (renamed, moved, deleted). */
     private function forgetDir(string $dir): void
     {
         $this->slugMaps = [];
-        foreach ([&$this->parsedCache, &$this->translationsOf] as &$cache) {
-            foreach (array_keys($cache) as $key) {
-                if (str_starts_with($key, $dir . '/')) {
-                    unset($cache[$key]);
-                }
+        foreach (array_keys($this->bodies) as $key) {
+            if (str_starts_with((string) $key, $dir . '/')) {
+                unset($this->bodies[$key]);
             }
         }
     }
@@ -1023,16 +1040,7 @@ final class ContentRepository
     /** @return list<string> the default language + every language with a translation file */
     private function translationsOf(string $filePath): array
     {
-        if (!isset($this->translationsOf[$filePath])) {
-            $found = [$this->languages->default()];
-            foreach ($this->languages->codes() as $code) {
-                if (!$this->languages->isDefault($code) && is_file(Languages::translationFile($filePath, $code))) {
-                    $found[] = $code;
-                }
-            }
-            $this->translationsOf[$filePath] = $found;
-        }
-        return $this->translationsOf[$filePath];
+        return [$this->languages->default(), ...$this->index->pageTranslations($filePath)];
     }
 
     /** @return list<string> lower-cased `translate: false` field names of $template */
@@ -1041,33 +1049,41 @@ final class ContentRepository
         return $this->sharedFields !== null ? ($this->sharedFields)($template) : [];
     }
 
-    // ─────────────────── Front matter parsing ───────────────────
+    // ─────────────────── Files ───────────────────
 
-    /** Parse a .txt file. Returns [meta[], body]. Uses a small in-memory cache. */
     /**
      * Newest modification time of the content this request has read so far:
-     * every parsed file and the folder holding its page / item folder (a
-     * sibling added or removed changes that folder). Feeds `Last-Modified`
-     * (PageCache) — what a rendered page shows is what it read.
+     * every page file built, the folder holding its page folder (a sibling
+     * added or removed changes that folder) and every folder listed by
+     * children(). Feeds `Last-Modified` (PageCache) — what a rendered page
+     * shows is what it read. Times come from the index (no stat when fresh).
      */
     public function newestRead(): int
     {
         $newest = 0;
-        foreach (array_keys($this->parsedCache) as $file) {
-            $newest = max($newest, (int) @filemtime($file), (int) @filemtime(dirname($file, 2)));
+        foreach (array_keys($this->readPaths) as $path) {
+            $path = (string) $path;
+            $newest = max($newest, $this->mtimeOfPath($path));
+            if (str_ends_with($path, '.txt')) {
+                $newest = max($newest, $this->mtimeOfPath(dirname($path, 2)));
+            }
         }
         return $newest;
     }
 
-    private function parseFrontMatterFromFile(string $filePath): array
+    private function mtimeOfPath(string $path): int
     {
-        if (isset($this->parsedCache[$filePath])) {
-            return $this->parsedCache[$filePath];
+        return $this->index->mtimeOf($path) ?? (int) @filemtime($path);
+    }
+
+    /** Body of a content / translation file (memoized for the request). */
+    private function readBody(string $filePath): string
+    {
+        if (!isset($this->bodies[$filePath])) {
+            $raw = @file_get_contents($filePath);
+            $this->bodies[$filePath] = $raw !== false ? FrontMatter::parse($raw)[1] : '';
         }
-        $raw    = @file_get_contents($filePath);
-        $result = $raw !== false ? FrontMatter::parse($raw) : [[], ''];
-        $this->parsedCache[$filePath] = $result;
-        return $result;
+        return $this->bodies[$filePath];
     }
 
     // ─────────────────── Serialization ───────────────────

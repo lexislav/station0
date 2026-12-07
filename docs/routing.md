@@ -140,8 +140,9 @@ newest of:
 
 - the page's own file (and its translation);
 - every page and collection item the render read — the nav, `child_pages()`,
-  `page()`, `collection()` — plus the folder holding each (a page added or
-  deleted next to them);
+  `page()`, `collection()` — plus the folder holding each and every folder
+  `child_pages()` / `nav_pages()` listed (a page added or deleted next to
+  them); the times come from the content index ([content-index.md](content-index.md));
 - the files under `site/templates/` and `site/lang/`;
 - the last flush of the content cache: every save in the admin, a task,
   `php vendor/bin/console cache:clear`, a `PublishAt` / `ExpireAt` that

@@ -10,7 +10,6 @@ use Station0\Support\FrontMatter;
 use Station0\Support\Placeholders;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
-use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -71,7 +70,13 @@ final class CollectionRepository
     /** Visibility keys a collection schema may claim as its own fields → their front-matter spelling. */
     private const VISIBILITY_KEYS = ['status' => 'Status', 'publishat' => 'PublishAt', 'expireat' => 'ExpireAt'];
 
-    private array $parsedCache = [];
+    /** @var array<string, string> bodies read this request (file ⇒ body), shared with the in() views */
+    private array $bodies = [];
+
+    /** @var array<string, true> item files read this request (newestRead()), shared with the in() views */
+    private array $readPaths = [];
+
+    private ContentIndex $index;
 
     /** @var array<string, list<string>> collection → visibility keys claimed by its schema */
     private array $claimedCache = [];
@@ -85,23 +90,24 @@ final class CollectionRepository
     /** @var array<string, self> */
     private array $languageViews = [];
 
-    /**
-     * Languages each item file exists in (default + translation files).
-     * Shared with the in() views, like $parsedCache.
-     *
-     * @var array<string, list<string>>
-     */
-    private array $translationsOf = [];
-
     public function __construct(
         private readonly string $collectionsDir,
         private readonly ?Languages $languages = null,
         /** @var (\Closure(string): list<array<string, mixed>>)|null block schema fields, see BlockMerge */
         private readonly ?\Closure $blockFields = null,
+        /** Shared compiled index (Bootstrap); null = an in-memory one for this repository. */
+        ?ContentIndex $index = null,
     ) {
         if (!is_dir($this->collectionsDir)) {
             @mkdir($this->collectionsDir, 0775, true);
         }
+        $this->index = $index ?? new ContentIndex(null, $this->collectionsDir, $this->languages);
+    }
+
+    /** The index this repository reads collections, items and their front matter from. */
+    public function index(): ContentIndex
+    {
+        return $this->index;
     }
 
     // ─────────────────── Languages ───────────────────
@@ -125,9 +131,9 @@ final class CollectionRepository
             $view->forceFallback = $withFallback;
             $view->languageViews = [];
             // One parse cache for every view: a write through any of them is seen by all.
-            $view->parsedCache    = &$this->parsedCache;
-            $view->claimedCache   = &$this->claimedCache;
-            $view->translationsOf = &$this->translationsOf;
+            $view->bodies       = &$this->bodies;
+            $view->readPaths    = &$this->readPaths;
+            $view->claimedCache = &$this->claimedCache;
             $this->languageViews[$key] = $view;
         }
         return $this->languageViews[$key];
@@ -203,7 +209,7 @@ final class CollectionRepository
      */
     public function names(): array
     {
-        return array_map('basename', glob(rtrim($this->collectionsDir, '/') . '/*', GLOB_ONLYDIR) ?: []);
+        return $this->index->collectionNames();
     }
 
     public function directory(): string
@@ -217,16 +223,7 @@ final class CollectionRepository
      */
     public function schema(string $name): array
     {
-        $file = $this->collectionDir($name) . '/_collection.yaml';
-        if (!is_file($file)) {
-            return [];
-        }
-        try {
-            $parsed = Yaml::parseFile($file);
-            return is_array($parsed) ? $parsed : [];
-        } catch (ParseException) {
-            return [];
-        }
+        return $this->index->collectionSchema(Slug::sanitize($name)) ?? [];
     }
 
     /**
@@ -283,6 +280,7 @@ final class CollectionRepository
             @mkdir($dir, 0775, true);
         }
         file_put_contents($dir . '/_collection.yaml', Yaml::dump($schema, 4));
+        $this->index->collectionChanged(Slug::sanitize($name));
     }
 
     /**
@@ -294,6 +292,7 @@ final class CollectionRepository
         $dir  = $this->collectionDir($name);
         if (!is_dir($dir)) {
             @mkdir($dir, 0775, true);
+            $this->index->collectionChanged($name);
         }
         if ($label !== '') {
             $this->saveSchema($name, ['label' => $label]);
@@ -309,11 +308,12 @@ final class CollectionRepository
      */
     public function items(string $name, bool $includeUnpublished = false): array
     {
+        $name  = Slug::sanitize($name);
         $dir   = $this->collectionDir($name);
         $items = [];
 
-        foreach (glob(rtrim($dir, '/') . '/*/item.txt') ?: [] as $file) {
-            $item = $this->buildItem($name, $file);
+        foreach ($this->index->itemSlugs($name) as $slug) {
+            $item = $this->buildItem($name, $dir . '/' . $slug . '/item.txt');
             if ($this->hidesUntranslated() && !$item->translated) {
                 continue;
             }
@@ -340,11 +340,12 @@ final class CollectionRepository
      */
     public function find(string $name, string $slug): ?CollectionItem
     {
-        $file = $this->collectionDir($name) . '/' . Slug::sanitize($slug) . '/item.txt';
-        if (!is_file($file)) {
+        $name = Slug::sanitize($name);
+        $slug = Slug::sanitize($slug);
+        if (!$this->index->hasItem($name, $slug)) {
             return null;
         }
-        $item = $this->buildItem($name, $file);
+        $item = $this->buildItem($name, $this->collectionDir($name) . '/' . $slug . '/item.txt');
         return $this->hidesUntranslated() && !$item->translated ? null : $item;
     }
 
@@ -382,7 +383,8 @@ final class CollectionRepository
         rename($tmp, $filePath);
 
         $item->filePath = $filePath;
-        unset($this->parsedCache[$filePath], $this->translationsOf[$filePath]);
+        unset($this->bodies[$filePath]);
+        $this->notifyWrite($filePath);
     }
 
     /**
@@ -421,13 +423,14 @@ final class CollectionRepository
         // Shared block fields stay in item.txt (see BlockMerge).
         $body = $item->body;
         if ($this->blockFields !== null) {
-            $body = BlockMerge::stripBody($this->parseFrontMatterFromFile($item->filePath)[1], $body, $this->blockFields);
+            $body = BlockMerge::stripBody($this->readBody($item->filePath), $body, $this->blockFields);
         }
 
         $tmp = $file . '.tmp.' . bin2hex(random_bytes(4));
         file_put_contents($tmp, FrontMatter::serialize($fields, $body));
         rename($tmp, $file);
-        unset($this->parsedCache[$file], $this->translationsOf[$item->filePath]);
+        unset($this->bodies[$file]);
+        $this->notifyWrite($item->filePath);
 
         $item->translationFile = $file;
         $item->translated      = true;
@@ -444,8 +447,10 @@ final class CollectionRepository
             return false;
         }
         $file = Languages::translationFile($item->filePath, $lang);
-        unset($this->parsedCache[$file], $this->translationsOf[$item->filePath]);
-        return is_file($file) && @unlink($file);
+        unset($this->bodies[$file]);
+        $deleted = is_file($file) && @unlink($file);
+        $this->notifyWrite($item->filePath);
+        return $deleted;
     }
 
     /**
@@ -478,6 +483,7 @@ final class CollectionRepository
                 }
             }
         }
+        $this->notifyWrite($item->filePath);
 
         return $deleted;
     }
@@ -509,6 +515,8 @@ final class CollectionRepository
         $item->translationFile = $item->translationFile !== null ? $newDir . '/' . basename($item->translationFile) : null;
 
         $this->forgetDir($oldDir);
+        $this->notifyWrite($oldDir . '/item.txt');
+        $this->notifyWrite($item->filePath);
     }
 
     /** File mtime for cache invalidation (the translation file counts too). */
@@ -557,8 +565,9 @@ final class CollectionRepository
 
     private function buildItem(string $collectionName, string $filePath): CollectionItem
     {
-        [$meta, $body] = $this->parseFrontMatterFromFile($filePath);
         $slug = basename(dirname($filePath));
+        $meta = $this->index->itemMeta($collectionName, $slug);
+        $this->readPaths[$filePath] = true;
 
         $lang         = $this->language();
         $translated   = true;
@@ -568,7 +577,8 @@ final class CollectionRepository
             $translation = Languages::translationFile($filePath, $lang);
             $translated  = in_array($lang, $translations, true);
             if ($translated) {
-                [$meta, $body] = $this->mergeTranslation($collectionName, $meta, $body, $this->parseFrontMatterFromFile($translation));
+                $this->readPaths[$translation] = true;
+                [$meta] = $this->mergeTranslation($collectionName, $meta, '', [$this->index->itemMeta($collectionName, $slug, $lang), '']);
             }
         }
 
@@ -581,13 +591,15 @@ final class CollectionRepository
             collection: $collectionName,
             slug:       $slug,
             title:      (string) ($meta['title'] ?? $slug),
-            body:       $body,
+            body:       '',
             sort:       isset($meta['sort']) && $meta['sort'] !== '' ? (int) $meta['sort'] : null,
             extra:      array_diff_key($meta, array_flip(array_diff(self::RESERVED_KEYS, $claimed))),
             status:     Visibility::statusFromMeta($visibility),
             publishAt:  Visibility::datetimeFromMeta($visibility, 'publishat'),
             expireAt:   Visibility::datetimeFromMeta($visibility, 'expireat'),
         );
+        $mergeFrom = $translated ? $translation : null;
+        $item->deferBody(fn (): string => $this->bodyOf($collectionName, $filePath, $mergeFrom));
         $item->filePath        = $filePath;
         $item->lang            = $lang;
         $item->translated      = $translated;
@@ -622,33 +634,40 @@ final class CollectionRepository
         return [$meta, $this->blockFields !== null && $body !== '' ? BlockMerge::mergeBody($body, $tBody, $this->blockFields) : $tBody];
     }
 
+    /**
+     * Body of the item in $filePath; with $translationFile its body over the
+     * default one (see mergeTranslation()).
+     */
+    private function bodyOf(string $collection, string $filePath, ?string $translationFile): string
+    {
+        $body = $this->readBody($filePath);
+        if ($translationFile === null) {
+            return $body;
+        }
+        return $this->mergeTranslation($collection, [], $body, [[], $this->readBody($translationFile)])[1];
+    }
+
     /** @return list<string> the default language + every language with a translation file */
     private function translationsOf(string $filePath): array
     {
-        if (!isset($this->translationsOf[$filePath])) {
-            $found = [$this->languages->default()];
-            foreach ($this->languages->codes() as $code) {
-                if (!$this->languages->isDefault($code) && is_file(Languages::translationFile($filePath, $code))) {
-                    $found[] = $code;
-                }
-            }
-            $this->translationsOf[$filePath] = $found;
-        }
-        return $this->translationsOf[$filePath];
+        return [$this->languages->default(), ...$this->index->itemTranslations(basename(dirname($filePath, 2)), basename(dirname($filePath)))];
     }
 
-    /** Drop cached parses / translation lists of everything in $dir (renamed, deleted). */
+    /** Drop bodies read from everything in $dir (renamed, deleted). */
     private function forgetDir(string $dir): void
     {
         $prefix = rtrim($dir, '/') . '/';
-        foreach ([&$this->parsedCache, &$this->translationsOf] as &$cache) {
-            foreach (array_keys($cache) as $key) {
-                if (str_starts_with($key, $prefix)) {
-                    unset($cache[$key]);
-                }
+        foreach (array_keys($this->bodies) as $key) {
+            if (str_starts_with((string) $key, $prefix)) {
+                unset($this->bodies[$key]);
             }
         }
-        unset($cache);
+    }
+
+    /** Tell the index the item of $itemFile (`<collection>/<slug>/item*.txt`) was written. */
+    private function notifyWrite(string $itemFile): void
+    {
+        $this->index->collectionChanged(basename(dirname($itemFile, 2)), basename(dirname($itemFile)));
     }
 
     // ─────────────────── Front matter (same as ContentRepository) ───────────────────
@@ -662,21 +681,23 @@ final class CollectionRepository
     public function newestRead(): int
     {
         $newest = 0;
-        foreach (array_keys($this->parsedCache) as $file) {
-            $newest = max($newest, (int) @filemtime($file), (int) @filemtime(dirname($file, 2)));
+        foreach (array_keys($this->readPaths) as $file) {
+            $file = (string) $file;
+            foreach ([$file, dirname($file, 2)] as $path) {
+                $newest = max($newest, $this->index->mtimeOf($path) ?? (int) @filemtime($path));
+            }
         }
         return $newest;
     }
 
-    private function parseFrontMatterFromFile(string $filePath): array
+    /** Body of an item / translation file (memoized for the request). */
+    private function readBody(string $filePath): string
     {
-        if (isset($this->parsedCache[$filePath])) {
-            return $this->parsedCache[$filePath];
+        if (!isset($this->bodies[$filePath])) {
+            $raw = @file_get_contents($filePath);
+            $this->bodies[$filePath] = $raw !== false ? FrontMatter::parse($raw)[1] : '';
         }
-        $raw    = @file_get_contents($filePath);
-        $result = $raw !== false ? FrontMatter::parse($raw) : [[], ''];
-        $this->parsedCache[$filePath] = $result;
-        return $result;
+        return $this->bodies[$filePath];
     }
 
     // ─────────────────── Serialization ───────────────────

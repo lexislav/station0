@@ -27,6 +27,29 @@ final class CollectionItem
     /** Editorial status: draft | published | archived */
     public string $status;
 
+    /**
+     * Body (Markdown or a YAML block list). Pages read through
+     * ContentRepository load it from the file on first access (see
+     * deferBody()) — listings never read the bodies they don't print.
+     */
+    public string $body {
+        get {
+            if ($this->bodyLoader !== null) {
+                $loader           = $this->bodyLoader;
+                $this->bodyLoader = null;
+                $this->body       = $loader();
+            }
+            return $this->body;
+        }
+        set (string $value) {
+            $this->bodyLoader = null;
+            $this->body       = $value;
+        }
+    }
+
+    /** @var (\Closure(): string)|null */
+    private ?\Closure $bodyLoader = null;
+
     /** Language the item was read in ('' = not a multilingual site). */
     public string $lang = '';
 
@@ -45,7 +68,7 @@ final class CollectionItem
         /** URL-safe slug (directory name), e.g. "summer-sale" */
         public string $slug,
         public string $title,
-        public string $body,
+        string $body,
         /** Legacy flag; used only when $status is null. */
         bool $published = true,
         /** Explicit sibling sort order — lower comes first; null falls back to title. */
@@ -56,9 +79,16 @@ final class CollectionItem
         public ?string $publishAt = null,
         public ?string $expireAt = null,
     ) {
+        $this->body   = $body;
         $this->status = $status !== null
             ? Visibility::normalizeStatus($status)
             : ($published ? Visibility::PUBLISHED : Visibility::DRAFT);
+    }
+
+    /** Load $body with $loader on first access (instead of now). */
+    public function deferBody(\Closure $loader): void
+    {
+        $this->bodyLoader = $loader;
     }
 
     public function isPublished(): bool

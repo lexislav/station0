@@ -50,6 +50,7 @@ use Station0\Service\ActionRegistry;
 use Station0\Service\ActionState;
 use Station0\Service\BlockRegistry;
 use Station0\Service\CollectionRepository;
+use Station0\Service\ContentIndex;
 use Station0\Service\ContentRepository;
 use Station0\Service\FieldOptions;
 use Station0\Service\FileCache;
@@ -577,6 +578,8 @@ final class Bootstrap
             $config['paths']['lang'] ?? dirname($config['paths']['templates']) . '/lang',
         ));
 
+        $container->set(ContentIndex::class, fn ($c) => self::contentIndex($config, $c->get(Languages::class), $c->get(Logger::class)));
+
         $container->set(ContentRepository::class, fn ($c) => new ContentRepository(
             $config['paths']['content'] . '/pages',
             $config['paths']['templates'],
@@ -590,6 +593,7 @@ final class Bootstrap
                     ...$c->get(PluginFields::class)->sharedKeys(),
                 ],
             self::blockFields($c),
+            $c->get(ContentIndex::class),
         ));
 
         $container->set(BlockRegistry::class, fn ($c) => new BlockRegistry(
@@ -860,6 +864,7 @@ final class Bootstrap
             $config['paths']['content'] . '/collections',
             $c->get(Languages::class),
             self::blockFields($c),
+            $c->get(ContentIndex::class),
         ));
 
         $container->set(NavGroups::class, fn ($c) => new NavGroups(
@@ -1253,6 +1258,25 @@ final class Bootstrap
      * members-only media (those stay in the cache, behind the gate).
      * Shared with bin/console.
      */
+    /**
+     * The compiled content index of pages + collections, kept in
+     * `paths.cache` (`content-index.php`). `index.check` in the site config:
+     * `mtime` (default — hand edits are picked up) or `version` (trusted until
+     * a write through the app or `console cache:clear`). Shared with bin/console.
+     */
+    public static function contentIndex(array $config, ?Languages $languages = null, ?LoggerInterface $logger = null): ContentIndex
+    {
+        return new ContentIndex(
+            $config['paths']['content'] . '/pages',
+            $config['paths']['content'] . '/collections',
+            $languages ?? Languages::fromConfig($config),
+            $config['paths']['templates'],
+            $logger,
+            $config['paths']['cache'],
+            ContentIndex::checkMode($config['index']['check'] ?? null),
+        );
+    }
+
     public static function thumbService(array $config, MediaService $media, ?AccessPolicy $access = null): ThumbService
     {
         $thumbs = $config['thumbs'] ?? [];
