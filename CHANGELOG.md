@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-07
+
 ### Changed
 - `child_pages()` / `nav_pages()` build only the listed pages and their
   ancestors instead of the whole tree, and a page's or item's body is read
@@ -989,6 +991,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.16.0]: https://github.com/lexislav/station0/compare/v0.15.11...v0.16.0
 [0.15.11]: https://github.com/lexislav/station0/compare/v0.15.10...v0.15.11
 [0.15.10]: https://github.com/lexislav/station0/compare/v0.15.9...v0.15.10
 [0.15.9]: https://github.com/lexislav/station0/compare/v0.15.8...v0.15.9
