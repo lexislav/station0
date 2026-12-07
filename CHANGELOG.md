@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-07
+
+### Added
+- **Search log** (opt-in, `'search' => ['log' => true, 'logDays' => 365]`):
+  public `search()` queries are counted per normalized query, language and
+  day in `station0_search_log` (no IP or visitor data; first results page
+  only, once per request, `{log: false}` per call), pruned by age and a
+  20,000-row cap. Admin **Tools → Search log** (`{adminPath}/search-log`):
+  top queries and queries without results over 7 / 30 / 90 / 365 days,
+  "Search in admin" opens ⌘K with the query; admins can clear it.
+- `search` and `search-log` are reserved plugin names.
+
 ## [0.17.0] - 2026-12-07
 
 ### Added
@@ -1009,6 +1021,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.17.1]: https://github.com/lexislav/station0/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/lexislav/station0/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/lexislav/station0/compare/v0.15.11...v0.16.0
 [0.15.11]: https://github.com/lexislav/station0/compare/v0.15.10...v0.15.11

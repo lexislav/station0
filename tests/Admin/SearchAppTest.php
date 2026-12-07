@@ -123,6 +123,55 @@ final class SearchAppTest extends TestCase
         self::assertFileExists($this->site->dir . '/writable/cache/' . SearchIndex::FILE);
     }
 
+    public function testSearchLogCountsPublicSearches(): void
+    {
+        $template = '{% set res = search(query.q ?? "", {offset: query.o ?? 0}) %}total={{ res.total }}';
+        $app = $this->boot([], null, $template, function (TestSite $site): void {
+            self::prepare($site);
+            $site->configure(['search' => ['log' => true]]);
+        });
+        $this->get($app, '/?q=%20Zlutoucky%20');
+        $this->get($app, '/?q=zlutoucky&o=10');          // a further results page: not counted
+        $this->get($app, '/?q=nic%20takoveho');
+
+        $app = $this->reboot(Role::ADMIN);
+        $this->get($app, '/admin/search?q=admin-only');  // ⌘K is never logged
+        $res  = $this->get($app, '/admin/search-log');
+        $html = (string) $res->getBody();
+        self::assertSame(200, $res->getStatusCode());
+        self::assertSame('private, no-store', $res->getHeaderLine('Cache-Control'));
+        self::assertStringContainsString('data-nav="search-log"', $html);
+        self::assertStringContainsString('<span class="search-log-query">zlutoucky</span>', $html);
+        self::assertStringContainsString('data-qs-open data-qs-query="nic takoveho"', $html);
+        self::assertStringNotContainsString('admin-only', $html);
+        self::assertSame(1, substr_count($html, '<span class="tag gone">'), 'one query without results');
+
+        $none = (string) $this->get($app, '/admin/search-log?show=none&days=7')->getBody();
+        self::assertStringContainsString('<span class="search-log-query">nic takoveho</span>', $none);
+        self::assertStringNotContainsString('<span class="search-log-query">zlutoucky</span>', $none);
+        self::assertStringContainsString('show=none" aria-current="true"', $none, 'the "without results" pill is active');
+        self::assertStringContainsString('?days=7&show=none" aria-current="true"', str_replace('&amp;', '&', $none));
+
+        $editor = $this->reboot(Role::EDITOR);
+        self::assertSame(200, $this->get($editor, '/admin/search-log')->getStatusCode());
+        self::assertSame(403, $this->post($editor, '/admin/search-log/clear', [], '/admin/search-log')->getStatusCode());
+
+        $admin = $this->reboot(Role::ADMIN);
+        $res   = $this->post($admin, '/admin/search-log/clear', [], '/admin/search-log');
+        self::assertSame(303, $res->getStatusCode());
+        self::assertSame('/admin/search-log?cleared=1', $res->getHeaderLine('Location'));
+        self::assertStringNotContainsString('search-log-query', (string) $this->get($admin, '/admin/search-log')->getBody());
+    }
+
+    public function testSearchLogIsOffByDefault(): void
+    {
+        $app = $this->boot([], null, '{{ search(query.q ?? "").total }}', self::prepare(...));
+        $this->get($app, '/?q=zlutoucky');
+        $app = $this->reboot(Role::ADMIN);
+        self::assertSame(404, $this->get($app, '/admin/search-log')->getStatusCode());
+        self::assertStringNotContainsString('data-nav="search-log"', (string) $this->get($app, '/admin/pages')->getBody());
+    }
+
     private static function sorted(array $a): array
     {
         sort($a);

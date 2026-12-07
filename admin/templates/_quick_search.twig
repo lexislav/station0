@@ -1,6 +1,7 @@
 {#
   Quick search (⌘K / Ctrl+K, or `/` outside a text field) — included once by
-  layout.twig for signed-in users. Opened by any [data-qs-open] element;
+  layout.twig for signed-in users. Opened by any [data-qs-open] element
+  (data-qs-query="text" = search that text right away);
   [data-qs-key] elements get the platform's shortcut label.
   Results: GET {adminPath}/search?q= (SearchController) — titleHtml and
   snippetHtml come escaped from the server with only <mark> added.
@@ -80,8 +81,19 @@
             open();
         }
     });
-    document.querySelectorAll('[data-qs-open]').forEach(function(el) {
-        el.addEventListener('click', function(e) { e.preventDefault(); open(); });
+    // [data-qs-open] opens the dialog; with data-qs-query it searches that text
+    // (the search log's "Search in admin").
+    document.addEventListener('click', function(e) {
+        var el = e.target.closest ? e.target.closest('[data-qs-open]') : null;
+        if (!el) return;
+        e.preventDefault();
+        var preset = el.getAttribute('data-qs-query');
+        open();
+        if (preset !== null) {
+            input.value = preset;
+            clearTimeout(timer);
+            run();
+        }
     });
     // A click on the backdrop (the dialog element itself) closes it.
     dlg.addEventListener('click', function(e) { if (e.target === dlg) dlg.close(); });

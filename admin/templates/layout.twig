@@ -67,13 +67,16 @@
             </div>
 
             {% set isAdmin = me.isAdmin ?? false %}
-            {% if pluginNav is not empty or has_tasks() or isAdmin %}
+            {% if pluginNav is not empty or has_tasks() or search_log_enabled() or isAdmin %}
             <div class="nav-section">
                 <div class="nav-heading">{{ t.nav_section_tools }}</div>
                 {% for item in pluginNav %}
                     {% set _label = attribute(t, item.label) ?? item.label %}
                     <a data-nav="{{ item.id }}" href="{{ item.url }}" title="{{ _label }}">{{ icons.navIcon(item.icon ?? null, 'plugin', _label) }}<span class="nav-label">{{ _label }}</span></a>
                 {% endfor %}
+                {% if search_log_enabled() and (me.email ?? false) %}
+                    <a data-nav="search-log" href="{{ app.adminPath }}/search-log" title="{{ t.nav_search_log }}">{{ icons.navIcon(null, 'search') }}<span class="nav-label">{{ t.nav_search_log }}</span></a>
+                {% endif %}
                 {% if has_tasks() %}
                     <a data-nav="tasks" href="{{ app.adminPath }}/tasks" title="{{ t.nav_tasks }}">{{ icons.navIcon(null, 'tasks') }}<span class="nav-label">{{ t.nav_tasks }}</span></a>
                 {% endif %}

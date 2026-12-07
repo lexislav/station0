@@ -1049,3 +1049,8 @@ fieldset.edit-section { border: 1px solid var(--border); border-radius: var(--ra
     .toolbar.sticky { margin-inline: calc(-1 * var(--s-3)); padding: var(--s-2) var(--s-3); }
     table { display: block; overflow-x: auto; }
 }
+
+/* Search log (search-log.twig) */
+.search-log-intro { margin: calc(-1 * var(--s-2)) 0 var(--s-4); font-size: var(--text-sm); }
+.search-log-query { font-weight: 500; }
+.search-log-pages { margin-top: var(--s-4); }
