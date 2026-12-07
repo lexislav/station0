@@ -33,6 +33,7 @@ return [
     'nav_streams'       => 'Příspěvky',
     'nav_pages'         => 'Stránky',
     'nav_collections'   => 'Kolekce',
+    'nav_collections_hint' => 'bez URL',
     'collections_title' => 'Kolekce',
     'collections_title_from'      => 'Titulek se skládá z',
     'collections_title_auto_hint' => 'Vyplňuje se z polí, dokud nenapíšete vlastní titulek.',

@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   templates now use the tokens.
 - The sidebar shows the site name (`name` in `site/config.php`, `station0`
   when empty) and groups the menu into sections: Content (dashboard, pages,
-  streams, collections, then the menu groups), Tools (plugin tabs, tasks);
+  streams, the menu groups, then collections marked "no URL"), Tools (plugin tabs, tasks);
   Users and Site Settings (admins only) sit at the bottom above the signed-in
   user (role + sign-out). Station0 branding is only a small footer line with
   the version. The sidebar collapses to icons (remembered per browser) and

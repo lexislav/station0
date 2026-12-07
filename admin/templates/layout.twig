@@ -46,12 +46,13 @@
                 {% if has_streams() %}
                     <a data-nav="streams" href="{{ app.adminPath }}/pages?view=streams" title="{{ t.nav_streams }}">{{ icons.navIcon(null, 'streams') }}<span class="nav-label">{{ t.nav_streams }}</span></a>
                 {% endif %}
-                {% if has_collections() %}
-                    <a data-nav="collections" href="{{ app.adminPath }}/collections" title="{{ t.nav_collections }}">{{ icons.navIcon(null, 'collections') }}<span class="nav-label">{{ t.nav_collections }}</span></a>
-                {% endif %}
                 {% for g in groups %}
                     <a data-nav="group-{{ g.id }}" href="{{ g.url }}" title="{{ g.label }}">{{ icons.navIcon(g.icon ?? null, 'group', g.label) }}<span class="nav-label">{{ g.label }}</span></a>
                 {% endfor %}
+                {# Headless content last: no URL, loaded by templates #}
+                {% if has_collections() %}
+                    <a data-nav="collections" href="{{ app.adminPath }}/collections" title="{{ t.nav_collections }} — {{ t.nav_collections_hint }}">{{ icons.navIcon(null, 'collections') }}<span class="nav-label">{{ t.nav_collections }}</span><span class="nav-hint">{{ t.nav_collections_hint }}</span></a>
+                {% endif %}
             </div>
 
             {% if pluginNav is not empty or has_tasks() %}

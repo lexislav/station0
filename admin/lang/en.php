@@ -13,6 +13,7 @@ return [
     'nav_streams'       => 'Streams',
     'nav_pages'         => 'Pages',
     'nav_collections'   => 'Collections',
+    'nav_collections_hint' => 'no URL',
     'nav_site_settings' => 'Site Settings',
     'nav_users'         => 'Users',
     'nav_logout'        => 'Log out',

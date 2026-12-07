@@ -138,6 +138,7 @@ small { font-size: var(--text-xs); }
 .sidebar-nav a.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow-sm); }
 .sidebar-nav a.active .nav-icon { color: var(--accent); }
 .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nav-hint { margin-left: auto; font-size: 11px; color: var(--text-subtle); font-weight: 400; }
 .nav-icon {
     flex: 0 0 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center;
     color: var(--text-muted);
@@ -176,6 +177,7 @@ small { font-size: var(--text-xs); }
     .sidebar-collapsed .sidebar-brand { flex: none; padding: var(--s-1); }
     .sidebar-collapsed .sidebar-brand-text,
     .sidebar-collapsed .nav-label,
+    .sidebar-collapsed .nav-hint,
     .sidebar-collapsed .sidebar-user-text,
     .sidebar-collapsed .sidebar-sig { display: none; }
     .sidebar-collapsed .sidebar-site { margin: 0 auto var(--s-2); }
