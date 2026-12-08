@@ -111,6 +111,27 @@ the next request; `'check' => 'version'` skips the per-request `stat` walk
 and needs `php vendor/bin/console cache:clear` after edits outside the
 admin (deploys). Reference: [docs/content-index.md](docs/content-index.md).
 
+## Content queries and relations
+
+*(0.18)* `pages({parent, template, where, sort, limit, page})` and
+`collection(name, {where, sort, limit, page})` filter, sort and page live
+content over the content index (no file reads) and return an iterable
+result with `total`, `page`, `pageCount`, `hasNext`:
+
+```twig
+{% set posts = pages({parent: '/blog', template: 'article', where: {category: 'news'},
+                      sort: '-publishedat', limit: 10, page: query.page ?? 1}) %}
+{% for p in posts %}<a href="{{ url(p) }}">{{ p.title }}</a>{% endfor %}
+```
+
+Reverse relations of `select` fields with `options_from` (page fields, item
+fields, block fields, selects in lists) are kept in
+`writable/cache/relations.sqlite`: `referrers(item)` lists the live pages
+and items that point at a page or item ("articles by this author", "what
+links here"); `references: item` does the same as a query filter. The admin
+edit forms show a **Used by** card and warn before deleting something that
+is used. Reference: [docs/content-query.md](docs/content-query.md).
+
 ## Search
 
 Full-text search over pages and collection items (SQLite FTS5 in
@@ -604,6 +625,7 @@ php vendor/bin/console user:create <username> <email> [role]   # role: admin | e
 php vendor/bin/console user:reset-password <email>
 php vendor/bin/console cache:clear              # also marks content as changed for the content index
 php vendor/bin/console index:rebuild              # re-read every content file into the content index
+php vendor/bin/console relations:rebuild          # re-read every content file into the relation store
 php vendor/bin/console assets:relink [--dry-run]
 php vendor/bin/console assets:sanitize-svg [--dry-run]   # clean stored SVGs
 php vendor/bin/console thumbs:warm [baseUrl]      # pre-generate thumbnails (server must run)

@@ -159,6 +159,10 @@
         {% endif %}
 
         {% if not isNew %}
+            {% include '@admin/_used_by.twig' with {rows: usedBy ?? []} %}
+        {% endif %}
+
+        {% if not isNew %}
         <div class="edit-info">
             {% if editLang and item.translated %}
                 <button type="submit" class="link danger" form="delete-translation-form">{{ t.lang_delete_translation }}</button>
@@ -189,7 +193,7 @@
 {% elseif not isNew and not editLang %}
 <form method="post" id="delete-item-form" hidden
       action="{{ itemsUrl }}/{{ item.slug }}/delete"
-      onsubmit="return confirm({{ t.collections_delete_confirm|json_encode }})">
+      onsubmit="return confirm({{ (t.collections_delete_confirm ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : ''))|json_encode }})">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>

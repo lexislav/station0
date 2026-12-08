@@ -982,6 +982,13 @@ fieldset.edit-section { border: 1px solid var(--border); border-radius: var(--ra
 .page-files-empty { font-size: var(--text-sm); margin: 0 0 var(--s-3); }
 .page-files-upload { cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-1); }
 
+/* "Used by" (edit aside, _used_by.twig) */
+.used-by-count { font-weight: 500; color: var(--text-subtle); margin-left: var(--s-1); }
+.used-by-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.used-by-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s-2); font-size: var(--text-sm); }
+.used-by-title { color: var(--text); font-weight: 500; }
+.used-by-where { flex-basis: 100%; font-size: var(--text-xs); color: var(--text-subtle); overflow-wrap: anywhere; }
+
 /* Collection item form (collections/form.twig) — the page-edit grid */
 .collection-edit .field textarea { min-height: 5rem; }
 .collection-edit .field textarea.body-area { min-height: 14rem; font-family: var(--mono); font-size: var(--text-sm); }

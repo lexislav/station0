@@ -4,7 +4,7 @@ status: open
 priority: medium
 area: admin
 created: 2026-12-08
-related: [admin/templates/pages/list.twig, src/Controller/Admin/PageController.php, content-query.md]
+related: [admin/templates/pages/list.twig, src/Controller/Admin/PageController.php, docs/content-query.md, src/Service/ContentQuery.php]
 ---
 
 ## Problem
@@ -24,7 +24,7 @@ magazine.
 - Filters: state (draft / scheduled / live / expired / archived), template,
   select page fields of the child template (`options_from` values), text
   filter on title (reuse `ContentSearch` admin mode).
-- Builds on `content-query.md` (where / sort / limit / offset) — do that first
+- Builds on `ContentQuery` (0.18, `docs/content-query.md`: where / sort / limit / offset)
   or share the implementation.
 
 ## Done when

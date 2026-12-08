@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Service;
 
 use Station0\Support\Placeholders;
+use Station0\Support\SortKey;
 
 /**
  * Resolves the option list of `select` fields for the admin editors.
@@ -349,25 +350,16 @@ final class FieldOptions
         $desc = str_starts_with($sortBy, '-');
         $key  = strtolower(ltrim($sortBy, '-+'));
 
-        $value = function (array $record) use ($key): mixed {
-            $raw = $record['fields'][$key] ?? null;
-            if ($raw === null || $raw === '' || !is_scalar($raw)) {
-                return null;
-            }
-            $num = str_replace([' ', ','], ['', '.'], (string) $raw);
-            return is_numeric($num) ? (float) $num : mb_strtolower((string) $raw);
-        };
-
         $keyed = [];
         foreach ($records as $i => $record) {
-            $keyed[] = [$value($record), $i, $record];
+            $keyed[] = [SortKey::of($record['fields'][$key] ?? null), $i, $record];
         }
         usort($keyed, function (array $a, array $b) use ($desc): int {
             // Records without a value always go last, in their original order.
             if ($a[0] === null || $b[0] === null) {
                 return [$a[0] === null, $a[1]] <=> [$b[0] === null, $b[1]];
             }
-            $cmp = $a[0] <=> $b[0];
+            $cmp = SortKey::compare($a[0], $b[0]);
             return ($desc ? -$cmp : $cmp) ?: $a[1] <=> $b[1];
         });
 

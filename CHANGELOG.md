@@ -24,6 +24,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Twig: `order` argument on `child_pages()`, `nav_pages()` and
   `top_level_pages()`, e.g. `child_pages(page.urlPath, order: 'title-asc')`.
   The positional arguments are unchanged.
+- **Content queries**: Twig `pages({parent, deep, template, where, sort,
+  limit, offset, page, includeUnlisted, includeGated, references, via})` and
+  `collection(name, {where, sort, limit, offset, page, references, via})`
+  (`collection(name)` unchanged). `sort` also takes the child order modes
+  (`date-desc` …); pages default to their parent's `ChildOrder`. `where` takes values, lists (any of) and
+  operators (`=` `!=` `<` `<=` `>` `>=` `in` `not in` `contains` `exists`);
+  case-insensitive, numeric-aware (decimal comma), list fields match any
+  value. Results are iterable with `total`, `page`, `pageCount`, `hasNext`,
+  `hasPrevious`. Evaluated over the content index — no content file is
+  read; live content in the current language, members-only pages for
+  signed-in visitors only. PHP: `Station0\Service\ContentQuery`.
+- **Reverse relations** of `select` fields with `options_from` (page fields,
+  collection item fields, block fields, selects inside lists), kept in
+  `writable/cache/relations.sqlite` in step with the content (per language).
+  Twig `referrers(page | item | path | 'collection/slug', {kind, collection,
+  template, via, where, sort, limit, page})` and the `references` query
+  option. Console `relations:rebuild`.
+- Admin: **Used by** card on page and collection-item edit forms (any state,
+  links to the referrers); deleting a used page or item warns how many
+  references break.
 
 ### Changed
 - **Streams (pages with `AllowedChildTemplates`) now list their records
@@ -36,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   place.
 - Titles in the `custom` order (`Sort:` ties, pages without `Sort:`) are
   compared locale-aware instead of by lower-cased bytes.
+- Select `sort_by` and query sorting share one comparison
+  (`Support\SortKey`); boolean values now sort as `true` / `false` text.
 
 ### Fixed
 - Admin pages list with `?stream=` (the "All records" link, now also the

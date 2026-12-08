@@ -396,4 +396,6 @@ return [
     'search_log_clear' => 'Vymazat log',
     'search_log_clear_confirm' => 'Smazat celý log hledání?',
     'search_log_cleared' => 'Log hledání byl vymazán.',
+    'used_by' => 'Používá se v',
+    'used_by_delete_warning' => 'Odkazuje sem %d stránek nebo položek — jejich odkazy přestanou fungovat.',
 ];

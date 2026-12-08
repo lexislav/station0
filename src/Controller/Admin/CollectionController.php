@@ -37,6 +37,12 @@ final class CollectionController
         private readonly ?ThumbService $thumbs = null,
         private readonly ?Events $events = null,
         private readonly ?Languages $languages = null,
+        /**
+         * Admin "Used by": fn (kind, target, lang) ⇒ referrer rows (ContentQuery::usedBy()).
+         *
+         * @var (\Closure(string, string, string): list<array<string, mixed>>)|null
+         */
+        private readonly ?\Closure $usedBy = null,
     ) {}
 
     // ─── Languages ───
@@ -232,10 +238,25 @@ final class CollectionController
             'fromDefault'     => $fromDefault,
             'csrf'            => $this->csrfFields($request),
             ...$this->versionContext($item, $lang),
+            'usedBy'          => $this->usedByRows($name, $item->slug, $lang),
         ]);
     }
 
-    /** Optimistic locking (ContentVersion): the file a save of $item writes in $lang. */
+    /** "Used by" card: who points at this item through a select field (see PageController). */
+    private function usedByRows(string $name, string $slug, ?string $lang): array
+    {
+        if ($this->usedBy === null || $slug === '') {
+            return [];
+        }
+        try {
+            $rows = ($this->usedBy)('item', $name . '/' . $slug, $lang ?? '');
+        } catch (\Throwable) {
+            return [];
+        }
+        return PageController::withEditUrls($rows, $this->adminPath, $lang);
+    }
+
+        /** Optimistic locking (ContentVersion): the file a save of $item writes in $lang. */
     private function versionedFile(CollectionItem $item, ?string $lang): ?string
     {
         if ($lang === null) {
@@ -563,6 +584,7 @@ final class CollectionController
             'conflict'        => $errorKey === null,
             'csrf'            => $this->csrfFields($request),
             ...($isNew ? [] : $this->versionContext($item, $lang, $base !== '' ? $base : null)),
+            'usedBy'          => $isNew ? [] : $this->usedByRows($name, $item->slug, $lang),
         ]);
     }
 

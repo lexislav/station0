@@ -169,6 +169,20 @@ switch ($command) {
         }
         break;
 
+    case 'relations:rebuild':
+        // Re-reads every page and collection item into writable/cache/relations.sqlite
+        // (reverse relations of select fields; lookups keep it in sync themselves).
+        $start     = hrtime(true);
+        $container = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
+        $relations = $container->get(\Station0\Service\RelationIndex::class);
+        if (!$relations->available()) {
+            fwrite(STDERR, "Index vazeb nejde otevřít — viz writable/logs/app.log\n");
+            exit(1);
+        }
+        $res = $relations->rebuild();
+        printf("Index vazeb: %d dokumentů, %d odkazů, %.0f ms\n", $res['documents'], $relations->count(), (hrtime(true) - $start) / 1e6);
+        break;
+
     case 'thumbs:clear':
         // public/thumb/ is only touched in static mode — never delete a web-root
         // directory the site might own for something else.
@@ -474,6 +488,7 @@ switch ($command) {
         echo "  cache:clear                   Vyčistí cache obsahu (index obsahu se při dalším požadavku zkontroluje)\n";
         echo "  index:rebuild                 Znovu sestaví index obsahu (writable/cache/content-index.php)\n";
         echo "  search:rebuild                Znovu sestaví index hledání (writable/cache/search.sqlite)\n";
+        echo "  relations:rebuild             Znovu sestaví index vazeb (writable/cache/relations.sqlite)\n";
         echo "  thumbs:clear                  Smaže vygenerované náhledy obrázků\n";
         echo "  thumbs:warm [baseUrl]         Předgeneruje náhledy všech publikovaných stránek (běžící server)\n";
         echo "  assets:relink [--dry-run]     Převede absolutní /media/... odkazy na page-local názvy\n";

@@ -4,7 +4,7 @@ status: open
 priority: medium
 area: plugin
 created: 2026-10-27
-related: [docs/content-index.md, content-query.md, docs/search.md, docs/plugins.md, src/Service/PageFields.php, src/Service/AccessPolicy.php, src/Support/Visibility.php]
+related: [docs/content-index.md, docs/content-query.md, docs/search.md, docs/plugins.md, src/Service/PageFields.php, src/Service/AccessPolicy.php, src/Support/Visibility.php]
 ---
 
 ## Problem
@@ -34,7 +34,7 @@ configurable prefix (default `/api`):
   absolute URLs), optional `?render=html` body
 - `GET /api/collections/{name}` and `/api/collections/{name}/{slug}`
 - Filtering / sorting / paging go through the query helper of
-  the content index (`docs/content-index.md`) and `content-query.md`, so list
+  the content index: `ContentQuery` (`docs/content-query.md`, 0.18), so list
   endpoints never parse files per request.
 - Options: `collections` / `pages` allow-lists (nothing exposed unless listed),
   `cors` origins, `maxAge`, optional bearer `tokens` for members-only content.
