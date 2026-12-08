@@ -242,6 +242,19 @@ final class RedirectsAppTest extends TestCase
         self::assertStringContainsString('created=0&failed=1', $res->getHeaderLine('Location'));
     }
 
+    public function testNotFoundLogWithoutHistoryShowsAnEmptyState(): void
+    {
+        $app = $this->app(null);
+        $this->get($app, '/missing');
+        // A row from before the history existed: no daily counts.
+        $app->getContainer()->get(\PDO::class)->exec('DELETE FROM station0_404_daily');
+        $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
+        self::assertStringContainsString('No daily history yet', $html);
+        self::assertStringNotContainsString('class="r404-trend"', $html);
+        self::assertStringNotContainsString('class="r404-spark"', $html);
+        self::assertStringContainsString('class="r404-scroll"', $html);
+    }
+
     public function testEditorsSeeClustersWithoutThePatternRuleLink(): void
     {
         $app = $this->app(null, [], Role::EDITOR);
