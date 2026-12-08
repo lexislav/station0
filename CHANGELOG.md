@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- Admin: the **Order** switch in a stream's records panel and its endpoint
+  `POST {adminPath}/pages/child-order`, together with
+  `ContentRepository::setChildOrder()`. The order is part of the stream's
+  definition: `ChildOrder:` in the stream page's front matter, set by the
+  site builder like `AllowedChildTemplates`. The panel now shows the mode
+  read-only. Records stay draggable only with `ChildOrder: custom`, and the
+  first drag writes `Sort:`. Values the switch already wrote keep working.
+
 ## [0.18.1] - 2026-12-08
 
 ### Fixed

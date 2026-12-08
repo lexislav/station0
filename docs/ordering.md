@@ -41,24 +41,24 @@ An unknown value counts as missing, so the parent gets its default.
 
 ## Admin
 
-The records panel of a stream (Streams view and menu group views) has an
-**Order** switch: Date ↓ · Date ↑ · A–Z · Z–A · Custom. It stores
-`ChildOrder:` on the stream page (`POST {adminPath}/pages/child-order` with
-`parent` and `mode`, CSRF, any admin role).
+The order is part of the **stream's definition**: `ChildOrder:` sits in the
+stream page's front matter next to `AllowedChildTemplates`, and the site
+builder sets it. Editors can't change it in the admin, just as they can't
+change `AllowedChildTemplates`.
 
-- Records can be dragged **only in Custom mode**. In the other modes the drag
-  handles are hidden, and `POST /pages/reorder` answers 409 for that parent.
-- **Switching to Custom** first writes the order shown until then as `Sort:`
-  10, 20, 30… on every child, so nothing moves. Switching away from Custom
-  leaves `Sort:` alone.
+- The records panel of a stream (Streams view and menu group views) shows
+  the mode read-only, e.g. *Order: Newest first*.
+- Records can be dragged **only when the stream says `ChildOrder: custom`**.
+  In the other modes the drag handles are hidden, and `POST /pages/reorder`
+  answers 409 for that parent.
+- In custom mode, children without `Sort:` follow title order. The first drag
+  writes `Sort:` 10, 20, 30… on every child.
 - In the structure tree, a list whose parent has a non-custom `ChildOrder`
   can still take pages dragged in from elsewhere (a move), but it can't be
   reordered by hand. The moved page lands in its computed place.
 
-![Stream records ordered newest first, light](images/child-order-date.png)
-![Custom order with drag handles, dark](images/child-order-custom.jpg)
-
-Non-stream parents have no switch; set `ChildOrder:` in their front matter.
+![Stream records newest first (read-only order), light](images/child-order-date.png)
+![ChildOrder: custom — drag handles, dark](images/child-order-custom.png)
 
 ## Templates
 
@@ -81,12 +81,16 @@ false, order = null)`, `nav_pages(parentUrl = '/', includeGated = false, order
 
 In PHP (site tasks, plugins): `ContentRepository::children($path,
 $includeUnlisted, $order)`, `navChildren($path, $order)`,
-`childOrderOf($path)`, `setChildOrder($path, $mode)`, and
+`childOrderOf($path)`, and
 `Station0\Support\PageOrder` (`MODES`, `sort()`, `dateOf()`).
 
 ## Upgrading from before 0.18
 
 Streams used to be ordered by `Sort:` and title. They are now newest first.
-To keep a hand-made order, add `ChildOrder: custom` to the stream page, or
-click **Custom** in its records panel. That writes `Sort:` from the date order,
-so check the order after switching.
+To keep a hand-made order, add `ChildOrder: custom` to the stream page; its
+existing `Sort:` values then apply again.
+
+Station0 0.18.0 and 0.18.1 also had an **Order** switch in the stream panel
+(`POST {adminPath}/pages/child-order`). It was removed, because the order
+belongs to the stream's definition. A `ChildOrder:` value written by the
+switch stays in the front matter and keeps working.
