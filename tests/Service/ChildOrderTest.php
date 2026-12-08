@@ -143,32 +143,19 @@ final class ChildOrderTest extends TestCase
         self::assertSame(['alpha', 'Beta', 'Cesta', 'Čokoláda', 'Dům', 'Gamma'], $titles);
     }
 
-    public function testSwitchingToCustomSeedsSortFromTheVisibleOrder(): void
+    public function testChildOrderSurvivesASaveOfTheParent(): void
     {
+        $this->setMeta('/blog/blog.txt', 'ChildOrder', 'Title-Asc');
         $repo = new ContentRepository($this->pagesDir);
-        self::assertTrue($repo->setChildOrder('/blog', 'custom'));
+        $blog = $repo->find('/blog');
+        self::assertSame(PageOrder::TITLE_ASC, $blog->childOrderMode());
+        $blog->title = 'News';
+        $repo->save($blog);
 
         $meta = FrontMatter::parse((string) file_get_contents($this->pagesDir . '/blog/blog.txt'))[0];
-        self::assertSame('custom', $meta['childorder']);
-        // Date order beta, gamma, alpha becomes Sort 10, 20, 30 — nothing jumps.
-        self::assertSame(['beta', 'gamma', 'alpha'], $this->slugs($repo->children('/blog')));
-        self::assertSame([10, 20, 30], array_map(fn ($p) => $p->sort, $repo->children('/blog')));
-
-        // Away from custom: Sort stays as it is.
-        self::assertTrue($repo->setChildOrder('/blog', 'title-desc'));
-        self::assertSame(['gamma', 'beta', 'alpha'], $this->slugs($repo->children('/blog')));
-        self::assertSame(30, $repo->find('/blog/alpha')->sort);
-
-        self::assertFalse($repo->setChildOrder('/blog', 'sideways'));
-        self::assertFalse($repo->setChildOrder('/missing', 'custom'));
-    }
-
-    public function testSetChildOrderOnTheTopLevel(): void
-    {
-        $repo = new ContentRepository($this->pagesDir);
-        self::assertTrue($repo->setChildOrder('/', 'title-asc'));
-        self::assertStringContainsString('ChildOrder: title-asc', (string) file_get_contents($this->pagesDir . '/page.txt'));
-        self::assertSame(['about', 'blog', 'contact'], $this->slugs($repo->children('/')));
+        self::assertSame('title-asc', $meta['childorder']);
+        self::assertArrayNotHasKey('childorder', $repo->find('/blog')->extra);
+        self::assertSame(['alpha', 'beta', 'gamma'], $this->slugs($repo->children('/blog')));
     }
 
     public function testChildOrderIsSharedAcrossTranslations(): void
@@ -185,11 +172,6 @@ final class ChildOrderTest extends TestCase
         // A title order follows the titles of the language read.
         self::assertSame(['alpha', 'beta', 'gamma'], $this->slugs($repo->in('cs')->children('/blog', false, 'title-asc')));
         self::assertSame(['gamma', 'alpha', 'beta'], $this->slugs($repo->in('en')->children('/blog', false, 'title-asc')));
-
-        // Setting it through a translated view writes the default file only.
-        self::assertTrue($repo->in('en')->setChildOrder('/blog', 'title-desc'));
-        self::assertStringContainsString('ChildOrder: title-desc', (string) file_get_contents($this->pagesDir . '/blog/blog.txt'));
-        self::assertStringContainsString('ChildOrder: title-asc', (string) file_get_contents($this->pagesDir . '/blog/blog.en.txt'));
     }
 
     public function testOrderingReadsNoContentFile(): void

@@ -405,42 +405,6 @@ final class ContentRepository
     }
 
     /**
-     * Store `ChildOrder: $mode` on the page $parentUrl ('/' = the homepage).
-     * Switching to `custom` first writes the order in effect as `Sort:`
-     * 10, 20, 30… on every child, so nothing moves. Returns false when there
-     * is no such page or $mode is not a PageOrder mode.
-     */
-    public function setChildOrder(string $parentUrl, string $mode): bool
-    {
-        $mode = PageOrder::normalize($mode);
-        $base = $this->in('');
-        $parentUrl = $this->normalizePath($parentUrl);
-        $parent = $parentUrl === '/' ? $base->findRoot(rtrim($this->pagesDir, '/'), '/') : $base->find($parentUrl);
-        if ($mode === null || $parent === null) {
-            return false;
-        }
-        $current = $parent->childOrderMode();
-
-        if ($mode === PageOrder::CUSTOM && $current !== PageOrder::CUSTOM) {
-            $dir = rtrim($parentUrl === '/' ? $this->pagesDir : dirname($parent->filePath), '/');
-            $step = 10;
-            foreach ($base->siblings($dir, $parentUrl === '/' ? '' : $parentUrl, $parentUrl === '/' ? null : $parent) as $i => $child) {
-                if ($child->sort !== ($i + 1) * $step) {
-                    $child->sort = ($i + 1) * $step;
-                    $base->save($child);
-                }
-            }
-        }
-
-        // Store the default as an explicit value too: it documents the choice.
-        if (PageOrder::normalize($parent->childOrder) !== $mode) {
-            $parent->childOrder = $mode;
-            $base->save($parent);
-        }
-        return true;
-    }
-
-    /**
      * Live direct children of $parentUrl that belong in navigation
      * (Listing: listed).
      *
