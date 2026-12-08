@@ -339,7 +339,7 @@ two or more; first = default, no prefix; others under `/{code}`.
   never a content file of its own (`contentFileIn()` skips it); `/media`
   refuses it. `ContentRepository::buildPage()` merges it over the default
   file (`mergeTranslation()`): translated keys win, `SHARED_KEYS` (template,
-  sort, allowedchildtemplates, group, listing, cascade, access) and
+  sort, allowedchildtemplates, childorder, group, listing, cascade, access) and
   `translate: false` page fields (`TemplateBlocks::sharedFields()`, closure
   wired in Bootstrap) always from the default; empty body → default body.
   Status / dates per translation (inherited when absent).
@@ -481,6 +481,39 @@ Reference: `docs/visibility.md`. Two axes:
   visibility key (`CollectionRepository::claimedVisibilityKeys()`).
 - **Timezone** — `config['timezone']`, applied by
   `Bootstrap::applyTimezone()` (also bin/console).
+
+## Child order (`ChildOrder`)
+
+Reference: `docs/ordering.md`. `Station0\Support\PageOrder`: modes
+`date-desc` | `date-asc` | `title-asc` | `title-desc` | `custom`;
+`effective()` = valid stored value, else `date-desc` for a stream
+(`AllowedChildTemplates`), `custom` otherwise (`Sort:` then title). Date =
+`PublishedAt` → `PublishAt` → `Updated` → index mtime (`ContentIndex::mtimeOf()`),
+undated last. Ties: title, then slug. Titles via `Collator`
+(`collationLocale()`: `Languages::locale()` of the repository language, else
+`setCollation()` = config `locale` / `admin_locale`, wired in
+`Bootstrap::collated()`).
+
+- **Repository:** `Page::$childOrder` (raw) / `childOrderMode()`; reserved +
+  `SHARED_KEYS` key `childorder`, also in `TemplateBlocks::RESERVED_FIELD_NAMES`.
+  `siblings()` sorts by `childOrderOfDir($dir)` (meta of the content file in
+  `$dir` from the index; homepage for the top level), so `all()`,
+  `children()`, `navChildren()` follow it. `children($p, $unlisted, $order)`
+  / `navChildren($p, $order)` re-sort for an override. `childOrderOf()`,
+  `setChildOrder($path, $mode)` (through `in('')`; to `custom` seeds `Sort:`
+  10, 20… from the current order first).
+- **Admin:** `POST {adminPath}/pages/child-order` (`parent`, `mode`,
+  `return` local path; JSON with `Accept: application/json`) →
+  `PageController::childOrder()`. `reorder()` → 409 when the parent is not
+  `custom` (a move into it is kept, no resequencing). `buildTree()` nodes
+  carry `childOrder`; `pages/list.twig`: `.filter-pills.stream-order` form in
+  the stream records panel, handles + Sortable only on
+  `.stream-records-list[data-order=custom]`; tree `ul[data-order]` non-custom
+  ⇒ Sortable `sort: false`; `rootOrder` for the top-level list. Lang keys
+  `order_*`, `pages_drag_move`.
+- **Twig:** `child_pages(url, includeUnlisted, includeGated, order)`,
+  `nav_pages(url, includeGated, order)`, `top_level_pages(includeGated, order)`.
+- Tests: `tests/Service/ChildOrderTest.php`, `tests/Admin/ChildOrderAppTest.php`.
 
 ## Per-template block restrictions
 

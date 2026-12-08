@@ -7,6 +7,7 @@ namespace Station0\Service;
 use Psr\Log\LoggerInterface;
 use Station0\Support\BlockMerge;
 use Station0\Support\FrontMatter;
+use Station0\Support\PageOrder;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
 
@@ -58,6 +59,7 @@ final class ContentRepository
     public const RESERVED_KEYS = [
         'title', 'metatitle', 'published', 'publishedat', 'author', 'updated', 'template', 'sort',
         'allowedchildtemplates', 'group', 'status', 'publishat', 'expireat', 'listing', 'cascade',
+        'childorder',
     ];
 
     /**
@@ -66,6 +68,7 @@ final class ContentRepository
      */
     public const SHARED_KEYS = [
         'template', 'sort', 'allowedchildtemplates', 'group', 'listing', 'cascade', 'access',
+        'childorder',
     ];
 
     /**
@@ -76,6 +79,12 @@ final class ContentRepository
      * @var array<string, string>
      */
     private array $bodies = [];
+
+    /** Collation locale when the site is not multilingual; see setCollation(). */
+    private string $collation = '';
+
+    /** @var (\Closure(Page): ?int)|null file mtime from the index, the last date fallback */
+    private ?\Closure $mtimeOf = null;
 
     /**
      * Content files and listed folders read this request (newestRead()),
@@ -331,12 +340,13 @@ final class ContentRepository
     }
 
     /**
-     * Live direct children of $parentUrl, in sort order — a content listing:
-     * nav-hidden pages are included, unlisted ones only on request.
+     * Live direct children of $parentUrl, in the parent's ChildOrder (or
+     * $order, a PageOrder mode, when given) — a content listing: nav-hidden
+     * pages are included, unlisted ones only on request.
      *
      * @return list<Page>
      */
-    public function children(string $parentUrl, bool $includeUnlisted = false): array
+    public function children(string $parentUrl, bool $includeUnlisted = false, ?string $order = null): array
     {
         $parentUrl = $this->normalizePath($parentUrl);
         if ($parentUrl === '/') {
@@ -367,7 +377,53 @@ final class ContentRepository
             }
             $children[] = $page;
         }
+        $order = PageOrder::normalize($order);
+        if ($order !== null && $order !== $this->childOrderOfDir($dir)) {
+            $children = PageOrder::sort($children, $order, $this->collationLocale(), $this->mtimeOf);
+        }
         return $children;
+    }
+
+    /** The order mode of $parentUrl's children ('/' = the top level). */
+    public function childOrderOf(string $parentUrl): string
+    {
+        return $this->childOrderOfDir(rtrim($this->childrenDirForUrl($this->normalizePath($parentUrl)), '/'));
+    }
+
+    /**
+     * Store `ChildOrder: $mode` on the page $parentUrl ('/' = the homepage).
+     * Switching to `custom` first writes the order in effect as `Sort:`
+     * 10, 20, 30… on every child, so nothing moves. Returns false when there
+     * is no such page or $mode is not a PageOrder mode.
+     */
+    public function setChildOrder(string $parentUrl, string $mode): bool
+    {
+        $mode = PageOrder::normalize($mode);
+        $base = $this->in('');
+        $parentUrl = $this->normalizePath($parentUrl);
+        $parent = $parentUrl === '/' ? $base->findRoot(rtrim($this->pagesDir, '/'), '/') : $base->find($parentUrl);
+        if ($mode === null || $parent === null) {
+            return false;
+        }
+        $current = $parent->childOrderMode();
+
+        if ($mode === PageOrder::CUSTOM && $current !== PageOrder::CUSTOM) {
+            $dir = rtrim($parentUrl === '/' ? $this->pagesDir : dirname($parent->filePath), '/');
+            $step = 10;
+            foreach ($base->siblings($dir, $parentUrl === '/' ? '' : $parentUrl, $parentUrl === '/' ? null : $parent) as $i => $child) {
+                if ($child->sort !== ($i + 1) * $step) {
+                    $child->sort = ($i + 1) * $step;
+                    $base->save($child);
+                }
+            }
+        }
+
+        // Store the default as an explicit value too: it documents the choice.
+        if (PageOrder::normalize($parent->childOrder) !== $mode) {
+            $parent->childOrder = $mode;
+            $base->save($parent);
+        }
+        return true;
     }
 
     /**
@@ -376,9 +432,9 @@ final class ContentRepository
      *
      * @return list<Page>
      */
-    public function navChildren(string $parentUrl = '/'): array
+    public function navChildren(string $parentUrl = '/', ?string $order = null): array
     {
-        return array_values(array_filter($this->children($parentUrl), fn (Page $p): bool => $p->inNav()));
+        return array_values(array_filter($this->children($parentUrl, false, $order), fn (Page $p): bool => $p->inNav()));
     }
 
     /**
@@ -851,13 +907,14 @@ final class ContentRepository
     }
 
     /**
-     * The pages directly in $dir, sorted by (sort, title).
+     * The pages directly in $dir, in their parent's ChildOrder (PageOrder).
      *
      * @return list<Page>
      */
     private function siblings(string $dir, string $urlBase, ?Page $parent): array
     {
         $siblings = [];
+        $this->mtimeOf ??= fn (Page $p): ?int => $this->index->mtimeOf($p->filePath);
         foreach ($this->index->pageChildDirs($dir) as $subDir) {
             $file = $this->index->pageFile($subDir);
             if ($file === null) {
@@ -866,16 +923,35 @@ final class ContentRepository
             $siblings[] = $this->buildPage($file, rtrim($urlBase, '/') . '/' . basename($subDir), $parent);
         }
 
-        usort($siblings, function (Page $a, Page $b) {
-            $sa = $a->sort ?? PHP_INT_MAX;
-            $sb = $b->sort ?? PHP_INT_MAX;
-            if ($sa !== $sb) {
-                return $sa <=> $sb;
-            }
-            return strcmp(strtolower($a->title), strtolower($b->title));
-        });
+        return PageOrder::sort($siblings, $this->childOrderOfDir($dir), $this->collationLocale(), $this->mtimeOf);
+    }
 
-        return $siblings;
+    /**
+     * Order mode of the pages directly in $dir — from the front matter of the
+     * page whose folder $dir is (the homepage for the top level), read from
+     * the index (ChildOrder / AllowedChildTemplates are shared keys).
+     */
+    private function childOrderOfDir(string $dir): string
+    {
+        $file = $this->index->pageFile($dir);
+        $meta = $file !== null ? $this->index->pageMeta($file) : [];
+        return PageOrder::effective(
+            $meta['childorder'] ?? null,
+            $this->parseTemplateList((string) ($meta['allowedchildtemplates'] ?? '')) !== [],
+        );
+    }
+
+    /** Locale titles are compared in: the language's `locale` (multilingual), else the configured one. */
+    private function collationLocale(): string
+    {
+        $lang = $this->language();
+        return $lang !== '' ? $this->languages->locale($lang) : $this->collation;
+    }
+
+    /** Collation locale for single-language sites (Bootstrap: `locale`, else `admin_locale`). */
+    public function setCollation(string $locale): void
+    {
+        $this->collation = $locale;
     }
 
     // ─────────────────── Page builder ───────────────────
@@ -924,6 +1000,8 @@ final class ContentRepository
             cascade:   filter_var($meta['cascade'] ?? 'true', FILTER_VALIDATE_BOOLEAN),
         );
         $mergeFrom = $translated ? $translation : null;
+        $page->childOrder = isset($meta['childorder']) && is_string($meta['childorder']) && trim($meta['childorder']) !== ''
+            ? trim($meta['childorder']) : null;
         $page->deferBody(fn (): string => $this->bodyOf($filePath, $mergeFrom));
         $page->parent = $parent;
 
@@ -1108,6 +1186,7 @@ final class ContentRepository
             'Updated'     => $page->updated,
             'Sort'        => $page->sort !== null ? (string) $page->sort : null,
             'AllowedChildTemplates' => $page->allowedChildTemplates ? implode(', ', $page->allowedChildTemplates) : null,
+            'ChildOrder'  => PageOrder::normalize($page->childOrder),
             'Group'       => $page->group,
         ];
 

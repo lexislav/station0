@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Child order** (`ChildOrder:` front matter): `date-desc`, `date-asc`,
+  `title-asc`, `title-desc` or `custom` orders a page's children everywhere,
+  in the admin, `child_pages()`, `nav_pages()` and `top_level_pages()`.
+  - Date = `PublishedAt`, else `PublishAt`, else `Updated`, else file mtime.
+    Undated pages go last.
+  - Ties break on title, then slug. Titles collate locale-aware (ext-intl):
+    each language's `locale`, or `locale` / `admin_locale` on single-language
+    sites.
+  - A structure key shared across translations, like `Sort`.
+  - See `docs/ordering.md`.
+- Admin: an **Order** switch in a stream's records panel (Date ↓ / Date ↑ /
+  A–Z / Z–A / Custom), `POST {adminPath}/pages/child-order`. Switching to
+  Custom writes the order shown as `Sort:` 10, 20… first, so nothing moves.
+- Twig: `order` argument on `child_pages()`, `nav_pages()` and
+  `top_level_pages()`, e.g. `child_pages(page.urlPath, order: 'title-asc')`.
+  The positional arguments are unchanged.
+
+### Changed
+- **Streams (pages with `AllowedChildTemplates`) now list their records
+  newest first** by default, in the admin and in `child_pages()`. Add
+  `ChildOrder: custom` to a stream page, or click *Custom* in its records
+  panel, to keep ordering by `Sort:`. Other pages keep `Sort:`, then title.
+- Records of a stream can be dragged only in Custom mode. `POST
+  {adminPath}/pages/reorder` answers 409 for children of a parent with an
+  automatic order; a page moved into such a parent lands in its computed
+  place.
+- Titles in the `custom` order (`Sort:` ties, pages without `Sort:`) are
+  compared locale-aware instead of by lower-cased bytes.
+
+### Fixed
+- Admin pages list with `?stream=` (the "All records" link, now also the
+  order switch): the value was printed HTML-escaped into the script, which
+  stopped all of the list's JavaScript (drag & drop, pagination), and the
+  requested stream was not pre-selected. It is now a script-safe JSON string,
+  selected once the pill handlers are bound.
+
 ## [0.17.3] - 2026-12-08
 
 ### Fixed
