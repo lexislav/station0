@@ -17,11 +17,13 @@ final class Charts
      *
      * @param list<array{day: string, open: int, closed: int, new: int}> $trend
      * @param array{open: string, closed: string, new: string} $labels  `{n}` placeholders
+     * @return string '' when no day has a count
      */
     public static function trend(array $trend, array $labels, int $width = 760, int $height = 140): string
     {
         $n = count($trend);
-        if ($n === 0) {
+        // No counts at all: '' so the page can say there is no history yet.
+        if ($n === 0 || array_sum(array_map(fn (array $d) => $d['open'] + $d['closed'], $trend)) === 0) {
             return '';
         }
         $max   = max(1, ...array_map(fn (array $d) => $d['open'] + $d['closed'], $trend));
@@ -60,11 +62,11 @@ final class Charts
         return $out . '</svg>';
     }
 
-    /** A small line of daily counts with the last value dotted. */
-    public static function spark(array $values, string $title = '', int $width = 90, int $height = 22): string
+    /** A small line of daily counts with the last value dotted; '' when there is nothing to draw. */
+    public static function spark(array $values, string $title = '', int $width = 64, int $height = 22): string
     {
         $n = count($values);
-        if ($n < 2) {
+        if ($n < 2 || max($values) <= 0) {
             return '';
         }
         $max  = max(1, ...$values);
