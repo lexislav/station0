@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-08
+
+### Fixed
+- Admin group view (`/admin/groups/{id}`): page subtrees, every stream and
+  the collections share one section layout (heading row with its actions,
+  even spacing), so a stream header no longer sits on the pages card and
+  its "New record" button no longer overlaps it. Every stream of a group is
+  shown as its own section (the Streams tab keeps its selector); a single
+  subtree's "New page" button moves into the Pages heading row.
+- Stream records get the column head of the pages card; the "Updated"
+  column falls back to the content file's modification time when a page
+  has no `Updated:` value.
+- Empty child lists in the page tree no longer draw a dashed guide line.
+- Czech admin: the collections table headings and "Manage" link are
+  translated.
+
 ## [0.18.0] - 2026-12-08
 
 ### Added
@@ -1117,6 +1133,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.18.1]: https://github.com/lexislav/station0/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/lexislav/station0/compare/v0.17.3...v0.18.0
 [0.17.3]: https://github.com/lexislav/station0/compare/v0.17.2...v0.17.3
 [0.17.2]: https://github.com/lexislav/station0/compare/v0.17.1...v0.17.2
