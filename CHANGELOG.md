@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-08
+
+### Fixed
+- 404 log: before any daily history exists (e.g. right after upgrading)
+  the chart says so instead of drawing an empty frame, and rows without
+  recent hits show `—` instead of a flat sparkline.
+- 404 log table fits a laptop-width admin: tighter cells, narrower
+  sparkline and referrer column, action links stacked, suggested targets
+  wrap at sensible points; on narrower windows the table scrolls inside
+  its own box instead of the whole page.
+
 ## [0.17.2] - 2026-12-08
 
 ### Added
@@ -1045,6 +1056,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.17.3]: https://github.com/lexislav/station0/compare/v0.17.2...v0.17.3
 [0.17.2]: https://github.com/lexislav/station0/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/lexislav/station0/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/lexislav/station0/compare/v0.16.0...v0.17.0
