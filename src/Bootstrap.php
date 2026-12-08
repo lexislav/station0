@@ -374,13 +374,15 @@ final class Bootstrap
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'top_level_pages',
                 // Main menu: live top-level pages with `Listing: listed`.
-                fn (bool $includeGated = false) => $visible($c->get(ContentRepository::class)->navChildren('/'), $includeGated)
+                // `order` = a ChildOrder mode overriding the homepage's.
+                fn (bool $includeGated = false, ?string $order = null)
+                    => $visible($c->get(ContentRepository::class)->navChildren('/', $order), $includeGated)
             ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'nav_pages',
                 // Menu / submenu items under a path: live, `Listing: listed`.
-                fn (string $parentUrl = '/', bool $includeGated = false)
-                    => $visible($c->get(ContentRepository::class)->navChildren($parentUrl), $includeGated)
+                fn (string $parentUrl = '/', bool $includeGated = false, ?string $order = null)
+                    => $visible($c->get(ContentRepository::class)->navChildren($parentUrl, $order), $includeGated)
             ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'page_fields',
@@ -407,8 +409,9 @@ final class Bootstrap
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'child_pages',
                 // Content listing: live children incl. nav-hidden; unlisted only on request.
-                fn (string $parentUrl, bool $includeUnlisted = false, bool $includeGated = false)
-                    => $visible($c->get(ContentRepository::class)->children($parentUrl, $includeUnlisted), $includeGated)
+                // Ordered by the parent's ChildOrder; `order: 'title-asc'` overrides it.
+                fn (string $parentUrl, bool $includeUnlisted = false, bool $includeGated = false, ?string $order = null)
+                    => $visible($c->get(ContentRepository::class)->children($parentUrl, $includeUnlisted, $order), $includeGated)
             ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'has_streams',
@@ -605,7 +608,7 @@ final class Bootstrap
 
         $container->set(ContentIndex::class, fn ($c) => self::contentIndex($config, $c->get(Languages::class), $c->get(Logger::class)));
 
-        $container->set(ContentRepository::class, fn ($c) => new ContentRepository(
+        $container->set(ContentRepository::class, fn ($c) => self::collated($config, new ContentRepository(
             $config['paths']['content'] . '/pages',
             $config['paths']['templates'],
             $c->get(Logger::class),
@@ -619,7 +622,7 @@ final class Bootstrap
                 ],
             self::blockFields($c),
             $c->get(ContentIndex::class),
-        ));
+        )));
 
         $container->set(BlockRegistry::class, fn ($c) => new BlockRegistry(
             $config['paths']['templates'] . '/blocks',
@@ -1120,6 +1123,7 @@ final class Bootstrap
                 $authed->get('/pages/templates', [AdminPageController::class, 'templatesForParent'])->setName('admin.pages.templates');
                 $authed->post('/pages/create', [AdminPageController::class, 'store'])->setName('admin.pages.store');
                 $authed->post('/pages/reorder', [AdminPageController::class, 'reorder'])->setName('admin.pages.reorder');
+                $authed->post('/pages/child-order', [AdminPageController::class, 'childOrder'])->setName('admin.pages.childOrder');
                 $authed->get('/pages/{path:.+}/edit', [AdminPageController::class, 'editForm'])->setName('admin.pages.edit');
                 $authed->post('/pages/{path:.+}/update', [AdminPageController::class, 'update'])->setName('admin.pages.update');
                 $authed->post('/pages/{path:.+}/delete', [AdminPageController::class, 'delete'])->setName('admin.pages.delete');
@@ -1271,6 +1275,17 @@ final class Bootstrap
                 return $result instanceof \Psr\Http\Message\ResponseInterface ? $result : $ctx->back();
             })->setName('action.' . $action['name']);
         }
+    }
+
+    /**
+     * Title collation of a single-language site (A–Z child order):
+     * `locale` (e.g. `cs_CZ`), else `admin_locale`. Multilingual sites use
+     * each language's `locale`.
+     */
+    private static function collated(array $config, ContentRepository $repo): ContentRepository
+    {
+        $repo->setCollation((string) ($config['locale'] ?? $config['admin_locale'] ?? ''));
+        return $repo;
     }
 
     /**

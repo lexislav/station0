@@ -217,6 +217,10 @@
 .stream-records-header strong { font-size: 1rem; }
 .stream-records-header .stream-meta { font-size: .82rem; color: var(--text-subtle); margin-left: .5rem; }
 
+.stream-order { align-items: center; margin: 0 0 var(--s-3); }
+.stream-order-label { font-size: var(--text-sm); color: var(--text-subtle); margin-right: var(--s-1); }
+.stream-order-hint { font-size: var(--text-xs); color: var(--text-subtle); margin-left: var(--s-2); }
+.stream-records-list.is-auto .stream-record-row { padding-left: .75rem; }
 .stream-records-list {
     list-style: none; margin: 0; padding: .4rem;
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
@@ -329,7 +333,7 @@ a.badge-group:hover { background: var(--surface-hover); }
    Renders one page row. Stream pages show inline child previews instead of
    a recursive .page-children list so they don't bloat the tree.
 ────────────────────────────────────────────────────────────────────────────── #}
-{% macro node(item, csrf, adminPath, badges) %}
+{% macro node(item, csrf, adminPath, badges, parentOrder) %}
     {% import '@admin/_icons.twig' as icons %}
     {% set p        = item.page %}
     {% set isRoot   = p.urlPath == '/' %}
@@ -344,7 +348,7 @@ a.badge-group:hover { background: var(--surface-hover); }
             {% if isRoot %}
                 <span class="drag-handle home-icon" aria-hidden="true">{{ icons.icon('home', 16) }}</span>
             {% else %}
-                <span class="drag-handle" aria-hidden="true" title="{{ t.pages_drag }}">{{ icons.icon('grip', 16) }}</span>
+                <span class="drag-handle" aria-hidden="true" title="{{ (parentOrder ?? 'custom') == 'custom' ? t.pages_drag : t.pages_drag_move }}">{{ icons.icon('grip', 16) }}</span>
             {% endif %}
 
             <span class="title">
@@ -421,9 +425,9 @@ a.badge-group:hover { background: var(--surface-hover); }
 
         {% else %}
             {# Regular pages: recursive children tree #}
-            <ul class="page-children" data-parent="{{ p.urlPath }}">
+            <ul class="page-children" data-parent="{{ p.urlPath }}" data-order="{{ item.childOrder ?? 'custom' }}">
                 {% for child in item.children %}
-                    {{ _self.node(child, csrf, adminPath, badges) }}
+                    {{ _self.node(child, csrf, adminPath, badges, item.childOrder ?? 'custom') }}
                 {% endfor %}
             </ul>
         {% endif %}
@@ -453,9 +457,9 @@ a.badge-group:hover { background: var(--surface-hover); }
             <span></span>
         </span>
     </div>
-    <ul class="page-tree" data-parent="/">
+    <ul class="page-tree" data-parent="/" data-order="{{ isGroup ? 'custom' : (rootOrder ?? 'custom') }}">
         {% for item in tree %}
-            {{ _self.node(item, csrf, app.adminPath, pageGroups) }}
+            {{ _self.node(item, csrf, app.adminPath, pageGroups, isGroup ? 'custom' : (rootOrder ?? 'custom')) }}
         {% endfor %}
     </ul>
     </div>
@@ -507,13 +511,29 @@ a.badge-group:hover { background: var(--surface-hover); }
                     <a class="btn primary" href="{{ app.adminPath }}/pages/new?parent={{ sp.urlPath|url_encode }}">{{ icons.icon('plus', 16) }} {{ t.streams_new_record }}</a>
                 </div>
 
-                <ul class="stream-records-list" data-parent="{{ sp.urlPath }}">
+                {% set mode = stream.childOrder ?? 'date-desc' %}
+                <form class="filter-pills stream-order" method="post" action="{{ app.adminPath }}/pages/child-order"
+                      aria-label="{{ t.order_label }}">
+                    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+                    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+                    <input type="hidden" name="parent" value="{{ sp.urlPath }}">
+                    <input type="hidden" name="return" value="{{ isGroup ? app.adminPath ~ '/groups/' ~ group.id : app.adminPath ~ '/pages?view=streams&stream=' ~ sp.urlPath|url_encode }}">
+                    <span class="stream-order-label">{{ t.order_label }}</span>
+                    {% for m in ['date-desc', 'date-asc', 'title-asc', 'title-desc', 'custom'] %}
+                        <button type="submit" name="mode" value="{{ m }}"
+                                class="{{ m == mode ? 'active' : '' }}" aria-pressed="{{ m == mode ? 'true' : 'false' }}"
+                                title="{{ attribute(t, 'order_' ~ m|replace({'-': '_'}) ~ '_title') }}">{{ attribute(t, 'order_' ~ m|replace({'-': '_'})) }}</button>
+                    {% endfor %}
+                    {% if mode != 'custom' %}<span class="stream-order-hint">{{ t.order_drag_hint }}</span>{% endif %}
+                </form>
+
+                <ul class="stream-records-list{{ mode != 'custom' ? ' is-auto' : '' }}" data-parent="{{ sp.urlPath }}" data-order="{{ mode }}">
                     {% for child in stream.children %}
                         {% set cp      = child.page %}
                         {% set cEdit   = cp.urlPath|trim('/') %}
                         <li data-slug="{{ cp.slug }}" data-url="{{ cp.urlPath }}">
                             <div class="stream-record-row">
-                                <span class="drag-handle" aria-hidden="true" title="{{ t.pages_drag }}">{{ icons.icon('grip', 16) }}</span>
+                                {% if mode == 'custom' %}<span class="drag-handle" aria-hidden="true" title="{{ t.pages_drag }}">{{ icons.icon('grip', 16) }}</span>{% endif %}
                                 <span class="title">
                                     <a href="{{ app.adminPath }}/pages/{{ cEdit }}/edit">{{ cp.title }}</a>
                                     {% include '@admin/_plugin_badges.twig' with {entity: cp} %}
@@ -667,14 +687,15 @@ a.badge-group:hover { background: var(--surface-hover); }
 
     // ── Auto-select stream pill from ?stream= param ───────────────────────
     {% if activeStream %}
-    (function() {
-        const target = {{ activeStream|json_encode }};
+    // After this script has bound the pill handlers (they come further down).
+    document.addEventListener('DOMContentLoaded', () => {
+        const target = {{ activeStream|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }};
         document.querySelectorAll('.stream-selector-btn').forEach(btn => {
             const idx  = btn.dataset.streamIdx;
             const view = document.querySelector(`.stream-records-view[data-stream-idx="${idx}"]`);
             if (view && view.dataset.streamUrl === target) btn.click();
         });
-    })();
+    });
     {% endif %}
 
     // ── Web structure drag-drop ────────────────────────────────────────────
@@ -683,6 +704,7 @@ a.badge-group:hover { background: var(--surface-hover); }
         if (evt.item.hasAttribute('data-root')) { window.location.reload(); return; }
         const toUl   = evt.to;
         const fromUl = evt.from;
+        if (toUl === fromUl && evt.oldIndex === evt.newIndex) return;
         const slug   = evt.item.getAttribute('data-slug');
         const parent = parentUrlOf(toUl);
         const payload = { parent, order: siblingsOrder(toUl) };
@@ -690,16 +712,24 @@ a.badge-group:hover { background: var(--surface-hover); }
             const fromParent = parentUrlOf(fromUl);
             const oldUrl = (fromParent === '/' ? '' : fromParent.replace(/\/$/, '')) + '/' + slug;
             payload.moved = { from: oldUrl, slug };
+            const custom = ul => (ul.dataset.order || 'custom') === 'custom';
+            if (!custom(toUl)) payload.order = [];
             postReorder(payload).then(ok => {
-                if (ok) postReorder({ parent: fromParent, order: siblingsOrder(fromUl) });
+                if (!ok) return;
+                if (custom(fromUl)) postReorder({ parent: fromParent, order: siblingsOrder(fromUl) });
+                // An automatic order puts the moved page in its place.
+                if (!custom(toUl)) window.location.reload();
             });
         } else {
             postReorder(payload);
         }
     }
 
+    // A list whose parent orders its children by date / title takes drops
+    // (moves) but cannot be reordered by hand.
     document.querySelectorAll('ul.page-children').forEach(ul => {
         new Sortable(ul, {
+            sort: (ul.dataset.order || 'custom') === 'custom',
             group: 'pages',
             handle: '.drag-handle',
             animation: 150,
@@ -713,7 +743,7 @@ a.badge-group:hover { background: var(--surface-hover); }
 
     // ── Stream records drag-drop ───────────────────────────────────────────
 
-    document.querySelectorAll('.stream-records-list').forEach(ul => {
+    document.querySelectorAll('.stream-records-list[data-order="custom"]').forEach(ul => {
         new Sortable(ul, {
             handle: '.drag-handle',
             animation: 150,

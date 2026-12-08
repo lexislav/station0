@@ -47,7 +47,7 @@ final class TemplateBlocks
     public const RESERVED_FIELD_NAMES = [
         'title', 'metatitle', 'published', 'publishedat', 'author', 'updated',
         'template', 'sort', 'allowedchildtemplates', 'group', 'body', 'slug',
-        'status', 'publishat', 'expireat', 'listing', 'cascade', 'access',
+        'status', 'publishat', 'expireat', 'listing', 'cascade', 'access', 'childorder',
     ];
 
     /** Tab id kept for the plugin / SEO tab of the edit form. */

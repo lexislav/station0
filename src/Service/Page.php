@@ -53,6 +53,12 @@ final class Page
      */
     public string $publicPath = '';
 
+    /**
+     * `ChildOrder:` as stored (null = unset); see childOrderMode() for the
+     * order in effect and Station0\Support\PageOrder for the modes.
+     */
+    public ?string $childOrder = null;
+
     /** Editorial status: draft | published | archived (see Visibility) */
     public string $status;
 
@@ -113,6 +119,12 @@ final class Page
         $this->status = $status !== null
             ? Visibility::normalizeStatus($status)
             : ($published ? Visibility::PUBLISHED : Visibility::DRAFT);
+    }
+
+    /** How this page's children are ordered: `ChildOrder:` when valid, else date-desc for a stream, custom otherwise. */
+    public function childOrderMode(): string
+    {
+        return \Station0\Support\PageOrder::effective($this->childOrder, $this->allowedChildTemplates !== []);
     }
 
     public function depth(): int

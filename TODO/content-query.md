@@ -36,6 +36,14 @@ filters) and useful for any blog / catalog template.
   consider an SQLite mirror with `json_extract`, keeping the repository
   interface.
 
+## Overlap: child order (0.18)
+`Station0\Support\PageOrder` already sorts pages by date (`PublishedAt` →
+`PublishAt` → `Updated` → mtime), title (Collator) or `Sort:`, with the
+title → slug tie-break. `child_pages(…, order: 'title-asc')` takes one of its
+modes. A `pages({sort})` helper should accept these mode names too, defaulting
+to the parent's `ChildOrder`, and reuse `PageOrder::sort()` /
+`dateOf()` instead of a second comparator.
+
 ## Done when
 - Tests: filtering, sorting, paging, drafts / members-only excluded publicly,
   translations; no `.txt` parsed (`ContentIndex::parsedCount()` 0 on a fresh

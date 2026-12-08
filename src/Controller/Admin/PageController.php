@@ -23,6 +23,7 @@ use Station0\Service\TemplateBlocks;
 use Station0\Support\Events;
 use Station0\Support\BlockMerge;
 use Station0\Support\FieldSchema;
+use Station0\Support\PageOrder;
 use Station0\Support\ContentVersion;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
@@ -116,6 +117,7 @@ final class PageController
             'currentView'   => in_array($view, ['structure', 'streams']) ? $view : 'structure',
             'activeStream'  => $streamParam,
             'activeNav'     => $activeNav,
+            'rootOrder'     => $this->content->childOrderOf('/'),
         ]);
     }
 
@@ -248,7 +250,14 @@ final class PageController
                 }
             }
 
-            $childrenDir = rtrim($this->content->childrenDirForUrl($parentUrl), '/');
+            // Only a custom order is kept by hand; a date / title order is computed.
+            if ($this->content->childOrderOf($parentUrl) !== PageOrder::CUSTOM) {
+                if ($moved === null) {
+                    return $this->jsonResponse($response, ['ok' => false, 'error' => 'This page orders its children automatically; switch it to Custom to reorder.'], 409);
+                }
+                $order = [];
+            }
+
             $step = 10;
             foreach ($order as $idx => $slug) {
                 $slug = (string) $slug;
@@ -274,6 +283,42 @@ final class PageController
         }
     }
 
+    /**
+     * POST /pages/child-order — `parent` (URL path, '/' = top level) and
+     * `mode` (a PageOrder mode): stores `ChildOrder:` on the parent page.
+     * Switching to custom seeds `Sort:` from the order shown until then.
+     * JSON for fetch(), else a 303 back to the list (`return` = a local path).
+     */
+    public function childOrder(Request $request, Response $response): Response
+    {
+        $data   = (array) $request->getParsedBody();
+        $parent = '/' . trim((string) ($data['parent'] ?? '/'), '/');
+        $mode   = PageOrder::normalize($data['mode'] ?? null);
+
+        $ok = false;
+        if ($mode !== null) {
+            try {
+                $ok = $this->content->setChildOrder($parent, $mode);
+            } catch (\Throwable $e) {
+                return $this->jsonResponse($response, ['ok' => false, 'error' => $e->getMessage()], 422);
+            }
+        }
+        if ($ok) {
+            $this->cache->flush();
+        }
+
+        if (str_contains($request->getHeaderLine('Accept'), 'application/json')) {
+            return $ok
+                ? $this->jsonResponse($response, ['ok' => true, 'mode' => $mode])
+                : $this->jsonResponse($response, ['ok' => false, 'error' => $mode === null ? 'Unknown order.' : 'Page not found.'], $mode === null ? 422 : 404);
+        }
+        $back = (string) ($data['return'] ?? '');
+        if (!str_starts_with($back, '/') || str_starts_with($back, '//') || preg_match('/[\s\\\\]/', $back)) {
+            $back = $this->adminPath . '/pages?view=streams&stream=' . rawurlencode($parent);
+        }
+        return $response->withStatus($ok ? 303 : 422)->withHeader('Location', $back);
+    }
+
     private function jsonResponse(Response $response, array $payload, int $status = 200): Response
     {
         $response->getBody()->write(json_encode($payload));
@@ -295,6 +340,7 @@ final class PageController
                 'page'       => $p,
                 'children'   => [],
                 'isStream'   => !empty($p->allowedChildTemplates),
+                'childOrder' => $p->childOrderMode(),
                 'draftCount' => 0,
             ];
         }

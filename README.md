@@ -150,7 +150,14 @@ Cascade: false             # when not live, keep the subpages live
 ```
 
 A page is live only when its parents are (homepage excluded). Menus use
-`nav_pages()` / `top_level_pages()`, listings `child_pages()`. Signed-in
+`nav_pages()` / `top_level_pages()`, listings `child_pages()`.
+
+Children are ordered by the parent's `ChildOrder:` (`date-desc` · `date-asc`
+· `title-asc` · `title-desc` · `custom`). Streams default to newest first,
+other pages to `custom` (`Sort:`, then title). The stream panel in the admin
+has a switch for it, and only `custom` can be dragged. Templates override it
+with `child_pages(page.urlPath, order: 'title-asc')`. Reference:
+[docs/ordering.md](docs/ordering.md). Signed-in
 editors preview non-live pages with a "not public" bar. Set `timezone` in
 `site/config.php`; dates are stored in it.
 
