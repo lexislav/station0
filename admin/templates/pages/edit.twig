@@ -268,6 +268,10 @@
         {% endif %}
 
         {% if mode == 'edit' %}
+            {% include '@admin/_used_by.twig' with {rows: usedBy ?? []} %}
+        {% endif %}
+
+        {% if mode == 'edit' %}
         <div class="edit-info">
             {% if page.updated %}<p>{{ t.page_updated }} {{ page.updated matches '/^\\d{4}-\\d{2}-\\d{2}/' ? page.updated|date('j. n. Y H:i') : page.updated }}{% if page.author %} · {{ page.author }}{% endif %}</p>{% endif %}
             {% if editLang and page.translated %}
@@ -298,7 +302,7 @@
 {% elseif mode == 'edit' and not editLang and page.urlPath != '/' %}
 <form method="post" id="delete-page-form" hidden
       action="{{ app.adminPath }}/pages/{{ editKey }}/delete"
-      onsubmit="return confirm({{ t.page_delete_confirm|format(page.urlPath)|json_encode }})">
+      onsubmit="return confirm({{ (t.page_delete_confirm|format(page.urlPath) ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : ''))|json_encode }})">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>

@@ -411,4 +411,6 @@ return [
     'search_log_clear' => 'Clear log',
     'search_log_clear_confirm' => 'Delete the whole search log?',
     'search_log_cleared' => 'The search log was cleared.',
+    'used_by' => 'Used by',
+    'used_by_delete_warning' => '%d pages or items point here — their links will stop working.',
 ];

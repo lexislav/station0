@@ -26,6 +26,10 @@ A page's or item's **body** is read from its file only when it is used
 (`page.body`, rendering, the SEO plugin). A listing that prints titles,
 dates and page fields reads no `.txt` file at all.
 
+Queries by field (`pages({where, sort, limit})`, `collection(name, {...})`)
+and reverse relations (`referrers()`) build on the index:
+[content-query.md](content-query.md).
+
 ## Freshness: `index.check`
 
 ```php

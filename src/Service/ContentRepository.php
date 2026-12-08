@@ -384,6 +384,20 @@ final class ContentRepository
         return $children;
     }
 
+    /**
+     * $pages in the PageOrder $mode (date-desc, title-asc, custom…) with this
+     * repository's collation locale and the index's mtime fallback — the
+     * same order child_pages() uses (ContentQuery `sort: 'date-desc'`).
+     *
+     * @param list<Page> $pages
+     * @return list<Page>
+     */
+    public function orderPages(array $pages, string $mode): array
+    {
+        $this->mtimeOf ??= fn (Page $p): ?int => $this->index->mtimeOf($p->filePath);
+        return PageOrder::sort($pages, $mode, $this->collationLocale(), $this->mtimeOf);
+    }
+
     /** The order mode of $parentUrl's children ('/' = the top level). */
     public function childOrderOf(string $parentUrl): string
     {

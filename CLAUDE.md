@@ -119,6 +119,38 @@ strings). No FTS5 ⇒ empty results + `available: false`. Reference:
 `docs/search.md`. Tests: `tests/Service/SearchIndexTest.php`,
 `tests/Admin/SearchAppTest.php`.
 
+**Content query & relations (0.18):** `Service\ContentQuery` (container)
+— `pages($opts, $authenticated)` (candidates: `children()` for `parent`
+without `deep`, else `all(false)` under the prefix; unlisted out unless
+`includeUnlisted`; `template`; `AccessPolicy::visiblePages()` unless
+`includeGated`), `items($name, $opts)` (`CollectionRepository::items()`),
+`referrers($target, $opts, $auth)` (pages by title, then items),
+`sort` = a `PageOrder` mode ⇒ `ContentRepository::orderPages()` /
+`children(…, $mode)` (default: the parent's ChildOrder),
+`usedBy($kind, $target, $lang)` (admin, any state). Shared pipeline
+`finish()`: `where` (value = eq, list = in, dict of ops `OPS`; list fields
+match any element; `field()` = entity properties then `extra`) → `sort`
+(`Support\SortKey`, shared with FieldOptions `sort_by`; missing last,
+stable) → slice (`limit`, `offset` / 1-based `page`) → `QueryResult`
+(IteratorAggregate + Countable: `items`, `total`, `limit`, `offset`,
+`page`, `pageCount`, `hasNext()`, `hasPrevious()`). Twig `pages()`,
+`collection(name, opts)` (no opts ⇒ old plain list), `referrers()`.
+`Service\RelationIndex` (`Bootstrap::relationIndex()`, console
+`relations:rebuild`) — plain SQLite `writable/cache/relations.sqlite`:
+`docs` (same keys / sigs as SearchIndex) + `refs(doc, kind, target,
+field)`; `sync()` against `ContentIndex::documents()` like SearchIndex
+(fingerprint: FORMAT, dirs, languages, manifest + block schema mtimes).
+Extraction by schema: page fields (`TemplateBlocks::fields()`), item
+fields (`_collection.yaml`), block fields (body YAML, `<type>.<field>`),
+selects in lists named after the list. `target()`: `collection:x` ⇒ item
+`x/<v>`, `collections` ⇒ item `<v>`, `pages` ⇒ page `/<v>`.
+`referrers($kind, $target, $lang)`: translation doc wins over the default
+doc per entity. Query option `references` + `via` (field or `.field`
+suffix). Admin: `usedBy` closure in `PageController` / `CollectionController`
+→ `@admin/_used_by.twig` (`#used-by`) + delete-confirm warning
+(`used_by_delete_warning`). Reference: `docs/content-query.md`. Tests:
+`tests/Service/ContentQueryTest.php`, `tests/Routing/ContentQueryAppTest.php`.
+
 **Sessions & HTTP caching (0.15.5):** `Support\Session` (container) — no
 `session_start()` per request; `configure()` in `createApp()` (name, cookie
 params, `session_cache_limiter('')`), `start()` on use: `SessionMiddleware`
@@ -192,6 +224,9 @@ Route middleware:
 | `ContentRepository` | `src/Service/ContentRepository.php` | Flat-file CRUD, front-matter parsing |
 | `ContentIndex` | `src/Service/ContentIndex.php` | Compiled index of pages + collections (structure, front matter, translations), freshness `mtime` / `version`, change sets |
 | `SearchIndex` | `src/Service/SearchIndex.php` | FTS5 index `writable/cache/search.sqlite`: text extraction, sync against `ContentIndex::documents()`, ranked matches |
+| `ContentQuery` | `src/Service/ContentQuery.php` | `pages()` / `collection(name, {...})` / `referrers()`: where, sort, paging over the index; visibility, language, access per candidate |
+| `QueryResult` | `src/Service/QueryResult.php` | Iterable page of a query: `items`, `total`, `page`, `pageCount`, `hasNext()` |
+| `RelationIndex` | `src/Service/RelationIndex.php` | Reverse relations of `options_from` selects in `writable/cache/relations.sqlite`, synced against `ContentIndex::documents()` |
 | `SearchLog` | `src/Service/SearchLog.php` | Opt-in log of public search queries (`station0_search_log`): record, prune, report for the admin "Search log" |
 | `ContentSearch` | `src/Service/ContentSearch.php` | Search rules: public `site()` (live, language, access, collections opt-in), admin `admin()` (all states, group roles) |
 | `Page` | `src/Service/Page.php` | Page entity |

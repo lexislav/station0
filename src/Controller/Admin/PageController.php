@@ -49,6 +49,12 @@ final class PageController
         private readonly ?Languages $languages = null,
         private readonly ?PluginFields $pluginFields = null,
         private readonly ?MediaService $media = null,
+        /**
+         * Admin "Used by": fn (kind, target, lang) ⇒ referrer rows (ContentQuery::usedBy()).
+         *
+         * @var (\Closure(string, string, string): list<array<string, mixed>>)|null
+         */
+        private readonly ?\Closure $usedBy = null,
     ) {}
 
     // ─── Languages ───
@@ -613,8 +619,51 @@ final class PageController
             'baseVersion'        => ContentVersion::of($this->versionedFile($page, $lang)),
             'reloadUrl'          => $this->adminPath . '/pages/' . $editKey . '/edit' . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
             'pageFiles'          => $this->media?->filesForPage($page) ?? [],
+            'usedBy'             => $this->usedByRows('page', $page->urlPath, $lang),
             ...$extra,
         ]);
+    }
+
+    /**
+     * "Used by" card: pages and items pointing at the target through a
+     * select field, in the edited language, with their edit URLs. A broken
+     * relation store never breaks the form.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function usedByRows(string $kind, string $target, ?string $lang): array
+    {
+        if ($this->usedBy === null) {
+            return [];
+        }
+        try {
+            $rows = ($this->usedBy)($kind, $target, $lang ?? '');
+        } catch (\Throwable) {
+            return [];
+        }
+        return self::withEditUrls($rows, $this->adminPath, $lang);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows ContentQuery::usedBy()
+     * @return list<array<string, mixed>>
+     */
+    public static function withEditUrls(array $rows, string $adminPath, ?string $lang): array
+    {
+        $q = $lang !== null && $lang !== '' ? '?lang=' . rawurlencode($lang) : '';
+        foreach ($rows as &$row) {
+            if ($row['kind'] === 'page') {
+                $key          = $row['path'] === '/' ? '~' : ltrim($row['path'], '/');
+                $row['title'] = $row['page']?->title ?? $row['path'];
+                $row['url']   = $adminPath . '/pages/' . $key . '/edit' . $q;
+                $row['state'] = $row['page']?->state() ?? '';
+            } else {
+                $row['title'] = $row['item']?->title ?? $row['slug'];
+                $row['url']   = $adminPath . '/collections/' . rawurlencode($row['collection']) . '/' . rawurlencode($row['slug']) . '/edit' . $q;
+                $row['state'] = $row['item']?->state() ?? '';
+            }
+        }
+        return $rows;
     }
 
     /** The content file a save of $page writes: the translation's in $lang, else the page's own. */

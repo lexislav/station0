@@ -540,9 +540,35 @@ final class Bootstrap
             // ── Collections Twig functions ────────────────────────────────────
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'collection',
-                function (string $name) use ($c) {
-                    return $c->get(CollectionRepository::class)->items($name);
+                // collection('name') ⇒ live items (sort, title); with options
+                // (where, sort, limit, offset, page, references, via) ⇒ a
+                // QueryResult (iterable, .total, .pageCount) — see ContentQuery.
+                function (string $name, ?array $options = null) use ($c) {
+                    return $options === null
+                        ? $c->get(CollectionRepository::class)->items($name)
+                        : $c->get(\Station0\Service\ContentQuery::class)->items($name, $options);
                 }
+            ));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                'pages',
+                // Content query over pages: pages({parent, deep, template, where,
+                // sort, limit, offset, page, includeUnlisted, includeGated,
+                // references, via}) ⇒ QueryResult of live pages (ContentQuery).
+                fn (array $options = []) => $c->get(\Station0\Service\ContentQuery::class)->pages(
+                    $options,
+                    $c->get(Visitor::class)->isAuthenticated(),
+                )
+            ));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                'referrers',
+                // "What links here": live pages and items pointing at a page /
+                // item / path / "collection/slug" through a select field
+                // (RelationIndex), filtered like pages() ⇒ QueryResult.
+                fn (mixed $target, array $options = []) => $c->get(\Station0\Service\ContentQuery::class)->referrers(
+                    $target,
+                    $options,
+                    $c->get(Visitor::class)->isAuthenticated(),
+                )
             ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'collection_item',
@@ -819,6 +845,15 @@ final class Bootstrap
             $config['adminPath'],
             !empty($config['search']['log']) ? $c->get(\Station0\Service\SearchLog::class) : null,
         ));
+        // Content query (pages(), collection(name, {...}), referrers()) and
+        // reverse relations (RelationIndex: writable/cache/relations.sqlite).
+        $container->set(\Station0\Service\RelationIndex::class, fn ($c) => self::relationIndex($config, $c));
+        $container->set(\Station0\Service\ContentQuery::class, fn ($c) => new \Station0\Service\ContentQuery(
+            $c->get(ContentRepository::class),
+            $c->get(CollectionRepository::class),
+            $c->get(AccessPolicy::class),
+            $c->get(\Station0\Service\RelationIndex::class),
+        ));
         // Search log (`search.log`): station0_search_log in the main database.
         $container->set(\Station0\Service\SearchLog::class, fn ($c) => new \Station0\Service\SearchLog(
             $c->get(PDO::class),
@@ -902,6 +937,8 @@ final class Bootstrap
             $c->get(Languages::class),
             $plugins->all('pageFields') === [] ? null : $c->get(PluginFields::class),
             $c->get(MediaService::class),
+            fn (string $kind, string $target, string $lang): array
+                => $c->get(\Station0\Service\ContentQuery::class)->usedBy($kind, $target, $lang),
         ));
 
         $container->set(UserController::class, fn ($c) => new UserController(
@@ -960,6 +997,8 @@ final class Bootstrap
             $c->get(ThumbService::class),
             $c->get(Events::class),
             $c->get(Languages::class),
+            fn (string $kind, string $target, string $lang): array
+                => $c->get(\Station0\Service\ContentQuery::class)->usedBy($kind, $target, $lang),
         ));
 
         $container->set(ThumbService::class, fn ($c) => self::thumbService(
@@ -1363,6 +1402,28 @@ final class Bootstrap
             $c->get(ContentRepository::class),
             $c->get(CollectionRepository::class),
             $config['paths']['cache'] . '/' . \Station0\Service\SearchIndex::FILE,
+            fn (string $kind, string $name): array => $kind === 'block'
+                ? $blockFields($name)
+                : $c->get(TemplateBlocks::class)->fields($name),
+            $config['paths']['templates'],
+            $c->get(Languages::class),
+            $c->get(Logger::class),
+        );
+    }
+
+    /**
+     * The reverse-relation store (writable/cache/relations.sqlite) over the
+     * container's content index and repositories. Shared with bin/console
+     * (relations:rebuild).
+     */
+    public static function relationIndex(array $config, \Psr\Container\ContainerInterface $c): \Station0\Service\RelationIndex
+    {
+        $blockFields = self::blockFields($c);
+        return new \Station0\Service\RelationIndex(
+            $c->get(ContentIndex::class),
+            $c->get(ContentRepository::class),
+            $c->get(CollectionRepository::class),
+            $config['paths']['cache'] . '/' . \Station0\Service\RelationIndex::FILE,
             fn (string $kind, string $name): array => $kind === 'block'
                 ? $blockFields($name)
                 : $c->get(TemplateBlocks::class)->fields($name),
