@@ -1,0 +1,5 @@
+# Development-only files: left out of the Composer package (dist archives).
+/.claude export-ignore
+/.gitattributes export-ignore
+/scripts export-ignore
+/sessions export-ignore

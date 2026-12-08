@@ -33,6 +33,22 @@ commit them directly to `main` as `chore(todo): …` — no branch / PR, no
 version bump, no `CHANGELOG.md` entry, no tag. Only the code fix that resolves
 an item goes through the normal release process.
 
+## Work log (required)
+
+Every session that changes something in this repo writes its entry
+`sessions/<start date>-<session id, 8 chars>.md` as its **last** step (so the
+numbers cover all the work): run `python3 scripts/session_stats.py`, then fill
+the format in `sessions/README.md` (When / duration, Model, What in 1–3
+sentences for a human, Scope from git, Claude numbers). Commit it with the
+session's work (in its branch / PR; a `TODO/`-only session commits it to
+`main` with the `chore(todo)` commit). Update the entry when the session goes
+on after it. A Stop hook (`.claude/settings.json` →
+`scripts/hooks/require_session_log.py`) blocks finishing without it. Then
+refresh the dashboard: `python3 scripts/export_stats.py` (writes
+`.stats/sessions.json`) and publish it to the artifact "Station0 –
+development stats" (https://claude.ai/artifact/YS8fdWgs6t4pyssbRVUKWT: upload the JSON as an asset, point `datasets/sessions` `source.url` at the new `/_blob/…` with `updated: {at, by}`, delete the old asset). Question-only sessions write nothing. `scripts/`,
+`sessions/` and `.claude/` are `export-ignore`d (not in the package).
+
 ## Architecture
 
 **Request flow:** `public/index.php` (skeleton) → dotenv → `Bootstrap::createApp()` → Slim app with PHP-DI container → middleware stack → controller → Twig response.
