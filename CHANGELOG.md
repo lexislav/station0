@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-08
+
 ### Added
 - **404 insights** (redirects plugin): daily counts per path
   (`station0_404_daily`, new option `logDays`, default 90) and up to 10
@@ -1043,6 +1045,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.17.2]: https://github.com/lexislav/station0/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/lexislav/station0/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/lexislav/station0/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/lexislav/station0/compare/v0.15.11...v0.16.0
