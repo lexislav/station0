@@ -59,7 +59,7 @@ COMMIT_GRACE_S = 120    # a commit right after the last message still belongs to
 GIT_HEREDOC = re.compile(r"\bgit\s[^\n]*<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?\n\1\b", re.S)
 # Shell command that (probably) writes files: redirection, sed -i, cp/mv, python open(…, 'w') …
 WRITE_HINT = re.compile(
-    r"(?:^|\s)>>?\s*[\w~./$\"']|\bsed\s+-i|\bperl\s+-[a-z]*i|\btee\b|\b(cp|mv|touch|rm|ln)\s"
+    r"(?:^|\s)>>?\s*(?!/dev/null\b)[\w~./$\"']|\bsed\s+-i|\bperl\s+-[a-z]*i|\btee\b|\b(cp|mv|touch|rm|ln)\s"
     r"|open\([^)]*['\"][wa]['\"]|\.write\(|write_text\(|write_bytes\(|file_put_contents\("
 )
 # Result of a call the tool never ran (permission denied, hook).
