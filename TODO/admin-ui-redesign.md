@@ -27,9 +27,6 @@ lands as its own release; design mockup: claude.ai artifact
   confirmation flow).
 - Switching the template on a new page does not re-fetch the block palette
   (as before).
-- The skeleton's `/guide` topic and AGENTS.md for the new manifest /
-  collection keys (`tabs:`, `tab:`, `section: meta`, `width:`, `type: info`,
-  block `icon:`) — once released.
 - Optional: one sidebar entry per stream; ⌘K actions beyond search
   (jump to admin screens, "new page") — the ⌘K search itself is in
   `docs/search.md`.
