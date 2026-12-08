@@ -42,11 +42,16 @@ the format in `sessions/README.md` (When / duration, Model, What in 1–3
 sentences for a human, Scope from git, Claude numbers). Commit it with the
 session's work (in its branch / PR; a `TODO/`-only session commits it to
 `main` with the `chore(todo)` commit). Update the entry when the session goes
-on after it. A Stop hook (`.claude/settings.json` →
-`scripts/hooks/require_session_log.py`) blocks finishing without it. Then
-refresh the dashboard: `python3 scripts/export_stats.py` (writes
-`.stats/sessions.json`) and publish it to the artifact "Station0 –
-development stats" (https://claude.ai/artifact/YS8fdWgs6t4pyssbRVUKWT: upload the JSON as an asset, point `datasets/sessions` `source.url` at the new `/_blob/…` with `updated: {at, by}`, delete the old asset). Question-only sessions write nothing. `scripts/`,
+on after it. A session that also changes the skeleton (`../get-station0`)
+writes an entry there too (its own `sessions/`, same format; the Scope of each
+entry counts only that repo's files). A Stop hook (`.claude/settings.json` →
+`scripts/hooks/require_session_log.py`, which also runs the skeleton's copy)
+blocks finishing without them. Then refresh the dashboard (artifact "Station0 –
+development stats", https://claude.ai/artifact/YS8fdWgs6t4pyssbRVUKWT, shared
+with the skeleton): `python3 scripts/export_stats.py` (writes
+`.stats/sessions.json`), upload the JSON as an asset, point
+`datasets/sessions` `source.url` at the new `/_blob/…` with `updated: {at,
+by}`, delete the old asset. Question-only sessions write nothing. `scripts/`,
 `sessions/` and `.claude/` are `export-ignore`d (not in the package).
 
 ## Architecture

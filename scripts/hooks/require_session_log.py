@@ -8,8 +8,14 @@ and files of commits made during the session – only those this session wrote i
 When the session has not written its own log entry `sessions/<date>-<id8>.md` after its
 last such change, stopping is blocked with a reminder of the rule in CLAUDE.md. A second
 attempt (stop_hook_active) is let through, so there is no loop.
+
+The related repositories of `session_stats.RELATED_DIRS` (library ↔ skeleton) are checked
+the same way, with their own copy of this hook: a session started in one that changed
+the other must write an entry in that one's sessions/ too.
 """
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -39,6 +45,43 @@ def log_times(s, short_id):
     return times
 
 
+def pending_reason(s):
+    """Why this repo's log is behind for session `s`, or None."""
+    files = changed_files(s)
+    if not files:
+        return None
+    short_id = s["id"][:8]
+    last_log = max(log_times(s, short_id), default=0)
+    pending = sorted(path for path in files if max(stats.touch_times(path, s), default=0) > last_log)
+    if not pending:
+        return None
+    shown = ", ".join(pending[:5]) + (" …" if len(pending) > 5 else "")
+    return (
+        f"This session changed files of {stats.MAIN_DIR.name} ({shown}) but its work log entry "
+        f"{stats.MAIN_DIR.name}/sessions/<date>-{short_id}.md was not written or updated since. Run "
+        f"`python3 {stats.MAIN_DIR}/scripts/session_stats.py {short_id}` and write or update the "
+        f"entry as described in {stats.MAIN_DIR.name}/sessions/README.md."
+    )
+
+
+def related_reasons(data):
+    """Run the related repositories' own copies of this hook (one level only)."""
+    reasons = []
+    for root in stats.RELATED_DIRS:
+        hook = root / "scripts" / "hooks" / "require_session_log.py"
+        if not hook.exists():
+            continue
+        r = subprocess.run([sys.executable, str(hook)], input=json.dumps(data), capture_output=True,
+                           text=True, timeout=60, env={**os.environ, "SESSION_LOG_RELATED": "1"})
+        try:
+            out = json.loads(r.stdout or "{}")
+        except json.JSONDecodeError:
+            continue
+        if out.get("decision") == "block":
+            reasons.append(out.get("reason", ""))
+    return reasons
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -50,25 +93,12 @@ def main():
     if not transcript or not Path(transcript).exists():
         return
 
-    s = stats.analyze(Path(transcript))
-    files = changed_files(s)
-    if not files:
-        return
-
-    short_id = s["id"][:8]
-    last_log = max(log_times(s, short_id), default=0)
-    pending = sorted(path for path in files if max(stats.touch_times(path, s), default=0) > last_log)
-    if pending:
-        shown = ", ".join(pending[:5]) + (" …" if len(pending) > 5 else "")
-        print(json.dumps({
-            "decision": "block",
-            "reason": (
-                f"This session changed project files ({shown}) but its work log entry "
-                f"sessions/<date>-{short_id}.md was not written or updated since. Run "
-                f"`python3 scripts/session_stats.py {short_id}` and write or update the entry "
-                "as described in sessions/README.md (rule in CLAUDE.md)."
-            ),
-        }))
+    reasons = [pending_reason(stats.analyze(Path(transcript)))]
+    if not os.environ.get("SESSION_LOG_RELATED"):
+        reasons += related_reasons(data)
+    reasons = [r for r in reasons if r]
+    if reasons:
+        print(json.dumps({"decision": "block", "reason": " ".join(reasons)}))
 
 
 if __name__ == "__main__":

@@ -2,7 +2,9 @@
 """Claude Code session statistics for the work log in sessions/.
 
 Reads transcripts from ~/.claude/projects/<project>/<session-id>.jsonl (the main
-checkout and every `.claude/worktrees/*` checkout of this repository) and prints
+checkout and every `.claude/worktrees/*` checkout of this repository, plus those of
+the related repositories in RELATED_REPOS, which count only where they changed files
+here) and prints
 time (start, end, duration, active time), model, tokens, an API cost estimate
 and the size of the change.
 
@@ -40,6 +42,10 @@ def _main_checkout():
 MAIN_DIR = _main_checkout()
 PROJECTS = Path.home() / ".claude" / "projects"
 TRANSCRIPT_KEY = re.sub(r"[^A-Za-z0-9]", "-", str(MAIN_DIR))
+# Sibling repositories (same parent folder) whose sessions often change this one too:
+# the library and its skeleton. This file is the same in both.
+RELATED_REPOS = [name for name in ("station0", "get-station0") if name != MAIN_DIR.name]
+RELATED_DIRS = [MAIN_DIR.parent / name for name in RELATED_REPOS if (MAIN_DIR.parent / name).is_dir()]
 # Absolute path of a file in any checkout of this repo: the main one, a `.claude/worktrees/<name>`
 # one, or a sibling `<repo>-<name>` worktree (git worktree add ../station0-<name>).
 CHECKOUT_PREFIX = re.compile(rf"^{re.escape(str(MAIN_DIR))}(?:-[^/]+)?/(?:\.claude/worktrees/[^/]+/)?")
@@ -68,14 +74,22 @@ DENIED = re.compile(r"Permission for this action was denied|permission to use \S
 HEREDOC_BODY = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\1\b", re.S)
 
 
-def transcript_dirs():
-    return [d for d in PROJECTS.glob(TRANSCRIPT_KEY + "*")
-            if d.name == TRANSCRIPT_KEY or d.name.startswith(TRANSCRIPT_KEY + "--claude-worktrees-")]
+def transcript_dirs(root=MAIN_DIR):
+    key = re.sub(r"[^A-Za-z0-9]", "-", str(root))
+    return [d for d in PROJECTS.glob(key + "*")
+            if d.name == key or d.name.startswith(key + "--claude-worktrees-")]
 
 
-def transcripts():
-    files = [p for d in transcript_dirs() for p in d.glob("*.jsonl")]
+def transcripts(related=False):
+    """This repo's transcripts; with `related`, also those of RELATED_DIRS."""
+    roots = [MAIN_DIR] + (RELATED_DIRS if related else [])
+    files = {p for root in roots for d in transcript_dirs(root) for p in d.glob("*.jsonl")}
     return sorted(files, key=lambda p: p.stat().st_mtime)
+
+
+def own(path):
+    """Is the transcript one of this repo's own (not a related repo's)?"""
+    return path.parent in transcript_dirs()
 
 
 def result_text(c):
@@ -122,7 +136,7 @@ def relative(path):
 
 
 def analyze(path):
-    times, usage_by_msg, models, files, touches, denied = [], {}, {}, set(), [], set()
+    times, usage_by_msg, models, files, touches, denied, uuids = [], {}, {}, set(), [], set(), set()
     lines_added = lines_removed = user_prompts = tool_calls = 0
     title = cwd = first_prompt = None
     for raw in open(path, encoding="utf-8"):
@@ -136,6 +150,8 @@ def analyze(path):
         if t not in ("user", "assistant") or d.get("isSidechain"):
             continue
         cwd = cwd or d.get("cwd")
+        if d.get("uuid"):
+            uuids.add(d["uuid"])
         if d.get("timestamp"):
             times.append(ts(d["timestamp"]))
         m = d.get("message") or {}
@@ -208,6 +224,7 @@ def analyze(path):
         "files": sorted(f for f in files if f), "added": lines_added, "removed": lines_removed,
         # A denied call (permission, hook) wrote nothing.
         "touches": [(when, what, is_path) for when, what, is_path, tid in touches if tid not in denied],
+        "uuids": uuids,
     }
 
 
@@ -228,15 +245,71 @@ def parse_numstat(text):
     return out
 
 
+TOKEN_START = re.compile(r"[\s\"'=(<>|;&]")
+
+
+def names_here(text, path, relative_ok=True):
+    """Does shell text name the repo-relative `path` as a file of this repo?
+
+    An occurrence inside a longer name, or inside an absolute or `../` path that is not
+    this repo's file (`/…/get-station0/README.md` for station0's README.md), does not count.
+    Without `relative_ok` (the session runs in another repo, where a bare `README.md` is
+    that repo's file) only an absolute path counts.
+    """
+    start = 0
+    while (i := text.find(path, start)) >= 0:
+        start = i + 1
+        j = i
+        while j > 0 and not TOKEN_START.match(text[j - 1]):
+            j -= 1
+        prefix = text[j:i]
+        end = i + len(path)
+        if end < len(text) and re.match(r"[\w.-]", text[end]):
+            continue
+        if not prefix:
+            if relative_ok:
+                return True
+            continue
+        if not prefix.endswith("/"):
+            continue
+        if prefix.startswith("~"):
+            prefix = str(Path.home()) + prefix[1:]
+        if prefix.startswith("/"):
+            if relative(prefix + path) == path:
+                return True
+            continue
+        if relative_ok and not prefix.startswith("../"):
+            return True
+    return False
+
+
+PATH_TOKEN = re.compile(r"(?:~|\.\.)?/[^\s\"';&|()<>]+")
+
+
+def points_here(text):
+    """Does shell text name a folder or file of this repo (`cd /…/get-station0 && …`)?"""
+    for tok in PATH_TOKEN.findall(text):
+        if tok.startswith("~"):
+            tok = str(Path.home()) + tok[1:]
+        elif tok.startswith("../"):
+            tok = str(MAIN_DIR.parent) + tok[2:]
+        if relative(tok.rstrip("/") + "/") is not None:
+            return True
+    return False
+
+
 def touch_times(path, s):
     """When the session wrote the repo-relative `path` – Write/Edit or a writing shell command."""
     parent, _, base = path.rpartition("/")
+    here = s.get("cwd") is None or relative(s["cwd"] + "/") is not None
     times = []
     for when, what, is_path in s["touches"]:
         if is_path:
             hit = relative(what) == path
         else:
-            hit = path in what or (parent and base in what and parent.rsplit("/", 1)[-1] in what)
+            rel_ok = here or points_here(what)
+            hit = names_here(what, path, rel_ok) or (
+                rel_ok and parent and names_here(what, base) and parent.rsplit("/", 1)[-1] in what)
         if hit:
             times.append(when)
     return times
@@ -372,7 +445,7 @@ def main():
     args = sys.argv[1:]
     as_json = "--json" in args
     args = [a for a in args if a != "--json"]
-    files = transcripts()
+    files = transcripts(related=True)
     if not files:
         sys.exit(f"No transcripts for {TRANSCRIPT_KEY} in {PROJECTS}")
     arg = args[0] if args else None
@@ -384,8 +457,18 @@ def main():
             sys.exit(f"Session {arg} not found")
         chosen = chosen[-1:]
     else:
-        chosen = files[-1:]
+        chosen = [p for p in files if own(p)][-1:]
     sessions = [analyze(p) for p in chosen]
+    if arg == "--all":
+        # A resumed session can start a new transcript that repeats the old one's messages:
+        # a transcript whose messages all appear in another one is left out.
+        keep = [not s["uuids"] or not any(o is not s and len(o["uuids"]) > len(s["uuids"])
+                                         and s["uuids"] <= o["uuids"] for o in sessions)
+                for s in sessions]
+        chosen = [p for p, k in zip(chosen, keep) if k]
+        sessions = [s for s, k in zip(sessions, keep) if k]
+        # A related repo's session belongs to this log only where it changed files here.
+        sessions = [s for p, s in zip(chosen, sessions) if own(p) or git_scope(s)]
     if as_json:
         sessions.sort(key=lambda s: s["start"].timestamp() if s["start"] else 0)
         out = [summary(s) for s in sessions]
