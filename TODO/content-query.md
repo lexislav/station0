@@ -1,7 +1,7 @@
 ---
 title: Query helper and reverse relations on top of the content index
 status: open
-priority: medium
+priority: high
 area: content
 created: 2026-12-07
 related: [docs/content-index.md, src/Service/ContentIndex.php, docs/search.md, plugin-content-api.md, src/Service/FieldOptions.php]
