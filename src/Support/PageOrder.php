@@ -43,6 +43,17 @@ final class PageOrder
         return self::normalize($stored) ?? self::defaultFor($isStream);
     }
 
+    /** The same order in the other direction (date-desc ⇄ date-asc, title-asc ⇄ title-desc); null for custom. */
+    public static function reversed(string $mode): ?string
+    {
+        return [
+            self::DATE_DESC  => self::DATE_ASC,
+            self::DATE_ASC   => self::DATE_DESC,
+            self::TITLE_ASC  => self::TITLE_DESC,
+            self::TITLE_DESC => self::TITLE_ASC,
+        ][self::normalize($mode) ?? ''] ?? null;
+    }
+
     public static function defaultFor(bool $isStream): string
     {
         return $isStream ? self::DATE_DESC : self::CUSTOM;

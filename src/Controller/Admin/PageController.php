@@ -102,11 +102,11 @@ final class PageController
         // belong to their group's tab — except the one a link asked for.
         $streams = [];
         $this->collectStreamNodes($tree, $streams);
-        $streams = array_values(array_filter(
+        $streams = array_map($this->withReversedOrder(...), array_values(array_filter(
             $streams,
             fn (array $node) => $node['page']->urlPath === $streamParam
                 || $this->groups?->groupOfPage($node['page']->urlPath) === null,
-        ));
+        )));
 
         $activeNav = $view === 'streams' ? 'streams' : 'pages';
         if ($view === 'streams' && is_string($streamParam)
@@ -151,7 +151,7 @@ final class PageController
         foreach ($group['pages'] as $member) {
             $node = $this->findNode($tree, $member['path']);
             if ($node !== null && $node['isStream']) {
-                $streams[] = $node;
+                $streams[] = $this->withReversedOrder($node);
             } elseif ($node !== null) {
                 $roots[] = $node;
             }
@@ -341,6 +341,27 @@ final class PageController
             ));
         }
         return $roots;
+    }
+
+    /**
+     * A stream node plus the other direction of its order, for the admin's
+     * local direction toggle (a view preference — the stream's ChildOrder
+     * stays as defined): `reversedOrder` (mode, null for custom) and
+     * `reversedRank` (child urlPath ⇒ position in that order). Computed with
+     * PageOrder, so undated records and ties land where the site would put them.
+     */
+    private function withReversedOrder(array $node): array
+    {
+        $reversed = PageOrder::reversed($node['childOrder'] ?? PageOrder::CUSTOM);
+        $node['reversedOrder'] = $reversed;
+        $node['reversedRank']  = [];
+        if ($reversed !== null) {
+            $pages = array_map(static fn (array $c): Page => $c['page'], $node['children']);
+            foreach ($this->content->orderPages($pages, $reversed) as $i => $p) {
+                $node['reversedRank'][$p->urlPath] = $i;
+            }
+        }
+        return $node;
     }
 
     /**
