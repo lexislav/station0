@@ -211,9 +211,9 @@
 .stream-records-view.active { display: block; }
 
 
-.stream-order { align-items: center; margin: 0 0 var(--s-3); }
-.stream-order-label { font-size: var(--text-sm); color: var(--text-subtle); margin-right: var(--s-1); }
-.stream-order-hint { font-size: var(--text-xs); color: var(--text-subtle); margin-left: var(--s-2); }
+.stream-order { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); }
+.stream-order-label { font-size: var(--text-sm); color: var(--text-subtle); }
+.stream-order-hint { font-size: var(--text-xs); color: var(--text-subtle); }
 .stream-records-list.is-auto .stream-record-row { padding-left: .75rem; }
 .stream-records-list {
     list-style: none; margin: 0; padding: .4rem;
@@ -541,20 +541,13 @@ a.badge-group:hover { background: var(--surface-hover); }
                 </div>
 
                 {% set mode = stream.childOrder ?? 'date-desc' %}
-                <form class="filter-pills stream-order" method="post" action="{{ app.adminPath }}/pages/child-order"
-                      aria-label="{{ t.order_label }}">
-                    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
-                    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
-                    <input type="hidden" name="parent" value="{{ sp.urlPath }}">
-                    <input type="hidden" name="return" value="{{ isGroup ? app.adminPath ~ '/groups/' ~ group.id : app.adminPath ~ '/pages?view=streams&stream=' ~ sp.urlPath|url_encode }}">
-                    <span class="stream-order-label">{{ t.order_label }}</span>
-                    {% for m in ['date-desc', 'date-asc', 'title-asc', 'title-desc', 'custom'] %}
-                        <button type="submit" name="mode" value="{{ m }}"
-                                class="{{ m == mode ? 'active' : '' }}" aria-pressed="{{ m == mode ? 'true' : 'false' }}"
-                                title="{{ attribute(t, 'order_' ~ m|replace({'-': '_'}) ~ '_title') }}">{{ attribute(t, 'order_' ~ m|replace({'-': '_'})) }}</button>
-                    {% endfor %}
-                    {% if mode != 'custom' %}<span class="stream-order-hint">{{ t.order_drag_hint }}</span>{% endif %}
-                </form>
+                {# The mode is part of the stream's definition (`ChildOrder:` in its
+                   front matter); the admin shows it, and lets editors drag only in custom. #}
+                <p class="stream-order" title="{{ t.order_defined_hint }}">
+                    <span class="stream-order-label">{{ t.order_label }}:</span>
+                    <span class="tag">{{ attribute(t, 'order_' ~ mode|replace({'-': '_'}) ~ '_title') }}</span>
+                    {% if mode == 'custom' %}<span class="stream-order-hint">{{ t.order_drag_hint }}</span>{% endif %}
+                </p>
 
                 <div class="tree-card">
                 {{ _self.columns(t, languages ?? [], t.pages_col_page) }}

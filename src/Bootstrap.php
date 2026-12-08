@@ -1162,7 +1162,6 @@ final class Bootstrap
                 $authed->get('/pages/templates', [AdminPageController::class, 'templatesForParent'])->setName('admin.pages.templates');
                 $authed->post('/pages/create', [AdminPageController::class, 'store'])->setName('admin.pages.store');
                 $authed->post('/pages/reorder', [AdminPageController::class, 'reorder'])->setName('admin.pages.reorder');
-                $authed->post('/pages/child-order', [AdminPageController::class, 'childOrder'])->setName('admin.pages.childOrder');
                 $authed->get('/pages/{path:.+}/edit', [AdminPageController::class, 'editForm'])->setName('admin.pages.edit');
                 $authed->post('/pages/{path:.+}/update', [AdminPageController::class, 'update'])->setName('admin.pages.update');
                 $authed->post('/pages/{path:.+}/delete', [AdminPageController::class, 'delete'])->setName('admin.pages.delete');

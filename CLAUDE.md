@@ -555,15 +555,13 @@ undated last. Ties: title, then slug. Titles via `Collator`
   `siblings()` sorts by `childOrderOfDir($dir)` (meta of the content file in
   `$dir` from the index; homepage for the top level), so `all()`,
   `children()`, `navChildren()` follow it. `children($p, $unlisted, $order)`
-  / `navChildren($p, $order)` re-sort for an override. `childOrderOf()`,
-  `setChildOrder($path, $mode)` (through `in('')`; to `custom` seeds `Sort:`
-  10, 20… from the current order first).
-- **Admin:** `POST {adminPath}/pages/child-order` (`parent`, `mode`,
-  `return` local path; JSON with `Accept: application/json`) →
-  `PageController::childOrder()`. `reorder()` → 409 when the parent is not
-  `custom` (a move into it is kept, no resequencing). `buildTree()` nodes
-  carry `childOrder`; `pages/list.twig`: `.filter-pills.stream-order` form in
-  the stream records panel, handles + Sortable only on
+  / `navChildren($p, $order)` re-sort for an override. `childOrderOf()`.
+- **Admin:** the mode is part of the stream definition (front matter only,
+  like `AllowedChildTemplates`) — no admin setting (the 0.18.0 switch +
+  `POST /pages/child-order` were removed). `reorder()` → 409 when the parent
+  is not `custom` (a move into it is kept, no resequencing). `buildTree()`
+  nodes carry `childOrder`; `pages/list.twig`: read-only `p.stream-order`
+  (`order_<mode>_title`) in the stream records panel, handles + Sortable only on
   `.stream-records-list[data-order=custom]`; tree `ul[data-order]` non-custom
   ⇒ Sortable `sort: false`; `rootOrder` for the top-level list. Lang keys
   `order_*`, `pages_drag_move`.

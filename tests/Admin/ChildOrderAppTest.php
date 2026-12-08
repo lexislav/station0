@@ -9,7 +9,7 @@ use Slim\App;
 use Station0\Tests\Plugin\BootsApp;
 use Station0\Tests\Plugin\TestSite;
 
-/** Stream order switch, drag only in custom mode, child_pages(order: …). */
+/** Stream order from the stream definition (read-only in the admin), drag only in custom mode, child_pages(order: …). */
 final class ChildOrderAppTest extends TestCase
 {
     use BootsApp;
@@ -38,49 +38,53 @@ final class ChildOrderAppTest extends TestCase
         return $m[1];
     }
 
-    public function testStreamPanelShowsTheSwitchAndNoHandlesOutsideCustom(): void
+    private function setBlogOrder(string $mode): void
+    {
+        $this->site->write('site/content/pages/blog/page.txt',
+            "Title: Blog\nStatus: published\nAllowedChildTemplates: page\nChildOrder: {$mode}\n---\nBlog\n");
+    }
+
+    /** The order mode's list in the stream panel, up to its </ul>. */
+    private function recordList(App $app): string
+    {
+        $html = (string) $this->get($app, '/admin/pages?view=streams&stream=%2Fblog')->getBody();
+        $list = substr($html, (int) strpos($html, 'class="stream-records-list'));
+        return substr($list, 0, (int) strpos($list, '</ul>'));
+    }
+
+    public function testStreamPanelShowsTheModeReadOnlyAndNoHandlesOutsideCustom(): void
     {
         $app  = $this->app();
         $html = (string) $this->get($app, '/admin/pages?view=streams&stream=%2Fblog')->getBody();
-        self::assertStringContainsString('class="filter-pills stream-order"', $html);
-        self::assertMatchesRegularExpression('/value="date-desc"\s+class="active" aria-pressed="true"/', $html);
+        // The mode comes from the stream definition: shown, not switchable.
+        self::assertMatchesRegularExpression('/<p class="stream-order"[^>]*>.*?Newest first/s', $html);
+        self::assertStringNotContainsString('/pages/child-order', $html);
+        self::assertStringNotContainsString('name="mode"', $html);
         self::assertStringContainsString('data-order="date-desc"', $html);
-        $list = substr($html, (int) strpos($html, 'class="stream-records-list'));
-        $list = substr($list, 0, (int) strpos($list, '</ul>'));
-        self::assertStringNotContainsString('drag-handle', $list);
+        self::assertStringNotContainsString('drag-handle', $this->recordList($app));
         self::assertSame(['newer', 'post'], $this->records($app));
     }
 
-    public function testSwitchStoresTheModeAndSeedsSortForCustom(): void
+    public function testStreamDefinitionSetsTheMode(): void
     {
         $app = $this->app();
-        $res = $this->post($app, '/admin/pages/child-order', ['parent' => '/blog', 'mode' => 'title-desc'], '/admin/pages');
-        self::assertSame(303, $res->getStatusCode());
-        self::assertSame('/admin/pages?view=streams&stream=%2Fblog', $res->getHeaderLine('Location'));
-        self::assertStringContainsString('ChildOrder: title-desc', $this->blogFile());
+        $this->setBlogOrder('title-desc');
+        $app = $this->reboot();
         self::assertSame(['post', 'newer'], $this->records($app));
+        self::assertStringNotContainsString('drag-handle', $this->recordList($app));
 
-        $res = $this->post($app, '/admin/pages/child-order', ['parent' => '/blog', 'mode' => 'custom', 'return' => '/admin/groups/x'],
-            '/admin/pages', ['Accept' => 'application/json']);
-        self::assertSame(200, $res->getStatusCode());
-        self::assertSame(['ok' => true, 'mode' => 'custom'], json_decode((string) $res->getBody(), true));
-        self::assertSame(['post', 'newer'], $this->records($app), 'nothing jumps');
-        self::assertStringContainsString('Sort: 10', (string) file_get_contents($this->site->dir . '/site/content/pages/blog/post/page.txt'));
-
-        $html = (string) $this->get($app, '/admin/pages?view=streams&stream=%2Fblog')->getBody();
-        $list = substr($html, (int) strpos($html, 'class="stream-records-list'));
-        self::assertStringContainsString('drag-handle', substr($list, 0, (int) strpos($list, '</ul>')));
+        $this->setBlogOrder('custom');
+        $app = $this->reboot();
+        self::assertStringContainsString('drag-handle', $this->recordList($app));
+        // No Sort: yet ⇒ title order (Ahoy, Post).
+        self::assertSame(['newer', 'post'], $this->records($app));
     }
 
-    public function testBadInputIsRefused(): void
+    public function testTheSwitchEndpointIsGone(): void
     {
-        $app  = $this->app();
-        $json = ['Accept' => 'application/json'];
-        self::assertSame(422, $this->post($app, '/admin/pages/child-order', ['parent' => '/blog', 'mode' => 'random'], '/admin/pages', $json)->getStatusCode());
-        self::assertSame(404, $this->post($app, '/admin/pages/child-order', ['parent' => '/nope', 'mode' => 'custom'], '/admin/pages', $json)->getStatusCode());
-        // An external `return` is ignored.
-        $res = $this->post($app, '/admin/pages/child-order', ['parent' => '/blog', 'mode' => 'date-asc', 'return' => '//evil.example/'], '/admin/pages');
-        self::assertSame('/admin/pages?view=streams&stream=%2Fblog', $res->getHeaderLine('Location'));
+        $res = $this->post($this->app(), '/admin/pages/child-order', ['parent' => '/blog', 'mode' => 'custom'], '/admin/pages');
+        self::assertNotSame(303, $res->getStatusCode());
+        self::assertStringNotContainsString('ChildOrder', $this->blogFile());
     }
 
     public function testReorderIsRefusedOutsideCustom(): void
@@ -90,10 +94,12 @@ final class ChildOrderAppTest extends TestCase
         self::assertSame(409, $res->getStatusCode());
         self::assertStringNotContainsString('Sort:', (string) file_get_contents($this->site->dir . '/site/content/pages/blog/post/page.txt'));
 
-        $this->post($app, '/admin/pages/child-order', ['parent' => '/blog', 'mode' => 'custom'], '/admin/pages');
+        $this->setBlogOrder('custom');
+        $app = $this->reboot();
         $res = $this->post($app, '/admin/pages/reorder', ['parent' => '/blog', 'order' => ['post', 'newer']], '/admin/pages');
         self::assertSame(200, $res->getStatusCode());
         self::assertSame(['post', 'newer'], $this->records($app));
+        self::assertStringContainsString('Sort: 10', (string) file_get_contents($this->site->dir . '/site/content/pages/blog/post/page.txt'));
     }
 
     public function testStreamParamIsAScriptSafeJsonString(): void
