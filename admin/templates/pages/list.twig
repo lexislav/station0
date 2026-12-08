@@ -65,7 +65,7 @@
 .page-row .title a { text-decoration: none; color: var(--text); font-weight: 500; }
 .page-row .title a:hover { text-decoration: underline; }
 .page-row .url code { font-size: .8rem; color: var(--text-muted); }
-.page-row .updated { font-size: .8rem; color: var(--text-muted); }
+.page-row .updated, .stream-record-row .updated { font-size: .8rem; color: var(--text-muted); }
 .sortable-ghost { opacity: .35; }
 .sortable-drag  { background: var(--surface); box-shadow: 0 6px 18px rgba(0,0,0,.12); }
 .row-actions { position: relative; }
@@ -210,12 +210,6 @@
 .stream-records-view { display: none; }
 .stream-records-view.active { display: block; }
 
-.stream-records-header {
-    display: flex; align-items: center; justify-content: space-between;
-    margin-bottom: .75rem;
-}
-.stream-records-header strong { font-size: 1rem; }
-.stream-records-header .stream-meta { font-size: .82rem; color: var(--text-subtle); margin-left: .5rem; }
 
 .stream-order { align-items: center; margin: 0 0 var(--s-3); }
 .stream-order-label { font-size: var(--text-sm); color: var(--text-subtle); margin-right: var(--s-1); }
@@ -284,7 +278,25 @@
 a.badge-group:hover { background: var(--surface-hover); }
 /* Group roots are fixed in the group view — move them in Structure. */
 .view-group .page-tree > li > .page-row .drag-handle { visibility: hidden; }
-.group-section-title { font-size: 1rem; margin: 1.75rem 0 .75rem; }
+/* One rhythm for every section of a view: heading row (title, meta, actions
+   on the right), then its card. Sections space themselves from below, so
+   hidden wrappers and mixed section kinds never collapse the gap. */
+.view-section { margin-bottom: var(--s-8); }
+.section-head {
+    display: flex; align-items: center; flex-wrap: wrap;
+    gap: var(--s-2) var(--s-3);
+    min-height: 2.25rem;
+    margin-bottom: var(--s-3);
+}
+.section-head .section-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--s-2); min-width: 0; }
+.section-head h2 { font-size: var(--text-lg); margin: 0; overflow-wrap: anywhere; }
+.section-head .section-meta { font-size: var(--text-sm); color: var(--text-subtle); overflow-wrap: anywhere; }
+.section-head .section-actions { margin-left: auto; display: flex; gap: var(--s-2); flex-shrink: 0; }
+/* An empty child list stays a drop target but draws no guide line. */
+.page-children:not(:has(> li)) { border-left-color: transparent; }
+/* Records card: the tree card's column head over the records list. */
+.tree-card > .stream-records-list { background: none; border: 0; border-radius: 0; }
+.tree-card:has(> .stream-records-list.is-auto) > .tree-head { padding-left: 1.2rem; }
 /* Narrow screens: title on its own line, meta (status, actions) under it */
 @media (max-width: 760px) {
     .page-children { margin-left: .7rem; padding-left: .2rem; }
@@ -297,6 +309,7 @@ a.badge-group:hover { background: var(--surface-hover); }
     .page-row .updated, .stream-preview-row .updated, .stream-record-row .updated,
     .page-row .tpl, .stream-preview-row .tpl, .stream-record-row .tpl { display: none; }
     .tree-head { display: none; }
+    .stream-records-list.is-auto .stream-record-row .right-meta { margin-left: 0; }
 }
 </style>
 {% endblock %}
@@ -305,14 +318,9 @@ a.badge-group:hover { background: var(--surface-hover); }
 
 {% block body %}
 {% set isGroup = currentView == 'group' %}
-{# Section headings only when a group mixes pages (tree/streams) with collections #}
-{% set groupHeadings = isGroup and (tree is not empty or streams is not empty) and groupCollections is not empty %}
 <div class="toolbar">
     {% if currentView == 'group' %}
         <h1 id="view-title">{{ group.label }}</h1>
-        {% if tree|length == 1 and streams is empty %}
-            <a class="btn primary" href="{{ app.adminPath }}/pages/new?parent={{ tree[0].page.urlPath|url_encode }}">{{ icons.icon('plus', 16) }} {{ t.pages_new }}</a>
-        {% endif %}
     {% else %}
         <h1 id="view-title">{{ t.pages_title }}</h1>
         {% if currentView != 'streams' %}<a class="btn primary" href="{{ app.adminPath }}/pages/new">{{ icons.icon('plus', 16) }} {{ t.pages_new }}</a>{% endif %}
@@ -328,6 +336,29 @@ a.badge-group:hover { background: var(--surface-hover); }
     {% endif %}
 </div>
 <p class="muted" id="lang-filter-empty" hidden>{{ t.lang_filter_none }}</p>
+
+{# Column labels over a tree / records card, aligned with the rows' .right-meta #}
+{% macro columns(t, languages, first) %}
+    <div class="tree-head" aria-hidden="true">
+        <span class="title">{{ first }}</span>
+        <span class="right-meta">
+            <span>{{ t.pages_col_status }}</span>
+            {% if languages|length > 1 %}<span class="langs">{{ t.pages_col_languages }}</span>{% endif %}
+            <span>{{ t.pages_col_template }}</span>
+            <span>{{ t.pages_col_updated }}</span>
+            <span></span>
+        </span>
+    </div>
+{% endmacro %}
+
+{# "Updated" cell: the page's Updated: value, else its file's modification time #}
+{% macro updated(node) %}
+    {%- set u = node.page.updated -%}
+    {%- if u matches '/^\\d{4}-\\d{2}-\\d{2}/' -%}{{ u|date('j. n. Y') }}
+    {%- elseif u -%}{{ u }}
+    {%- elseif node.mtime ?? false -%}{{ node.mtime|date('j. n. Y') }}
+    {%- endif -%}
+{% endmacro %}
 
 {# ── Tree node macro ─────────────────────────────────────────────────────────
    Renders one page row. Stream pages show inline child previews instead of
@@ -373,7 +404,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                 </span>
                 {% if (languages ?? [])|length > 1 %}<span class="langs">{% include '@admin/_language_badges.twig' with {entry: p, languages: languages, app: app, t: t} only %}</span>{% endif %}
                 <span class="tpl">{{ p.template }}</span>
-                <span class="updated">{{ p.updated matches '/^\\d{4}-\\d{2}-\\d{2}/' ? p.updated|date('j. n. Y') : p.updated }}</span>
+                <span class="updated">{{ _self.updated(item) }}</span>
                 <span class="actions">
                     <details class="row-actions">
                         <summary aria-label="{{ t.pages_actions }}" title="{{ t.pages_actions }}">{{ icons.icon('more', 18) }}</summary>
@@ -412,7 +443,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                             </span>
                             {% if (languages ?? [])|length > 1 %}<span class="langs">{% include '@admin/_language_badges.twig' with {entry: cp, languages: languages, app: app, t: t} only %}</span>{% endif %}
                             <span class="tpl"></span>
-                            <span class="updated">{{ cp.updated matches '/^\\d{4}-\\d{2}-\\d{2}/' ? cp.updated|date('j. n. Y') : cp.updated }}</span>
+                            <span class="updated">{{ _self.updated(child) }}</span>
                             <span></span>{# keeps right-meta grid aligned #}
                         </span>
                     </li>
@@ -438,25 +469,23 @@ a.badge-group:hover { background: var(--surface-hover); }
 {# ════════════════════════════════════════════════════════════════════════════
    Web structure view
 ════════════════════════════════════════════════════════════════════════════ #}
-<div id="view-structure" class="{{ isGroup ? 'view-group' : '' }}"{% if currentView == 'streams' or (isGroup and tree is empty) %} hidden{% endif %}>
-    {% if groupHeadings %}
-        <h2 class="group-section-title">{{ t.pages_title }}</h2>
+<div id="view-structure" class="{{ isGroup ? 'view-group view-section' : '' }}"{% if currentView == 'streams' or (isGroup and tree is empty) %} hidden{% endif %}>
+    {% if isGroup %}
+        <div class="section-head">
+            <div class="section-title"><h2>{{ t.pages_title }}</h2></div>
+            {% if tree|length == 1 %}
+                <div class="section-actions">
+                    <a class="btn primary" href="{{ app.adminPath }}/pages/new?parent={{ tree[0].page.urlPath|url_encode }}">{{ icons.icon('plus', 16) }} {{ t.pages_new }}</a>
+                </div>
+            {% endif %}
+        </div>
     {% endif %}
     {% if not isGroup and tree is empty %}
         <p class="empty">{{ t.pages_empty }} <a href="{{ app.adminPath }}/pages/new">{{ t.pages_empty_create }}</a></p>
     {% endif %}
     {% if tree is not empty %}
     <div class="tree-card">
-    <div class="tree-head" aria-hidden="true">
-        <span class="title">{{ t.pages_col_page }}</span>
-        <span class="right-meta">
-            <span>{{ t.pages_col_status }}</span>
-            {% if (languages ?? [])|length > 1 %}<span class="langs">{{ t.pages_col_languages }}</span>{% endif %}
-            <span>{{ t.pages_col_template }}</span>
-            <span>{{ t.pages_col_updated }}</span>
-            <span></span>
-        </span>
-    </div>
+    {{ _self.columns(t, languages ?? [], t.pages_col_page) }}
     <ul class="page-tree" data-parent="/" data-order="{{ isGroup ? 'custom' : (rootOrder ?? 'custom') }}">
         {% for item in tree %}
             {{ _self.node(item, csrf, app.adminPath, pageGroups, isGroup ? 'custom' : (rootOrder ?? 'custom')) }}
@@ -471,15 +500,12 @@ a.badge-group:hover { background: var(--surface-hover); }
    Streams tab view
 ════════════════════════════════════════════════════════════════════════════ #}
 <div id="view-streams"{% if currentView != 'streams' and not (isGroup and streams is not empty) %} hidden{% endif %}>
-    {% if groupHeadings and tree is empty %}
-        <h2 class="group-section-title">{{ t.pages_title }}</h2>
-    {% endif %}
     {% if streams is empty %}
         <p class="empty">{{ t.streams_empty|raw }}</p>
     {% else %}
 
         {# Stream selector pills (only shown when there are multiple streams) #}
-        {% if streams|length > 1 %}
+        {% if streams|length > 1 and not isGroup %}
         <div class="stream-selector">
             {% for i, stream in streams %}
                 {% set sp = stream.page %}
@@ -499,16 +525,19 @@ a.badge-group:hover { background: var(--surface-hover); }
         {% for i, stream in streams %}
             {% set sp       = stream.page %}
             {% set spEdit   = sp.urlPath|trim('/') %}
-            <div class="stream-records-view {% if i == 0 %}active{% endif %}"
+            {# A group shows every stream as its own section; the Streams tab one at a time. #}
+            <section class="stream-records-view view-section {% if i == 0 or isGroup %}active{% endif %}"
                  data-stream-idx="{{ i }}"
                  data-stream-url="{{ sp.urlPath }}">
 
-                <div class="stream-records-header">
-                    <div>
-                        <strong>{{ sp.title }}</strong>
-                        <span class="stream-meta">{{ sp.urlPath }}</span>
+                <div class="section-head stream-records-header">
+                    <div class="section-title">
+                        <h2>{{ sp.title }}</h2>
+                        <span class="section-meta">{{ sp.urlPath }}</span>
                     </div>
-                    <a class="btn primary" href="{{ app.adminPath }}/pages/new?parent={{ sp.urlPath|url_encode }}">{{ icons.icon('plus', 16) }} {{ t.streams_new_record }}</a>
+                    <div class="section-actions">
+                        <a class="btn primary" href="{{ app.adminPath }}/pages/new?parent={{ sp.urlPath|url_encode }}">{{ icons.icon('plus', 16) }} {{ t.streams_new_record }}</a>
+                    </div>
                 </div>
 
                 {% set mode = stream.childOrder ?? 'date-desc' %}
@@ -527,6 +556,8 @@ a.badge-group:hover { background: var(--surface-hover); }
                     {% if mode != 'custom' %}<span class="stream-order-hint">{{ t.order_drag_hint }}</span>{% endif %}
                 </form>
 
+                <div class="tree-card">
+                {{ _self.columns(t, languages ?? [], t.pages_col_page) }}
                 <ul class="stream-records-list{{ mode != 'custom' ? ' is-auto' : '' }}" data-parent="{{ sp.urlPath }}" data-order="{{ mode }}">
                     {% for child in stream.children %}
                         {% set cp      = child.page %}
@@ -544,7 +575,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                                     </span>
                                     {% if (languages ?? [])|length > 1 %}<span class="langs">{% include '@admin/_language_badges.twig' with {entry: cp, languages: languages, app: app, t: t} only %}</span>{% endif %}
                                     <span class="tpl">{{ cp.template }}</span>
-                                    <span class="updated">{{ cp.updated matches '/^\\d{4}-\\d{2}-\\d{2}/' ? cp.updated|date('j. n. Y') : cp.updated }}</span>
+                                    <span class="updated">{{ _self.updated(child) }}</span>
                                     <span class="actions">
                                         <details class="row-actions">
                                             <summary aria-label="{{ t.pages_actions }}" title="{{ t.pages_actions }}">{{ icons.icon('more', 18) }}</summary>
@@ -565,6 +596,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                         </li>
                     {% endfor %}
                 </ul>
+                </div>
 
                 <div class="stream-pagination" data-stream-idx="{{ i }}" style="display:none">
                     <button class="pg-prev">← Prev</button>
@@ -572,19 +604,19 @@ a.badge-group:hover { background: var(--surface-hover); }
                     <button class="pg-next">Next →</button>
                 </div>
 
-            </div>
+            </section>
         {% endfor %}
 
     {% endif %}
 </div>
 
 {% if isGroup and groupCollections is not empty %}
-<div id="view-group-collections">
-    {% if groupHeadings %}
-        <h2 class="group-section-title">{{ t.collections_title }}</h2>
-    {% endif %}
+<section id="view-group-collections" class="view-section">
+    <div class="section-head">
+        <div class="section-title"><h2>{{ t.collections_title }}</h2></div>
+    </div>
     {% include '@admin/collections/_table.twig' with {collections: groupCollections} %}
-</div>
+</section>
 {% endif %}
 
 {% if (languages ?? [])|length > 1 %}
@@ -819,9 +851,9 @@ a.badge-group:hover { background: var(--surface-hover); }
         render();
     }
 
-    // Init pagination for the first active stream
-    const firstView = document.querySelector('.stream-records-view.active');
-    if (firstView) initPagination(firstView.dataset.streamIdx);
+    // Init pagination for the visible streams (one, or every one in a group)
+    document.querySelectorAll('.stream-records-view.active')
+        .forEach(view => initPagination(view.dataset.streamIdx));
 
     // ── Row actions dropdown positioning ──────────────────────────────────
 

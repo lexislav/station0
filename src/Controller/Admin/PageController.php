@@ -333,10 +333,10 @@ final class PageController
 
     /**
      * Build a nested tree from the flat (already hierarchically sorted) list.
-     * Each node: {page, children, isStream, draftCount}
+     * Each node: {page, children, isStream, childOrder, draftCount, mtime}
      *
      * @param  Page[] $pages
-     * @return list<array{page: Page, children: array, isStream: bool, draftCount: int}>
+     * @return list<array{page: Page, children: array, isStream: bool, childOrder: string, draftCount: int, mtime: ?int}>
      */
     private function buildTree(array $pages): array
     {
@@ -348,6 +348,8 @@ final class PageController
                 'isStream'   => !empty($p->allowedChildTemplates),
                 'childOrder' => $p->childOrderMode(),
                 'draftCount' => 0,
+                // "Updated" column fallback for pages without an Updated: value.
+                'mtime'      => $p->updated || !$p->filePath ? null : (@filemtime($p->filePath) ?: null),
             ];
         }
         $roots = [];
