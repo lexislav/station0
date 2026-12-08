@@ -6,3 +6,4 @@
 !.claude/settings.json
 /.stats/
 /.phpunit.cache/
+__pycache__/
