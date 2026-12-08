@@ -16,9 +16,12 @@ by default. It does three things:
     'redirects' => [
         'auto'      => true,     // add a rule when a page's URL changes
         'log404'    => true,     // record misses for the admin 404 log
-        'ignore404' => ['/wp-*', '*.php', '/.well-known/*', '/favicon.ico', '/apple-touch-icon*'],
+        'ignore404' => ['/wp-*', '*.php', '/.well-known/*', '/favicon.ico', '/apple-touch-icon*',
+            '/.env*', '/.git*', '/.aws*', '/.ds_store', '/cgi-bin/*', '/phpmyadmin*', '/xmlrpc*',
+            '*.asp', '*.aspx', '*.jsp', '*.cgi', '*.sql', '*.bak', '*.old', '*.swp'],
         'maxAge'    => 3600,     // Cache-Control max-age of 301 / 308 responses
         'logLimit'  => 5000,     // rows kept in the 404 log
+        'logDays'   => 90,       // days of daily counts (trend chart, sparklines), 7–730
     ],
 ],
 ```
@@ -213,7 +216,10 @@ for GET/HEAD requests that end in a 404 and that no rule answered.
 
 - The path is stored without its query string and cut to 512 characters.
   The referrer is stored without its query string.
-- `ignore404` globs are never logged.
+- `ignore404` globs are never logged. They ignore letter case. The defaults
+  cover scanners probing for other software and leaked files. Setting
+  `ignore404` replaces the whole list.
+- No IP addresses or user agents are stored.
 - On a multilingual site the path keeps its language prefix (`/en/x`).
 - Opening the log drops the paths that something now answers: a rule
   (from the admin, the YAML file, the console or an automatic one) or a
@@ -226,6 +232,37 @@ for GET/HEAD requests that end in a 404 and that no rule answered.
   sending misses there is a soft 404.
 - The table keeps the `logLimit` most recently seen paths; older rows are
   pruned.
+
+### History, referrers and tools
+
+- **Daily counts** (`station0_404_daily`, day + path + hits) are kept for
+  `logDays` days. They stay when a path leaves the log, so the trend
+  still shows misses you have fixed.
+- **Referrers** (`station0_404_refs`): up to 10 per path, the first ones
+  seen, each with its own hit count. A referrer from the request's own host
+  (`www.` ignored) is flagged **internal**: a broken link on your site.
+- The admin log shows:
+  - **Misses per day** for 7 / 30 / 90 / 365 days (capped at `logDays`).
+    Each bar splits into *still open* (in the log, not ignored) and
+    *answered or ignored since*. Hover a bar for that day's counts,
+    including new paths.
+  - **Linked from your site: n** opens the filter `ref=@site`. In the
+    referrer column an internal referrer links to the edit form of the
+    page it came from, so you can fix the link there.
+  - **Last 30 days** column: a sparkline and the hits of the last 7 days
+    (sortable). Tags: *new* (first seen within 7 days), *rising* (at least
+    3 hits in the last 7 days and twice the 7 days before).
+  - **Misses that share a folder**: folders holding at least 3 logged
+    paths, narrowest first when a subfolder covers the same paths. Admins
+    get a link to the rule form prefilled with `/folder/{path*}` and a
+    suggested target. Editors only see the list, because pattern rules
+    need an admin.
+  - **Redirect selected**: one exact 301 rule per checked path, all to the
+    typed target. Editors may use it. Paths that can't become an exact
+    rule are skipped and counted.
+  - **Export CSV** of the filtered log: path, hits, hits in the last 7 days,
+    first / last seen, linked from the site, referrers. Cells that start
+    like a spreadsheet formula get a leading `'`.
 
 ## Console
 

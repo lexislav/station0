@@ -38,9 +38,13 @@ final class Plugin extends BasePlugin
         return [
             'auto'      => true,                                    // rule on slug change / move
             'log404'    => true,                                    // record misses
-            'ignore404' => ['/wp-*', '*.php', '/.well-known/*', '/favicon.ico', '/apple-touch-icon*'],
+            // Scanner noise: probes for other software and leaked files.
+            'ignore404' => ['/wp-*', '*.php', '/.well-known/*', '/favicon.ico', '/apple-touch-icon*',
+                '/.env*', '/.git*', '/.aws*', '/.ds_store', '/cgi-bin/*', '/phpmyadmin*', '/xmlrpc*',
+                '*.asp', '*.aspx', '*.jsp', '*.cgi', '*.sql', '*.bak', '*.old', '*.swp'],
             'maxAge'    => 3600,                                    // Cache-Control of 301 / 308
             'logLimit'  => 5000,                                    // rows kept in the 404 log
+            'logDays'   => 90,                                      // days of daily history (trend, sparklines)
         ];
     }
 
@@ -54,6 +58,7 @@ final class Plugin extends BasePlugin
         $config['ignore404'] = array_values(array_map('strval', $config['ignore404']));
         $config['maxAge']    = max(0, (int) $config['maxAge']);
         $config['logLimit']  = max(100, (int) $config['logLimit']);
+        $config['logDays']   = max(7, min(730, (int) $config['logDays']));
         return $config;
     }
 
@@ -73,6 +78,7 @@ final class Plugin extends BasePlugin
             $c->get(\PDO::class),
             $options['ignore404'],
             $options['logLimit'],
+            $options['logDays'],
         ));
         $r->service(Redirector::class, fn (ContainerInterface $c) => new Redirector(
             $c->get(Store::class),
@@ -91,6 +97,7 @@ final class Plugin extends BasePlugin
             $c->get('admin.user'),
             $c->get('config')['adminPath'],
             $c->has(Languages::class) ? $c->get(Languages::class) : null,
+            fn (string $key, array $params = []): string => strtr((string) ($c->get('lang')[$key] ?? $key), $params),
         ));
         foreach (Log::migrations() as $id => $sql) {
             $r->migration($id, $sql);
@@ -135,7 +142,9 @@ final class Plugin extends BasePlugin
             $group->post('/rules', [AdminController::class, 'save']);
             $group->post('/rules/{id}/delete', [AdminController::class, 'delete']);
             $group->get('/404', [AdminController::class, 'log']);
+            $group->get('/404/export', [AdminController::class, 'export']);
             $group->post('/404/ignore', [AdminController::class, 'ignore']);
+            $group->post('/404/redirect', [AdminController::class, 'bulkRedirect']);
             $group->post('/404/clear', [AdminController::class, 'clear']);
         }, 'editor');
 

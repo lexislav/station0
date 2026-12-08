@@ -57,7 +57,7 @@ final class Redirector
                 // As visited: `/en/x` and `/x` are separate misses.
                 $prefix = (string) $request->getAttribute(LanguageMiddleware::ATTR_PREFIX, '');
                 $logged = $prefix !== '' ? $prefix . (is_string($public) ? $public : $path) : $path;
-                ($this->log)()->record404(rtrim($logged, '/') ?: '/', $request->getHeaderLine('Referer'));
+                ($this->log)()->record404(rtrim($logged, '/') ?: '/', $request->getHeaderLine('Referer'), $request->getUri()->getHost());
             } catch (\Throwable $e) {
                 $this->logger?->error('Redirects: 404 log failed: ' . $e->getMessage());
             }

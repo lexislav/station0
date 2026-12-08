@@ -11,12 +11,24 @@ use Station0\Plugin\Redirects\Log;
 
 final class LogTest extends TestCase
 {
-    private function log(int $cap = 5000): Log
+    private PDO $pdo;
+
+    private function log(int $cap = 5000, int $days = 90): Log
     {
-        $pdo = new PDO('sqlite::memory:');
-        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        Migrations::apply($pdo, Log::migrations());
-        return new Log($pdo, ['/wp-*', '*.php'], $cap);
+        $this->pdo = new PDO('sqlite::memory:');
+        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        Migrations::apply($this->pdo, Log::migrations());
+        return new Log($this->pdo, ['/wp-*', '*.php', '/.ds_store'], $cap, $days);
+    }
+
+    /** Backdate a path's daily count (and first / last seen). */
+    private function backdate(string $path, int $daysAgo, int $hits = 1): void
+    {
+        $day = date('Y-m-d', strtotime("-{$daysAgo} days"));
+        $this->pdo->prepare('INSERT INTO station0_404_daily (day, path, hits) VALUES (?, ?, ?)
+            ON CONFLICT(day, path) DO UPDATE SET hits = excluded.hits')->execute([$day, $path, $hits]);
+        $this->pdo->prepare('UPDATE station0_404 SET first_seen = MIN(first_seen, ?) WHERE path = ?')
+            ->execute([$day . 'T12:00:00+00:00', $path]);
     }
 
     public function testRecordsCountsAndStripsQueries(): void
@@ -108,5 +120,125 @@ final class LogTest extends TestCase
         self::assertSame(2, $log->forgetResolved(fn (string $path) => in_array($path, ['/a', '/c'], true)));
         self::assertSame(['/d'], array_column($log->entries(), 'path'));
         self::assertSame(['/b'], array_column($log->entries(10, true), 'path'));
+    }
+
+    public function testGlobsIgnoreLetterCase(): void
+    {
+        $log = $this->log();
+        self::assertFalse($log->record404('/.DS_Store'));
+        self::assertFalse($log->record404('/WP-Login'));
+    }
+
+    public function testDailyHistoryAndSparklineSeries(): void
+    {
+        $log = $this->log();
+        $log->record404('/a');
+        $log->record404('/a');
+        $this->backdate('/a', 3, 5);
+        $this->backdate('/a', 40, 9);   // outside a 30-day series
+
+        $series = $log->series(['/a', '/unknown'], 30);
+        self::assertCount(30, $series['/a']);
+        self::assertSame(2, $series['/a'][29], 'today is last');
+        self::assertSame(5, $series['/a'][26]);
+        self::assertSame(7, array_sum($series['/a']));
+        self::assertSame(array_fill(0, 30, 0), $series['/unknown']);
+        self::assertSame([], $log->series([]));
+    }
+
+    public function testTrendSplitsOpenAndClosedAndKeepsFixedMisses(): void
+    {
+        $log = $this->log();
+        foreach (['/open', '/open', '/fixed', '/noise'] as $path) {
+            $log->record404($path);
+        }
+        $this->backdate('/open', 2, 4);
+        $log->ignore('/noise');
+        $log->forgetResolved(fn (string $p) => $p === '/fixed');
+
+        $trend = $log->trend(7);
+        self::assertCount(7, $trend);
+        self::assertSame(date('Y-m-d'), $trend[6]['day']);
+        self::assertSame(['open' => 2, 'closed' => 2], ['open' => $trend[6]['open'], 'closed' => $trend[6]['closed']],
+            'the fixed and the ignored path still count, as closed');
+        self::assertSame(4, $trend[4]['open']);
+        self::assertSame(1, $trend[4]['new'], '/open was first seen two days ago');
+        self::assertSame(0, $trend[6]['new']);
+        self::assertCount(90, $log->trend(400), 'capped at the kept days');
+    }
+
+    public function testPruneDropsHistoryOlderThanTheKeptDays(): void
+    {
+        $log = $this->log(5000, 7);
+        $log->record404('/a');
+        $this->backdate('/a', 6, 2);
+        $this->backdate('/a', 7, 3);
+        $log->prune();
+        self::assertSame(['/a' => 2], [array_key_first($s = $log->series(['/a'], 7)) => $s['/a'][0]]);
+        self::assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM station0_404_daily WHERE hits = 2')->fetchColumn());
+        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM station0_404_daily WHERE hits = 3')->fetchColumn());
+    }
+
+    public function testReferrersAreCappedAndFlaggedInternal(): void
+    {
+        $log = $this->log();
+        $log->record404('/gone', 'https://www.site.test/about?x=1', 'site.test');
+        $log->record404('/gone', 'https://www.site.test/about', 'site.test');
+        $log->record404('/gone', 'https://news.example/item', 'site.test');
+        for ($i = 0; $i < 15; $i++) {
+            $log->record404('/gone', 'https://spam.example/' . $i, 'site.test');
+        }
+        $log->record404('/other', 'https://news.example/item', 'site.test');
+
+        $refs = $log->referrers(['/gone', '/other']);
+        self::assertCount(Log::REFS_PER_PATH, $refs['/gone']);
+        self::assertSame(['referrer' => 'https://www.site.test/about', 'internal' => true, 'hits' => 2],
+            array_intersect_key($refs['/gone'][0], ['referrer' => 1, 'internal' => 1, 'hits' => 1]));
+        self::assertFalse($refs['/other'][0]['internal']);
+        self::assertSame(1, $log->internalCount());
+        self::assertSame(['/gone'], array_column($log->search(['ref' => '@site'])['entries'], 'path'));
+
+        self::assertTrue(Log::isInternal('http://Site.test/x', 'www.site.test'));
+        self::assertFalse(Log::isInternal('/relative', 'site.test'));
+        self::assertFalse(Log::isInternal('https://site.test.evil/x', 'site.test'));
+
+        $log->forget('/gone');
+        self::assertSame([], $log->referrers(['/gone']));
+        $log->clear();
+        self::assertSame([], $log->referrers(['/other']));
+        self::assertSame(0, array_sum(array_column($log->trend(7), 'closed')), 'clear empties the history too');
+    }
+
+    public function testRecentSortUsesTheLastSevenDays(): void
+    {
+        $log = $this->log();
+        foreach (['/old' => 1, '/hot' => 3] as $path => $n) {
+            for ($i = 0; $i < $n; $i++) {
+                $log->record404($path);
+            }
+        }
+        $this->backdate('/old', 20, 50);
+        $this->pdo->exec("UPDATE station0_404 SET hits = 51 WHERE path = '/old'");
+        $paths = fn (array $f) => array_column($log->search($f)['entries'], 'path');
+        self::assertSame(['/old', '/hot'], $paths([]));
+        self::assertSame(['/hot', '/old'], $paths(['sort' => 'recent']));
+        self::assertSame(['/old', '/hot'], $paths(['sort' => 'recent', 'dir' => 'asc']));
+        self::assertSame(2, $log->search(['sort' => 'recent', 'q' => '/'])['total']);
+    }
+
+    public function testClustersFindSharedFolders(): void
+    {
+        $log = $this->log();
+        foreach (['/shop/a/1', '/shop/a/2', '/shop/a/3', '/shop/a/3', '/docs/x', '/docs/y', '/lonely', '/two/a', '/two/b'] as $path) {
+            $log->record404($path);
+        }
+        $log->record404('/docs/z');
+        $clusters = $log->clusters(3);
+        self::assertSame(['/shop/a', '/docs'], array_column($clusters, 'prefix'), '/shop covers the same paths as /shop/a: the narrower one stays');
+        self::assertSame(3, $clusters[0]['paths']);
+        self::assertSame(4, $clusters[0]['hits']);
+        self::assertSame('/shop/a/3', $clusters[0]['examples'][0]);
+        $log->ignore(['/docs/x', '/docs/y']);
+        self::assertSame(['/shop/a'], array_column($log->clusters(3), 'prefix'));
     }
 }
