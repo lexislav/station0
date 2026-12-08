@@ -1,11 +1,15 @@
 {% extends '@admin/layout.twig' %}
 {% block title %}{{ t.redirects_log_title }} · {{ app.name }}{% endblock %}
 
-{% macro th(key, label, filter, params, base) %}
+{% macro sort(key, label, filter, params, base) %}
     {%- set current = filter.sort ?: 'hits' -%}
     {%- set dir = filter.dir ?: (current == 'path' ? 'asc' : 'desc') -%}
     {%- set next = key == current ? (dir == 'asc' ? 'desc' : 'asc') : (key == 'path' ? 'asc' : 'desc') -%}
-    <th><a href="{{ base }}?{{ params|merge({sort: key, dir: next})|url_encode }}" class="redirects-sort">{{ label }}{% if key == current %} {{ dir == 'asc' ? '↑' : '↓' }}{% endif %}</a></th>
+    <a href="{{ base }}?{{ params|merge({sort: key, dir: next})|url_encode }}" class="redirects-sort">{{ label }}{% if key == current %} {{ dir == 'asc' ? '↑' : '↓' }}{% endif %}</a>
+{%- endmacro %}
+
+{% macro th(key, label, filter, params, base) %}
+    <th>{{ _self.sort(key, label, filter, params, base) }}</th>
 {%- endmacro %}
 
 {% block body %}
@@ -16,13 +20,64 @@
 {% if resolved > 0 %}
     <p class="tag ok" style="margin-bottom:1rem">{{ t.redirects_log_resolved|replace({'{n}': resolved}) }}</p>
 {% endif %}
+{% if bulk %}
+    <p class="tag {{ bulk.failed ? 'warn' : 'ok' }}" style="margin-bottom:1rem">{{ t.redirects_log_bulk_done|replace({'{n}': bulk.created, '{failed}': bulk.failed}) }}</p>
+{% endif %}
+
+{% if not showIgnored %}
+<section class="r404-box">
+    <div class="r404-head">
+        <h2>{{ t.redirects_log_trend_title }}</h2>
+        <nav class="filter-pills" aria-label="{{ t.redirects_log_trend_title }}">
+            {% for d in ranges %}
+                <a href="{{ base }}?{{ params|merge({range: d})|url_encode }}" {{ d == range ? 'aria-current="true" class="active"' }}>{{ t.redirects_log_range|replace({'{n}': d}) }}</a>
+            {% endfor %}
+        </nav>
+    </div>
+    {{ trend|raw }}
+    <p class="r404-legend muted">
+        <span><i class="r404-key r404-open"></i>{{ t.redirects_log_trend_open|replace({'{n}': trendTotals.open}) }}</span>
+        <span><i class="r404-key r404-closed"></i>{{ t.redirects_log_trend_closed|replace({'{n}': trendTotals.closed}) }}</span>
+        <span>{{ t.redirects_log_trend_new|replace({'{n}': trendTotals.new}) }}</span>
+        {% if internal > 0 %}
+            <a href="{{ base }}?ref=@site" class="tag warn">{{ t.redirects_log_internal|replace({'{n}': internal}) }}</a>
+        {% endif %}
+    </p>
+</section>
+
+{% if clusters is not empty %}
+<section class="r404-box">
+    <h2>{{ t.redirects_log_clusters }}</h2>
+    <p class="muted note">{{ isAdmin ? t.redirects_log_clusters_hint : t.redirects_log_clusters_editor }}</p>
+    <table class="data-table redirects-table">
+        <tbody>
+        {% for c in clusters %}
+            <tr>
+                <td><code>{{ c.prefix }}/…</code>
+                    <div class="muted note">{{ c.examples|join(', ') }}</div></td>
+                <td style="white-space:nowrap">{{ t.redirects_log_clusters_count|replace({'{paths}': c.paths, '{hits}': c.hits}) }}</td>
+                <td class="text-right" style="white-space:nowrap">
+                    <a href="{{ base }}?{{ {q: c.prefix ~ '/'}|url_encode }}">{{ t.redirects_log_clusters_show }}</a>
+                    {% if isAdmin %}
+                        &nbsp;<a href="{{ app.adminPath }}/redirects?{{ {from: c.from, to: c.suggest.to ?? '', back: back}|url_encode }}#rule-form">{{ t.redirects_log_clusters_rule }}</a>
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endif %}
+{% endif %}
 
 <form method="get" action="{{ base }}" class="redirects-filter">
     {% if showIgnored %}<input type="hidden" name="ignored" value="1">{% endif %}
     {% if filter.sort %}<input type="hidden" name="sort" value="{{ filter.sort }}">{% endif %}
     {% if filter.dir %}<input type="hidden" name="dir" value="{{ filter.dir }}">{% endif %}
     <input type="search" name="q" value="{{ filter.q }}" placeholder="{{ t.redirects_log_filter_q }}" aria-label="{{ t.redirects_log_filter_q }}">
-    <input type="search" name="ref" value="{{ filter.ref }}" placeholder="{{ t.redirects_log_filter_ref }}" aria-label="{{ t.redirects_log_filter_ref }}">
+    {% if range != 30 %}<input type="hidden" name="range" value="{{ range }}">{% endif %}
+    <input type="search" name="ref" value="{{ filter.ref }}" placeholder="{{ t.redirects_log_filter_ref }}" aria-label="{{ t.redirects_log_filter_ref }}" list="r404-ref-hints">
+    <datalist id="r404-ref-hints"><option value="@site">{{ t.redirects_log_ref_site }}</option><option value="-">{{ t.redirects_log_ref_none }}</option></datalist>
     <input type="number" name="min" min="1" value="{{ filter.min }}" placeholder="{{ t.redirects_log_filter_min }}" aria-label="{{ t.redirects_log_filter_min }}">
     <select name="days" aria-label="{{ t.redirects_log_th_last }}">
         <option value="">{{ t.redirects_log_days_any }}</option>
@@ -51,12 +106,17 @@
         {% endif %}
     {% endif %}
     {% if entries is not empty %}
-    <form method="post" action="{{ base }}/ignore" id="log-bulk" style="margin-left:auto">
+    <a href="{{ base }}/export?{{ params|url_encode }}">{{ t.redirects_log_export }}</a>
+    <form method="post" action="{{ base }}/ignore" id="log-bulk" class="r404-bulk">
         <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
         <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
         <input type="hidden" name="back" value="{{ back }}">
         {% if showIgnored %}<input type="hidden" name="undo" value="1">{% endif %}
-        <button type="submit" class="btn" id="log-bulk-submit" disabled>{{ showIgnored ? t.redirects_log_bulk_unignore : t.redirects_log_bulk_ignore }}</button>
+        <button type="submit" class="btn log-bulk-submit" disabled>{{ showIgnored ? t.redirects_log_bulk_unignore : t.redirects_log_bulk_ignore }}</button>
+        {% if not showIgnored %}
+            <input type="text" name="to" id="log-bulk-to" placeholder="{{ t.redirects_log_bulk_to }}" aria-label="{{ t.redirects_log_bulk_to }}">
+            <button type="submit" class="btn log-bulk-submit" id="log-bulk-redirect" formaction="{{ base }}/redirect" disabled>{{ t.redirects_log_bulk_redirect }}</button>
+        {% endif %}
     </form>
     {% endif %}
 </div>
@@ -70,8 +130,8 @@
             <th style="width:1.5rem"><input type="checkbox" id="log-select-all" aria-label="{{ t.redirects_log_select_all }}"></th>
             {{ _self.th('path', t.redirects_log_th_path, filter, params, base) }}
             {{ _self.th('hits', t.redirects_log_th_hits, filter, params, base) }}
-            {{ _self.th('first', t.redirects_log_th_first, filter, params, base) }}
-            {{ _self.th('last', t.redirects_log_th_last, filter, params, base) }}
+            {{ _self.th('recent', t.redirects_log_th_recent, filter, params, base) }}
+            <th>{{ _self.sort('last', t.redirects_log_th_last, filter, params, base) }}<div class="note">{{ _self.sort('first', t.redirects_log_th_first, filter, params, base) }}</div></th>
             <th>{{ t.redirects_log_th_ref }}</th>
             {% if not showIgnored %}<th>{{ t.redirects_log_th_suggest }}</th>{% endif %}
             <th></th>
@@ -81,11 +141,23 @@
     {% for e in entries %}
         <tr>
             <td><input type="checkbox" name="paths[]" value="{{ e.path }}" form="log-bulk" class="log-select" aria-label="{{ e.path }}"></td>
-            <td><code>{{ e.path }}</code></td>
+            <td class="r404-path"><code>{{ e.path }}</code>
+                {% if e.new %}<span class="tag">{{ t.redirects_log_new }}</span>{% elseif e.rising %}<span class="tag warn">{{ t.redirects_log_rising }}</span>{% endif %}</td>
             <td>{{ e.hits }}</td>
-            <td class="muted" style="white-space:nowrap">{{ e.first_seen|slice(0, 16)|replace({'T': ' '}) }}</td>
-            <td class="muted" style="white-space:nowrap">{{ e.last_seen|slice(0, 16)|replace({'T': ' '}) }}</td>
-            <td class="muted" style="font-size:.8rem; word-break:break-all">{{ e.referrer }}</td>
+            <td class="r404-recent">{{ e.spark|raw }}<span>{{ e.last7 }}</span></td>
+            <td class="muted" style="white-space:nowrap"><span title="{{ e.last_seen|slice(0, 16)|replace({'T': ' '}) }}">{{ e.last_seen|date('j. n. Y') }}</span>
+                <div class="note" title="{{ e.first_seen|slice(0, 16)|replace({'T': ' '}) }}">{{ t.redirects_log_since|replace({'{date}': e.first_seen|date('j. n. Y')}) }}</div></td>
+            <td class="r404-refs">
+                {% for r in e.refs|slice(0, 3) %}
+                    <div>{% if r.internal %}<span class="tag warn" title="{{ t.redirects_log_ref_site }}">{{ t.redirects_log_ref_site_short }}</span>
+                        {% if r.source %}<a href="{{ r.source.edit }}" title="{{ r.referrer }}">{{ r.source.title }}</a>{% else %}<span class="muted r404-ref" title="{{ r.referrer }}">{{ r.referrer|split('://', 2)|last }}</span>{% endif %}
+                    {% else %}<span class="muted r404-ref" title="{{ r.referrer }}">{{ r.referrer|split('://', 2)|last }}</span>{% endif %}
+                    {% if r.hits > 1 %}<span class="muted">× {{ r.hits }}</span>{% endif %}</div>
+                {% else %}
+                    <span class="muted r404-ref" title="{{ e.referrer }}">{{ e.referrer ? e.referrer|split('://', 2)|last }}</span>
+                {% endfor %}
+                {% if e.refs|length > 3 %}<span class="muted">+{{ e.refs|length - 3 }}</span>{% endif %}
+            </td>
             {% if not showIgnored %}
             <td>
                 {% if e.suggest %}
@@ -94,7 +166,7 @@
                 {% endif %}
             </td>
             {% endif %}
-            <td class="text-right" style="white-space:nowrap">
+            <td class="text-right r404-actions">
                 {% if not showIgnored %}
                     {% if e.suggest %}
                     <form method="post" action="{{ app.adminPath }}/redirects/rules" style="display:inline">
@@ -106,10 +178,8 @@
                         <input type="hidden" name="back" value="{{ back }}">
                         <button type="submit" class="link" title="301 → {{ e.prefix ~ e.suggest.to }}">{{ t.redirects_log_redirect }}</button>
                     </form>
-                    &nbsp;
                     {% endif %}
                     <a href="{{ app.adminPath }}/redirects?{{ {from: e.path, to: e.suggest.to ?? '', back: back}|url_encode }}#rule-form">{{ t.redirects_log_create }}</a>
-                    &nbsp;
                 {% endif %}
                 <form method="post" action="{{ base }}/ignore" style="display:inline">
                     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
@@ -137,15 +207,17 @@
 (() => {
     const all = document.getElementById('log-select-all');
     const boxes = [...document.querySelectorAll('.log-select')];
-    const submit = document.getElementById('log-bulk-submit');
+    const submits = [...document.querySelectorAll('.log-bulk-submit')];
+    const to = document.getElementById('log-bulk-to');
     const sync = () => {
         const n = boxes.filter(b => b.checked).length;
-        submit.disabled = n === 0;
+        submits.forEach(b => { b.disabled = n === 0 || (b.id === 'log-bulk-redirect' && !(to?.value.trim())); });
         all.checked = n === boxes.length;
         all.indeterminate = n > 0 && n < boxes.length;
     };
     all.addEventListener('change', () => { boxes.forEach(b => { b.checked = all.checked; }); sync(); });
     boxes.forEach(b => b.addEventListener('change', sync));
+    to?.addEventListener('input', sync);
 })();
 </script>
 {% endif %}
@@ -157,5 +229,34 @@
 .redirects-filter input[type=number] { width: 8rem; }
 .redirects-sort { color: inherit; text-decoration: none; white-space: nowrap; }
 .redirects-pager { display: flex; gap: 1rem; align-items: center; justify-content: center; margin: 1rem 0; }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
+.r404-box { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 1rem 1.25rem; margin: 0 0 1.25rem; }
+.r404-box h2 { font-size: 1rem; margin: 0 0 .5rem; }
+.r404-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: .5rem; }
+.r404-head .filter-pills { margin: 0; }
+.r404-trend { display: block; overflow: visible; }
+.r404-trend .r404-axis { stroke: var(--border); }
+.r404-trend text { font-size: 10px; fill: var(--muted); }
+.r404-trend .r404-hit { fill: transparent; }
+.r404-trend g:hover .r404-hit { fill: color-mix(in srgb, var(--muted) 10%, transparent); }
+.r404-open { fill: var(--accent); background: var(--accent); }
+.r404-closed { fill: color-mix(in srgb, var(--muted) 45%, transparent); background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.r404-legend { display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center; margin: .5rem 0 0; font-size: .85rem; }
+.r404-key { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .35rem; vertical-align: -1px; }
+.r404-recent { white-space: nowrap; }
+.r404-recent span { margin-left: .4rem; font-variant-numeric: tabular-nums; }
+.r404-spark { vertical-align: middle; }
+.r404-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-linejoin: round; }
+.r404-spark circle { fill: var(--accent); }
+.r404-path { min-width: 14rem; }
+.r404-actions > * { white-space: nowrap; }
+.r404-actions > * + * { margin-left: .6rem; }
+.r404-actions form, .r404-actions a { display: inline-block; }
+.r404-refs { font-size: .8rem; max-width: 16rem; }
+.r404-refs > div { display: flex; gap: .3rem; align-items: baseline; min-width: 0; }
+.r404-ref { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.r404-refs .tag { font-size: .7rem; }
+.r404-bulk { display: flex; gap: .5rem; align-items: center; margin-left: auto; flex-wrap: wrap; }
+.r404-bulk input[type=text] { padding: .45rem .6rem; border: 1px solid var(--border); border-radius: var(--radius); font: inherit; background: var(--surface); color: var(--text); min-width: 12rem; }
 </style>
 {% endblock %}

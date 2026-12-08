@@ -23,6 +23,7 @@ final class AdminController
     /**
      * @param \Closure(): Log   $log
      * @param \Closure(): array $user  the signed-in admin user (id, email, roles, isAdmin)
+     * @param ?\Closure(string, array): string $translate  admin string by key (for chart labels)
      */
     public function __construct(
         private readonly Store $store,
@@ -32,6 +33,7 @@ final class AdminController
         private readonly \Closure $user,
         private readonly string $adminPath,
         private readonly ?Languages $languages = null,
+        private readonly ?\Closure $translate = null,
     ) {}
 
     public function index(Request $request, Response $response, array $args = [], array $form = [], ?string $error = null): Response
@@ -150,6 +152,8 @@ final class AdminController
     }
 
     public const LOG_PER_PAGE = 100;
+    public const SPARK_DAYS   = 30;
+    public const RANGES       = [7, 30, 90, 365];
 
     /**
      * 404 log: drops the misses a rule or a live page now answers, then lists
@@ -177,15 +181,32 @@ final class AdminController
         });
 
         $result     = $log->search($filter, self::LOG_PER_PAGE, ($page - 1) * self::LOG_PER_PAGE);
+        $paths      = array_column($result['entries'], 'path');
+        $series     = $log->series($paths, self::SPARK_DAYS);
+        $referrers  = $log->referrers($paths);
         $suggesters = [];
+        $weekAgo    = date('c', time() - 7 * 86400);
         foreach ($result['entries'] as &$entry) {
             [$lang, $path] = $this->splitLang($entry['path']);
             $entry['lang']   = $lang;
             $entry['prefix'] = $lang !== '' ? $this->languages->prefix($lang) : '';
             $entry['suggest'] = $filter['ignored'] ? null
                 : ($suggesters[$lang] ??= new Suggester($live[$lang] ?? []))->suggest($path);
+            $days  = $series[$entry['path']] ?? [];
+            $last7 = array_sum(array_slice($days, -7));
+            $prev7 = array_sum(array_slice($days, -14, 7));
+            $entry['last7'] = $last7;
+            $entry['spark'] = Charts::spark($days, $this->t('redirects_log_spark', ['{n}' => (string) $last7]));
+            $entry['new']    = $entry['first_seen'] >= $weekAgo;
+            $entry['rising'] = !$entry['new'] && $last7 >= 3 && $last7 >= 2 * max(1, $prev7);
+            $entry['refs']   = array_map(fn (array $r) => $r + ['source' => $r['internal'] ? $this->sourcePage($r['referrer']) : null],
+                $referrers[$entry['path']] ?? []);
         }
         unset($entry);
+
+        $range = in_array((int) ($query['range'] ?? 0), self::RANGES, true) ? (int) $query['range'] : 30;
+        $range = min($range, $log->keptDays());
+        $trend = $log->trend($range);
 
         return $this->twig->render($response, '@redirects/log.twig', [
             'entries'     => $result['entries'],
@@ -197,8 +218,93 @@ final class AdminController
             'resolved'    => $resolved,
             'showIgnored' => $filter['ignored'],
             'isAdmin'     => $this->isAdmin(),
+            'trend'       => Charts::trend($trend, [
+                'open'   => $this->t('redirects_log_trend_open'),
+                'closed' => $this->t('redirects_log_trend_closed'),
+                'new'    => $this->t('redirects_log_trend_new'),
+                'aria'   => $this->t('redirects_log_trend_title'),
+            ]),
+            'trendTotals' => [
+                'open'   => array_sum(array_column($trend, 'open')),
+                'closed' => array_sum(array_column($trend, 'closed')),
+                'new'    => array_sum(array_column($trend, 'new')),
+            ],
+            'range'       => $range,
+            'ranges'      => array_values(array_filter(self::RANGES, fn ($d) => $d <= $log->keptDays())),
+            'internal'    => $filter['ignored'] ? 0 : $log->internalCount(),
+            'clusters'    => $filter['ignored'] ? [] : $this->clusters($log, $live),
+            'bulk'        => isset($query['created']) ? ['created' => (int) $query['created'], 'failed' => (int) ($query['failed'] ?? 0)] : null,
             'activeNav'   => 'plugin-redirects',
         ]);
+    }
+
+    /** CSV of the filtered log (all pages), with 7-day hits and top referrers. */
+    public function export(Request $request, Response $response): Response
+    {
+        $filter = self::logFilter($request->getQueryParams());
+        $log    = ($this->log)();
+        $result = $log->search($filter, 100000);
+        $paths  = array_column($result['entries'], 'path');
+        $byPath = array_column($result['entries'], null, 'path');
+        $out    = fopen('php://temp', 'r+');
+        fputcsv($out, ['path', 'hits', 'hits_7d', 'first_seen', 'last_seen', 'linked_from_site', 'referrers'], ',', '"', '');
+        foreach (array_chunk($paths, 500) as $chunk) {
+            $series = $log->series($chunk, 7);
+            $refs   = $log->referrers($chunk);
+            foreach ($chunk as $path) {
+                $e = $byPath[$path];
+                $r = $refs[$path] ?? [];
+                fputcsv($out, array_map(self::csvCell(...), [
+                    $path, $e['hits'], array_sum($series[$path] ?? []), $e['first_seen'], $e['last_seen'],
+                    in_array(true, array_column($r, 'internal'), true) ? 1 : 0,
+                    implode(' ', array_column($r, 'referrer') ?: array_filter([(string) $e['referrer']])),
+                ]), ',', '"', '');
+            }
+        }
+        rewind($out);
+        $response->getBody()->write((string) stream_get_contents($out));
+        return $response
+            ->withHeader('Content-Type', 'text/csv; charset=utf-8')
+            ->withHeader('Content-Disposition', 'attachment; filename="404-' . date('Y-m-d') . '.csv"')
+            ->withHeader('Cache-Control', 'private, no-store');
+    }
+
+    /** Referrers are visitor-supplied: keep spreadsheet apps from running one as a formula. */
+    private static function csvCell(string|int $value): string|int
+    {
+        return is_string($value) && preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+    }
+
+    /**
+     * One exact 301 rule per checked path (`paths[]`) to `to`. Editors may:
+     * exact rules only. Back to the log with `created` / `failed` counts.
+     */
+    public function bulkRedirect(Request $request, Response $response): Response
+    {
+        $data  = (array) $request->getParsedBody();
+        $to    = trim((string) ($data['to'] ?? ''));
+        $paths = array_values(array_filter(array_map('strval', array_filter((array) ($data['paths'] ?? []), 'is_scalar')), fn ($p) => $p !== ''));
+        $created = $failed = 0;
+        if ($to !== '') {
+            foreach ($paths as $path) {
+                [$lang, $from] = $this->splitLang($path);
+                try {
+                    $raw = ['from' => $from, 'to' => $to, 'status' => 301, 'lang' => $lang !== '' ? $lang : ''];
+                    if (Rules::normalize($raw)['type'] !== 'exact') {
+                        throw new \InvalidArgumentException('not an exact path');
+                    }
+                    $this->store->save($raw);
+                    $created++;
+                } catch (\InvalidArgumentException | \RuntimeException) {
+                    $failed++;
+                }
+            }
+        } else {
+            $failed = count($paths);
+        }
+        $query = self::logQuery((string) ($data['back'] ?? ''));
+        $query .= ($query !== '' ? '&' : '') . http_build_query(['created' => $created, 'failed' => $failed]);
+        return $this->redirect($response, self::logUrl($query));
     }
 
     /** Ignore (or with `undo` show again) one `path` or the checked `paths[]`. */
@@ -220,6 +326,56 @@ final class AdminController
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────
+
+    private function t(string $key, array $params = []): string
+    {
+        return $this->translate !== null ? ($this->translate)($key, $params) : strtr($key, $params);
+    }
+
+    /**
+     * The page an internal referrer points at, for "fix the link there":
+     * `['title', 'edit']` or null when no page answers that URL.
+     *
+     * @return ?array{title: string, edit: string}
+     */
+    private function sourcePage(string $referrer): ?array
+    {
+        $path = parse_url($referrer, PHP_URL_PATH);
+        if (!is_string($path)) {
+            return null;
+        }
+        $path = rtrim(rawurldecode($path), '/') ?: '/';
+        [$lang, $inner] = $this->splitLang($path);
+        $page = $this->pageAt(strtolower($inner), $lang) ?? $this->pageAt($inner, $lang);
+        if ($page === null) {
+            return null;
+        }
+        $edit = $this->adminPath . '/pages/' . ($page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/')) . '/edit'
+            . ($lang !== '' ? '?lang=' . rawurlencode($lang) : '');
+        return ['title' => $page->title, 'edit' => $edit];
+    }
+
+    /**
+     * Log clusters with a suggested target for the folder; a bare language
+     * prefix (`/en`) is not a folder.
+     *
+     * @param array<string, list<string>> $live
+     */
+    private function clusters(Log $log, array $live): array
+    {
+        $out = [];
+        foreach ($log->clusters() as $c) {
+            [$lang, $folder] = $this->splitLang($c['prefix']);
+            if ($lang !== '' && $folder === '/') {
+                continue;
+            }
+            $c['lang']    = $lang;
+            $c['from']    = $c['prefix'] . '/{path*}';
+            $c['suggest'] = (new Suggester($live[$lang] ?? []))->suggest($folder);
+            $out[] = $c;
+        }
+        return $out;
+    }
 
     /** @return array{q: string, ref: string, min: string, days: string, sort: string, dir: string, ignored: bool} */
     private static function logFilter(array $query): array

@@ -7,14 +7,19 @@ namespace Station0\Plugin\Redirects;
 use PDO;
 
 /**
- * The 404 log (`station0_404`) and opt-in rule hit counters
+ * The 404 log (`station0_404`), its daily counts (`station0_404_daily`,
+ * kept `$days` days — also for paths removed from the log since, so the
+ * trend shows fixed misses), the top referrers per path
+ * (`station0_404_refs`, at most REFS_PER_PATH, flagged internal when they
+ * come from this site) and opt-in rule hit counters
  * (`station0_redirect_hits`). Paths are stored without the query string
  * and truncated, the referrer without its query, so no form data or tokens
- * end up in the log.
+ * end up in the log. No IP addresses or user agents.
  */
 final class Log
 {
     public const MAX_PATH = 512;
+    public const REFS_PER_PATH = 10;
 
     /**
      * @param list<string> $ignore glob patterns never logged (`/wp-*`, `*.php`)
@@ -23,6 +28,7 @@ final class Log
         private readonly PDO $pdo,
         private readonly array $ignore = [],
         private readonly int $cap = 5000,
+        private readonly int $days = 90,
     ) {}
 
     public static function migrations(): array
@@ -35,21 +41,33 @@ final class Log
                 CREATE INDEX station0_404_last_seen ON station0_404 (last_seen);
                 CREATE TABLE station0_redirect_hits (
                 rule TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 0, last_hit TEXT)',
+            '002-404-history' => 'CREATE TABLE station0_404_daily (
+                day TEXT NOT NULL, path TEXT NOT NULL, hits INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY (day, path));
+                CREATE INDEX station0_404_daily_path ON station0_404_daily (path, day);
+                CREATE TABLE station0_404_refs (
+                path TEXT NOT NULL, referrer TEXT NOT NULL, internal INTEGER NOT NULL DEFAULT 0,
+                hits INTEGER NOT NULL DEFAULT 1, last_seen TEXT NOT NULL,
+                PRIMARY KEY (path, referrer))',
         ];
     }
 
     public function ignores(string $path): bool
     {
         foreach ($this->ignore as $glob) {
-            if (fnmatch($glob, $path)) {
+            if (fnmatch($glob, $path, FNM_CASEFOLD)) {
                 return true;
             }
         }
         return false;
     }
 
-    /** Count a miss; returns false when the path is ignored. */
-    public function record404(string $path, ?string $referrer = null): bool
+    /**
+     * Count a miss; returns false when the path is ignored.
+     *
+     * @param ?string $host  the request's host: a referrer from it is internal (a broken link on the site)
+     */
+    public function record404(string $path, ?string $referrer = null, ?string $host = null): bool
     {
         $path = mb_strcut(Rules::normalizePath($path), 0, self::MAX_PATH);
         if ($this->ignores($path)) {
@@ -60,6 +78,12 @@ final class Log
         $this->pdo->prepare('INSERT INTO station0_404 (path, hits, first_seen, last_seen, referrer) VALUES (:p, 1, :n, :n, :r)
             ON CONFLICT(path) DO UPDATE SET hits = hits + 1, last_seen = :n, referrer = COALESCE(:r, referrer)')
             ->execute([':p' => $path, ':n' => $now, ':r' => $referrer]);
+        $this->pdo->prepare('INSERT INTO station0_404_daily (day, path, hits) VALUES (?, ?, 1)
+            ON CONFLICT(day, path) DO UPDATE SET hits = hits + 1')
+            ->execute([date('Y-m-d'), $path]);
+        if ($referrer !== null) {
+            $this->recordReferrer($path, $referrer, self::isInternal($referrer, $host), $now);
+        }
         // Keep the table bounded; pruning on every 50th write on average is plenty.
         if (random_int(1, 50) === 1) {
             $this->prune();
@@ -67,14 +91,56 @@ final class Log
         return true;
     }
 
-    /** Drop the oldest rows above the cap. */
-    public function prune(): int
+    private function recordReferrer(string $path, string $referrer, bool $internal, string $now): void
     {
-        return (int) $this->pdo->exec('DELETE FROM station0_404 WHERE path NOT IN (
-            SELECT path FROM station0_404 ORDER BY last_seen DESC LIMIT ' . max(1, $this->cap) . ')');
+        $update = $this->pdo->prepare('UPDATE station0_404_refs SET hits = hits + 1, last_seen = ? WHERE path = ? AND referrer = ?');
+        $update->execute([$now, $path, $referrer]);
+        if ($update->rowCount() === 0) {
+            // A new referrer only while the path has room — the first ones win.
+            $this->pdo->prepare('INSERT OR IGNORE INTO station0_404_refs (path, referrer, internal, hits, last_seen)
+                SELECT ?, ?, ?, 1, ? WHERE (SELECT COUNT(*) FROM station0_404_refs WHERE path = ?) < ' . self::REFS_PER_PATH)
+                ->execute([$path, $referrer, $internal ? 1 : 0, $now, $path]);
+        }
     }
 
-    public const SORTS = ['hits' => 'hits', 'path' => 'path', 'first' => 'first_seen', 'last' => 'last_seen'];
+    /** A referrer from the site itself (same host, `www.` ignored). */
+    public static function isInternal(string $referrer, ?string $host): bool
+    {
+        $from = parse_url($referrer, PHP_URL_HOST);
+        if (!is_string($from) || $host === null || $host === '') {
+            return false;
+        }
+        $norm = fn (string $h) => preg_replace('/^www\./', '', strtolower($h));
+        return $norm($from) === $norm($host);
+    }
+
+    /** Drop the oldest rows above the cap, history older than the kept days and referrers of gone paths. */
+    public function prune(): int
+    {
+        $n = (int) $this->pdo->exec('DELETE FROM station0_404 WHERE path NOT IN (
+            SELECT path FROM station0_404 ORDER BY last_seen DESC LIMIT ' . max(1, $this->cap) . ')');
+        $this->pdo->prepare('DELETE FROM station0_404_daily WHERE day < ?')->execute([self::day(-max(1, $this->days) + 1)]);
+        $this->dropOrphanRefs();
+        return $n;
+    }
+
+    private function dropOrphanRefs(): void
+    {
+        $this->pdo->exec('DELETE FROM station0_404_refs WHERE path NOT IN (SELECT path FROM station0_404)');
+    }
+
+    /** `Y-m-d` of today + $offset days. */
+    private static function day(int $offset = 0): string
+    {
+        return date('Y-m-d', strtotime(($offset >= 0 ? '+' : '') . $offset . ' days'));
+    }
+
+    public function keptDays(): int
+    {
+        return $this->days;
+    }
+
+    public const SORTS = ['hits' => 'hits', 'path' => 'path', 'first' => 'first_seen', 'last' => 'last_seen', 'recent' => 'recent'];
 
     /** @return list<array{path: string, hits: int, first_seen: string, last_seen: string, referrer: ?string}> */
     public function entries(int $limit = 200, bool $ignored = false): array
@@ -85,7 +151,8 @@ final class Log
     /**
      * Filtered, sorted page of the log (admin 404 view).
      *
-     * Filters: `q` (path contains), `ref` (referrer contains; `-` = none),
+     * Filters: `q` (path contains), `ref` (referrer contains; `-` = none,
+     * `@site` = linked from the site itself),
      * `min` (hits at least), `days` (seen within the last n days),
      * `ignored`. `sort` = a key of SORTS, `dir` = asc|desc.
      *
@@ -102,6 +169,8 @@ final class Log
         $ref = trim((string) ($filter['ref'] ?? ''));
         if ($ref === '-') {
             $where[] = 'referrer IS NULL';
+        } elseif ($ref === '@site') {
+            $where[] = 'path IN (SELECT path FROM station0_404_refs WHERE internal = 1)';
         } elseif ($ref !== '') {
             $where[] = "referrer LIKE :r ESCAPE '\\'";
             $params[':r'] = '%' . self::like($ref) . '%';
@@ -117,11 +186,16 @@ final class Log
         $where = implode(' AND ', $where);
 
         $sort = self::SORTS[$filter['sort'] ?? ''] ?? 'hits';
+        if ($sort === 'recent') {
+            // Hits in the last 7 days, from the daily counts.
+            $sort = '(SELECT COALESCE(SUM(d.hits), 0) FROM station0_404_daily d WHERE d.path = station0_404.path AND d.day >= :since)';
+            $params[':since'] = self::day(-6);
+        }
         $dir  = strtolower((string) ($filter['dir'] ?? '')) === 'asc' ? 'ASC' : 'DESC';
         $then = $sort === 'last_seen' ? 'path ASC' : 'last_seen DESC';
 
         $count = $this->pdo->prepare("SELECT COUNT(*) FROM station0_404 WHERE {$where}");
-        $count->execute($params);
+        $count->execute(array_diff_key($params, [':since' => true]));
 
         $stmt = $this->pdo->prepare("SELECT path, hits, first_seen, last_seen, referrer FROM station0_404
             WHERE {$where} ORDER BY {$sort} {$dir}, {$then} LIMIT :l OFFSET :o");
@@ -155,6 +229,9 @@ final class Log
         foreach ($gone as $path) {
             $stmt->execute([$path]);
         }
+        if ($gone !== []) {
+            $this->dropOrphanRefs();
+        }
         return count($gone);
     }
 
@@ -179,11 +256,154 @@ final class Log
     public function forget(string $path): void
     {
         $this->pdo->prepare('DELETE FROM station0_404 WHERE path = ?')->execute([$path]);
+        $this->dropOrphanRefs();
     }
 
+    /** Empty the log (ignored paths stay) and its history. */
     public function clear(): int
     {
-        return (int) $this->pdo->exec('DELETE FROM station0_404 WHERE ignored = 0');
+        $n = (int) $this->pdo->exec('DELETE FROM station0_404 WHERE ignored = 0');
+        $this->pdo->exec('DELETE FROM station0_404_daily WHERE path NOT IN (SELECT path FROM station0_404)');
+        $this->dropOrphanRefs();
+        return $n;
+    }
+
+    // ── Insights ─────────────────────────────────────────────────────────
+
+    /**
+     * Misses per day over the last $days days (oldest first, gaps filled):
+     * `open` = paths still in the log and not ignored, `closed` = paths
+     * since answered by a rule / page, ignored or cleared; `new` = paths
+     * first seen that day.
+     *
+     * @return list<array{day: string, open: int, closed: int, new: int}>
+     */
+    public function trend(int $days = 30): array
+    {
+        $days  = max(1, min($days, $this->days));
+        $since = self::day(-$days + 1);
+        $out   = [];
+        for ($i = $days - 1; $i >= 0; $i--) {
+            $out[$d = self::day(-$i)] = ['day' => $d, 'open' => 0, 'closed' => 0, 'new' => 0];
+        }
+        $stmt = $this->pdo->prepare('SELECT d.day, SUM(CASE WHEN l.ignored = 0 THEN d.hits ELSE 0 END) AS open,
+                SUM(CASE WHEN l.ignored = 0 THEN 0 ELSE d.hits END) AS closed
+            FROM station0_404_daily d LEFT JOIN station0_404 l ON l.path = d.path
+            WHERE d.day >= ? GROUP BY d.day');
+        // A gone path has l.ignored NULL ⇒ the ELSE branch: closed.
+        $stmt->execute([$since]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if (isset($out[$r['day']])) {
+                $out[$r['day']]['open']   = (int) $r['open'];
+                $out[$r['day']]['closed'] = (int) $r['closed'];
+            }
+        }
+        $stmt = $this->pdo->prepare('SELECT substr(first_seen, 1, 10) AS day, COUNT(*) AS n FROM station0_404
+            WHERE ignored = 0 AND first_seen >= ? GROUP BY day');
+        $stmt->execute([$since]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if (isset($out[$r['day']])) {
+                $out[$r['day']]['new'] = (int) $r['n'];
+            }
+        }
+        return array_values($out);
+    }
+
+    /**
+     * Daily hits of each path over the last $days days (oldest first).
+     *
+     * @param list<string> $paths
+     * @return array<string, list<int>> path ⇒ counts
+     */
+    public function series(array $paths, int $days = 30): array
+    {
+        if ($paths === []) {
+            return [];
+        }
+        $days  = max(1, $days);
+        $index = [];
+        for ($i = $days - 1; $i >= 0; $i--) {
+            $index[self::day(-$i)] = $days - 1 - $i;
+        }
+        $out = array_fill_keys($paths, array_fill(0, $days, 0));
+        $marks = implode(',', array_fill(0, count($paths), '?'));
+        $stmt = $this->pdo->prepare("SELECT path, day, hits FROM station0_404_daily WHERE day >= ? AND path IN ({$marks})");
+        $stmt->execute([array_key_first($index), ...$paths]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if (isset($index[$r['day']], $out[$r['path']])) {
+                $out[$r['path']][$index[$r['day']]] = (int) $r['hits'];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Referrers of each path, most hits first.
+     *
+     * @param list<string> $paths
+     * @return array<string, list<array{referrer: string, internal: bool, hits: int, last_seen: string}>>
+     */
+    public function referrers(array $paths): array
+    {
+        if ($paths === []) {
+            return [];
+        }
+        $marks = implode(',', array_fill(0, count($paths), '?'));
+        $stmt = $this->pdo->prepare("SELECT path, referrer, internal, hits, last_seen FROM station0_404_refs
+            WHERE path IN ({$marks}) ORDER BY internal DESC, hits DESC, last_seen DESC");
+        $stmt->execute(array_values($paths));
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $out[$r['path']][] = ['referrer' => $r['referrer'], 'internal' => (bool) $r['internal'],
+                'hits' => (int) $r['hits'], 'last_seen' => $r['last_seen']];
+        }
+        return $out;
+    }
+
+    /** Paths in the log (not ignored) linked from the site itself. */
+    public function internalCount(): int
+    {
+        return (int) $this->pdo->query('SELECT COUNT(DISTINCT r.path) FROM station0_404_refs r
+            JOIN station0_404 l ON l.path = r.path WHERE r.internal = 1 AND l.ignored = 0')->fetchColumn();
+    }
+
+    /**
+     * Folders many misses share (`/old-shop` for 40 paths under it): one
+     * `{path*}` rule could answer them all. A folder is left out when a
+     * sub-folder covers the same paths (the narrower rule is safer).
+     *
+     * @return list<array{prefix: string, paths: int, hits: int, examples: list<string>}>
+     */
+    public function clusters(int $minPaths = 3, int $limit = 5): array
+    {
+        $groups = [];
+        $rows = $this->pdo->query('SELECT path, hits FROM station0_404 WHERE ignored = 0 ORDER BY hits DESC')->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) {
+            $segments = explode('/', trim((string) $r['path'], '/'));
+            $prefix = '';
+            // Every ancestor folder, not the path itself.
+            for ($i = 0; $i < count($segments) - 1; $i++) {
+                $prefix .= '/' . $segments[$i];
+                $g = &$groups[$prefix];
+                $g ??= ['prefix' => $prefix, 'paths' => 0, 'hits' => 0, 'examples' => []];
+                $g['paths']++;
+                $g['hits'] += (int) $r['hits'];
+                if (count($g['examples']) < 3) {
+                    $g['examples'][] = (string) $r['path'];
+                }
+                unset($g);
+            }
+        }
+        $groups = array_filter($groups, fn (array $g) => $g['paths'] >= $minPaths);
+        foreach ($groups as $prefix => $g) {
+            $parent = substr($prefix, 0, (int) strrpos($prefix, '/'));
+            if ($parent !== '' && isset($groups[$parent]) && $groups[$parent]['paths'] === $g['paths']) {
+                $groups[$parent]['drop'] = true;
+            }
+        }
+        $groups = array_values(array_filter($groups, fn (array $g) => empty($g['drop'])));
+        usort($groups, fn (array $a, array $b) => [$b['hits'], $b['paths']] <=> [$a['hits'], $a['paths']]);
+        return array_slice($groups, 0, $limit);
     }
 
     public function hit(string $ruleId): void

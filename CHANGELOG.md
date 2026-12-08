@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **404 insights** (redirects plugin): daily counts per path
+  (`station0_404_daily`, new option `logDays`, default 90) and up to 10
+  referrers per path (`station0_404_refs`), flagged internal when they come
+  from the site itself. No IPs or user agents. The 404 log gains:
+  - a *Misses per day* chart (7 / 30 / 90 / 365 days), each bar split into
+    still open and answered or ignored since;
+  - a 30-day sparkline per path and a *Last 30 days* sort by 7-day hits;
+  - *new* and *rising* tags;
+  - *Linked from your site* (`ref=@site`), with each internal referrer
+    linking to the edit form of the page it came from;
+  - *Misses that share a folder*, with a prefilled `/folder/{path*}` rule
+    for admins;
+  - *Redirect selected* to one target (exact 301s, editors too);
+  - *Export CSV*.
+  Charts are server-rendered inline SVG.
+
+### Changed
+- `ignore404` defaults also skip common scanner probes (`/.env*`, `/.git*`,
+  `/cgi-bin/*`, `/phpmyadmin*`, `*.asp(x)`, `*.jsp`, `*.sql`, `*.bak`, …),
+  and its globs now ignore letter case.
+
 ## [0.17.1] - 2026-12-07
 
 ### Added

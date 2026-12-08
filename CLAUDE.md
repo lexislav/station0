@@ -1232,6 +1232,14 @@ Reference: `docs/redirects.md`. Code: `src/Plugin/Redirects/`. Off unless
   bulk `paths[]` ignore, `back` = log query kept through the rule form), JSON
   responses for `Accept: application/json` (panel). Panel `@redirects/panel.twig`
   (incoming / blocking force / shadowed, "Add old URL"), badge `↪ n` / `↪ ✕`.
+  404 insights: `Log` keeps `station0_404_daily` (`logDays`, kept for paths
+  that left the log — `trend()` open vs closed) and `station0_404_refs`
+  (`REFS_PER_PATH`, `internal` = same host as the request, `www.` ignored;
+  `ref=@site` filter); `series()`, `referrers()`, `clusters()`, sort
+  `recent`. `Charts` renders the inline SVG (trend bars, sparklines).
+  Routes `/404/export` (CSV, formula cells defused), `/404/redirect` (bulk
+  exact 301s). `AdminController::sourcePage()` maps an internal referrer to
+  its page's edit form.
   Strings in `src/Plugin/Redirects/lang/{en,cs}.php`.
 - **Console:** `redirects:list|test|add|import|compile|404` (`Console`).
 - **Tests:** `tests/Plugin/Redirects/` (+ `--group bench`, excluded by default

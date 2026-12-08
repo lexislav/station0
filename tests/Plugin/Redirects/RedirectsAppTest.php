@@ -198,6 +198,65 @@ final class RedirectsAppTest extends TestCase
         self::assertSame(2, $log->search(['ignored' => true])['total']);
     }
 
+    public function testNotFoundInsightsExportAndBulkRedirect(): void
+    {
+        $app = $this->app(null);
+        $this->get($app, 'http://site.test/broken-link', ['Referer' => 'http://site.test/about']);
+        $this->get($app, 'http://site.test/broken-link', ['Referer' => 'https://ext.example/post']);
+        foreach (['/legacy/a', '/legacy/b', '/legacy/c'] as $path) {
+            $this->get($app, $path);
+        }
+        $this->get($app, '/odd', ['Referer' => '=HYPERLINK("x")']);
+
+        $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
+        self::assertStringContainsString('class="r404-trend"', $html);
+        self::assertStringContainsString('class="r404-spark"', $html);
+        self::assertStringContainsString('Linked from your site: 1', $html);
+        self::assertStringContainsString('href="/admin/pages/about/edit"', $html, 'an internal referrer links to its page');
+        self::assertStringContainsString('<code>/legacy/…</code>', $html);
+        self::assertStringContainsString('from=%2Flegacy%2F%7Bpath%2A%7D', $html, 'admins get the pattern rule link');
+        self::assertStringContainsString('>new</span>', $html);
+
+        $site = (string) $this->get($this->reboot(), '/admin/redirects/404?ref=@site')->getBody();
+        self::assertStringContainsString('1 paths', $site);
+
+        $csv = $this->get($this->reboot(), '/admin/redirects/404/export?q=legacy');
+        self::assertSame('text/csv; charset=utf-8', $csv->getHeaderLine('Content-Type'));
+        $lines = array_map('str_getcsv', array_filter(explode("\n", (string) $csv->getBody())));
+        self::assertSame(['path', 'hits', 'hits_7d', 'first_seen', 'last_seen', 'linked_from_site', 'referrers'], $lines[0]);
+        self::assertCount(4, $lines);
+        $all = (string) $this->get($this->reboot(), '/admin/redirects/404/export')->getBody();
+        self::assertStringContainsString("'=HYPERLINK", $all, 'formula-like cells are defused');
+        self::assertStringContainsString('/broken-link,2,2,', $all);
+
+        // Bulk redirect: exact rules, the filter kept, counts reported.
+        $res = $this->post($this->reboot(), '/admin/redirects/404/redirect',
+            ['paths' => ['/legacy/a', '/legacy/b'], 'to' => '/about', 'back' => 'q=legacy'], '/admin/redirects/404');
+        self::assertSame('/admin/redirects/404?q=legacy&created=2&failed=0', $res->getHeaderLine('Location'));
+        self::assertSame(301, $this->get($this->reboot(), '/legacy/a')->getStatusCode());
+        $html = (string) $this->get($this->reboot(), '/admin/redirects/404?q=legacy&created=2&failed=0')->getBody();
+        self::assertStringContainsString('Redirects created: 2, skipped: 0', $html);
+        self::assertStringNotContainsString('<code>/legacy/a</code>', $html);
+
+        $res = $this->post($this->reboot(), '/admin/redirects/404/redirect', ['paths' => ['/legacy/c'], 'to' => ''], '/admin/redirects/404');
+        self::assertStringContainsString('created=0&failed=1', $res->getHeaderLine('Location'));
+    }
+
+    public function testEditorsSeeClustersWithoutThePatternRuleLink(): void
+    {
+        $app = $this->app(null, [], Role::EDITOR);
+        foreach (['/legacy/a', '/legacy/b', '/legacy/c'] as $path) {
+            $this->get($app, $path);
+        }
+        $html = (string) $this->get($this->reboot(Role::EDITOR), '/admin/redirects/404')->getBody();
+        self::assertStringContainsString('<code>/legacy/…</code>', $html);
+        self::assertStringContainsString('ask an admin', $html);
+        self::assertStringNotContainsString('%7Bpath%2A%7D', $html);
+        // Editors may not bulk-create pattern rules.
+        $res = $this->post($this->reboot(Role::EDITOR), '/admin/redirects/404/redirect', ['paths' => ['/x/{y}'], 'to' => '/about'], '/admin/redirects/404');
+        self::assertStringContainsString('created=0&failed=1', $res->getHeaderLine('Location'));
+    }
+
     public function testAdminListFormAndTest(): void
     {
         $app  = $this->app();
