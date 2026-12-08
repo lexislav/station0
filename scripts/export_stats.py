@@ -14,11 +14,23 @@ Usage:
 """
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 SESSIONS = PROJECT_DIR / "sessions"
+
+
+def _repo_name():
+    """Name of the main checkout's folder (station0 / get-station0), also from a worktree."""
+    r = subprocess.run(["git", "-C", str(PROJECT_DIR), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                       capture_output=True, text=True)
+    common = r.stdout.strip()
+    return Path(common).parent.name if r.returncode == 0 and common.endswith("/.git") else PROJECT_DIR.name
+
+
+REPO = _repo_name()
 
 HEADING = re.compile(r"^# (\d{4}-\d{2}-\d{2}) · (.+)$")
 DUR = re.compile(r"(?:(\d+) h )?(\d+) min")
@@ -47,7 +59,7 @@ def durations(text):
 
 
 def parse_file(path):
-    row = {"file": path.name, "date": "", "topic": "", "start": "", "source": "claude", "session_id": None,
+    row = {"repo": REPO, "file": path.name, "date": "", "topic": "", "start": "", "source": "claude", "session_id": None,
            "active_min": 0, "wall_min": 0, "files": 0, "added": 0, "removed": 0, "commits": 0,
            "prompts": 0, "model_calls": 0, "tool_calls": 0,
            "output_tokens": 0, "input_tokens": 0, "cached_tokens": 0, "cost_usd": 0.0}
@@ -124,7 +136,7 @@ def main():
     meta = [
         {"label": "export_stats.py", "value": Path(__file__).read_text(encoding="utf-8"),
          "type": "code", "lang": "python"},
-        {"label": "Input", "value": "sessions/*.md (station0 repository)"},
+        {"label": "Input", "value": f"sessions/*.md ({REPO} repository)"},
     ]
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"rows": rows, "meta": meta}, ensure_ascii=False, indent=1), encoding="utf-8")

@@ -26,9 +26,14 @@ folder is `export-ignore`d, so it never ships in the Composer package.
 - Entries up to 2026-12-08 were backfilled from transcripts and git (question-only
   sessions included); most of their
   "What" lines are the commit subjects.
+- **Library and skeleton:** `../get-station0` keeps the same log (same scripts).
+  A session started in one repo that changes the other gets an entry in both; each
+  entry's Scope counts only its own repo, and the dashboard counts the session's
+  time, prompts and cost once.
 - Overview: `python3 scripts/export_stats.py --table`, or the dashboard (artifact
   "Station0 – development stats",
-  https://claude.ai/artifact/YS8fdWgs6t4pyssbRVUKWT).
+  https://claude.ai/artifact/YS8fdWgs6t4pyssbRVUKWT), which shows both repos
+  (dataset `sessions` = this repo, `skeleton` = get-station0).
 
 ## Entry format
 
@@ -50,4 +55,6 @@ folder is `export-ignore`d, so it never ships in the Composer package.
 
 `.claude/settings.json` runs `scripts/hooks/require_session_log.py` as a Stop hook:
 a session that changed project files cannot finish until it has written its own
-entry after its last change (a second attempt is let through).
+entry after its last change (a second attempt is let through). It also runs the
+related repo's copy of the hook, so a session that changed the skeleton must log
+there too.
