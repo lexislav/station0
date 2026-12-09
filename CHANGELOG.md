@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-09
+
+### Added
+- Required fields: `required: true` on any input field of a page-field
+  manifest, block `schema.yaml` or `_collection.yaml`, and on list `item:`
+  sub-fields; `min: N` on a `list` (rows; `required` on a list = `min: 1`).
+  See `docs/required-fields.md`.
+  - Checked only when the page / collection item is saved as **Published**
+    (scheduled too). Drafts and archived entries save incomplete.
+  - A save that misses something is answered 422 with the editor's input
+    kept and a list of the gaps (block, row, sub-field); nothing is written.
+  - A required `boolean` must be checked.
+  - Translation tabs check what they edit; `translate: false` fields are
+    checked in the default language.
+  - Admin: a `*` marker on required fields; while the status is
+    *Published* the inputs carry HTML `required`, so the browser opens the
+    field's tab or collapsed block. Gallery images, file fields and row
+    counts are checked by the server only.
+  - `Station0\Support\RequiredFields`.
+
 ## [0.18.3] - 2026-12-09
 
 ### Added
@@ -1156,6 +1176,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.19.0]: https://github.com/lexislav/station0/compare/v0.18.3...v0.19.0
 [0.18.3]: https://github.com/lexislav/station0/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/lexislav/station0/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/lexislav/station0/compare/v0.18.0...v0.18.1

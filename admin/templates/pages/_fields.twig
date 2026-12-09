@@ -6,20 +6,29 @@
   Each field sits in a `.fcell` of the 12-column `.block-fields` grid; its
   `width` (1/2, 1/3, 2/3, 1/4, 3/4) becomes a `w-1-2` … class (none = full).
   `type: info` shows Markdown `text` (and an optional `label`) — no input.
+  `required: true` (Station0\Support\RequiredFields) adds a marker and
+  `data-required`; edit.twig turns that into `required` while the status is
+  Published. Lists: marker for `required` / `min`, rows checked server-side.
 
   Params: fields — normalized field defs ({name, type, label, …, item_fields})
           values — current values keyed by field name (missing ⇒ field default)
+          ignoreRequired — plugin field sections: no `required` markers (their
+                       own rules; the server checks only template / block fields)
           lockShared — translation tab: `translate: false` fields come from the
                        default language (Station0\Support\BlockMerge) and are
                        shown read-only; lists with shared subfields keep the
                        default's items (no add / remove)
 #}
 {% set _lock = lockShared ?? false %}
+{% set _noReq = ignoreRequired ?? false %}
 {% for field in fields %}
     {% set _value = values[field.name] is defined ? values[field.name] : (field.default ?? '') %}
     {% set _shared = _lock and field.translate is defined and field.translate is same as(false) %}
     {% set _sharedSub = _lock and not _shared and field.type == 'list'
         and (field.item_fields|default([]))|filter(sf => sf.translate is defined and sf.translate is same as(false))|length > 0 %}
+    {% set _req = not _noReq and not _shared and field.required is defined and field.required is same as(true) %}
+    {% set _reqList = not _noReq and not _shared and field.type == 'list' and (_req or (field.min is defined and field.min > 0)) %}
+    {% set _mark = (_req or _reqList) ? ' <abbr class="req-mark" title="' ~ t.field_required_hint|e('html_attr') ~ '">*</abbr>' : '' %}
     {% set _w = field.width is defined and field.width is not iterable ? (field.width ~ '')|trim|replace({'/': '-'}) : '' %}
     <div class="fcell{{ _w in ['1-2', '1-3', '2-3', '1-4', '3-4'] ? ' w-' ~ _w : '' }}">
     {% if _shared %}<div class="field-shared" inert title="{{ t.lang_shared_field }}">{% endif %}
@@ -32,18 +41,18 @@
 
     {% elseif field.type == 'text' %}
         <div class="field">
-            <label>{{ field.label }}</label>
+            <label>{{ field.label }}{{ _mark|raw }}</label>
             <input type="text" data-field="{{ field.name }}"
-                   value="{{ _value }}">
+                   value="{{ _value }}"{% if _req %} data-required{% endif %}>
         </div>
 
     {% elseif field.type == 'image' %}
         <div class="field">
-            <label>{{ field.label }}</label>
+            <label>{{ field.label }}{{ _mark|raw }}</label>
             <div class="input-with-btn">
                 <input type="text" data-field="{{ field.name }}"
                        value="{{ _value ?? '' }}"
-                       placeholder="filename.jpg">
+                       placeholder="filename.jpg"{% if _req %} data-required{% endif %}>
                 <button type="button" class="btn btn-sm upload-trigger">{{ t.block_upload }}</button>
                 <input type="file" class="upload-file-input" hidden accept="image/*,.svg">
             </div>
@@ -51,7 +60,7 @@
 
     {% elseif field.type == 'file' %}
         <div class="field">
-            <label>{{ field.label }}</label>
+            <label>{{ field.label }}{{ _mark|raw }}</label>
             <div class="file-upload-widget" data-field="{{ field.name }}">
                 <div class="input-with-btn">
                     <input type="text" data-field="{{ field.name }}"
@@ -76,15 +85,15 @@
 
     {% elseif field.type == 'textarea' %}
         <div class="field">
-            <label>{{ field.label }}</label>
-            <textarea data-field="{{ field.name }}"
+            <label>{{ field.label }}{{ _mark|raw }}</label>
+            <textarea data-field="{{ field.name }}"{% if _req %} data-required{% endif %}
                       rows="4">{{ _value ?? '' }}</textarea>
         </div>
 
     {% elseif field.type == 'select' %}
         <div class="field">
-            <label>{{ field.label }}</label>
-            <select data-field="{{ field.name }}">
+            <label>{{ field.label }}{{ _mark|raw }}</label>
+            <select data-field="{{ field.name }}"{% if _req %} data-required{% endif %}>
                 {% include '@admin/_select_options.twig' with {
                     field: field,
                     current: _value ?? ''
@@ -96,15 +105,15 @@
         <div class="field checkbox">
             <label>
                 <input type="checkbox" data-field="{{ field.name }}"
-                    {% if _value %}checked{% endif %}>
-                {{ field.label }}
+                    {% if _value %}checked{% endif %}{% if _req %} data-required{% endif %}>
+                {{ field.label }}{{ _mark|raw }}
             </label>
         </div>
 
     {% elseif field.type == 'number' %}
         <div class="field">
-            <label>{{ field.label }}</label>
-            <input type="number" step="{{ field.step ?? 'any' }}" data-field="{{ field.name }}" value="{{ (_value ?? '')|replace({',': '.'}) }}"
+            <label>{{ field.label }}{{ _mark|raw }}</label>
+            <input type="number" step="{{ field.step ?? 'any' }}" data-field="{{ field.name }}"{% if _req %} data-required{% endif %} value="{{ (_value ?? '')|replace({',': '.'}) }}"
                    {% if field.min is defined %}min="{{ field.min }}"{% endif %}
                    {% if field.max is defined %}max="{{ field.max }}"{% endif %}
                    style="width:140px;">
@@ -112,10 +121,10 @@
 
     {% elseif field.type == 'color' %}
         <div class="field">
-            <label>{{ field.label }}</label>
+            <label>{{ field.label }}{{ _mark|raw }}</label>
             <div class="color-field">
                 <input type="color" class="color-picker" value="{{ _value ?: '#ffffff' }}">
-                <input type="text" class="color-value" data-field="{{ field.name }}" value="{{ _value ?? '' }}"
+                <input type="text" class="color-value" data-field="{{ field.name }}"{% if _req %} data-required{% endif %} value="{{ _value ?? '' }}"
                        placeholder="#rrggbb" style="width:120px; font-family:monospace;">
             </div>
         </div>
@@ -124,7 +133,7 @@
         {% set hasImage = (field.item_fields|default([]))|filter(sf => sf.type == 'image')|length > 0 %}
         {% set hasFile  = (field.item_fields|default([]))|filter(sf => sf.type == 'file')|length > 0 %}
         <div class="field">
-            <label>{{ field.label }}</label>
+            <label>{{ field.label }}{{ _mark|raw }}</label>
             <div class="list-field{% if hasImage %} list-field--images{% elseif hasFile %} list-field--files{% endif %}{% if _sharedSub %} list-field--shared{% endif %}"
                  data-field="{{ field.name }}"
                  data-item-fields="{{ field.item_fields|json_encode|e('html_attr') }}">
@@ -132,6 +141,8 @@
                     <div class="list-item">
                         {% for subfield in field.item_fields %}
                             {% set _subShared = _sharedSub and subfield.translate is defined and subfield.translate is same as(false) %}
+                            {% set _subReq = not _noReq and not _subShared and subfield.required is defined and subfield.required is same as(true) %}
+                            {% set _subMark = _subReq ? ' <abbr class="req-mark" title="' ~ t.field_required_hint|e('html_attr') ~ '">*</abbr>' : '' %}
                             {% set _sw = subfield.width is defined and subfield.width is not iterable ? (subfield.width ~ '')|trim|replace({'/': '-'}) : '' %}
                             <div class="field{% if subfield.type == 'image' %} field--img{% endif %}{% if _sw in ['1-2', '1-3', '2-3', '1-4', '3-4'] %} w-{{ _sw }}{% endif %}{% if _subShared %} field-shared{% endif %}"
                                  {% if _subShared %}inert title="{{ t.lang_shared_field }}"{% endif %}>
@@ -142,8 +153,8 @@
                                         ? '/media/' ~ (page.urlPath == '/' ? '~' : page.urlPath|trim('/'))
                                         : '' %}
                                     {% set _thumbSrc = _fname ? (_isUrl ? _fname : _mediaBase ~ '/' ~ _fname) : '' %}
-                                    <div class="img-thumb-upload">
-                                        <input type="hidden" data-subfield="{{ subfield.name }}" value="{{ _fname }}">
+                                    <div class="img-thumb-upload"{% if _subReq %} title="{{ subfield.label }} — {{ t.field_required_hint }}"{% endif %}>
+                                        <input type="hidden" data-subfield="{{ subfield.name }}" value="{{ _fname }}"{% if _subReq %} data-required{% endif %}>
                                         <label class="img-thumb-wrap" title="{{ t.block_upload_image_ph|replace({'\n': ' '}) }}">
                                             {% if _fname %}
                                                 <img src="{{ _thumbSrc|thumb(160, 160, 'cover') }}" alt="{{ _fname }}" loading="lazy">
@@ -155,7 +166,7 @@
                                     </div>
                                 {% elseif subfield.type == 'file' %}
                                     {% set _fname = attribute(item, subfield.name)|default('') %}
-                                    <label>{{ subfield.label }}</label>
+                                    <label>{{ subfield.label }}{{ _subMark|raw }}</label>
                                     <div class="file-upload-widget">
                                         <div class="input-with-btn">
                                             <input type="text" data-subfield="{{ subfield.name }}"
@@ -172,16 +183,16 @@
                                         </p>
                                     </div>
                                 {% elseif subfield.type == 'select' %}
-                                    <label>{{ subfield.label }}</label>
-                                    <select data-subfield="{{ subfield.name }}">
+                                    <label>{{ subfield.label }}{{ _subMark|raw }}</label>
+                                    <select data-subfield="{{ subfield.name }}"{% if _subReq %} data-required{% endif %}>
                                         {% include '@admin/_select_options.twig' with {
                                             field: subfield,
                                             current: attribute(item, subfield.name) ?? ''
                                         } %}
                                     </select>
                                 {% else %}
-                                    <label>{{ subfield.label }}</label>
-                                    <input type="text" data-subfield="{{ subfield.name }}"
+                                    <label>{{ subfield.label }}{{ _subMark|raw }}</label>
+                                    <input type="text" data-subfield="{{ subfield.name }}"{% if _subReq %} data-required{% endif %}
                                            value="{{ attribute(item, subfield.name)|default('') }}">
                                 {% endif %}
                             </div>

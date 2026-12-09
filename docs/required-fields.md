@@ -1,0 +1,78 @@
+# Required fields
+
+*(≥ 0.19)* Any input field — in a template manifest (`<template>.blocks.yaml`
+`fields:`), a block `schema.yaml` or a collection `_collection.yaml` — can be
+made mandatory:
+
+```yaml
+# site/templates/article.blocks.yaml
+fields:
+  summary:  { type: textarea, label: Summary, required: true }
+  category: { type: select, label: Category, options_from: collection:categories, required: true }
+  rights:   { type: boolean, label: Photo rights cleared, required: true }
+  sources:
+    type: list
+    label: Sources
+    min: 1                    # at least one row (required: true on a list = min: 1)
+    item:
+      title: { type: text, label: Title, required: true }   # checked in every row
+```
+
+```yaml
+# site/templates/blocks/gallery/schema.yaml
+fields:
+  images:
+    type: list
+    required: true
+    item:
+      src: { type: image, label: Image }
+      alt: { type: text, label: Alt text, required: true }
+```
+
+## Rules
+
+- **Only when publishing.** A page or collection item saved with the status
+  *Published* (also scheduled — a future *Publish at*) must have every
+  required value. *Draft* and *Archived* save incomplete: editors can keep
+  work in progress. A published page that later loses a value can only be
+  saved again once it is filled in, or as a draft.
+- **Empty** = nothing but whitespace, no selection (the `—` choice of a
+  select), no number (`0` counts as a value), no file / image. A required
+  **`boolean` must be checked** (“I confirm …”).
+- **Lists:** `required: true` = at least one row, `min: N` = at least N rows;
+  `required` on an `item:` sub-field is checked in every row (e.g. `alt` of
+  each gallery image).
+- **Blocks** are checked one by one, in the order of the page; the message
+  names the block (*Block 3 (Gallery) › Images › item 2 › Alt text*). The
+  built-in `text` block has no schema and is never checked.
+- **Translations:** a translation tab checks the fields it edits. Fields
+  with `translate: false` (page, block and collection fields, also list
+  sub-fields) are checked on the default language only. Each language is
+  checked against its own status.
+- `type: info` is never required. Plugin field sections (e.g. SEO) and site
+  task params keep their own rules (task params already have `required`).
+- Templates still get whatever is stored — content written by hand, by a
+  task or before the field became required is not checked until its next
+  save in the admin.
+
+## Admin
+
+- Required fields carry a red `*` (tooltip *Required to publish*).
+- While the status select says *Published*, the inputs get the HTML
+  `required` attribute, so the browser stops the save, opens the field's tab
+  or collapsed block and points at the field. Switching to *Draft* lifts it.
+- The server checks again (also gallery images, file fields and list row
+  counts, which the browser cannot): a save that misses something is
+  answered **422** with the form as the editor filled it and a list of what
+  is missing; nothing is written.
+
+## Code
+
+`Station0\Support\RequiredFields` — `applies($status)`, `missing($fields,
+$values, $skipShared)`, `missingInBlocks($blocks, $schemaOf, $skipShared)`,
+`minItems()`. Called by `PageController` (store, update, translation) and
+`CollectionController` (store, update, translation); the form shows
+`requiredMissing` through `@admin/_required_missing.twig`. Markers and
+`data-required` come from `pages/_fields.twig` / `collections/_fields.twig`,
+the toggle from `_required_fields.js.twig`. Tests:
+`tests/Support/RequiredFieldsTest.php`, `tests/Admin/RequiredFieldsAppTest.php`.

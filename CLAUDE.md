@@ -263,6 +263,7 @@ Route middleware:
 | `ContentVersion` | `src/Support/ContentVersion.php` | Optimistic locking of the page / collection-item edit forms: `base_version` (16-hex sha1 of the content file, `none` = no file) checked on update ⇒ 409 + "overwrite anyway" (`force_overwrite=1`) |
 | `FrontMatter` | `src/Support/FrontMatter.php` | Front-matter codec (pages + collection items); single-line values verbatim, YAML blocks for multi-line / arrays |
 | `FieldSchema` | `src/Support/FieldSchema.php` | `normalize()` dict-form schema fields → list form (`name`, `item` → `item_fields`) |
+| `RequiredFields` | `src/Support/RequiredFields.php` | `required: true` / list `min:` check of page, block and collection fields when publishing |
 | `UserRepository` | `src/Service/UserRepository.php` | Wrapper around Delight\Auth |
 | `FileCache` | `src/Service/FileCache.php` | File-based cache (get/set/flush; `flushedAt()`) |
 | `Session` | `src/Support/Session.php` | Lazily started PHP session (see "Sessions & HTTP caching") |
@@ -340,6 +341,22 @@ fields:
 Supported field types: `text`, `textarea`, `image`, `file`, `number`, `select`, `boolean`, `color`, `list`,
 and the display-only `info` (Markdown `text`, never stored). Any field may set
 `width: 1/2 | 1/3 | 2/3 | 1/4 | 3/4` (admin form grid).
+`required: true` (any input type; also list `item:` sub-fields) and `min: N`
+on a `list` (rows; `required` on a list = `min: 1`) — `Support\RequiredFields`
+(reference `docs/required-fields.md`): checked only when the page / item is
+saved as published (`applies()`; drafts / archived save incomplete), by
+`PageController` store / update / `updateTranslation()` (page fields +
+blocks of `parseBlocks()`, builder only; translation skips `translate: false`)
+and `CollectionController` store / update / translation → 422 with the input
+kept, `requiredMissing` → `@admin/_required_missing.twig` (block, row,
+sub-field, `min`). A required `boolean` must be checked; `info` never counts;
+plugin field sections (`ignoreRequired`) and task params keep their own rules.
+Forms: `_fields.twig` / `collections/_fields.twig` add `.req-mark` +
+`data-required`; `_required_fields.js.twig` sets `required` while
+`#visibility-status` = published (not hidden / read-only inputs) and opens a
+collapsed block on `invalid`; JS-built list rows (`reqAttr()` in `edit.twig`)
+too. Tests: `tests/Support/RequiredFieldsTest.php`,
+`tests/Admin/RequiredFieldsAppTest.php`.
 Rich text in a block = a `textarea` rendered with `{{ block.body|markdown }}`
 (alias `markdown_to_html`): `PageRenderer::markdown()`, the text-block path —
 page-local images resolved against `page_path` (passed by

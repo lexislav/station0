@@ -20,6 +20,7 @@ use Station0\Support\Events;
 use Station0\Support\ContentVersion;
 use Station0\Service\TemplateBlocks;
 use Station0\Support\FieldSchema;
+use Station0\Support\RequiredFields;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
 
@@ -183,8 +184,9 @@ final class CollectionController
         $item->slug = $slug;
 
         $errorKey = $this->applyVisibility($item, $data) ?? $titleError;
-        if ($errorKey !== null) {
-            return $this->invalidForm($request, $response, $item, true, $errorKey);
+        $missing  = $this->requiredMissing($item, false);
+        if ($errorKey !== null || $missing !== []) {
+            return $this->invalidForm($request, $response, $item, true, $errorKey, missing: $missing);
         }
 
         $filePath = rtrim($this->collections->itemDir($name, $slug), '/') . '/item.txt';
@@ -314,8 +316,9 @@ final class CollectionController
             return $this->invalidForm($request, $response, $item, false, null, null, (string) $data['base_version']);
         }
         $errorKey = $this->applyVisibility($item, $data) ?? $this->resolveTitle($item);
-        if ($errorKey !== null) {
-            return $this->invalidForm($request, $response, $item, false, $errorKey, null, self::postedBase($data));
+        $missing  = $this->requiredMissing($item, false);
+        if ($errorKey !== null || $missing !== []) {
+            return $this->invalidForm($request, $response, $item, false, $errorKey, null, self::postedBase($data), $missing);
         }
 
         // Handle optional slug rename.
@@ -367,8 +370,9 @@ final class CollectionController
             return $this->invalidForm($request, $response, $item, false, null, $lang, (string) $data['base_version']);
         }
         $errorKey = $this->applyVisibility($item, $data) ?? $this->resolveTitle($item);
-        if ($errorKey !== null) {
-            return $this->invalidForm($request, $response, $item, false, $errorKey, $lang, self::postedBase($data));
+        $missing  = $this->requiredMissing($item, true);
+        if ($errorKey !== null || $missing !== []) {
+            return $this->invalidForm($request, $response, $item, false, $errorKey, $lang, self::postedBase($data), $missing);
         }
 
         $repo->saveTranslation($item);
@@ -562,14 +566,35 @@ final class CollectionController
     }
 
     /**
-     * Re-render the item form with the posted values and an error (422) —
-     * or, with no $errorKey, the edit-conflict notice (409, ContentVersion).
+     * Required schema fields the item leaves empty — only when it is saved as
+     * published ({@see RequiredFields::applies()}). A translation skips the
+     * `translate: false` fields (checked on the default language).
+     *
+     * @return list<array<string, mixed>>
      */
-    private function invalidForm(Request $request, Response $response, CollectionItem $item, bool $isNew, ?string $errorKey, ?string $lang = null, ?string $base = null): Response
+    private function requiredMissing(CollectionItem $item, bool $translation): array
     {
-        $name   = $item->collection;
-        $schema = $this->collections->schema($name);
-        return $this->twig->render($response->withStatus($errorKey === null ? 409 : 422), '@admin/collections/form.twig', [
+        if (!RequiredFields::applies($item->status)) {
+            return [];
+        }
+        $schema = $this->collections->schema($item->collection);
+        $fields = FieldSchema::normalize(is_array($schema['fields'] ?? null) ? $schema['fields'] : []);
+        return RequiredFields::missing($fields, $item->extra, $translation);
+    }
+
+    /**
+     * Re-render the item form with the posted values and an error (422) —
+     * or, with no $errorKey and no $missing, the edit-conflict notice
+     * (409, ContentVersion).
+     *
+     * @param list<array<string, mixed>> $missing  Required fields left empty (RequiredFields).
+     */
+    private function invalidForm(Request $request, Response $response, CollectionItem $item, bool $isNew, ?string $errorKey, ?string $lang = null, ?string $base = null, array $missing = []): Response
+    {
+        $name     = $item->collection;
+        $schema   = $this->collections->schema($name);
+        $conflict = $errorKey === null && $missing === [];
+        return $this->twig->render($response->withStatus($conflict ? 409 : 422), '@admin/collections/form.twig', [
             ...$this->navContext($name),
             'collectionName'  => $name,
             'collectionLabel' => $schema['label'] ?? $this->labelFromName($name),
@@ -581,7 +606,8 @@ final class CollectionController
             ...$this->titleContext($name, $item, $lang),
             ...($isNew ? [] : $this->languageData($name, $lang)),
             'errorKey'        => $errorKey,
-            'conflict'        => $errorKey === null,
+            'requiredMissing' => $missing,
+            'conflict'        => $conflict,
             'csrf'            => $this->csrfFields($request),
             ...($isNew ? [] : $this->versionContext($item, $lang, $base !== '' ? $base : null)),
             'usedBy'          => $isNew ? [] : $this->usedByRows($name, $item->slug, $lang),
