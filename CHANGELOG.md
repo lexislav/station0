@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-09
+
 ### Changed
 - The admin's stream records view is rendered on the server, one page at a
   time (25 records; 50 / 100 on request), from the content index — no
@@ -1270,6 +1272,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.20.0]: https://github.com/lexislav/station0/compare/v0.19.4...v0.20.0
 [0.19.4]: https://github.com/lexislav/station0/compare/v0.19.3...v0.19.4
 [0.19.3]: https://github.com/lexislav/station0/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/lexislav/station0/compare/v0.19.1...v0.19.2
