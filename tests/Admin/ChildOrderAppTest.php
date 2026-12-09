@@ -80,18 +80,23 @@ final class ChildOrderAppTest extends TestCase
         $html = (string) $this->get($app, '/admin/pages?view=streams&stream=%2Fblog')->getBody();
 
         self::assertStringContainsString('class="filter-pills stream-direction"', $html);
-        self::assertMatchesRegularExpression('/<button type="button" class="active" aria-pressed="true" data-dir="defined">Newest first</', $html);
-        self::assertMatchesRegularExpression('/data-dir="reversed">Oldest first</', $html);
+        self::assertMatchesRegularExpression('#<a href="/admin/pages\?view=streams&amp;stream=%2Fblog\#records-blog" data-dir="defined" class="active" aria-current="true">Newest first</a>#', $html);
+        self::assertMatchesRegularExpression('#<a href="/admin/pages\?view=streams&amp;stream=%2Fblog&amp;dir=reversed\#records-blog" data-dir="reversed">Oldest first</a>#', $html);
         self::assertStringNotContainsString('/pages/child-order', $html, 'nothing is stored');
 
-        // Defined order: newer, post, undated(mtime 0 = oldest). Reversed (date-asc): the
-        // mtime fallback makes `undated` the oldest dated page ⇒ first.
-        preg_match_all('/<li data-slug="([^"]+)"[^>]*data-rank="(\d+)" data-rank-reversed="(\d+)"/', $html, $m, PREG_SET_ORDER);
-        $ranks = [];
-        foreach ($m as [, $slug, $rank, $rev]) {
-            $ranks[$slug] = [(int) $rank, (int) $rev];
-        }
-        self::assertSame(['newer' => [0, 2], 'post' => [1, 1], 'undated' => [2, 0]], $ranks);
+        // Defined order: newer, post, undated (no date ⇒ last). The other
+        // direction is rendered by the server (date-asc): the mtime fallback
+        // makes `undated` the oldest dated page ⇒ first.
+        $slugs = function (string $html): array {
+            $list = substr($html, (int) strpos($html, 'class="stream-records-list'));
+            preg_match_all('/<li data-slug="([^"]+)"/', $list, $m);
+            return $m[1];
+        };
+        self::assertSame(['newer', 'post', 'undated'], $slugs($html));
+        $rev = (string) $this->get($app, '/admin/pages?view=streams&stream=%2Fblog&dir=reversed')->getBody();
+        self::assertSame(['undated', 'post', 'newer'], $slugs($rev));
+        self::assertMatchesRegularExpression('#data-dir="reversed" class="active" aria-current="true">Oldest first</a>#', $rev);
+        self::assertStringContainsString('data-order="date-asc"', $rev);
     }
 
     public function testCustomStreamHasNoDirectionToggle(): void
@@ -140,12 +145,12 @@ final class ChildOrderAppTest extends TestCase
         self::assertStringContainsString('Sort: 10', (string) file_get_contents($this->site->dir . '/site/content/pages/blog/post/page.txt'));
     }
 
-    public function testStreamParamIsAScriptSafeJsonString(): void
+    public function testStreamParamIsNeverPrintedRaw(): void
     {
         $html = (string) $this->get($this->app(), '/admin/pages?view=streams&stream=' . rawurlencode('/blog</script><b>'))->getBody();
-        self::assertStringContainsString('const target = "\\/blog\\u003C\\/script\\u003E\\u003Cb\\u003E";', $html);
-        $html = (string) $this->get($this->app(), '/admin/pages?view=streams&stream=%2Fblog')->getBody();
-        self::assertStringContainsString('const target = "\\/blog";', $html);
+        self::assertStringNotContainsString('</script><b>', $html);
+        // An unknown stream falls back to the first one.
+        self::assertStringContainsString('data-parent="/blog"', $html);
     }
 
     public function testTreeListsCarryTheirOrder(): void

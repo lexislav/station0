@@ -20,6 +20,7 @@ use Station0\Service\MediaService;
 use Station0\Service\PageFields;
 use Station0\Service\PageRenderer;
 use Station0\Service\RequiredCheck;
+use Station0\Service\StreamRecords;
 use Station0\Service\TemplateBlocks;
 use Station0\Support\Events;
 use Station0\Support\BlockMerge;
@@ -57,6 +58,7 @@ final class PageController
          * @var (\Closure(string, string, string): list<array<string, mixed>>)|null
          */
         private readonly ?\Closure $usedBy = null,
+        private ?StreamRecords $streamRecords = null,
     ) {}
 
     private ?RequiredCheck $requiredCheck = null;
@@ -94,48 +96,73 @@ final class PageController
 
     public function index(Request $request, Response $response): Response
     {
-        $pages = $this->content->all();
-        $tree  = $this->buildTree($pages);
+        $tree = $this->buildTree();
 
         $params      = $request->getQueryParams();
-        $view        = $params['view'] ?? 'structure';
-        $streamParam = $params['stream'] ?? null;
+        $view        = in_array($params['view'] ?? null, ['structure', 'streams'], true) ? $params['view'] : 'structure';
+        $streamParam = is_string($params['stream'] ?? null) ? $params['stream'] : null;
 
         // Flat list of stream nodes (pages with AllowedChildTemplates) in tree
-        // order, used by the Streams tab in the list view. Grouped streams
-        // belong to their group's tab — except the one a link asked for.
+        // order, for the Streams tab. Grouped streams belong to their group's
+        // tab — except the one a link asked for.
         $streams = [];
-        $this->collectStreamNodes($tree, $streams);
-        $streams = array_map($this->withReversedOrder(...), array_values(array_filter(
-            $streams,
-            fn (array $node) => $node['page']->urlPath === $streamParam
-                || $this->groups?->groupOfPage($node['page']->urlPath) === null,
-        )));
+        $activeStream = null;
+        if ($view === 'streams') {
+            $this->collectStreamNodes($tree, $streams);
+            $streams = array_values(array_filter(
+                $streams,
+                fn (array $node) => $node['page']->urlPath === $streamParam
+                    || $this->groups?->groupOfPage($node['page']->urlPath) === null,
+            ));
+            // Only the selected stream (else the first) is rendered — one page of records.
+            $activeStream = $streams === [] ? null : ($this->indexOfStream($streams, $streamParam) ?? 0);
+            if ($activeStream !== null) {
+                $node = $streams[$activeStream];
+                $streams[$activeStream] = $this->withRecords(
+                    $node,
+                    $params,
+                    $this->adminPath . '/pages',
+                    ['view' => 'streams', 'stream' => $node['page']->urlPath],
+                );
+            }
+        }
 
         $activeNav = $view === 'streams' ? 'streams' : 'pages';
-        if ($view === 'streams' && is_string($streamParam)
+        if ($view === 'streams' && $streamParam !== null
             && ($group = $this->groups?->groupOfPage($streamParam)) !== null) {
             $activeNav = 'group-' . $group['id'];
         }
 
         return $this->twig->render($response, '@admin/pages/list.twig', [
-            'pages'         => $pages,
-            'tree'          => $tree,
+            'tree'          => $view === 'structure' ? $tree : [],
             'streams'       => $streams,
+            'activeStreamIdx' => $activeStream,
             'pageGroups'    => $this->pageGroupBadges(),
             'csrf'          => $this->csrfFields($request),
-            'currentView'   => in_array($view, ['structure', 'streams']) ? $view : 'structure',
+            'currentView'   => $view,
             'activeStream'  => $streamParam,
             'activeNav'     => $activeNav,
             'rootOrder'     => $this->content->childOrderOf('/'),
         ]);
     }
 
+    /** @param list<array> $streams */
+    private function indexOfStream(array $streams, ?string $urlPath): ?int
+    {
+        foreach ($streams as $i => $node) {
+            if ($node['page']->urlPath === $urlPath) {
+                return $i;
+            }
+        }
+        return null;
+    }
+
     // ─── Group tab ───
 
     /**
      * A menu group: the subtrees of its pages (drag & drop works as in the
-     * Structure tree), its streams' records, then its collections.
+     * Structure tree), its streams' records (one page each; `?stream=` picks
+     * the stream the paging / filter parameters apply to), then its collections.
      */
     public function group(Request $request, Response $response, array $args): Response
     {
@@ -148,14 +175,25 @@ final class PageController
             return $response->withStatus(403);
         }
 
-        // Stream roots get the full records panel, other roots their subtree.
+        $params = $request->getQueryParams();
+        $target = is_string($params['stream'] ?? null) ? $params['stream'] : null;
+
+        // Stream roots get the records panel, other roots their subtree.
         $roots   = [];
         $streams = [];
-        $tree    = $this->buildTree($this->content->all());
+        $tree    = $this->buildTree();
         foreach ($group['pages'] as $member) {
-            $node = $this->findNode($tree, $member['path']);
+            // A member inside a stream is not in the tree (streams are not expanded).
+            $node = $this->findNode($tree, $member['path'])
+                ?? (($page = $this->content->find($member['path'])) !== null ? $this->treeNode($page) : null);
             if ($node !== null && $node['isStream']) {
-                $streams[] = $this->withReversedOrder($node);
+                $path      = $node['page']->urlPath;
+                $streams[] = $this->withRecords(
+                    $node,
+                    $path === $target ? $params : [],
+                    $this->adminPath . '/groups/' . $group['id'],
+                    ['stream' => $path],
+                );
             } elseif ($node !== null) {
                 $roots[] = $node;
             }
@@ -164,14 +202,77 @@ final class PageController
         return $this->twig->render($response, '@admin/pages/list.twig', [
             'tree'             => $roots,
             'streams'          => $streams,
+            'activeStreamIdx'  => null,
             'pageGroups'       => [],
             'group'            => $group,
             'groupCollections' => $this->groups->memberCollections($group),
             'csrf'             => $this->csrfFields($request),
             'currentView'      => 'group',
-            'activeStream'     => null,
+            'activeStream'     => $target,
             'activeNav'        => 'group-' . $group['id'],
         ]);
+    }
+
+    /**
+     * A stream node plus one page of its records (StreamRecords) and the
+     * links of its records panel: pager, direction, clear, the filter form's
+     * action + fixed fields. $base / $fixed = the view URL the panel lives on.
+     *
+     * @param array<string, mixed>  $params request query parameters for this stream
+     * @param array<string, string> $fixed  parameters every link of the panel keeps
+     */
+    private function withRecords(array $node, array $params, string $base, array $fixed): array
+    {
+        $this->streamRecords ??= new StreamRecords($this->content, $this->templateBlocks, $this->fieldOptions);
+        $rec    = $this->streamRecords->query($node['page'], $params);
+        $p      = $rec['params'];
+        $anchor = '#records-' . (trim(preg_replace('/[^a-z0-9]+/i', '-', $node['page']->urlPath) ?? '', '-') ?: 'root');
+        $url    = function (array $override) use ($base, $fixed, $p, $anchor): string {
+            $qs = http_build_query($fixed, '', '&', PHP_QUERY_RFC3986);
+            $more = StreamRecords::queryString($p, $override);
+            return $base . '?' . $qs . ($more !== '' ? '&' . $more : '') . $anchor;
+        };
+
+        $result = $rec['result'];
+        $pager  = [];
+        foreach (StreamRecords::pagerNumbers($result->page, $result->pageCount) as $n) {
+            $pager[] = $n === null ? null : ['n' => $n, 'url' => $url(['page' => $n]), 'current' => $n === $result->page];
+        }
+        $rows = [];
+        foreach ($result->items as $page) {
+            $rows[] = [
+                'page'  => $page,
+                'mtime' => $page->updated ? null : $this->content->indexedMtime($page),
+            ];
+        }
+        // Positions in the stream's full custom order (for "Move to position").
+        $positions = [];
+        if ($rec['mode'] === PageOrder::CUSTOM) {
+            $wanted = array_flip(array_map(static fn (Page $pg): string => $pg->urlPath, $result->items));
+            foreach ($this->content->records($node['page']->urlPath) as $i => $pg) {
+                if (isset($wanted[$pg->urlPath])) {
+                    $positions[$pg->urlPath] = $i + 1;
+                }
+            }
+        }
+
+        $node['records'] = $rec + [
+            'rows'       => $rows,
+            'positions'  => $positions,
+            'anchor'     => substr($anchor, 1),
+            'formAction' => $base . $anchor,
+            'formFixed'  => $fixed + array_filter(['dir' => $p['dir']]),
+            'pager'      => $pager,
+            'prevUrl'    => $result->hasPrevious() ? $url(['page' => $result->page - 1]) : null,
+            'nextUrl'    => $result->hasNext() ? $url(['page' => $result->page + 1]) : null,
+            'clearUrl'   => $url(['state' => '', 'template' => '', 'q' => '', 'f' => [], 'page' => 1]),
+            'dirUrls'    => [
+                'defined'  => $url(['dir' => '', 'page' => 1]),
+                'reversed' => $url(['dir' => 'reversed', 'page' => 1]),
+            ],
+            'stateUrls'  => array_map(fn (string $s): string => $url(['state' => $s, 'page' => 1]), array_combine(StreamRecords::STATES, StreamRecords::STATES)),
+        ];
+        return $node;
     }
 
     /** @param list<array> $nodes */
@@ -268,6 +369,29 @@ final class PageController
                 $order = [];
             }
 
+            // A paged / filtered records view posts only what it shows:
+            // `scope=window` ⇒ those records swap among their own positions
+            // in the full order; `place` + `position` ⇒ one record moves to
+            // that (1-based) position — across pages.
+            $children = null;
+            if ($order !== [] && ($data['scope'] ?? '') === 'window') {
+                $children = $this->content->records($parentUrl);
+                $order    = $this->windowOrder(array_map(static fn (Page $p): string => $p->slug, $children), array_map('strval', $order));
+            } elseif ($moved === null && isset($data['place'], $data['position'])) {
+                $children = $this->content->records($parentUrl);
+                $slugs    = array_values(array_filter(array_map(static fn (Page $p): string => $p->slug, $children), static fn (string $s): bool => $s !== (string) $data['place']));
+                if (count($slugs) === count($children)) {
+                    return $this->jsonResponse($response, ['ok' => false, 'error' => 'Page not found.'], 404);
+                }
+                array_splice($slugs, max(0, min(count($slugs), (int) $data['position'] - 1)), 0, [(string) $data['place']]);
+                $order = $slugs;
+            }
+
+            // Sort: 10, 20, … — only pages whose value changes are written.
+            $bySlug = [];
+            foreach ($children ?? [] as $child) {
+                $bySlug[$child->slug] = $child;
+            }
             $step = 10;
             foreach ($order as $idx => $slug) {
                 $slug = (string) $slug;
@@ -275,8 +399,8 @@ final class PageController
                     continue;
                 }
                 $childUrl = ($parentUrl === '/' ? '' : rtrim($parentUrl, '/')) . '/' . $slug;
-                $page = $this->content->find($childUrl);
-                if ($page === null) {
+                $page = $bySlug[$slug] ?? $this->content->find($childUrl);
+                if ($page === null || $page->sort === ($idx + 1) * $step) {
                     continue;
                 }
                 $page->sort = ($idx + 1) * $step;
@@ -293,6 +417,27 @@ final class PageController
         }
     }
 
+    /**
+     * The full order of $all after the records of $window (a page of the
+     * records view, as the editor left it) were rearranged: they keep the
+     * positions they held, in their new order. Slugs not in $all are ignored.
+     *
+     * @param list<string> $all    current order of every child
+     * @param list<string> $window the shown records in their new order
+     * @return list<string>
+     */
+    private function windowOrder(array $all, array $window): array
+    {
+        $index  = array_flip($all);
+        $window = array_values(array_unique(array_filter($window, static fn (string $s): bool => isset($index[$s]))));
+        $slots  = array_map(static fn (string $s): int => $index[$s], $window);
+        sort($slots);
+        foreach ($slots as $i => $slot) {
+            $all[$slot] = $window[$i];
+        }
+        return $all;
+    }
+
     private function jsonResponse(Response $response, array $payload, int $status = 200): Response
     {
         $response->getBody()->write(json_encode($payload));
@@ -300,69 +445,63 @@ final class PageController
     }
 
     /**
-     * Build a nested tree from the flat (already hierarchically sorted) list.
-     * Each node: {page, children, isStream, childOrder, draftCount, mtime}
+     * The page tree from the content index, without reading content files.
+     * A stream's records are not part of it: a stream node carries its
+     * record count, drafts (not live) and the first three records only
+     * (`preview`). Each node: {page, children, isStream, childOrder,
+     * childCount, draftCount, preview, mtime}.
      *
-     * @param  Page[] $pages
-     * @return list<array{page: Page, children: array, isStream: bool, childOrder: string, draftCount: int, mtime: ?int}>
+     * @return list<array<string, mixed>>
      */
-    private function buildTree(array $pages): array
+    private function buildTree(): array
     {
-        $byUrl = [];
-        foreach ($pages as $p) {
-            $byUrl[$p->urlPath] = [
-                'page'       => $p,
-                'children'   => [],
-                'isStream'   => !empty($p->allowedChildTemplates),
-                'childOrder' => $p->childOrderMode(),
-                'draftCount' => 0,
-                // "Updated" column fallback for pages without an Updated: value.
-                'mtime'      => $p->updated || !$p->filePath ? null : (@filemtime($p->filePath) ?: null),
-            ];
+        $root = $this->content->find('/');
+        if ($root === null) {
+            return $this->treeNodes('/');
         }
-        $roots = [];
-        foreach ($byUrl as $url => &$node) {
-            if ($url === '/') {
-                $roots[] = &$node;
-                continue;
-            }
-            $parentUrl = rtrim(dirname($url), '/');
-            if ($parentUrl === '') {
-                $parentUrl = '/';
-            }
-            if (isset($byUrl[$parentUrl])) {
-                $byUrl[$parentUrl]['children'][] = &$node;
-            } else {
-                $roots[] = &$node;
-            }
-        }
-        unset($node);
-        // Annotate each node with the draft count among its direct children.
-        foreach ($byUrl as &$node) {
-            $node['draftCount'] = count(array_filter(
-                $node['children'],
-                static fn (array $c): bool => !$c['page']->isLive(),
-            ));
-        }
-        return $roots;
+        $node = $this->treeNode($root);
+        return [$node];
     }
 
-    /**
-     * A stream node plus the other direction of its order, for the admin's
-     * local direction toggle (a view preference — the stream's ChildOrder
-     * stays as defined): `reversedOrder` (mode, null for custom) and
-     * `reversedRank` (child urlPath ⇒ position in that order). Computed with
-     * PageOrder, so undated records and ties land where the site would put them.
-     */
-    private function withReversedOrder(array $node): array
+    /** @return list<array<string, mixed>> */
+    private function treeNodes(string $parentUrl): array
     {
-        $reversed = PageOrder::reversed($node['childOrder'] ?? PageOrder::CUSTOM);
-        $node['reversedOrder'] = $reversed;
-        $node['reversedRank']  = [];
-        if ($reversed !== null) {
-            $pages = array_map(static fn (array $c): Page => $c['page'], $node['children']);
-            foreach ($this->content->orderPages($pages, $reversed) as $i => $p) {
-                $node['reversedRank'][$p->urlPath] = $i;
+        return array_map($this->treeNode(...), $this->content->records($parentUrl));
+    }
+
+    /** @return array<string, mixed> */
+    private function treeNode(Page $page): array
+    {
+        $isStream = !empty($page->allowedChildTemplates);
+        $node = [
+            'page'       => $page,
+            'children'   => [],
+            'isStream'   => $isStream,
+            'childOrder' => $page->childOrderMode(),
+            'childCount' => 0,
+            'draftCount' => 0,
+            'preview'    => [],
+            // "Updated" column fallback for pages without an Updated: value.
+            'mtime'      => $page->updated ? null : $this->content->indexedMtime($page),
+        ];
+        if ($isStream) {
+            $records = $this->content->records($page->urlPath);
+            $node['childCount'] = count($records);
+            foreach ($records as $i => $child) {
+                if (!$child->isLive()) {
+                    $node['draftCount']++;
+                }
+                if ($i < 3) {
+                    $node['preview'][] = ['page' => $child, 'mtime' => $child->updated ? null : $this->content->indexedMtime($child)];
+                }
+            }
+            return $node;
+        }
+        $node['children']   = $page->urlPath === '/' ? $this->treeNodes('/') : $this->treeNodes($page->urlPath);
+        $node['childCount'] = count($node['children']);
+        foreach ($node['children'] as $child) {
+            if (!$child['page']->isLive()) {
+                $node['draftCount']++;
             }
         }
         return $node;
