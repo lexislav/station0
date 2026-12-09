@@ -1340,7 +1340,9 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
 
 Reference: `docs/redirects.md`. Code: `src/Plugin/Redirects/`. Off unless
 `'plugins' => ['redirects' => [...]]` (options `auto`, `log404`, `ignore404`,
-`maxAge`, `logLimit`).
+`maxAge`, `logLimit`). Default `ignore404` = `Plugin::IGNORE404` (`fnmatch`,
+casefold, `*` crosses `/`; a config list replaces it), never stored;
+`Log::patterns()` → the `?ignored=1` view lists them (`#ignore-globs`).
 
 - **Rules:** `site/content/_redirects.yaml` (list of `from`/`to`/`status`/
   `type: regex`/`force`/`caseless`/`query: drop`/`count`/`auto`/`note`).

@@ -52,6 +52,12 @@ final class Log
         ];
     }
 
+    /** @return list<string> the `ignore404` globs (never logged) */
+    public function patterns(): array
+    {
+        return $this->ignore;
+    }
+
     public function ignores(string $path): bool
     {
         foreach ($this->ignore as $glob) {

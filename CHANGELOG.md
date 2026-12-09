@@ -32,6 +32,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ContentRepository::records($parent, $order)` — every direct child in any
   state, from the index.
 
+## [0.19.4] - 2026-12-09
+
+### Added
+- The **Ignored paths** view of the 404 log (redirects plugin) now starts
+  with the `ignore404` patterns in force — the misses that are never logged
+  at all (by default `/wp-*`, `*.php`, `/.env*` …) — marked as the default
+  list or the one from `site/config.php`, with how to change it. Paths
+  ignored by hand follow under their own heading.
+
+### Changed
+- `docs/redirects.md` lists the default `ignore404` patterns with what they
+  skip and how they match (`*` also matches `/`, case ignored, anchored),
+  and how to log WordPress probes again (the option replaces the whole list).
+
 ## [0.19.3] - 2026-12-09
 
 ### Fixed
@@ -1256,6 +1270,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.19.4]: https://github.com/lexislav/station0/compare/v0.19.3...v0.19.4
 [0.19.3]: https://github.com/lexislav/station0/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/lexislav/station0/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/lexislav/station0/compare/v0.19.0...v0.19.1

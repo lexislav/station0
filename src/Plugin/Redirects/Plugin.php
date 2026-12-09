@@ -33,15 +33,17 @@ final class Plugin extends BasePlugin
         return 'redirects';
     }
 
+    /** Default `ignore404`: scanner noise — probes for other software and leaked files. */
+    public const IGNORE404 = ['/wp-*', '*.php', '/.well-known/*', '/favicon.ico', '/apple-touch-icon*',
+        '/.env*', '/.git*', '/.aws*', '/.ds_store', '/cgi-bin/*', '/phpmyadmin*', '/xmlrpc*',
+        '*.asp', '*.aspx', '*.jsp', '*.cgi', '*.sql', '*.bak', '*.old', '*.swp'];
+
     protected function defaults(): array
     {
         return [
             'auto'      => true,                                    // rule on slug change / move
             'log404'    => true,                                    // record misses
-            // Scanner noise: probes for other software and leaked files.
-            'ignore404' => ['/wp-*', '*.php', '/.well-known/*', '/favicon.ico', '/apple-touch-icon*',
-                '/.env*', '/.git*', '/.aws*', '/.ds_store', '/cgi-bin/*', '/phpmyadmin*', '/xmlrpc*',
-                '*.asp', '*.aspx', '*.jsp', '*.cgi', '*.sql', '*.bak', '*.old', '*.swp'],
+            'ignore404' => self::IGNORE404,                         // globs never logged
             'maxAge'    => 3600,                                    // Cache-Control of 301 / 308
             'logLimit'  => 5000,                                    // rows kept in the 404 log
             'logDays'   => 90,                                      // days of daily history (trend, sparklines)

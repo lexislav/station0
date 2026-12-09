@@ -10,6 +10,7 @@ use Slim\App;
 use Station0\Plugin\Plugins;
 use Station0\Plugin\Redirects\ForceMiddleware;
 use Station0\Plugin\Redirects\Log;
+use Station0\Plugin\Redirects\Plugin;
 use Station0\Plugin\Redirects\Redirector;
 use Station0\Plugin\Redirects\Store;
 use Station0\Tests\Plugin\BootsApp;
@@ -240,6 +241,38 @@ final class RedirectsAppTest extends TestCase
 
         $res = $this->post($this->reboot(), '/admin/redirects/404/redirect', ['paths' => ['/legacy/c'], 'to' => ''], '/admin/redirects/404');
         self::assertStringContainsString('created=0&failed=1', $res->getHeaderLine('Location'));
+    }
+
+    public function testIgnoredViewListsTheIgnoreGlobs(): void
+    {
+        $app = $this->app(null);
+        foreach (['/wp-content', '/wp-content/x', '/WP-Admin', '/some-thing', '/foo-bar/baz', '/blog/wp-x'] as $path) {
+            $this->get($app, $path);
+        }
+        $logged = array_column($app->getContainer()->get(Log::class)->entries(), 'path');
+        sort($logged);
+        self::assertSame(['/blog/wp-x', '/foo-bar/baz', '/some-thing'], $logged);
+
+        $log = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
+        self::assertStringNotContainsString('id="ignore-globs"', $log);
+
+        $html = (string) $this->get($this->reboot(), '/admin/redirects/404?ignored=1')->getBody();
+        self::assertStringContainsString('id="ignore-globs"', $html);
+        self::assertStringContainsString('the default list', $html);
+        foreach (Plugin::IGNORE404 as $glob) {
+            self::assertStringContainsString('<code>' . $glob . '</code>', $html);
+        }
+        self::assertStringContainsString('Ignored by hand', $html);
+
+        $this->app(null, ['ignore404' => ['/private/*']]);
+        $custom = (string) $this->get($this->reboot(), '/admin/redirects/404?ignored=1')->getBody();
+        self::assertStringContainsString('the list set in site/config.php', $custom);
+        self::assertStringContainsString('<code>/private/*</code>', $custom);
+        self::assertStringNotContainsString('<code>/wp-*</code>', $custom);
+
+        $this->app(null, ['ignore404' => []]);
+        $none = (string) $this->get($this->reboot(), '/admin/redirects/404?ignored=1')->getBody();
+        self::assertStringContainsString('No patterns: every miss is recorded', $none);
     }
 
     public function testNotFoundLogWithoutHistoryShowsAnEmptyState(): void
