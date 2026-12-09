@@ -83,4 +83,69 @@ final class SharedBlockFieldsAppTest extends TestCase
         $cs = (string) $this->get($this->reboot(Role::ADMIN), '/admin/pages/about/edit')->getBody();
         self::assertStringNotContainsString('list-field--shared"', $cs, 'no locked list (the editor script names the class)');
     }
+
+    /** Text + gallery on /story: two blocks, the gallery has shared image refs. */
+    private function storyApp(string $en): App
+    {
+        $app = $this->app(Role::ADMIN);
+        $this->site->write('site/content/pages/story/page.txt', "Title: Příběh\nStatus: published\n---\n- type: text\n  body: Úvod\n" . self::CS . "\n");
+        $this->site->write('site/content/pages/story/page.en.txt', "Title: Story\n---\n" . $en);
+        $this->site->write('site/content/pages/plain/page.txt', "Title: Prosté\nStatus: published\n---\n- type: text\n  body: Jedna\n");
+        return $this->reboot(Role::ADMIN);
+    }
+
+    public function testTranslationTabLocksTheBlockStructure(): void
+    {
+        $app  = $this->storyApp("- type: text\n  body: Intro\n- type: gallery\n  title: Gallery\n");
+        $html = (string) $this->get($app, '/admin/pages/story/edit?lang=en')->getBody();
+        self::assertStringContainsString('is-structure-locked', $html);
+        self::assertStringContainsString('builder-locked-hint', $html);
+        $list = substr($html, (int) strpos($html, 'id="block-list"'));
+        $list = substr($list, 0, (int) strpos($list, 'id="block-live"'));
+        self::assertSame(2, substr_count($list, 'class="block-item"'));
+        foreach (['class="block-handle"', 'block-up', 'block-down', 'block-remove', 'block-add-toggle', 'id="block-add-menu"'] as $needle) {
+            self::assertStringNotContainsString($needle, $list, $needle);
+        }
+        self::assertStringNotContainsString('lang_block_structure_aligned', $html);
+        self::assertStringNotContainsString('class="notice" role="status"', $html, 'aligned translation: no notice');
+
+        // The default tab and a translation of a page without shared fields stay free.
+        foreach (['/admin/pages/story/edit', '/admin/pages/plain/edit?lang=en'] as $url) {
+            $free = (string) $this->get($this->reboot(Role::ADMIN), $url)->getBody();
+            self::assertStringNotContainsString('is-structure-locked', $free, $url);
+            self::assertStringContainsString('class="block-handle"', $free, $url);
+            self::assertStringContainsString('builder-add-top', $free, $url);
+        }
+    }
+
+    public function testPostedTranslationIsAlignedToTheDefaultStructure(): void
+    {
+        $app = $this->storyApp("- type: text\n  body: Intro\n- type: gallery\n  title: Gallery\n");
+        // Reordered, with an extra block — e.g. a crafted post.
+        $posted = "- type: gallery\n  title: Gallery!\n  images:\n    - { src: x.jpg, alt: A }\n    - { alt: B }\n"
+                . "- type: text\n  body: Intro!\n- type: text\n  body: Extra\n";
+        $res = $this->post($app, '/admin/pages/story/update?lang=en', [
+            'title' => 'Story', 'body' => $posted, 'visibility_status' => 'published',
+        ], '/admin/pages/story/edit?lang=en');
+        self::assertSame(302, $res->getStatusCode());
+
+        $en = (string) file_get_contents($this->site->dir . '/site/content/pages/story/page.en.txt');
+        self::assertStringNotContainsString('Extra', $en);
+        self::assertStringNotContainsString('.jpg', $en, 'shared refs still stripped');
+        self::assertLessThan(strpos($en, 'Gallery!'), strpos($en, 'Intro!'), 'default order: text, gallery');
+        self::assertStringContainsString('Intro!Gallery!:[/media/story/a.jpg|A][/media/story/b.jpg|B]',
+            str_replace(["\n", '<p>', '</p>'], '', (string) $this->get($this->reboot(null), '/en/story')->getBody()));
+    }
+
+    public function testOutOfStepTranslationOpensAligned(): void
+    {
+        $app  = $this->storyApp("- type: gallery\n  title: Gallery\n  images:\n    - { alt: A }\n- type: text\n  body: Intro\n");
+        $html = (string) $this->get($app, '/admin/pages/story/edit?lang=en')->getBody();
+        self::assertStringContainsString('class="notice" role="status"', $html, 're-aligned notice');
+        $list = substr($html, (int) strpos($html, 'id="block-list"'));
+        self::assertMatchesRegularExpression('#data-type="text".*data-type="gallery"#s', $list, 'default order');
+        self::assertStringContainsString('value="a.jpg"', $list, 'shared images merged at the new position');
+        self::assertMatchesRegularExpression('#id="save-btn"[^>]*>#', $html);
+        self::assertDoesNotMatchRegularExpression('#id="save-btn"[^>]*disabled#', $html, 'saving the fix is one click');
+    }
 }

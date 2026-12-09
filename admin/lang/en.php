@@ -367,6 +367,8 @@ return [
     'lang_translation_hint_item'      => 'Slug, sort and shared fields are edited in the default language.',
     'lang_delete_translation_confirm_item' => 'Delete this translation? The item itself stays.',
     'lang_shared_field'               => 'Same in every language — edit it in the default language.',
+    'lang_block_structure'            => 'Block order and count follow the default language — change them on its tab; only the text is translated here.',
+    'lang_block_structure_aligned'    => 'This translation\'s blocks were out of step with the default language and have been re-aligned to it. Check the text and save.',
     'lang_shared_list'                => 'Items and shared values follow the default language; only the text is translated here.',
     'lang_filter'                     => 'Translation filter',
     'lang_filter_all'                 => 'All pages',

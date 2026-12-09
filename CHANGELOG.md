@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-09
+
+### Fixed
+- Translation tabs of the page editor can no longer put blocks out of step
+  with the default language when shared (`translate: false`) block fields
+  exist — those match the default body by position, so a reordered, added
+  or removed block lost its shared values. On such a page the translation's
+  block structure follows the default: no drag handle, ↑ ↓, remove or
+  **Add block** there, plus a hint. The server re-aligns a posted
+  translation body to the default structure (`BlockMerge::align()`, same
+  type in order, else a copy of the default block), and a translation stored
+  out of step opens re-aligned with a notice. Pages without shared block
+  fields are unchanged.
+
 ## [0.19.1] - 2026-12-09
 
 ### Added
@@ -1211,6 +1225,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.19.2]: https://github.com/lexislav/station0/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/lexislav/station0/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/lexislav/station0/compare/v0.18.3...v0.19.0
 [0.18.3]: https://github.com/lexislav/station0/compare/v0.18.2...v0.18.3

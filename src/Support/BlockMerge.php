@@ -111,6 +111,63 @@ final class BlockMerge
         return $out;
     }
 
+    /**
+     * Whether a translation's block structure must follow $default: the
+     * default body is a block list with at least one block whose type has
+     * shared fields. Matching is by index, so then every block counts — an
+     * extra or moved block anywhere shifts the shared ones.
+     *
+     * @param \Closure(string): list<array<string, mixed>> $fieldsOf
+     */
+    public static function locksStructure(string $default, \Closure $fieldsOf): bool
+    {
+        foreach (self::parse($default) ?? [] as $block) {
+            if (self::hasShared($fieldsOf((string) $block['type']))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Translated body with the default body's block structure (only when
+     * {@see locksStructure()}; else $translated unchanged): for each default
+     * block, in order, the first unused translated block of the same type, or
+     * a copy of the default block (default text, like a new translation).
+     * Translated blocks left over are dropped. A markdown translation counts
+     * as one text block; an empty one stays empty (it follows the default).
+     * Returns $translated unchanged when it already has that structure.
+     *
+     * @param \Closure(string): list<array<string, mixed>> $fieldsOf
+     */
+    public static function align(string $default, string $translated, \Closure $fieldsOf): string
+    {
+        if (trim($translated) === '' || !self::locksStructure($default, $fieldsOf)) {
+            return $translated;
+        }
+        $d = (array) self::parse($default);
+        $t = self::parse($translated) ?? [['type' => 'text', 'body' => trim($translated)]];
+
+        $out  = [];
+        $used = [];
+        foreach ($d as $dBlock) {
+            $match = null;
+            foreach ($t as $j => $tBlock) {
+                if (!isset($used[$j]) && ($tBlock['type'] ?? null) === $dBlock['type']) {
+                    $match = $j;
+                    break;
+                }
+            }
+            if ($match === null) {
+                $out[] = $dBlock;
+                continue;
+            }
+            $used[$match] = true;
+            $out[]        = $t[$match];
+        }
+        return $out === $t ? $translated : self::dump($out);
+    }
+
     /** @param list<array<string, mixed>> $fields */
     public static function hasShared(array $fields): bool
     {
