@@ -48,7 +48,8 @@
             }
             const block = el.closest('.block-item.collapsed');
             if (block) block.classList.remove('collapsed');
-            el.scrollIntoView({ block: 'center' });
+            // After the opened tab / block has laid out.
+            requestAnimationFrame(() => el.scrollIntoView({ block: 'center' }));
         }
         // Capture: runs before the form's own submit handlers (serialization).
         form.addEventListener('submit', e => {
