@@ -67,7 +67,7 @@ change `AllowedChildTemplates`.
   can still take pages dragged in from elsewhere (a move), but it can't be
   reordered by hand. The moved page lands in its computed place.
 
-![Stream records newest first (read-only order), light](images/child-order-date.png)
+![Stream records newest first, with the admin direction pills, light](images/child-order-date.png)
 ![ChildOrder: custom — drag handles, dark](images/child-order-custom.png)
 
 ## Templates
