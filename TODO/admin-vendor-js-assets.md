@@ -15,8 +15,8 @@ The admin loads its third-party JS/CSS from CDNs at runtime:
   `toastui-editor-all.min.js` from `uicdn.toast.com/editor/latest/`.
   Unpinned: a new ToastUI release reaches every site without a Station0
   change.
-- **SortableJS** in `pages/list.twig` from `cdn.jsdelivr.net`, pinned to
-  `1.15.2`.
+- **SortableJS** in `pages/list.twig` (tree) and `pages/edit.twig` (blocks,
+  list rows) from `cdn.jsdelivr.net`, pinned to `1.15.2`.
 
 ## Why it matters / why deferred
 - `latest` + our CSS on ToastUI's internal classes
@@ -38,7 +38,8 @@ Options, cheapest first:
    Record versions + licences (MIT) in a `README` there; a small script or
    console command to refresh them.
 3. Either way: an upgrade check list — page editor (Markdown/WYSIWYG switch,
-   image upload hook, toolbar ⋯ overflow, dark theme), tree drag & drop.
+   image upload hook, toolbar ⋯ overflow, dark theme), tree drag & drop,
+   block / list-row drag & drop in the page editor.
 
 ## Done when
 - No `latest` URL in the admin; versions are pinned (and preferably

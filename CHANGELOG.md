@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Page editor, Content tab: the template's fields and the block builder are
+  now two labelled parts. **Page details** (card, hint "Fixed fields of the
+  “…” template") and **Content blocks** (header with the block count, a hint
+  on ordering and its own *Add block* button). An empty builder shows "No
+  blocks yet" with the add button in a dashed box. Fields-only templates
+  (`blocks: false`) are unchanged. The aside card of `section: meta` fields
+  is called *Page details* too; the collection item's is *Details*.
+
+### Added
+- Drag & drop of blocks in the page editor: a ⠿ handle in each block header
+  (SortableJS 1.15.2, the pinned build the page tree uses), a dashed drop
+  slot, ToastUI editors kept while moving. Keyboard: ↑ / ↓ on a focused
+  handle moves the block, the move is announced to screen readers; the ↑ ↓
+  buttons stay and are disabled at the ends. Rows of `list` fields
+  (galleries, features…) get the same handle; shared lists on a
+  translation tab don't.
+
 ## [0.19.0] - 2026-12-09
 
 ### Added

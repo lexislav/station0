@@ -64,6 +64,10 @@ final class SharedBlockFieldsAppTest extends TestCase
         self::assertStringContainsString('list-field--shared', $html);
         self::assertMatchesRegularExpression('#class="field field--img field-shared"\s+inert#', $html);
         self::assertStringContainsString('value="b.jpg"', $html, 'merged list shown');
+        $shared = substr($html, strpos($html, 'list-field--shared"'));
+        $shared = substr($shared, 0, (int) strpos($shared, 'gallery-uploader'));
+        self::assertStringContainsString('value="b.jpg"', $shared);
+        self::assertStringNotContainsString('class="list-item-handle"', $shared, 'a shared list keeps the default order: no drag handles');
 
         $posted = "- type: gallery\n  title: Gallery!\n  images:\n    - { src: a.jpg, alt: A }\n    - { src: b.jpg, alt: B }\n";
         $res = $this->post($app, '/admin/pages/about/update?lang=en', [
@@ -77,6 +81,6 @@ final class SharedBlockFieldsAppTest extends TestCase
 
         // The default-language form is not locked.
         $cs = (string) $this->get($this->reboot(Role::ADMIN), '/admin/pages/about/edit')->getBody();
-        self::assertStringNotContainsString('list-field--shared', $cs);
+        self::assertStringNotContainsString('list-field--shared"', $cs, 'no locked list (the editor script names the class)');
     }
 }
