@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A collapsed text block in the page builder no longer shows the WYSIWYG /
+  Markdown switch in its header; it appears only while the block is expanded.
+
 ## [0.19.2] - 2026-12-09
 
 ### Fixed
