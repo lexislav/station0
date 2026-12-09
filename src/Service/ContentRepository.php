@@ -348,6 +348,36 @@ final class ContentRepository
      */
     public function children(string $parentUrl, bool $includeUnlisted = false, ?string $order = null): array
     {
+        return $this->directChildren(
+            $parentUrl,
+            fn (Page $page): bool => !($this->hidesUntranslated() && !$page->translated) && $page->isLive()
+                && ($includeUnlisted || $page->isListed()),
+            $order,
+        );
+    }
+
+    /**
+     * Every direct child of $parentUrl in any state (drafts, scheduled,
+     * archived…, unlisted too), in the parent's ChildOrder or $order — the
+     * admin's stream records. Built from the index: no content file is read.
+     *
+     * @return list<Page>
+     */
+    public function records(string $parentUrl, ?string $order = null): array
+    {
+        return $this->directChildren(
+            $parentUrl,
+            fn (Page $page): bool => !($this->hidesUntranslated() && !$page->translated),
+            $order,
+        );
+    }
+
+    /**
+     * @param \Closure(Page): bool $keep
+     * @return list<Page>
+     */
+    private function directChildren(string $parentUrl, \Closure $keep, ?string $order): array
+    {
         $parentUrl = $this->normalizePath($parentUrl);
         if ($parentUrl === '/') {
             $parent = null;
@@ -369,19 +399,20 @@ final class ContentRepository
         }
         $this->readPaths[$dir] = true;
 
-        $children = [];
-        foreach ($this->siblings($dir, $parentUrl === '/' ? '' : $parentUrl, $parent) as $page) {
-            if (($this->hidesUntranslated() && !$page->translated) || !$page->isLive()
-                || (!$includeUnlisted && !$page->isListed())) {
-                continue;
-            }
-            $children[] = $page;
-        }
+        $children = array_values(array_filter($this->siblings($dir, $parentUrl === '/' ? '' : $parentUrl, $parent), $keep));
         $order = PageOrder::normalize($order);
         if ($order !== null && $order !== $this->childOrderOfDir($dir)) {
             $children = PageOrder::sort($children, $order, $this->collationLocale(), $this->mtimeOf);
         }
         return $children;
+    }
+
+    /**
+     * Modification time the index knows for $page's content file (no stat).
+     */
+    public function indexedMtime(Page $page): ?int
+    {
+        return $page->filePath !== '' ? $this->index->mtimeOf($page->filePath) : null;
     }
 
     /**

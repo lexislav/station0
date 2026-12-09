@@ -178,7 +178,8 @@ Children are ordered by the parent's `ChildOrder:` (`date-desc` · `date-asc`
 other pages to `custom` (`Sort:`, then title). The stream panel in the admin
 shows the mode (set in the stream page, not in the admin). Editors can flip
 a date or title list's direction for their own view, and only `custom` can be
-dragged. Templates override it
+dragged. The panel shows one page of records with filters by state,
+template, select fields and title, so large streams stay light. Templates override it
 with `child_pages(page.urlPath, order: 'title-asc')`. Reference:
 [docs/ordering.md](docs/ordering.md). Signed-in
 editors preview non-live pages with a "not public" bar. Set `timezone` in

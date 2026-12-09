@@ -193,7 +193,7 @@
     margin-bottom: 1.25rem;
 }
 .stream-selector-btn {
-    display: flex; align-items: center; gap: .4rem;
+    display: flex; align-items: center; gap: .4rem; text-decoration: none;
     padding: .3rem .8rem;
     border: 1px solid var(--border-strong);
     border-radius: 99px;
@@ -242,28 +242,30 @@
     flex: 0 0 auto;
 }
 
-/* ── Pagination ────────────────────────────────────────────────────────── */
+/* ── Filters + pagination (server-side, one page of records) ───────────── */
+.stream-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); }
+.stream-filters input[type=search], .stream-filters select {
+    padding: .3rem .55rem; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    font: inherit; font-size: var(--text-sm); background: var(--surface); color: var(--text); max-width: 14rem;
+}
+.stream-filters input[type=search] { min-width: 12rem; }
+.stream-filters .filter-clear { font-size: var(--text-sm); }
+.stream-filters .filter-count { font-size: var(--text-sm); color: var(--text-subtle); margin-left: auto; }
+.stream-records-list .rec-pos { flex: 0 0 auto; min-width: 2.2rem; font-size: var(--text-xs); color: var(--text-subtle); font-variant-numeric: tabular-nums; text-align: right; }
+.stream-records-empty { padding: var(--s-4); margin: 0; color: var(--text-muted); }
 .stream-pagination {
-    display: flex;
-    align-items: center;
-    gap: .5rem;
-    margin-top: .75rem;
-    font-size: .85rem;
-    color: var(--text-muted);
+    display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
+    margin-top: .75rem; font-size: .85rem; color: var(--text-muted);
 }
-.stream-pagination button {
-    padding: .3rem .7rem;
-    border: 1px solid var(--border-strong);
-    border-radius: 4px;
-    background: var(--surface);
-    cursor: pointer;
-    font: inherit;
-    font-size: .82rem;
-    color: var(--text);
+.stream-pagination a, .stream-pagination span.pg {
+    padding: .25rem .6rem; border: 1px solid var(--border-strong); border-radius: 4px;
+    background: var(--surface); font-size: .82rem; color: var(--text); text-decoration: none;
 }
-.stream-pagination button:disabled { opacity: .4; cursor: default; }
-.stream-pagination button:not(:disabled):hover { background: var(--surface-hover); }
-.stream-pagination .page-info { flex: 1; text-align: center; }
+.stream-pagination a:hover { background: var(--surface-hover); }
+.stream-pagination .pg.current { background: var(--accent-soft); border-color: transparent; color: var(--accent-strong); font-weight: 600; }
+.stream-pagination .pg.disabled { opacity: .4; }
+.stream-pagination .gap { padding: 0 .2rem; }
+.stream-pagination .page-info { margin-left: auto; }
 
 /* ── Menu groups ───────────────────────────────────────────────────────── */
 .badge-group {
@@ -393,7 +395,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                 {% endif %}
                 {% include '@admin/_plugin_badges.twig' with {entity: p} %}
                 {% if isStream %}
-                    <span class="badge-stream">{{ t.pages_badge_stream }} · {{ item.children|length }}</span>
+                    <span class="badge-stream">{{ t.pages_badge_stream }} · {{ item.childCount ?? 0 }}</span>
                     {% if (item.draftCount ?? 0) > 0 %}
                         <span class="badge-drafts" title="{{ t.pages_badge_drafts_title }}">{{ item.draftCount }}</span>
                     {% endif %}
@@ -430,9 +432,9 @@ a.badge-group:hover { background: var(--surface-hover); }
 
         {% if isStream %}
             {# Inline preview: first 3 children, then a link to the full Streams tab #}
-            {% if item.children is not empty %}
+            {% if (item.childCount ?? 0) > 0 %}
             <ul class="stream-preview">
-                {% for child in item.children|slice(0, 3) %}
+                {% for child in item.preview ?? [] %}
                     {% set cp       = child.page %}
                     {% set cEditPath = cp.urlPath|trim('/') %}
                     <li class="stream-preview-row">
@@ -451,8 +453,8 @@ a.badge-group:hover { background: var(--surface-hover); }
                     </li>
                 {% endfor %}
             </ul>
-            <a class="stream-see-all" href="{{ app.adminPath }}/pages?view=streams" data-stream="{{ p.urlPath }}">
-                {{ t.pages_manage_stream|replace({'%title%': p.title, '%count%': item.children|length}) }} →
+            <a class="stream-see-all" href="{{ app.adminPath }}/pages?view=streams&amp;stream={{ p.urlPath|url_encode }}" data-stream="{{ p.urlPath }}">
+                {{ t.pages_manage_stream|replace({'%title%': p.title, '%count%': item.childCount}) }} →
             </a>
             {% endif %}
 
@@ -499,37 +501,43 @@ a.badge-group:hover { background: var(--surface-hover); }
 </div>
 
 {# ════════════════════════════════════════════════════════════════════════════
-   Streams tab view
+   Streams tab view — one page of one stream's records, rendered on the
+   server (PageController::withRecords(), StreamRecords): filters, paging and
+   the direction live in the URL. A group shows each of its streams.
 ════════════════════════════════════════════════════════════════════════════ #}
 <div id="view-streams"{% if currentView != 'streams' and not (isGroup and streams is not empty) %} hidden{% endif %}>
+    {% if currentView == 'streams' or streams is not empty %}
     {% if streams is empty %}
         <p class="empty">{{ t.streams_empty|raw }}</p>
     {% else %}
 
-        {# Stream selector pills (only shown when there are multiple streams) #}
+        {# Stream selector (only shown when there are multiple streams) #}
         {% if streams|length > 1 and not isGroup %}
         <div class="stream-selector">
             {% for i, stream in streams %}
                 {% set sp = stream.page %}
-                <button class="stream-selector-btn {% if i == 0 %}active{% endif %}"
-                        data-stream-idx="{{ i }}">
+                <a class="stream-selector-btn {% if i == activeStreamIdx %}active{% endif %}"
+                   href="{{ app.adminPath }}/pages?view=streams&amp;stream={{ sp.urlPath|url_encode }}"
+                   {% if i == activeStreamIdx %}aria-current="page"{% endif %}>
                     {{ sp.title }}
-                    <span class="badge-count">{{ stream.children|length }}</span>
+                    <span class="badge-count">{{ stream.childCount ?? 0 }}</span>
                     {% if (stream.draftCount ?? 0) > 0 %}
                         <span class="badge-drafts">{{ stream.draftCount }}</span>
                     {% endif %}
-                </button>
+                </a>
             {% endfor %}
         </div>
         {% endif %}
 
-        {# One panel per stream #}
-        {% for i, stream in streams %}
-            {% set sp       = stream.page %}
-            {% set spEdit   = sp.urlPath|trim('/') %}
-            {# A group shows every stream as its own section; the Streams tab one at a time. #}
-            <section class="stream-records-view view-section {% if i == 0 or isGroup %}active{% endif %}"
-                 data-stream-idx="{{ i }}"
+        {% for i, stream in streams|filter(s => s.records is defined) %}
+            {% set sp   = stream.page %}
+            {% set rec  = stream.records %}
+            {% set res  = rec.result %}
+            {% set mode = rec.mode %}
+            {% set reversed = rec.reversedMode %}
+            {% set shownMode = rec.dir == 'reversed' ? reversed : mode %}
+            <section class="stream-records-view view-section active"
+                 id="{{ rec.anchor }}"
                  data-stream-url="{{ sp.urlPath }}">
 
                 <div class="section-head stream-records-header">
@@ -542,18 +550,16 @@ a.badge-group:hover { background: var(--surface-hover); }
                     </div>
                 </div>
 
-                {% set mode = stream.childOrder ?? 'date-desc' %}
                 {# The mode is part of the stream's definition (`ChildOrder:` in its
                    front matter); the admin shows it, and lets editors drag only in custom. #}
-                {% set reversed = stream.reversedOrder ?? null %}
                 <div class="stream-order" title="{{ t.order_defined_hint }}">
                     <span class="stream-order-label">{{ t.order_label }}:</span>
                     {% if reversed %}
-                        {# Direction only, for this browser: the stream's ChildOrder (and the site) stay as defined. #}
+                        {# Direction only, for this editor: the stream's ChildOrder (and the site) stay as defined. #}
                         <span class="filter-pills stream-direction" role="group" aria-label="{{ t.order_direction_label }}"
-                              data-stream-url="{{ sp.urlPath }}" title="{{ t.order_direction_hint }}">
-                            <button type="button" class="active" aria-pressed="true" data-dir="defined">{{ attribute(t, 'order_' ~ mode|replace({'-': '_'}) ~ '_title') }}</button>
-                            <button type="button" aria-pressed="false" data-dir="reversed">{{ attribute(t, 'order_' ~ reversed|replace({'-': '_'}) ~ '_title') }}</button>
+                              data-stream-url="{{ sp.urlPath }}" data-dir="{{ rec.dir }}" title="{{ t.order_direction_hint }}">
+                            <a href="{{ rec.dirUrls.defined }}" data-dir="defined"{% if rec.dir == 'defined' %} class="active" aria-current="true"{% endif %}>{{ attribute(t, 'order_' ~ mode|replace({'-': '_'}) ~ '_title') }}</a>
+                            <a href="{{ rec.dirUrls.reversed }}" data-dir="reversed"{% if rec.dir == 'reversed' %} class="active" aria-current="true"{% endif %}>{{ attribute(t, 'order_' ~ reversed|replace({'-': '_'}) ~ '_title') }}</a>
                         </span>
                         <span class="stream-order-hint">{{ t.order_direction_note }}</span>
                     {% else %}
@@ -562,15 +568,47 @@ a.badge-group:hover { background: var(--surface-hover); }
                     {% endif %}
                 </div>
 
+                {# Filters: a GET form, kept in the URL (state, template, select fields, title) #}
+                <form class="stream-filters" method="get" action="{{ rec.formAction }}" role="search" aria-label="{{ t.records_filter_label }}">
+                    {% for name, value in rec.formFixed %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+                    {% if rec.params.per != 25 %}<input type="hidden" name="per" value="{{ rec.params.per }}">{% endif %}
+                    <input type="search" name="q" value="{{ rec.params.q }}" placeholder="{{ t.records_filter_title }}" aria-label="{{ t.records_filter_title }}">
+                    <select name="state" aria-label="{{ t.records_filter_state }}" data-autosubmit>
+                        <option value="">{{ t.records_filter_state_any }}</option>
+                        {% for st, n in rec.stateCounts %}
+                            <option value="{{ st }}"{% if rec.params.state == st %} selected{% endif %}{% if n == 0 and rec.params.state != st %} disabled{% endif %}>{{ attribute(t, 'pages_status_' ~ st) }} ({{ n }})</option>
+                        {% endfor %}
+                    </select>
+                    {% if rec.templates is not empty %}
+                    <select name="template" aria-label="{{ t.pages_col_template }}" data-autosubmit>
+                        <option value="">{{ t.records_filter_template_any }}</option>
+                        {% for tpl, n in rec.templates %}
+                            <option value="{{ tpl }}"{% if rec.params.template == tpl %} selected{% endif %}>{{ tpl }} ({{ n }})</option>
+                        {% endfor %}
+                    </select>
+                    {% endif %}
+                    {% for filter in rec.filters %}
+                    <select name="f[{{ filter.name }}]" aria-label="{{ filter.label }}" data-autosubmit>
+                        <option value="">{{ filter.label }}: {{ t.records_filter_any }}</option>
+                        {% for o in filter.options %}
+                            <option value="{{ o.value }}"{% if filter.value == o.value %} selected{% endif %}>{{ o.group ? o.group ~ ' › ' : '' }}{{ o.label }}</option>
+                        {% endfor %}
+                    </select>
+                    {% endfor %}
+                    <button type="submit" class="btn btn-sm">{{ t.records_filter_apply }}</button>
+                    {% if rec.filtered %}<a class="filter-clear" href="{{ rec.clearUrl }}">{{ t.records_filter_clear }}</a>{% endif %}
+                    <span class="filter-count">{{ rec.filtered ? t.records_count_filtered|replace({'%n%': res.total, '%total%': rec.total}) : t.records_count|replace({'%total%': rec.total}) }}</span>
+                </form>
+
                 <div class="tree-card">
                 {{ _self.columns(t, languages ?? [], t.pages_col_page) }}
-                <ul class="stream-records-list{{ mode != 'custom' ? ' is-auto' : '' }}" data-parent="{{ sp.urlPath }}" data-order="{{ mode }}">
-                    {% for child in stream.children %}
-                        {% set cp      = child.page %}
+                <ul class="stream-records-list{{ mode != 'custom' ? ' is-auto' : '' }}" data-parent="{{ sp.urlPath }}" data-order="{{ shownMode }}" data-total="{{ rec.total }}">
+                    {% for row in rec.rows %}
+                        {% set cp      = row.page %}
                         {% set cEdit   = cp.urlPath|trim('/') %}
-                        <li data-slug="{{ cp.slug }}" data-url="{{ cp.urlPath }}"{% if reversed %} data-rank="{{ loop.index0 }}" data-rank-reversed="{{ stream.reversedRank[cp.urlPath] ?? loop.index0 }}"{% endif %}>
+                        <li data-slug="{{ cp.slug }}" data-url="{{ cp.urlPath }}"{% if mode == 'custom' %} data-position="{{ rec.positions[cp.urlPath] ?? '' }}"{% endif %}>
                             <div class="stream-record-row">
-                                {% if mode == 'custom' %}<span class="drag-handle" aria-hidden="true" title="{{ t.pages_drag }}">{{ icons.icon('grip', 16) }}</span>{% endif %}
+                                {% if mode == 'custom' %}<span class="drag-handle" aria-hidden="true" title="{{ t.pages_drag }}">{{ icons.icon('grip', 16) }}</span><span class="rec-pos" title="{{ t.records_position }}">{{ rec.positions[cp.urlPath] ?? '' }}</span>{% endif %}
                                 <span class="title">
                                     <a href="{{ app.adminPath }}/pages/{{ cEdit }}/edit">{{ cp.title }}</a>
                                     {% include '@admin/_plugin_badges.twig' with {entity: cp} %}
@@ -581,13 +619,14 @@ a.badge-group:hover { background: var(--surface-hover); }
                                     </span>
                                     {% if (languages ?? [])|length > 1 %}<span class="langs">{% include '@admin/_language_badges.twig' with {entry: cp, languages: languages, app: app, t: t} only %}</span>{% endif %}
                                     <span class="tpl">{{ cp.template }}</span>
-                                    <span class="updated">{{ _self.updated(child) }}</span>
+                                    <span class="updated">{{ _self.updated(row) }}</span>
                                     <span class="actions">
                                         <details class="row-actions">
                                             <summary aria-label="{{ t.pages_actions }}" title="{{ t.pages_actions }}">{{ icons.icon('more', 18) }}</summary>
                                             <div class="menu">
                                                 <a href="{{ cp.urlPath }}" target="_blank" rel="noopener">{{ t.pages_view }}</a>
                                                 <a href="{{ app.adminPath }}/pages/{{ cEdit }}/edit">{{ t.pages_edit }}</a>
+                                                {% if mode == 'custom' %}<button type="button" class="move-to-position" data-slug="{{ cp.slug }}">{{ t.records_move_to }}</button>{% endif %}
                                                 <form method="post" action="{{ app.adminPath }}/pages/{{ cEdit }}/delete"
                                                       onsubmit="return confirm('Delete {{ cp.urlPath }}?');">
                                                     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
@@ -602,17 +641,26 @@ a.badge-group:hover { background: var(--surface-hover); }
                         </li>
                     {% endfor %}
                 </ul>
+                {% if rec.rows is empty %}<p class="stream-records-empty">{{ rec.filtered ? t.records_none_filtered : t.records_none }}</p>{% endif %}
                 </div>
 
-                <div class="stream-pagination" data-stream-idx="{{ i }}" style="display:none">
-                    <button class="pg-prev">← Prev</button>
-                    <span class="page-info"></span>
-                    <button class="pg-next">Next →</button>
-                </div>
+                {% if res.pageCount > 1 %}
+                <nav class="stream-pagination" aria-label="{{ t.records_pages }}">
+                    {% if rec.prevUrl %}<a class="pg-prev" href="{{ rec.prevUrl }}" rel="prev">← {{ t.records_prev }}</a>{% else %}<span class="pg pg-prev disabled">← {{ t.records_prev }}</span>{% endif %}
+                    {% for pg in rec.pager %}
+                        {% if pg is null %}<span class="gap">…</span>
+                        {% elseif pg.current %}<span class="pg current" aria-current="page">{{ pg.n }}</span>
+                        {% else %}<a href="{{ pg.url }}">{{ pg.n }}</a>{% endif %}
+                    {% endfor %}
+                    {% if rec.nextUrl %}<a class="pg-next" href="{{ rec.nextUrl }}" rel="next">{{ t.records_next }} →</a>{% else %}<span class="pg pg-next disabled">{{ t.records_next }} →</span>{% endif %}
+                    <span class="page-info">{{ res.offset + 1 }}–{{ res.offset + res.items|length }} / {{ res.total }}</span>
+                </nav>
+                {% endif %}
 
             </section>
         {% endfor %}
 
+    {% endif %}
     {% endif %}
 </div>
 
@@ -689,6 +737,8 @@ a.badge-group:hover { background: var(--surface-hover); }
         body.append(csrf.valueKey, csrf.value);
         body.append('parent', payload.parent);
         payload.order.forEach(slug => body.append('order[]', slug));
+        if (payload.scope) body.append('scope', payload.scope);
+        if (payload.place) { body.append('place', payload.place); body.append('position', String(payload.position)); }
         if (payload.moved) {
             body.append('moved[from]', payload.moved.from);
             body.append('moved[slug]', payload.moved.slug);
@@ -712,28 +762,6 @@ a.badge-group:hover { background: var(--surface-hover); }
     const titleStreams = {{ t.nav_streams|json_encode|raw }};
     {% if currentView == 'streams' %}
     if (titleEl) titleEl.textContent = titleStreams;
-    {% endif %}
-
-    // "All stream records…" links → navigate to streams view, pre-select stream via URL
-    document.querySelectorAll('.stream-see-all').forEach(a => {
-        a.addEventListener('click', e => {
-            e.preventDefault();
-            const targetUrl = encodeURIComponent(a.dataset.stream);
-            window.location.href = a.href + '&stream=' + targetUrl;
-        });
-    });
-
-    // ── Auto-select stream pill from ?stream= param ───────────────────────
-    {% if activeStream %}
-    // After this script has bound the pill handlers (they come further down).
-    document.addEventListener('DOMContentLoaded', () => {
-        const target = {{ activeStream|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }};
-        document.querySelectorAll('.stream-selector-btn').forEach(btn => {
-            const idx  = btn.dataset.streamIdx;
-            const view = document.querySelector(`.stream-records-view[data-stream-idx="${idx}"]`);
-            if (view && view.dataset.streamUrl === target) btn.click();
-        });
-    });
     {% endif %}
 
     // ── Web structure drag-drop ────────────────────────────────────────────
@@ -779,7 +807,11 @@ a.badge-group:hover { background: var(--surface-hover); }
         });
     });
 
-    // ── Stream records drag-drop ───────────────────────────────────────────
+    // ── Stream records (one server-rendered page) ──────────────────────────
+    // Drag in a custom-ordered stream: the shown records swap among the
+    // positions they hold in the full order (`scope=window`), so paging and
+    // filters keep the rest in place. "Move to position…" moves one record
+    // anywhere — across pages.
 
     document.querySelectorAll('.stream-records-list[data-order="custom"]').forEach(ul => {
         new Sortable(ul, {
@@ -787,122 +819,59 @@ a.badge-group:hover { background: var(--surface-hover); }
             animation: 150,
             fallbackOnBody: true,
             swapThreshold: 0.65,
-            onEnd: () => postReorder({ parent: parentUrlOf(ul), order: siblingsOrder(ul) }),
+            onEnd: evt => {
+                if (evt.oldIndex === evt.newIndex) return;
+                postReorder({ parent: parentUrlOf(ul), order: siblingsOrder(ul), scope: 'window' })
+                    .then(ok => { if (ok) window.location.reload(); });
+            },
         });
     });
 
-    // ── Stream selector pills ──────────────────────────────────────────────
+    const movePrompt = {{ t.records_move_prompt|json_encode|raw }};
+    document.querySelectorAll('.move-to-position').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const ul    = btn.closest('.stream-records-list');
+            const total = Number(ul.dataset.total || 0);
+            const li    = btn.closest('li[data-slug]');
+            const raw   = window.prompt(movePrompt.replace('%total%', total), li.dataset.position || '');
+            if (raw === null) return;
+            const position = parseInt(raw, 10);
+            if (!(position >= 1 && position <= total)) return;
+            postReorder({ parent: parentUrlOf(ul), order: [], place: btn.dataset.slug, position })
+                .then(ok => { if (ok) window.location.reload(); });
+        });
+    });
 
-    function activateStream(idx) {
-        document.querySelectorAll('.stream-selector-btn').forEach(b =>
-            b.classList.toggle('active', b.dataset.streamIdx === idx));
-        document.querySelectorAll('.stream-records-view').forEach(v =>
-            v.classList.toggle('active', v.dataset.streamIdx === idx));
-        initPagination(idx);
-    }
+    // Filter selects apply on change; empty fields stay out of the URL.
+    document.querySelectorAll('.stream-filters select[data-autosubmit]').forEach(sel => {
+        sel.addEventListener('change', () => sel.form.requestSubmit ? sel.form.requestSubmit() : sel.form.submit());
+    });
+    document.querySelectorAll('.stream-filters').forEach(form => form.addEventListener('submit', () => {
+        form.querySelectorAll('input[name], select[name]').forEach(el => { if (el.value === '') el.disabled = true; });
+    }));
 
-    document.querySelectorAll('.stream-selector-btn').forEach(btn =>
-        btn.addEventListener('click', () => activateStream(btn.dataset.streamIdx)));
-
-    // ── Client-side pagination (stream records) ────────────────────────────
-
-    const PAGE_SIZE = 20;
-    const paginationState = {}; // idx → { page }
-
-    function initPagination(idx) {
-        const view = document.querySelector(`.stream-records-view[data-stream-idx="${idx}"]`);
-        if (!view) return;
-        const ul    = view.querySelector('.stream-records-list');
-        const pgEl  = view.querySelector('.stream-pagination');
-        if (!ul || !pgEl) return;
-
-        const items = Array.from(ul.children);
-        const total = items.length;
-        if (pgEl._render) {          // re-init (order changed): back to the first page
-            paginationState[idx] = { page: 0 };
-        }
-
-        if (total <= PAGE_SIZE) {
-            pgEl.style.display = 'none';
-            items.forEach(li => { li.hidden = false; });
-            return;
-        }
-
-        pgEl.style.display = 'flex';
-        if (!paginationState[idx]) paginationState[idx] = { page: 0 };
-        const state      = paginationState[idx];
-        const totalPages = Math.ceil(total / PAGE_SIZE);
-
-        const prevBtn  = pgEl.querySelector('.pg-prev');
-        const nextBtn  = pgEl.querySelector('.pg-next');
-        const pageInfo = pgEl.querySelector('.page-info');
-
-        function render() {
-            const start = state.page * PAGE_SIZE;
-            const end   = start + PAGE_SIZE;
-            Array.from(ul.children).forEach((li, i) => { li.hidden = i < start || i >= end; });
-            pageInfo.textContent = `${start + 1}–${Math.min(end, total)} of ${total}`;
-            prevBtn.disabled = state.page === 0;
-            nextBtn.disabled = state.page >= totalPages - 1;
-        }
-
-        // Bind once; the handlers call the latest render (it is replaced on re-init).
-        pgEl._render = render;
-        pgEl._state  = state;
-        pgEl._pages  = totalPages;
-        if (!pgEl._bound) {
-            pgEl._bound = true;
-            prevBtn.addEventListener('click', () => {
-                if (pgEl._state.page > 0) { pgEl._state.page--; pgEl._render(); }
-            });
-            nextBtn.addEventListener('click', () => {
-                if (pgEl._state.page < pgEl._pages - 1) { pgEl._state.page++; pgEl._render(); }
-            });
-        }
-
-        render();
-    }
-
-    // ── Local direction of a date / title order (admin view only) ─────────
-    // Remembered per stream in this browser; the stream's ChildOrder and the
-    // site's order are untouched. Ranks come from the server (PageOrder).
+    // ── Direction of a date / title order (admin view only) ───────────────
+    // The direction is a URL parameter (`dir=reversed`); this browser
+    // remembers the last choice per stream and reopens a stream in it. The
+    // stream's ChildOrder and the site's order are untouched.
 
     const DIR_KEY = 's0_streamDirection';
     function readDirs() { try { return JSON.parse(localStorage.getItem(DIR_KEY) || '{}') || {}; } catch (e) { return {}; } }
     function writeDirs(d) { try { localStorage.setItem(DIR_KEY, JSON.stringify(d)); } catch (e) {} }
 
-    function applyDirection(group, dir) {
-        const view = group.closest('.stream-records-view');
-        const ul   = view && view.querySelector('.stream-records-list');
-        if (!ul) return;
-        const key = dir === 'reversed' ? 'rankReversed' : 'rank';
-        Array.from(ul.children)
-            .sort((a, b) => Number(a.dataset[key]) - Number(b.dataset[key]))
-            .forEach(li => ul.appendChild(li));
-        group.querySelectorAll('button[data-dir]').forEach(b => {
-            const on = b.dataset.dir === dir;
-            b.classList.toggle('active', on);
-            b.setAttribute('aria-pressed', on ? 'true' : 'false');
-        });
-        if (view.classList.contains('active')) initPagination(view.dataset.streamIdx);
-    }
-
     document.querySelectorAll('.stream-direction').forEach(group => {
         const url = group.dataset.streamUrl;
-        if (readDirs()[url] === 'reversed') applyDirection(group, 'reversed');
-        group.addEventListener('click', e => {
-            const btn = e.target.closest('button[data-dir]');
-            if (!btn) return;
+        group.querySelectorAll('a[data-dir]').forEach(a => a.addEventListener('click', () => {
             const dirs = readDirs();
-            if (btn.dataset.dir === 'reversed') dirs[url] = 'reversed'; else delete dirs[url];
+            if (a.dataset.dir === 'reversed') dirs[url] = 'reversed'; else delete dirs[url];
             writeDirs(dirs);
-            applyDirection(group, btn.dataset.dir);
-        });
+        }));
+        const explicit = new URLSearchParams(window.location.search).has('dir');
+        if (!explicit && group.dataset.dir === 'defined' && readDirs()[url] === 'reversed') {
+            const rev = group.querySelector('a[data-dir="reversed"]');
+            if (rev) window.location.replace(rev.href);
+        }
     });
-
-    // Init pagination for the visible streams (one, or every one in a group)
-    document.querySelectorAll('.stream-records-view.active')
-        .forEach(view => initPagination(view.dataset.streamIdx));
 
     // ── Row actions dropdown positioning ──────────────────────────────────
 

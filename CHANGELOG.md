@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-09
+
+### Changed
+- The admin's stream records view is rendered on the server, one page at a
+  time (25 records; 50 / 100 on request), from the content index — no
+  content file is read. A 1,500-record stream is now a ~120 kB page instead
+  of 4 MB, and the Structure tree no longer carries every record (it shows
+  the count, drafts and three records). Before / after on a 1,500-article
+  stream (local, opcache): Structure 96 → 42 ms, stream view 98 → 51 ms
+  (`tests/Admin/StreamRecordsBenchTest.php`, `--group bench`).
+- The Streams tab renders only the selected stream; the stream selector is a
+  set of links.
+
+### Added
+- Filters in the stream records view, kept in the URL: state (draft /
+  scheduled / live / expired / archived, with counts), template, every
+  `select` page field of the child templates (also a list of selects —
+  categories), and a title search (case- and accent-insensitive). The
+  date / title direction toggle is a URL parameter now (`dir=reversed`),
+  still remembered per stream in the browser.
+- Custom-ordered streams: dragging on a page swaps the shown records among
+  their places in the whole stream (also in a filtered list); each record
+  shows its position and has **Move to position…** to move it to another
+  page. Reordering writes only the records whose `Sort:` changes.
+- `ContentRepository::records($parent, $order)` — every direct child in any
+  state, from the index.
+
 ## [0.19.4] - 2026-12-09
 
 ### Added
@@ -1245,6 +1272,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.20.0]: https://github.com/lexislav/station0/compare/v0.19.4...v0.20.0
 [0.19.4]: https://github.com/lexislav/station0/compare/v0.19.3...v0.19.4
 [0.19.3]: https://github.com/lexislav/station0/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/lexislav/station0/compare/v0.19.1...v0.19.2

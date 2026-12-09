@@ -246,6 +246,7 @@ Route middleware:
 | `ContentIndex` | `src/Service/ContentIndex.php` | Compiled index of pages + collections (structure, front matter, translations), freshness `mtime` / `version`, change sets |
 | `SearchIndex` | `src/Service/SearchIndex.php` | FTS5 index `writable/cache/search.sqlite`: text extraction, sync against `ContentIndex::documents()`, ranked matches |
 | `ContentQuery` | `src/Service/ContentQuery.php` | `pages()` / `collection(name, {...})` / `referrers()`: where, sort, paging over the index; visibility, language, access per candidate |
+| `StreamRecords` | `src/Service/StreamRecords.php` | Admin stream records view: one page of a stream's children in any state, filters (state, template, select fields, title), direction |
 | `QueryResult` | `src/Service/QueryResult.php` | Iterable page of a query: `items`, `total`, `page`, `pageCount`, `hasNext()` |
 | `RelationIndex` | `src/Service/RelationIndex.php` | Reverse relations of `options_from` selects in `writable/cache/relations.sqlite`, synced against `ContentIndex::documents()` |
 | `SearchLog` | `src/Service/SearchLog.php` | Opt-in log of public search queries (`station0_search_log`): record, prune, report for the admin "Search log" |
@@ -596,16 +597,32 @@ undated last. Ties: title, then slug. Titles via `Collator`
   like `AllowedChildTemplates`) — no admin setting (the 0.18.0 switch +
   `POST /pages/child-order` were removed). `reorder()` → 409 when the parent
   is not `custom` (a move into it is kept, no resequencing). `buildTree()`
-  nodes carry `childOrder`; stream nodes also `reversedOrder` /
-  `reversedRank` (`withReversedOrder()`, `PageOrder::reversed()` +
-  `ContentRepository::orderPages()`). `pages/list.twig`: `div.stream-order`
-  (`order_<mode>_title`) in the stream records panel; date / title streams
-  get `.filter-pills.stream-direction` pills (`data-dir` defined | reversed),
-  rows `data-rank` / `data-rank-reversed`, JS re-sorts locally (localStorage
-  `s0_streamDirection`, nothing posted) and re-inits pagination. Handles + Sortable only on
-  `.stream-records-list[data-order=custom]`; tree `ul[data-order]` non-custom
-  ⇒ Sortable `sort: false`; `rootOrder` for the top-level list. Lang keys
-  `order_*`, `pages_drag_move`.
+  (index only, via `ContentRepository::records()` per level; no `all()`)
+  nodes carry `childOrder`, `childCount`, `draftCount`; a stream node is not
+  expanded — `preview` = its first three records. `pages/list.twig`:
+  `div.stream-order` (`order_<mode>_title`) in the stream records panel;
+  date / title streams get `.filter-pills.stream-direction` links
+  (`data-dir` defined | reversed ⇒ URL `dir=reversed`; localStorage
+  `s0_streamDirection` reopens a stream in the last direction). Handles +
+  Sortable only on `.stream-records-list[data-order=custom]`; tree
+  `ul[data-order]` non-custom ⇒ Sortable `sort: false`; `rootOrder` for the
+  top-level list. Lang keys `order_*`, `pages_drag_move`, `records_*`.
+- **Stream records view** (`Service\StreamRecords`, reference
+  `docs/ordering.md` "Stream records view"): `query($stream, $params)` =
+  `ContentRepository::records()` (every child, any state, index only) →
+  filters `state` (own state), `template`, `q` (title / slug, folded),
+  `f[<field>]` (select page fields of the child templates, also a list of
+  selects: any row; options via `FieldOptions`) → slice (`per` 25 | 50 |
+  100, `page` clamped) ⇒ `QueryResult` + counts. `PageController::withRecords()`
+  adds rows (index mtime), custom `positions`, pager / direction / clear
+  URLs (`StreamRecords::queryString()`, `pagerNumbers()`), anchor
+  `#records-<path>`. Streams tab renders only the selected stream (selector =
+  links); a group renders each stream, `?stream=` picks the one the params
+  apply to. `reorder()`: `scope=window` + `order[]` (shown records swap among
+  their positions, `windowOrder()`), `place` + `position` (Move to
+  position…); only changed `Sort:` values are written. Tests:
+  `tests/Admin/StreamRecordsAppTest.php`, bench
+  `tests/Admin/StreamRecordsBenchTest.php` (`--group bench`).
 - **Twig:** `child_pages(url, includeUnlisted, includeGated, order)`,
   `nav_pages(url, includeGated, order)`, `top_level_pages(includeGated, order)`.
 - Tests: `tests/Service/ChildOrderTest.php`, `tests/Admin/ChildOrderAppTest.php`.
@@ -969,7 +986,7 @@ label). Empty groups get no tab.
   single collection and no pages, else `/groups/{id}`.
 - `/admin/groups/{id}` = `PageController::group()` rendering `pages/list.twig`
   in `group` mode: subtrees of non-stream roots (drag & drop as in Structure,
-  roots fixed), full records panel for stream roots, then the collections
+  roots fixed), a records panel (one page) for stream roots, then the collections
   table (`collections/_table.twig`).
 - **Roles:** enforced for collections — `CollectionController` returns 403 on
   every `{name}` action (incl. upload) when the collection's group denies the
