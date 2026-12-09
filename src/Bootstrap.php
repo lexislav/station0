@@ -670,6 +670,12 @@ final class Bootstrap
             fn (string $role): bool => ($c->get('admin.can'))($role),
             fn (string $key): ?string => is_string($c->get('lang')[$key] ?? null) ? $c->get('lang')[$key] : null,
         ));
+        $container->set(\Station0\Service\RequiredCheck::class, fn ($c) => new \Station0\Service\RequiredCheck(
+            $c->get(PageFields::class),
+            $c->get(TemplateBlocks::class),
+            $c->get(BlockRegistry::class),
+            $c->get(CollectionRepository::class),
+        ));
         $container->set(PageFields::class, fn ($c) => new PageFields(
             $c->get(TemplateBlocks::class),
             $c->get(MediaService::class),

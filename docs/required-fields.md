@@ -53,7 +53,17 @@ fields:
   task params keep their own rules (task params already have `required`).
 - Templates still get whatever is stored — content written by hand, by a
   task or before the field became required is not checked until its next
-  save in the admin.
+  save in the admin. Find it with the console *(≥ 0.19.1)*:
+
+  ```bash
+  php vendor/bin/console fields:check                      # every published page and item
+  php vendor/bin/console fields:check --template=article   # only these page templates
+  php vendor/bin/console fields:check --collection=people  # only these collections
+  ```
+
+  One line per page / item and language (`/blog/post [en] (article):
+  Perex; blok 2 (Gallery) › Images › položka 1 › Alt text`), exit code 1
+  when something is missing — usable in a deploy or import check.
 
 ## Admin
 
@@ -61,18 +71,26 @@ fields:
 - While the status select says *Published*, the inputs get the HTML
   `required` attribute, so the browser stops the save, opens the field's tab
   or collapsed block and points at the field. Switching to *Draft* lifts it.
-- The server checks again (also gallery images, file fields and list row
-  counts, which the browser cannot): a save that misses something is
+- What the browser cannot check by itself — gallery images (hidden
+  inputs), file fields (read-only) and the number of list rows — is checked
+  by the form on submit *(≥ 0.19.1)*: the field gets a red outline and a
+  *Required to publish* / *needs at least N items* line, its tab or block is
+  opened and the save stops.
+- The server checks everything again: a save that misses something is
   answered **422** with the form as the editor filled it and a list of what
-  is missing; nothing is written.
+  is missing; nothing is written. The Save button of that form starts
+  enabled *(≥ 0.19.1)*.
 
 ## Code
 
 `Station0\Support\RequiredFields` — `applies($status)`, `missing($fields,
 $values, $skipShared)`, `missingInBlocks($blocks, $schemaOf, $skipShared)`,
-`minItems()`. Called by `PageController` (store, update, translation) and
-`CollectionController` (store, update, translation); the form shows
+`minItems()`. `Station0\Service\RequiredCheck` (container) applies it to a
+page (manifest fields + blocks) or a collection item — used by
+`PageController` / `CollectionController` (store, update, translation, only
+when publishing) and `console fields:check`; the form shows
 `requiredMissing` through `@admin/_required_missing.twig`. Markers and
 `data-required` come from `pages/_fields.twig` / `collections/_fields.twig`,
-the toggle from `_required_fields.js.twig`. Tests:
+the toggle and the submit check (hidden / read-only inputs,
+`.list-field[data-min]`) from `_required_fields.js.twig`. Tests:
 `tests/Support/RequiredFieldsTest.php`, `tests/Admin/RequiredFieldsAppTest.php`.

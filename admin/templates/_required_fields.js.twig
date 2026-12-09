@@ -2,13 +2,18 @@
     `data-required` by the field partials get the HTML `required` attribute
     only while the status is Published — drafts and archived entries save
     incomplete, like the server check (Station0\Support\RequiredFields).
-    Hidden (gallery image) and read-only (file) inputs are left to the server.
-    Expects `form` in scope. -#}
+    What the browser cannot check — hidden (gallery image) and read-only
+    (file) inputs, list row counts (`.list-field[data-min]`) — is checked on
+    submit: the field gets `.req-missing` + a `.req-error` line, its tab /
+    block is opened, the save is stopped. Expects `form` in scope. -#}
     // ── Required fields: enforced only when publishing ────────────────────
     (function () {
         const status = document.getElementById('visibility-status');
+        const msgRequired = {{ t.field_required_hint|json_encode|raw }};
+        const msgMin = {{ t.required_min|json_encode|raw }};
+        const publishing = () => !status || status.value === 'published';
         function sync() {
-            const on = !status || status.value === 'published';
+            const on = publishing();
             form.querySelectorAll('[data-required]').forEach(el => {
                 if (el.type === 'hidden' || el.readOnly) return;
                 el.required = on && !el.closest('[inert]');
@@ -24,5 +29,47 @@
         form.addEventListener('invalid', e => {
             const block = e.target.closest && e.target.closest('.block-item.collapsed');
             if (block) block.classList.remove('collapsed');
+        }, true);
+
+        function mark(box, text) {
+            box.classList.add('req-missing');
+            const p = document.createElement('p');
+            p.className = 'req-error';
+            p.setAttribute('role', 'alert');
+            p.textContent = text;
+            box.appendChild(p);
+            return box;
+        }
+        function reveal(el) {
+            const panel = el.closest('[data-tab-panel]');
+            if (panel && panel.hidden) {
+                const tab = document.querySelector('.edit-tab[data-tab="' + panel.dataset.tabPanel + '"]');
+                if (tab) tab.click();
+            }
+            const block = el.closest('.block-item.collapsed');
+            if (block) block.classList.remove('collapsed');
+            el.scrollIntoView({ block: 'center' });
+        }
+        // Capture: runs before the form's own submit handlers (serialization).
+        form.addEventListener('submit', e => {
+            form.querySelectorAll('.req-error').forEach(p => p.remove());
+            form.querySelectorAll('.req-missing').forEach(b => b.classList.remove('req-missing'));
+            if (!publishing()) return;
+            const bad = [];
+            form.querySelectorAll('[data-required]').forEach(el => {
+                if (!(el.type === 'hidden' || el.readOnly) || el.closest('[inert]') || el.value.trim() !== '') return;
+                bad.push(mark(el.closest('.img-thumb-upload') || el.closest('.field') || el.parentElement, msgRequired));
+            });
+            form.querySelectorAll('.list-field[data-min]').forEach(list => {
+                const min = parseInt(list.dataset.min, 10) || 0;
+                if (list.querySelectorAll(':scope > .list-item').length < min) {
+                    bad.push(mark(list, msgMin.replace('%d', String(min))));
+                }
+            });
+            if (bad.length) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                reveal(bad[0]);
+            }
         }, true);
     })();

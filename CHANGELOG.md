@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `console fields:check [--template=a,b] [--collection=c]`: lists published
+  pages and collection items (every language) whose required fields are
+  empty — content from before a field became required, written by hand or
+  by a task. Exit code 1 when something is missing.
+  `Station0\Service\RequiredCheck` (shared with the admin saves) and
+  `PageRenderer::blocksOf()`.
+
+### Changed
+- Admin: what the browser could not check for required fields — gallery
+  images, file fields and the number of list rows (`min:`) — is now checked
+  by the form before it is sent: the field is outlined with a message, its
+  tab or block opens and the save stops (the server still checks
+  everything).
+
+### Fixed
+- Admin: after a refused save (422) the page form's Save button starts
+  enabled; it no longer needs an edit first.
+
 ## [0.19.0] - 2026-12-09
 
 ### Added

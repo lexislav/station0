@@ -65,7 +65,7 @@
                 <div class="input-with-btn">
                     <input type="text" data-field="{{ field.name }}"
                            value="{{ _value ?? '' }}"
-                           placeholder="document.pdf" readonly>
+                           placeholder="document.pdf" readonly{% if _req %} data-required{% endif %}>
                     <button type="button" class="btn btn-sm file-upload-trigger">{{ t.block_upload }}</button>
                     <button type="button" class="btn btn-sm file-upload-clear"
                         style="display:{{ _value ?? '' ? 'inline-block' : 'none' }}">{{ t.block_file_clear }}</button>
@@ -135,7 +135,7 @@
         <div class="field">
             <label>{{ field.label }}{{ _mark|raw }}</label>
             <div class="list-field{% if hasImage %} list-field--images{% elseif hasFile %} list-field--files{% endif %}{% if _sharedSub %} list-field--shared{% endif %}"
-                 data-field="{{ field.name }}"
+                 data-field="{{ field.name }}"{% if _reqList %} data-min="{{ field.min is defined and field.min > 0 ? field.min : 1 }}"{% endif %}
                  data-item-fields="{{ field.item_fields|json_encode|e('html_attr') }}">
                 {% for item in _value is iterable ? _value : [] %}
                     <div class="list-item">
@@ -170,7 +170,7 @@
                                     <div class="file-upload-widget">
                                         <div class="input-with-btn">
                                             <input type="text" data-subfield="{{ subfield.name }}"
-                                                   value="{{ _fname }}" placeholder="document.pdf" readonly>
+                                                   value="{{ _fname }}" placeholder="document.pdf" readonly{% if _subReq %} data-required{% endif %}>
                                             <button type="button" class="btn btn-sm file-upload-trigger">{{ t.block_upload }}</button>
                                             <button type="button" class="btn btn-sm file-upload-clear"
                                                 style="display:{{ _fname ? 'inline-block' : 'none' }}">{{ t.block_file_clear }}</button>

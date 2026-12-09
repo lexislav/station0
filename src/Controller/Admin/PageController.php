@@ -19,6 +19,7 @@ use Station0\Service\Page;
 use Station0\Service\MediaService;
 use Station0\Service\PageFields;
 use Station0\Service\PageRenderer;
+use Station0\Service\RequiredCheck;
 use Station0\Service\TemplateBlocks;
 use Station0\Support\Events;
 use Station0\Support\BlockMerge;
@@ -57,6 +58,8 @@ final class PageController
          */
         private readonly ?\Closure $usedBy = null,
     ) {}
+
+    private ?RequiredCheck $requiredCheck = null;
 
     // ─── Languages ───
 
@@ -853,23 +856,8 @@ final class PageController
         if (!RequiredFields::applies($page->status)) {
             return [];
         }
-        $fields  = $lang === null ? $this->pageFields->definitions($page->template) : $this->translatableFields($page->template);
-        $missing = RequiredFields::missing($fields, $this->pageFields->values($page, $fields), $lang !== null);
-
-        if ($this->templateBlocks->builderEnabled($page->template)) {
-            $missing = [...$missing, ...RequiredFields::missingInBlocks(
-                $this->renderer->parseBlocks($page->body),
-                function (string $type): ?array {
-                    $schema = $type === 'text' ? null : $this->blocks->schema($type);
-                    return $schema === null ? null : [
-                        'label'  => is_string($schema['label'] ?? null) ? $schema['label'] : $type,
-                        'fields' => FieldSchema::normalize(is_array($schema['fields'] ?? null) ? $schema['fields'] : []),
-                    ];
-                },
-                $lang !== null,
-            )];
-        }
-        return $missing;
+        $this->requiredCheck ??= new RequiredCheck($this->pageFields, $this->templateBlocks, $this->blocks);
+        return $this->requiredCheck->page($page, $lang !== null);
     }
 
     /** Page-field definitions edited per language (without `translate: false`). */
