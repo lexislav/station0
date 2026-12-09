@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.4] - 2026-12-09
+
 ### Added
 - The **Ignored paths** view of the 404 log (redirects plugin) now starts
   with the `ignore404` patterns in force — the misses that are never logged
@@ -1243,6 +1245,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.19.4]: https://github.com/lexislav/station0/compare/v0.19.3...v0.19.4
 [0.19.3]: https://github.com/lexislav/station0/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/lexislav/station0/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/lexislav/station0/compare/v0.19.0...v0.19.1
