@@ -98,10 +98,15 @@
         {% for tab in layout.tabs %}
         {% set tabFields = pageFields|filter(f => f.name in tab.fields) %}
         <section class="edit-tabpanel" id="tabpanel-{{ tab.id }}" data-tab-panel="{{ tab.id }}" role="tabpanel" aria-labelledby="tab-{{ tab.id }}"{% if not loop.first %} hidden{% endif %}>
-            {# Page fields – declared by the template's manifest (`fields:`) #}
+            {# Page fields – declared by the template's manifest (`fields:`).
+               Next to the builder they get a heading + hint ("Page details"),
+               so editors tell the fixed fields from the free block list. #}
             {% if tabFields is not empty %}
             <fieldset class="page-fields template-fields{{ tab.blocks ? '' : ' is-plain' }}"{% if loop.first %} id="page-fields"{% endif %}>
-                {% if tab.blocks %}<legend>{{ t.page_fields }}</legend>{% endif %}
+                {% if tab.blocks %}
+                <legend>{{ t.page_fields }}</legend>
+                <p class="section-hint page-fields-hint">{{ t.page_fields_hint|format('<span class="page-fields-template">' ~ (page.template|default('page'))|e ~ '</span>')|raw }}</p>
+                {% endif %}
                 <div class="block-fields">
                     {% include '@admin/pages/_fields.twig' with {fields: tabFields, values: fieldValues} %}
                 </div>
@@ -109,16 +114,27 @@
             {% endif %}
 
             {# Page builder – ordered list of content blocks
-               (off when the template's manifest says `blocks: false`) #}
+               (off when the template's manifest says `blocks: false`).
+               Reorder: drag the ⠿ handle (SortableJS), arrow keys on it, or ↑ ↓. #}
             {% if tab.blocks %}
-            <div class="page-builder">
+            <div class="page-builder{{ blocks is empty ? ' is-empty' : '' }}" id="page-builder" role="group" aria-labelledby="page-builder-title">
+                <header class="builder-head">
+                    <div class="builder-head-text">
+                        <h2 class="builder-title" id="page-builder-title">{{ t.page_blocks }} <span class="builder-count">{{ blocks|length ?: '' }}</span></h2>
+                        <p class="section-hint">{{ t.page_blocks_hint }}</p>
+                    </div>
+                    <button type="button" class="btn btn-sm block-add-toggle builder-add-top" aria-expanded="false" aria-controls="block-add-menu">
+                        {{ icons.icon('plus', 14) }} {{ t.page_add_block }}
+                    </button>
+                </header>
                 <div id="block-list">
                     {% for i, block in blocks %}
                         {% include '@admin/pages/_block_item.twig' with {block: block, id: i, lockShared: i in (sharedBlocks ?? [])} %}
                     {% endfor %}
                 </div>
                 <div class="block-add">
-                    <button type="button" class="block-add-toggle" aria-expanded="false" aria-controls="block-add-menu">
+                    <p class="block-empty">{{ t.page_blocks_empty }}</p>
+                    <button type="button" class="block-add-toggle builder-add-end" aria-expanded="false" aria-controls="block-add-menu">
                         <span class="block-add-plus" aria-hidden="true">{{ icons.icon('plus', 16) }}</span>{{ t.page_add_block }}
                     </button>
                     <div class="block-add-menu" id="block-add-menu" hidden>
@@ -132,7 +148,8 @@
                         {% endfor %}
                     </div>
                 </div>
-            </div>
+                <p class="visually-hidden" id="block-live" aria-live="polite"></p>
+            </div>{# /.page-builder #}
 
             {# Serialised body – filled by JS before submit #}
             <textarea name="body" id="body-field" hidden></textarea>
@@ -313,12 +330,16 @@
 
 <script src="https://uicdn.toast.com/editor/latest/toastui-editor-all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+{# Drag & drop of blocks and list rows (same pinned build as pages/list.twig) #}
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script>
 const i18n = {{ {
     savePFirst:     t.js_save_first,
     uploadFailed:   t.js_upload_failed,
     uploadNetwork:  t.js_upload_network,
-    selectImages:   t.js_select_images
+    selectImages:   t.js_select_images,
+    moved:          t.block_moved,
+    listItemDrag:   t.list_item_drag
 }|json_encode|raw }};
 </script>
 <script>
@@ -451,6 +472,8 @@ const i18n = {{ {
 
         if (type === 'text') initTextEditor(blockEl);
         initNewBlockCollapse(blockEl);
+        initListSortables(blockEl);
+        updateBuilder();
         markDirty();
         return blockEl;
     }
@@ -458,16 +481,115 @@ const i18n = {{ {
     function removeBlock(blockEl) {
         destroyTextEditor(blockEl);
         blockEl.remove();
+        updateBuilder();
+        if (collapseMode === 'remember') saveCollapseState();
         markDirty();
     }
 
+    // Moving the DOM node keeps a ToastUI editor alive (its instance is keyed
+    // by data-block-id); collectBlocks() serialises in DOM order.
     function moveBlock(blockEl, dir) {
         const prev = blockEl.previousElementSibling;
         const next = blockEl.nextElementSibling;
         if (dir === 'up'   && prev) blockList.insertBefore(blockEl, prev);
-        if (dir === 'down' && next) blockList.insertBefore(next, blockEl);
-        markDirty();
+        else if (dir === 'down' && next) blockList.insertBefore(next, blockEl);
+        else return false;
+        afterReorder(blockEl);
+        return true;
     }
+
+    // ── Builder state: count, empty state, ↑ ↓ at the ends ────────────────
+    const builder  = document.getElementById('page-builder');
+    const liveEl   = document.getElementById('block-live');
+    function blockItems() { return blockList ? Array.from(blockList.querySelectorAll(':scope > .block-item')) : []; }
+
+    function updateBuilder() {
+        if (!builder) return;
+        const items = blockItems();
+        builder.classList.toggle('is-empty', items.length === 0);
+        const count = builder.querySelector('.builder-count');
+        if (count) count.textContent = items.length || '';
+        items.forEach((el, i) => {
+            const up = el.querySelector(':scope > .block-header .block-up');
+            const dn = el.querySelector(':scope > .block-header .block-down');
+            if (up) up.disabled = i === 0;
+            if (dn) dn.disabled = i === items.length - 1;
+        });
+    }
+
+    function announce(text) {
+        if (!liveEl) return;
+        liveEl.textContent = '';
+        setTimeout(() => { liveEl.textContent = text; }, 30);
+    }
+
+    function afterReorder(blockEl) {
+        updateBuilder();
+        if (collapseMode === 'remember') saveCollapseState();
+        markDirty();
+        const items = blockItems();
+        announce(i18n.moved.replace('%1$d', items.indexOf(blockEl) + 1).replace('%2$d', items.length));
+        blockEl.classList.remove('is-moved');
+        void blockEl.offsetWidth;            // restart the highlight animation
+        blockEl.classList.add('is-moved');
+    }
+
+    // ── Drag & drop (SortableJS): blocks by their ⠿ handle, list rows too ──
+    const hasSortable = typeof Sortable !== 'undefined';
+    if (hasSortable && blockList) {
+        new Sortable(blockList, {
+            handle: '.block-handle',
+            draggable: '.block-item',
+            animation: 150,
+            // Mouse/touch-driven drag (no native HTML5 DnD): a steady clone under
+            // the pointer, no drag image of a whole editor, and no clash with
+            // the file-drop zones of galleries / file lists.
+            forceFallback: true,
+            fallbackOnBody: true,
+            scroll: true,
+            bubbleScroll: true,
+            onEnd: evt => { if (evt.oldIndex !== evt.newIndex) afterReorder(evt.item); },
+        });
+    }
+
+    function initListSortables(root) {
+        if (!hasSortable) return;
+        root.querySelectorAll('.list-field:not(.list-field--shared)').forEach(listEl => {
+            if (listEl.dataset.sortable) return;
+            listEl.dataset.sortable = '1';
+            new Sortable(listEl, {
+                handle: '.list-item-handle',
+                draggable: '.list-item',
+                animation: 150,
+                forceFallback: true,
+                fallbackOnBody: true,
+                onEnd: evt => { if (evt.oldIndex !== evt.newIndex) enableSave(); },
+            });
+        });
+    }
+    initListSortables(document);
+
+    // Keyboard: ↑ / ↓ on a focused handle moves its block or list row.
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const handle = e.target.closest && e.target.closest('.block-handle, .list-item-handle');
+        if (!handle) return;
+        e.preventDefault();
+        const dir = e.key === 'ArrowUp' ? 'up' : 'down';
+        if (handle.classList.contains('block-handle')) {
+            moveBlock(handle.closest('.block-item'), dir);
+        } else {
+            const row  = handle.closest('.list-item');
+            const sib  = dir === 'up' ? row.previousElementSibling : row.nextElementSibling;
+            if (!sib || !sib.classList.contains('list-item')) return;
+            row.parentNode.insertBefore(dir === 'up' ? row : sib, dir === 'up' ? sib : row);
+            const rows = Array.from(row.parentNode.querySelectorAll(':scope > .list-item'));
+            announce(i18n.moved.replace('%1$d', rows.indexOf(row) + 1).replace('%2$d', rows.length));
+            enableSave();
+        }
+        handle.focus();
+    });
 
     // ── Block collapse ─────────────────────────────────────────────────────
 
@@ -505,6 +627,7 @@ const i18n = {{ {
     }
 
     initCollapseStates();
+    updateBuilder();
 
     // ── Pre-fill empty captions from image filename ────────────────────────
     function filenameToCaption(src) {
@@ -551,7 +674,10 @@ const i18n = {{ {
     function createListItem(itemFields) {
         const div = document.createElement('div');
         div.className = 'list-item';
-        let html = '';
+        let html = `<button type="button" class="list-item-handle" title="${escHtml(i18n.listItemDrag)}" aria-label="${escHtml(i18n.listItemDrag)}">`
+                 + `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">`
+                 + [6, 12, 18].map(y => `<circle cx="9" cy="${y}" r="1.2"/><circle cx="15" cy="${y}" r="1.2"/>`).join('')
+                 + `</svg></button>`;
         (itemFields || []).forEach(sf => {
             if (sf.type === 'image') {
                 html += `<div class="field field--img${widthClass(sf)}">`
@@ -829,7 +955,8 @@ const i18n = {{ {
             if (blockEl) blockEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             return;
         }
-        if (e.target.closest('.block-add-toggle')) { setAddMenu(addMenu && addMenu.hidden); return; }
+        const addBtn = e.target.closest('.block-add-toggle');
+        if (addBtn) { setAddMenu(addMenu && (addMenu.hidden || addToggle !== addBtn), addBtn); return; }
 
         // List items
         if (e.target.matches('.list-item-add')) {
@@ -876,23 +1003,26 @@ const i18n = {{ {
 
     // ── Gallery drag & drop ────────────────────────────────────────────────
 
-    function galleryDropZone(target) {
+    // Only real file drags: a block or list row dragged by its handle is not an upload.
+    function isFileDrag(e) { return !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'); }
+    function galleryDropZone(target, e) {
+        if (e && !isFileDrag(e)) return null;
         return target && target.closest ? target.closest('.list-field--images') : null;
     }
 
     document.addEventListener('dragover', e => {
-        const zone = galleryDropZone(e.target);
+        const zone = galleryDropZone(e.target, e);
         if (!zone) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
         zone.classList.add('drag-over');
     });
     document.addEventListener('dragleave', e => {
-        const zone = galleryDropZone(e.target);
+        const zone = galleryDropZone(e.target, e);
         if (zone && !zone.contains(e.relatedTarget)) zone.classList.remove('drag-over');
     });
     document.addEventListener('drop', e => {
-        const zone = galleryDropZone(e.target);
+        const zone = galleryDropZone(e.target, e);
         if (!zone) return;
         e.preventDefault();
         zone.classList.remove('drag-over');
@@ -901,23 +1031,24 @@ const i18n = {{ {
 
     // ── File-list drag & drop ──────────────────────────────────────────────
 
-    function fileListDropZone(target) {
+    function fileListDropZone(target, e) {
+        if (e && !isFileDrag(e)) return null;
         return target && target.closest ? target.closest('.list-field--files') : null;
     }
 
     document.addEventListener('dragover', e => {
-        const zone = fileListDropZone(e.target);
+        const zone = fileListDropZone(e.target, e);
         if (!zone) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
         zone.classList.add('drag-over');
     });
     document.addEventListener('dragleave', e => {
-        const zone = fileListDropZone(e.target);
+        const zone = fileListDropZone(e.target, e);
         if (zone && !zone.contains(e.relatedTarget)) zone.classList.remove('drag-over');
     });
     document.addEventListener('drop', e => {
-        const zone = fileListDropZone(e.target);
+        const zone = fileListDropZone(e.target, e);
         if (!zone) return;
         e.preventDefault();
         zone.classList.remove('drag-over');
@@ -927,7 +1058,7 @@ const i18n = {{ {
     if (blockList) blockList.addEventListener('dblclick', e => {
         const header = e.target.closest('.block-header');
         if (!header) return;
-        if (e.target.closest('.block-actions')) return;
+        if (e.target.closest('.block-actions, .block-handle')) return;
         if (e.target.closest('.toastui-editor-mode-switch')) return;
 
         const blockEl = header.closest('.block-item');
@@ -1119,10 +1250,21 @@ const i18n = {{ {
     });
 
     // ── Add-block picker ───────────────────────────────────────────────────
-    const addToggle = document.querySelector('.block-add-toggle');
-    const addMenu   = document.getElementById('block-add-menu');
-    function setAddMenu(open) {
-        if (!addMenu || !addToggle) return;
+    // Two toggles (builder header, end of the list) share one menu, which
+    // opens under the toggle that was used.
+    let addToggle = document.querySelector('.builder-add-end') || document.querySelector('.block-add-toggle');
+    const addMenu = document.getElementById('block-add-menu');
+    const addMenuHome = addMenu && addMenu.parentNode;
+    function setAddMenu(open, toggle) {
+        if (!addMenu) return;
+        document.querySelectorAll('.block-add-toggle').forEach(b => b.setAttribute('aria-expanded', 'false'));
+        if (toggle) addToggle = toggle;
+        if (!addToggle) return;
+        if (open) {
+            if (addToggle.classList.contains('builder-add-top')) addToggle.closest('.builder-head').after(addMenu);
+            else addMenuHome.appendChild(addMenu);
+        }
+        addMenu.classList.toggle('is-top', open && addToggle.classList.contains('builder-add-top'));
         addMenu.hidden = !open;
         addToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
         if (open) { const first = addMenu.querySelector('.block-type-btn'); if (first) first.focus(); }
@@ -1141,6 +1283,12 @@ const i18n = {{ {
 
     {% include '@admin/_edit_tabs.js.twig' %}
     {% include '@admin/_required_fields.js.twig' %}
+
+    // "Fixed fields of the … template" follows the template select.
+    const tplSelect = document.getElementById('template-select');
+    if (tplSelect) tplSelect.addEventListener('change', () => {
+        document.querySelectorAll('.page-fields-template').forEach(el => { el.textContent = tplSelect.value; });
+    });
 
     // ── Parent → template select sync ─────────────────────────────────────
     // Only active on "new page" form where both selects are present.
@@ -1173,6 +1321,7 @@ const i18n = {{ {
 
             // If the previous selection is no longer available, pick the first option.
             if (!templates.includes(current)) templateSelect.selectedIndex = 0;
+            templateSelect.dispatchEvent(new Event('change', { bubbles: true }));
         });
     }
 

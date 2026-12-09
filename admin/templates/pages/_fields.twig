@@ -19,6 +19,7 @@
                        shown read-only; lists with shared subfields keep the
                        default's items (no add / remove)
 #}
+{% import '@admin/_icons.twig' as icons %}
 {% set _lock = lockShared ?? false %}
 {% set _noReq = ignoreRequired ?? false %}
 {% for field in fields %}
@@ -139,6 +140,7 @@
                  data-item-fields="{{ field.item_fields|json_encode|e('html_attr') }}">
                 {% for item in _value is iterable ? _value : [] %}
                     <div class="list-item">
+                        {% if not _sharedSub %}<button type="button" class="list-item-handle" title="{{ t.list_item_drag }}" aria-label="{{ t.list_item_drag }}">{{ icons.icon('grip', 14) }}</button>{% endif %}
                         {% for subfield in field.item_fields %}
                             {% set _subShared = _sharedSub and subfield.translate is defined and subfield.translate is same as(false) %}
                             {% set _subReq = not _noReq and not _subShared and subfield.required is defined and subfield.required is same as(true) %}

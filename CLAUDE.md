@@ -1393,11 +1393,27 @@ precomputed `panels`) share the grid. Content tabs come from
 `fieldLayout.tabs` (manifest `tabs:`), `seo` always last. Tab in
 `location.hash` (`#tab-<id>`, none for the first; also appended to the form
 `action`, so the redirect after saving keeps it); `invalid` (capture) opens
-the field's tab. Add-block picker:
-`.block-add-toggle` → `#block-add-menu` of `.block-type-btn` (schema
-`icon` from `PageController::blockTypeData()`). Inline JS stays (Twig
+the field's tab. A tab with fields and the builder: `fieldset.page-fields`
+legend `page_fields` ("Page details") + `.page-fields-hint` (template name in
+`.page-fields-template`, follows `#template-select`), then
+`div#page-builder.page-builder` (`.is-empty` ⇒ `.block-empty` box,
+`.builder-head`: `#page-builder-title` `page_blocks` + `.builder-count`,
+hint, `.builder-add-top`) — fields-only tabs stay plain (`.is-plain`).
+Add-block picker: two `.block-add-toggle`s (`.builder-add-top`,
+`.builder-add-end`) share `#block-add-menu` of `.block-type-btn` (schema
+`icon` from `PageController::blockTypeData()`); `setAddMenu(open, toggle)`
+moves it under the used toggle (`.is-top`). Reordering: `.block-handle`
+(⠿, SortableJS 1.15.2 `forceFallback`, same pinned CDN build as
+`pages/list.twig`), ↑ / ↓ keys on a focused handle, `.block-up` /
+`.block-down` (disabled at the ends, `updateBuilder()`); `afterReorder()`
+= count, collapse state (`remember`), dirty, `#block-live` announcement
+(`block_moved`). The DOM node moves, so ToastUI instances (keyed by
+`data-block-id`) survive; `collectBlocks()` reads DOM order. List rows:
+`.list-item-handle` (`_fields.twig`, `createListItem()`),
+`initListSortables()`, none on `.list-field--shared`. File-drop zones
+ignore non-file drags (`isFileDrag()`). Inline JS stays (Twig
 values). Tests: `tests/Admin/AdminLayoutAppTest.php`,
-`tests/Admin/PageEditLayoutAppTest.php`.
+`tests/Admin/PageEditLayoutAppTest.php`, `tests/Admin/PageBuilderLayoutAppTest.php`.
 
 **Collection item form** (`collections/form.twig`): the same grid
 (`.edit-page.collection-edit`): head (breadcrumb `backUrl` › collection ›
