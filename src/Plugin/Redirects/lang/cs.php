@@ -122,4 +122,10 @@ return [
     'redirects_panel_add_hint' => 'např. /stary-nazev — přesměruje sem (301)',
     'redirects_panel_remove'   => 'Odebrat',
     'redirects_panel_manage'   => 'Všechna přesměrování →',
+    'redirects_widget_title'   => 'Nenalezeno (404)',
+    'redirects_widget_misses'  => 'chyb za {n} dní',
+    'redirects_widget_open'    => 'stále otevřené: {n}',
+    'redirects_widget_new'     => 'nové cesty: {n}',
+    'redirects_widget_none'    => 'Za posledních {n} dní žádná chyba.',
+    'redirects_widget_link'    => 'Log 404 →',
 ];

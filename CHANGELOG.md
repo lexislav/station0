@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Dashboard widgets for plugins: `Registrar::dashboardWidget(id, label,
+  template, data, role, size)` puts a box on the admin dashboard (sizes
+  `third` / `half` / `full`, one column on phones). `data($user)` returning
+  null hides it; a failing widget is logged and left out. Reference:
+  `docs/plugins.md` → "Dashboard widgets".
+- The redirect manager shows the 404 misses of the last 14 days on the
+  dashboard (sparkline, still open, new paths, link to the 404 log) while
+  `log404` is on.
+
 ## [0.20.0] - 2026-12-09
 
 ### Changed

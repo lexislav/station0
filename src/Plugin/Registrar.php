@@ -58,6 +58,8 @@ final class Registrar
     private array $panels = [];
     /** @var list<array> */
     private array $badges = [];
+    /** @var list<array{id: string, label: string, template: string, data: callable, role: ?string, size: string}> */
+    private array $widgets = [];
     /** @var array<string, array{handler: callable, help: string}> */
     private array $commands = [];
     /** @var array<string, string> id ⇒ SQL */
@@ -240,6 +242,41 @@ final class Registrar
     {
         $this->assertTarget($target);
         $this->badges[] = ['target' => $target, 'provider' => $provider, 'role' => $role];
+        return $this;
+    }
+
+    /** Widget widths on the dashboard grid (`full` = the whole row). */
+    public const WIDGET_SIZES = ['third', 'half', 'full'];
+
+    /**
+     * A widget on the admin dashboard. $data(array $user): ?array runs when
+     * the dashboard renders (null result hides the widget; an exception is
+     * logged and the widget left out) — keep it cheap. $template gets data,
+     * widget {plugin, id, label, size} and pluginUrl. $label is a lang key
+     * or plain text; $role null = everyone who may enter the admin.
+     * $size: third | half (default) | full; below 761 px every widget is full.
+     */
+    public function dashboardWidget(string $id, string $label, string $template, callable $data, ?string $role = null, string $size = 'half'): self
+    {
+        if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/', $id)) {
+            throw new \InvalidArgumentException("Invalid widget id '{$id}'.");
+        }
+        if (!in_array($size, self::WIDGET_SIZES, true)) {
+            throw new \InvalidArgumentException("Invalid widget size '{$size}' (" . implode(', ', self::WIDGET_SIZES) . ').');
+        }
+        foreach ($this->widgets as $w) {
+            if ($w['id'] === $id) {
+                throw new \InvalidArgumentException("Duplicate widget id '{$id}'.");
+            }
+        }
+        $this->widgets[] = [
+            'id'       => $id,
+            'label'    => $label,
+            'template' => $template,
+            'data'     => $data,
+            'role'     => $role,
+            'size'     => $size,
+        ];
         return $this;
     }
 
@@ -486,6 +523,7 @@ final class Registrar
             'nav'           => $this->nav,
             'panels'        => $this->panels,
             'badges'        => $this->badges,
+            'widgets'       => $this->widgets,
             'commands'      => $this->commands,
             'migrations'    => $this->migrations,
             'translations'  => $this->translations,

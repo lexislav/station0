@@ -1184,6 +1184,11 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   and the `/media` 404 in `AssetController`; first Response wins),
   `twigFunction/Filter/Global`, `templates(ns, dir)`, `adminNav` (`plugin_nav()`
   in `layout.twig`, `data-nav="plugin-{name}"`), `contentPanel` / `contentBadge`,
+  `dashboardWidget` (`TwigExtension::widgets()` called by
+  `DashboardController` → `@admin/_plugin_widgets.twig`, `.dashboard-widgets`
+  6-col grid, sizes `Registrar::WIDGET_SIZES`; role, `data($user)` null ⇒
+  hidden, throw ⇒ logged + skipped; redirects: `404-trend`; tests
+  `tests/Plugin/DashboardWidgetsAppTest.php`),
   `command` (bin/console default branch, builds `Bootstrap::container()`),
   `migration` (applied in the `PDO` factory, `station0_migrations`),
   `translations` (under core keys in `lang`), `head` (core Twig function

@@ -17,8 +17,7 @@ EU law** and still gives the best possible overview and analysis:
 - an admin page **"Návštěvnost" / "Traffic"** (`/admin/analytics`),
 - a **dashboard widget** with the overview.
 
-The admin dashboard (`DashboardController`, `admin/templates/dashboard.twig`)
-has no plugin hook at all, so the widget needs a core extension first.
+The dashboard widget uses the core `Registrar::dashboardWidget()` hook.
 
 ## Why it matters / why deferred
 
@@ -55,15 +54,11 @@ sendBeacon script**; enabled in `site/config.php`, options editable in
 
 ## Proposed fix
 
-### Phase 0 — core: dashboard widgets
+### Phase 0 — core: dashboard widgets (done)
 
-`Registrar::dashboardWidget(string $id, string $label, string $template,
-callable $data, ?string $role = null, string $size = 'half')`; `Plugins`
-aggregates them, `DashboardController` renders those the user's role allows
-(`data($user)` null ⇒ hidden), `dashboard.twig` gets a widget grid
-(`_plugin_widgets.twig`, tokens only, dark mode). Document in
-`docs/plugins.md`; tests in `tests/Plugin/` (fixture plugin). Independent of
-analytics — usable by redirects (404 trend) and search log too.
+Shipped: `Registrar::dashboardWidget()` (see `docs/plugins.md` →
+"Dashboard widgets"); the redirects plugin's 404 trend is its first user.
+Phase 3 builds the analytics widget on it.
 
 ### Phase 1 — collection (`src/Plugin/Analytics/`)
 

@@ -16,8 +16,9 @@ use Twig\TwigFunction;
 
 /**
  * Plugins in Twig: their own functions / filters / globals, the public
- * `head_tags()` slot, plus the admin hooks plugin_nav(), plugin_panels() and
- * plugin_badges(). With no plugins enabled they return '' / [] right away.
+ * `head_tags()` slot, plus the admin hooks plugin_nav(), plugin_panels(),
+ * plugin_badges() and widgets() (DashboardController). With no plugins
+ * enabled they return '' / [] right away.
  */
 final class TwigExtension extends AbstractExtension implements GlobalsInterface
 {
@@ -158,6 +159,45 @@ final class TwigExtension extends AbstractExtension implements GlobalsInterface
                 $html = '<p class="error">Panel failed to load.</p>';
             }
             $out[] = ['plugin' => $plugin, 'id' => $panel['id'], 'label' => $panel['label'], 'html' => $html];
+        }
+        return $out;
+    }
+
+    /**
+     * Rendered dashboard widgets the current admin user may see, in plugin
+     * order. data() null hides a widget; a failing data() or template is
+     * logged and the widget left out, so the dashboard always renders.
+     *
+     * @return list<array{plugin: string, id: string, label: string, size: string, html: string}>
+     */
+    public function widgets(Environment $env): array
+    {
+        $declared = $this->plugins->all('widgets');
+        if ($declared === []) {
+            return [];
+        }
+        $user = ($this->user)();
+        $out  = [];
+        foreach ($declared as [$plugin, $widget]) {
+            if ($widget['role'] !== null && !$this->can($widget['role'])) {
+                continue;
+            }
+            $meta = ['plugin' => $plugin, 'id' => $widget['id'], 'label' => $widget['label'], 'size' => $widget['size']];
+            try {
+                $data = ($widget['data'])($user);
+                if ($data === null) {
+                    continue;
+                }
+                $html = $env->render($widget['template'], [
+                    'data'      => $data,
+                    'widget'    => $meta,
+                    'pluginUrl' => $this->adminPath . '/' . $plugin,
+                ]);
+            } catch (\Throwable $e) {
+                $this->logger?->error(sprintf("Plugin '%s' dashboard widget '%s' failed: %s", $plugin, $widget['id'], $e->getMessage()));
+                continue;
+            }
+            $out[] = $meta + ['html' => $html];
         }
         return $out;
     }

@@ -1,0 +1,15 @@
+{#
+  Plugin dashboard widgets (Registrar::dashboardWidget), rendered by
+  DashboardController: widgets = [{plugin, id, label, size, html}], already
+  filtered by role and data(). size: third | half | full (one column below 761 px).
+#}
+{% if widgets is not empty %}
+<section class="dashboard-widgets" aria-label="{{ t.dashboard_widgets }}">
+    {% for w in widgets %}
+    <article class="dashboard-widget size-{{ w.size }}" id="widget-{{ w.plugin }}-{{ w.id }}" data-plugin="{{ w.plugin }}">
+        <h2 class="dashboard-widget-title">{{ attribute(t, w.label) ?? w.label }}</h2>
+        <div class="dashboard-widget-body">{{ w.html|raw }}</div>
+    </article>
+    {% endfor %}
+</section>
+{% endif %}

@@ -159,6 +159,26 @@ final class RedirectsAppTest extends TestCase
         self::assertSame([], $off->getContainer()->get(Log::class)->entries());
     }
 
+    public function testDashboardWidgetShowsTheMissTrend(): void
+    {
+        $empty = (string) $this->get($this->app(), '/admin')->getBody();
+        self::assertStringContainsString('id="widget-redirects-404-trend"', $empty);
+        self::assertStringContainsString('No misses in the last 14 days.', $empty);
+
+        $app = $this->app();
+        $this->get($app, '/missing');
+        $this->get($app, '/missing');
+        $this->get($app, '/gone');
+        $html = (string) $this->get($this->reboot(), '/admin')->getBody();
+        self::assertStringContainsString('<span class="r404-widget-big">3</span> misses in 14 days', $html);
+        self::assertStringContainsString('still open: 3', $html);
+        self::assertStringContainsString('href="/admin/redirects/404"', $html);
+
+        // Editors see it; with log404 off there is no widget.
+        self::assertStringContainsString('widget-redirects-404-trend', (string) $this->get($this->app(null, [], Role::EDITOR), '/admin')->getBody());
+        self::assertStringNotContainsString('widget-redirects', (string) $this->get($this->app(null, ['log404' => false]), '/admin')->getBody());
+    }
+
     public function testNotFoundLogFiltersSuggestsAndResolves(): void
     {
         $app = $this->app();

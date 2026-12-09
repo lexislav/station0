@@ -123,4 +123,10 @@ return [
     'redirects_panel_add_hint' => 'e.g. /old-name — redirects here (301)',
     'redirects_panel_remove'   => 'Remove',
     'redirects_panel_manage'   => 'All redirects →',
+    'redirects_widget_title'   => 'Not found (404)',
+    'redirects_widget_misses'  => 'misses in {n} days',
+    'redirects_widget_open'    => 'still open: {n}',
+    'redirects_widget_new'     => 'new paths: {n}',
+    'redirects_widget_none'    => 'No misses in the last {n} days.',
+    'redirects_widget_link'    => '404 log →',
 ];

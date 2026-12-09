@@ -10,4 +10,5 @@
     <li><a href="{{ app.adminPath }}/pages/new" class="card-action">{{ icons.icon('plus', 20) }} {{ t.dashboard_new_page }}</a></li>
     {% if user.isAdmin %}<li><a href="{{ app.adminPath }}/users" class="card-action">{{ t.dashboard_users }} →</a></li>{% endif %}
 </ul>
+{% include '@admin/_plugin_widgets.twig' %}
 {% endblock %}

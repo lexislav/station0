@@ -164,6 +164,7 @@ Extend `Station0\Plugin\BasePlugin` for `defaults()`, `configure()` and
 | `adminNav(label, url = null, role = 'admin', icon = null)` | admin menu tab. `url` is relative to the admin path (`null` = `/{name}`). `label` may be a translation key. Its `data-nav` id is `plugin-{name}` (`-2`, `-3` … for more), so pass `activeNav: 'plugin-{name}'` from your pages |
 | `contentPanel(target, id, label, template, data, role = null)` | panel on the page or collection-item edit form (see below) |
 | `contentBadge(target, provider, role = null)` | small label on a list row (see below) |
+| `dashboardWidget(id, label, template, data, role = null, size = 'half')` | a box on the admin dashboard (see [Dashboard widgets](#dashboard-widgets)) |
 | `command(name, fn (array $args): ?int, help)` | `php vendor/bin/console {name} …`. It gets the arguments after the name and returns the exit code (`null` = 0) |
 | `migration(id, sql)` | SQLite schema change, applied once (see below) |
 | `translations(['en' => […], 'cs' => […]])` | merged into the admin's `t`. Core keys win, so prefix yours (`hello_…`) |
@@ -383,6 +384,43 @@ Badges appear on rows in the Structure tree, in group views, in stream
 record lists and in a collection's item list. The provider runs **once per
 row**, so it must be O(1) against a cached index. `tone` is `info`
 (default), `warn` or `danger`.
+
+### Dashboard widgets
+
+```php
+$r->dashboardWidget('visits', 'hello_widget_title', '@hello/widget.twig',
+    fn (array $user): ?array => ['today' => $r->get(Greeter::class)->today()],
+    'editor',   // role; null = everyone who may enter the admin
+    'half');    // third | half (default) | full
+```
+
+```twig
+{# @hello/widget.twig — gets data, widget {plugin, id, label, size} and pluginUrl #}
+<p><strong>{{ data.today }}</strong> greetings today</p>
+<p><a href="{{ pluginUrl }}">All greetings →</a></p>
+```
+
+Widgets sit below the dashboard's own cards, in plugin order (config order,
+then declaration order), on a grid of thirds and halves; `full` takes the
+whole row. Below 761 px every widget is one column. The core draws the box
+and its title (`label`, a translation key or plain text); the template only
+fills the body. Use the admin's design tokens (`var(--surface)`,
+`var(--text-muted)`, `var(--accent)` …), never hex colors, so the widget
+follows light and dark mode. A `<style>` block in the template is fine.
+
+- **`data(array $user)`** runs on every dashboard view, so keep it cheap
+  (aggregates, a cached index). `null` hides the widget (nothing to show,
+  feature switched off).
+- **Errors.** A `data()` or template that throws is logged
+  (`Plugin '…' dashboard widget '…' failed`) and the widget is left out —
+  the dashboard always renders.
+- **Roles.** `role` hides the widget from users without that role. Admin
+  always passes.
+- `id` is `[a-z0-9][a-z0-9_-]*`, unique per plugin; the box gets
+  `id="widget-{plugin}-{id}"`.
+
+The bundled `redirects` plugin shows the 404 misses of the last 14 days
+(while `log404` is on).
 
 ### Migrations
 

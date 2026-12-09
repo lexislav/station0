@@ -1,0 +1,20 @@
+{# Dashboard widget: 404 misses of the last days (Plugin::register → dashboardWidget). #}
+<div class="r404-widget">
+{% if data.total > 0 %}
+    <p class="r404-widget-figure"><span class="r404-widget-big">{{ data.total }}</span> {{ t.redirects_widget_misses|replace({'{n}': data.days}) }}</p>
+    {% if data.spark %}<div class="r404-widget-spark">{{ data.spark|raw }}</div>{% endif %}
+    <p class="muted r404-widget-meta">{{ t.redirects_widget_open|replace({'{n}': data.open}) }} · {{ t.redirects_widget_new|replace({'{n}': data.new}) }}</p>
+{% else %}
+    <p class="muted">{{ t.redirects_widget_none|replace({'{n}': data.days}) }}</p>
+{% endif %}
+    <p class="r404-widget-link"><a href="{{ pluginUrl }}/404">{{ t.redirects_widget_link }}</a></p>
+</div>
+<style>
+.r404-widget p { margin: 0 0 var(--s-2); }
+.r404-widget-big { font-size: var(--text-2xl); font-weight: 700; line-height: 1.1; }
+.r404-widget-spark svg { display: block; width: 100%; height: auto; }
+.r404-widget-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.r404-widget-spark circle { fill: var(--accent); }
+.r404-widget-meta { font-size: var(--text-sm); }
+.r404-widget-link { margin-bottom: 0 !important; }
+</style>
