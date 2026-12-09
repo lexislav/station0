@@ -51,6 +51,7 @@
             </div>
         {% endif %}
         {% if errorKey ?? false %}<p class="error" role="alert">{{ attribute(t, errorKey) }}</p>{% endif %}
+        {% include '@admin/_required_missing.twig' %}
 
         {% if not isNew %}
             {% include '@admin/pages/_language_tabs.twig' with {page: item, editKey: '', editUrl: editUrl, kind: 'item', editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
@@ -203,6 +204,13 @@
 
 {# Hidden file input for image field uploads #}
 <input type="file" id="collection-file-input" accept="image/*" style="display:none;">
+
+<script>
+(function () {
+    const form = document.getElementById('collection-form');
+    {% include '@admin/_required_fields.js.twig' %}
+})();
+</script>
 
 {% if tabbed %}
 <script>

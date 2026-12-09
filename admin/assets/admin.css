@@ -433,6 +433,10 @@ button.link.danger, a.danger { color: var(--danger); }
 .field { margin-bottom: var(--s-4); display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
 .field label { font-weight: 500; font-size: var(--text-sm); }
 .field label small, .field small { font-weight: 400; color: var(--text-muted); }
+/* `required: true` fields (RequiredFields): marker after the label; list of misses after a 422 */
+.req-mark { color: var(--danger); text-decoration: none; border: 0; cursor: help; margin-left: .15em; font-weight: 600; }
+.required-missing p { margin: 0 0 .3rem; }
+.required-missing ul { margin: 0; padding-left: 1.2rem; }
 .field input[type=text], .field input[type=email], .field input[type=password], .field input[type=number],
 .field input[type=url], .field input[type=search], .field input[type=date], .field input[type=datetime-local],
 .field input[type=file], .field select, .field textarea, .input {

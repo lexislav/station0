@@ -6,6 +6,8 @@
         {% set ftype = field.type ?? 'text' %}
         {% set flabel = field.label ?? fname %}
         {% set fvalue = item and item.extra[fname] is defined ? item.extra[fname] : (field.default ?? '') %}
+        {% set _req = field.required is defined and field.required is same as(true) %}
+        {% set _mark = _req ? ' <abbr class="req-mark" title="' ~ t.field_required_hint|e('html_attr') ~ '">*</abbr>' : '' %}
         {% set _w = field.width is defined and field.width is not iterable ? (field.width ~ '')|trim|replace({'/': '-'}) : '' %}
         <div class="fcell{{ _w in ['1-2', '1-3', '2-3', '1-4', '3-4'] ? ' w-' ~ _w : '' }}">
 
@@ -21,16 +23,16 @@
 
         {% elseif ftype == 'textarea' %}
             <div class="field">
-                <label for="f-{{ fname }}">{{ flabel }}</label>
-                <textarea id="f-{{ fname }}" name="{{ fname }}" rows="4">{{ fvalue }}</textarea>
+                <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>
+                <textarea id="f-{{ fname }}" name="{{ fname }}" rows="4"{% if _req %} data-required{% endif %}>{{ fvalue }}</textarea>
             </div>
 
         {% elseif ftype == 'image' %}
             <div class="field">
-                <label for="f-{{ fname }}">{{ flabel }}</label>
+                <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>
                 <div class="input-with-btn">
                     <input type="text" id="f-{{ fname }}" name="{{ fname }}" value="{{ fvalue }}"
-                           placeholder="filename.jpg or https://...">
+                           placeholder="filename.jpg or https://..."{% if _req %} data-required{% endif %}>
                     <button type="button" class="btn btn-sm upload-image-btn"
                             data-target="f-{{ fname }}"
                             data-preview="prev-{{ fname }}"
@@ -63,9 +65,9 @@
 
         {% elseif ftype == 'number' %}
             <div class="field">
-                <label for="f-{{ fname }}">{{ flabel }}</label>
+                <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>
                 <input type="number" id="f-{{ fname }}" name="{{ fname }}"
-                       value="{{ fvalue|replace({',': '.'}) }}" step="{{ field.step ?? 'any' }}"
+                       value="{{ fvalue|replace({',': '.'}) }}" step="{{ field.step ?? 'any' }}"{% if _req %} data-required{% endif %}
                        {% if field.min is defined %}min="{{ field.min }}"{% endif %}
                        {% if field.max is defined %}max="{{ field.max }}"{% endif %}
                        style="width:120px;">
@@ -73,8 +75,8 @@
 
         {% elseif ftype == 'select' %}
             <div class="field">
-                <label for="f-{{ fname }}">{{ flabel }}</label>
-                <select id="f-{{ fname }}" name="{{ fname }}">
+                <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>
+                <select id="f-{{ fname }}" name="{{ fname }}"{% if _req %} data-required{% endif %}>
                     {% include '@admin/_select_options.twig' with { field: field, current: fvalue } %}
                 </select>
             </div>
@@ -83,18 +85,18 @@
             <div class="field">
                 <label>
                     <input type="checkbox" name="{{ fname }}" value="1"
-                           {{ fvalue == 'true' or fvalue == '1' ? 'checked' : '' }}>
-                    {{ flabel }}
+                           {{ fvalue == 'true' or fvalue == '1' ? 'checked' : '' }}{% if _req %} data-required{% endif %}>
+                    {{ flabel }}{{ _mark|raw }}
                 </label>
             </div>
 
         {% elseif ftype == 'color' %}
             <div class="field">
-                <label for="f-{{ fname }}">{{ flabel }}</label>
+                <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>
                 <div style="display:flex; gap:.5rem; align-items:center;">
                     <input type="color" id="f-{{ fname }}-picker" value="{{ fvalue ?: '#ffffff' }}"
                            oninput="document.getElementById('f-{{ fname }}').value=this.value">
-                    <input type="text" id="f-{{ fname }}" name="{{ fname }}" value="{{ fvalue }}"
+                    <input type="text" id="f-{{ fname }}" name="{{ fname }}" value="{{ fvalue }}"{% if _req %} data-required{% endif %}
                            style="width:120px; font-family:monospace;"
                            oninput="document.getElementById('f-{{ fname }}-picker').value=this.value">
                 </div>
@@ -102,8 +104,8 @@
 
         {% else %} {# text (default) #}
             <div class="field">
-                <label for="f-{{ fname }}">{{ flabel }}</label>
-                <input type="text" id="f-{{ fname }}" name="{{ fname }}" value="{{ fvalue }}">
+                <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>
+                <input type="text" id="f-{{ fname }}" name="{{ fname }}" value="{{ fvalue }}"{% if _req %} data-required{% endif %}>
             </div>
         {% endif %}
         </div>{# /.fcell #}

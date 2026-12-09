@@ -371,6 +371,30 @@ The page form's right column also lists the page's files (images and
 documents next to the content file): open, copy the file name (what fields
 and Markdown store), or upload more.
 
+## Required fields
+
+*(≥ 0.19)* `required: true` makes a field mandatory — in page fields
+(`<template>.blocks.yaml`), block schemas and `_collection.yaml`:
+
+```yaml
+fields:
+  summary: { type: textarea, label: Summary, required: true }
+  rights:  { type: boolean, label: Photo rights cleared, required: true }   # must be checked
+  sources:
+    type: list
+    min: 1                                    # at least one row (required: true = min: 1)
+    item:
+      title: { type: text, label: Title, required: true }   # in every row
+```
+
+Checked only when the page / item is saved as **Published** (scheduled
+too): drafts and archived entries may stay incomplete. The admin marks the
+fields with `*`, the browser stops a publishing save on an empty one, and
+the server answers a save that misses something with 422 and a list of the
+gaps (block, row, sub-field). On a translation tab, `translate: false`
+fields are checked in the default language only. Details:
+[docs/required-fields.md](docs/required-fields.md).
+
 ## Select options from a collection
 
 A `select` field — in a block schema, in a list item, or in a collection

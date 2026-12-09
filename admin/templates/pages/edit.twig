@@ -68,6 +68,7 @@
         {% endif %}
         {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
         {% if errorKey is defined and errorKey %}<p class="error" role="alert">{{ attribute(t, errorKey) }}</p>{% endif %}
+        {% include '@admin/_required_missing.twig' %}
 
         {% if mode == 'edit' %}
             {% include '@admin/pages/_language_tabs.twig' with {page: page, editKey: editKey, editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
@@ -173,7 +174,7 @@
             <fieldset class="page-fields plugin-fields" id="plugin-fields-{{ section.plugin }}-{{ section.id }}" data-plugin="{{ section.plugin }}">
                 <legend>{{ attribute(t, section.label) ?? section.label }}</legend>
                 <div class="block-fields">
-                    {% include '@admin/pages/_fields.twig' with {fields: section.fields, values: section.values} %}
+                    {% include '@admin/pages/_fields.twig' with {fields: section.fields, values: section.values, ignoreRequired: true} %}
                 </div>
             </fieldset>
             {% endfor %}
@@ -540,6 +541,11 @@ const i18n = {{ {
         return ['1-2', '1-3', '2-3', '1-4', '3-4'].includes(w) ? ' w-' + w : '';
     }
 
+    // `required: true` on a list sub-field: marker + data-required (see _required_fields.js.twig)
+    const reqHint = {{ t.field_required_hint|json_encode|raw }};
+    function reqAttr(sf) { return sf.required === true ? ' data-required' : ''; }
+    function reqMark(sf) { return sf.required === true ? ` <abbr class="req-mark" title="${escHtml(reqHint)}">*</abbr>` : ''; }
+
     function createListItem(itemFields) {
         const div = document.createElement('div');
         div.className = 'list-item';
@@ -548,7 +554,7 @@ const i18n = {{ {
             if (sf.type === 'image') {
                 html += `<div class="field field--img${widthClass(sf)}">`
                       + `<div class="img-thumb-upload">`
-                      + `<input type="hidden" data-subfield="${sf.name}" value="">`
+                      + `<input type="hidden" data-subfield="${sf.name}" value=""${reqAttr(sf)}>`
                       + `<label class="img-thumb-wrap" title="Click to upload image">`
                       + `<span class="img-thumb-placeholder">Upload<br>image</span>`
                       + `</label>`
@@ -556,7 +562,7 @@ const i18n = {{ {
                       + `</div></div>`;
             } else if (sf.type === 'file') {
                 html += `<div class="field${widthClass(sf)}">`
-                      + `<label>${sf.label}</label>`
+                      + `<label>${sf.label}${reqMark(sf)}</label>`
                       + `<div class="file-upload-widget" data-field="${sf.name}">`
                       + `<div class="input-with-btn">`
                       + `<input type="text" data-subfield="${sf.name}" value="" placeholder="document.pdf" readonly>`
@@ -568,11 +574,11 @@ const i18n = {{ {
                       + `<p class="file-upload-name" style="margin:.35rem 0 0;font-size:.82rem;color:var(--text-muted);display:none;"></p>`
                       + `</div></div>`;
             } else if (sf.type === 'select') {
-                html += `<div class="field${widthClass(sf)}"><label>${escHtml(sf.label ?? sf.name)}</label>`
-                      + `<select data-subfield="${escHtml(sf.name)}">${selectOptionsHtml(sf)}</select></div>`;
+                html += `<div class="field${widthClass(sf)}"><label>${escHtml(sf.label ?? sf.name)}${reqMark(sf)}</label>`
+                      + `<select data-subfield="${escHtml(sf.name)}"${reqAttr(sf)}>${selectOptionsHtml(sf)}</select></div>`;
             } else {
-                html += `<div class="field${widthClass(sf)}"><label>${sf.label}</label>`
-                      + `<input type="text" data-subfield="${sf.name}" value=""></div>`;
+                html += `<div class="field${widthClass(sf)}"><label>${sf.label}${reqMark(sf)}</label>`
+                      + `<input type="text" data-subfield="${sf.name}" value=""${reqAttr(sf)}></div>`;
             }
         });
         html += `<div class="list-item-btns">`
@@ -1132,6 +1138,7 @@ const i18n = {{ {
     }
 
     {% include '@admin/_edit_tabs.js.twig' %}
+    {% include '@admin/_required_fields.js.twig' %}
 
     // ── Parent → template select sync ─────────────────────────────────────
     // Only active on "new page" form where both selects are present.

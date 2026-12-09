@@ -23,6 +23,7 @@ use Station0\Service\TemplateBlocks;
 use Station0\Support\Events;
 use Station0\Support\BlockMerge;
 use Station0\Support\FieldSchema;
+use Station0\Support\RequiredFields;
 use Station0\Support\PageOrder;
 use Station0\Support\ContentVersion;
 use Station0\Support\Slug;
@@ -476,18 +477,20 @@ final class PageController
         $visibility = Visibility::fromForm($data);
         $errorKey   = Visibility::validate($visibility['publishAt'] ?? null, $visibility['expireAt'] ?? null);
 
-        if ($error !== null || $errorKey !== null) {
-            $draft = new Page(
-                slug: $rawSlug,
-                title: $title,
-                body: (string) ($data['body'] ?? ''),
-                metatitle: trim((string) ($data['metatitle'] ?? '')) ?: null,
-                template: $template,
-                publishedAt: Visibility::normalizeInput((string) ($data['published_at'] ?? '')),
-                allowedChildTemplates: $allowedChildTemplates,
-            );
-            $this->applyVisibility($draft, $visibility);
-            $this->pageFields->apply($draft, $this->postedFields($data));
+        $draft = new Page(
+            slug: $rawSlug,
+            title: $title,
+            body: (string) ($data['body'] ?? ''),
+            metatitle: trim((string) ($data['metatitle'] ?? '')) ?: null,
+            template: $template,
+            publishedAt: Visibility::normalizeInput((string) ($data['published_at'] ?? '')),
+            allowedChildTemplates: $allowedChildTemplates,
+        );
+        $this->applyVisibility($draft, $visibility);
+        $this->pageFields->apply($draft, $this->postedFields($data));
+        $missing = $this->requiredMissing($draft, null);
+
+        if ($error !== null || $errorKey !== null || $missing !== []) {
             $this->pluginFields?->apply($draft, $this->postedFields($data));
             return $this->twig->render($response->withStatus(422), '@admin/pages/edit.twig', [
                 'mode'               => 'new',
@@ -499,6 +502,7 @@ final class PageController
                 'availableTemplates' => $this->availablePageTemplates($parentPage),
                 'error'              => $error,
                 'errorKey'           => $errorKey,
+                'requiredMissing'    => $missing,
                 'csrf'               => $this->csrfFields($request),
                 ...$this->navContext($parentPage),
             ]);
@@ -746,10 +750,12 @@ final class PageController
                 $error = $e->getMessage();
             }
         }
-        if ($error !== null || $errorKey !== null) {
+        $missing = $this->requiredMissing($page, null);
+        if ($error !== null || $errorKey !== null || $missing !== []) {
             return $this->renderEditForm($request, $response->withStatus(422), $page, null, [
-                'error'    => $error,
-                'errorKey' => $errorKey,
+                'error'           => $error,
+                'errorKey'        => $errorKey,
+                'requiredMissing' => $missing,
             ] + self::postedVersion($data));
         }
 
@@ -813,8 +819,12 @@ final class PageController
             $page->translatedSlug = $slug;
         }
 
-        if ($errorKey !== null) {
-            return $this->renderEditForm($request, $response->withStatus(422), $page, $lang, ['errorKey' => $errorKey] + self::postedVersion($data));
+        $missing = $this->requiredMissing($page, $lang);
+        if ($errorKey !== null || $missing !== []) {
+            return $this->renderEditForm($request, $response->withStatus(422), $page, $lang, [
+                'errorKey'        => $errorKey,
+                'requiredMissing' => $missing,
+            ] + self::postedVersion($data));
         }
 
         $this->content->saveTranslation($page);
@@ -828,6 +838,38 @@ final class PageController
             'Location',
             $this->adminPath . '/pages/' . $editKey . '/edit?lang=' . rawurlencode($lang),
         );
+    }
+
+    /**
+     * Required page fields and block fields left empty — only when $page is
+     * saved as published ({@see RequiredFields::applies()}). A translation
+     * checks what it edits: `translate: false` fields and block fields are
+     * checked on the default language.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function requiredMissing(Page $page, ?string $lang): array
+    {
+        if (!RequiredFields::applies($page->status)) {
+            return [];
+        }
+        $fields  = $lang === null ? $this->pageFields->definitions($page->template) : $this->translatableFields($page->template);
+        $missing = RequiredFields::missing($fields, $this->pageFields->values($page, $fields), $lang !== null);
+
+        if ($this->templateBlocks->builderEnabled($page->template)) {
+            $missing = [...$missing, ...RequiredFields::missingInBlocks(
+                $this->renderer->parseBlocks($page->body),
+                function (string $type): ?array {
+                    $schema = $type === 'text' ? null : $this->blocks->schema($type);
+                    return $schema === null ? null : [
+                        'label'  => is_string($schema['label'] ?? null) ? $schema['label'] : $type,
+                        'fields' => FieldSchema::normalize(is_array($schema['fields'] ?? null) ? $schema['fields'] : []),
+                    ];
+                },
+                $lang !== null,
+            )];
+        }
+        return $missing;
     }
 
     /** Page-field definitions edited per language (without `translate: false`). */

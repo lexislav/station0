@@ -1,0 +1,28 @@
+{#- Required fields (pages/edit.twig, collections/form.twig): inputs marked
+    `data-required` by the field partials get the HTML `required` attribute
+    only while the status is Published — drafts and archived entries save
+    incomplete, like the server check (Station0\Support\RequiredFields).
+    Hidden (gallery image) and read-only (file) inputs are left to the server.
+    Expects `form` in scope. -#}
+    // ── Required fields: enforced only when publishing ────────────────────
+    (function () {
+        const status = document.getElementById('visibility-status');
+        function sync() {
+            const on = !status || status.value === 'published';
+            form.querySelectorAll('[data-required]').forEach(el => {
+                if (el.type === 'hidden' || el.readOnly) return;
+                el.required = on && !el.closest('[inert]');
+            });
+        }
+        if (status) status.addEventListener('change', sync);
+        // New blocks and list rows bring their own data-required inputs.
+        new MutationObserver(sync).observe(form, { childList: true, subtree: true });
+        sync();
+
+        // A required field inside a collapsed block: open the block first, so
+        // the browser can focus it and show its message.
+        form.addEventListener('invalid', e => {
+            const block = e.target.closest && e.target.closest('.block-item.collapsed');
+            if (block) block.classList.remove('collapsed');
+        }, true);
+    })();

@@ -1,0 +1,18 @@
+{#- Required fields left empty on a published save (Station0\Support\RequiredFields):
+    one line per problem — block, field, list row and sub-field, or the rows a list needs.
+    Params: requiredMissing (list), t. -#}
+{% if requiredMissing ?? [] is not empty %}
+<div class="error required-missing" role="alert">
+    <p>{{ t.required_missing }}</p>
+    <ul>
+        {% for m in requiredMissing %}
+            <li>
+                {%- if m.block is defined %}{{ t.required_block|format(m.block, m.blockLabel) }} › {% endif -%}
+                <strong>{{ m.label }}</strong>
+                {%- if m.item is defined %} › {{ t.required_item|format(m.item) }} › <strong>{{ m.sub }}</strong>{% endif -%}
+                {%- if m.min is defined %} — {{ t.required_min|format(m.min) }}{% endif -%}
+            </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
