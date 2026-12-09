@@ -47,7 +47,17 @@ builder sets it. Editors can't change it in the admin, just as they can't
 change `AllowedChildTemplates`.
 
 - The records panel of a stream (Streams view and menu group views) shows
-  the mode read-only, e.g. *Order: Newest first*.
+  the mode, e.g. *Order: Newest first*.
+- **Direction toggle (admin view only).** A date or title order shows both
+  directions as pills (*Newest first* / *Oldest first*, *A–Z* / *Z–A*). An
+  editor can flip the list they see; the kind of order can't be changed.
+  - The choice is a per-browser view preference (`localStorage`
+    `s0_streamDirection`, per stream). Nothing is saved: the stream's
+    `ChildOrder:` and the site's order stay as defined.
+  - The flipped order is computed by the server with the same rules
+    (`PageOrder::reversed()`), so undated records and ties land where the
+    other direction puts them. It is not a mirror of the list.
+  - Custom streams have no toggle.
 - Records can be dragged **only when the stream says `ChildOrder: custom`**.
   In the other modes the drag handles are hidden, and `POST /pages/reorder`
   answers 409 for that parent.

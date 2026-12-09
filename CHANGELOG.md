@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Admin: a stream ordered by date or title shows both directions as pills
+  (*Newest first* / *Oldest first*, *A–Z* / *Z–A*), and an editor can flip
+  the list they see.
+  - It is a view preference, remembered per stream in this browser; the
+    stream's `ChildOrder:` and the site's order don't change.
+  - The other direction follows the same rules as the site (undated records
+    last, ties by title).
+  - `PageOrder::reversed()`.
+
 ## [0.18.2] - 2026-12-09
 
 ### Removed

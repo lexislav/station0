@@ -174,6 +174,16 @@ final class ChildOrderTest extends TestCase
         self::assertSame(['gamma', 'alpha', 'beta'], $this->slugs($repo->in('en')->children('/blog', false, 'title-asc')));
     }
 
+    public function testReversedMode(): void
+    {
+        self::assertSame(PageOrder::DATE_ASC, PageOrder::reversed('date-desc'));
+        self::assertSame(PageOrder::DATE_DESC, PageOrder::reversed('Date-Asc'));
+        self::assertSame(PageOrder::TITLE_DESC, PageOrder::reversed('title-asc'));
+        self::assertSame(PageOrder::TITLE_ASC, PageOrder::reversed('title-desc'));
+        self::assertNull(PageOrder::reversed('custom'));
+        self::assertNull(PageOrder::reversed('bogus'));
+    }
+
     public function testOrderingReadsNoContentFile(): void
     {
         (new ContentRepository($this->pagesDir))->children('/blog');   // builds + persists nothing (in-memory index)

@@ -57,12 +57,50 @@ final class ChildOrderAppTest extends TestCase
         $app  = $this->app();
         $html = (string) $this->get($app, '/admin/pages?view=streams&stream=%2Fblog')->getBody();
         // The mode comes from the stream definition: shown, not switchable.
-        self::assertMatchesRegularExpression('/<p class="stream-order"[^>]*>.*?Newest first/s', $html);
+        self::assertMatchesRegularExpression('/<div class="stream-order"[^>]*>.*?Newest first/s', $html);
         self::assertStringNotContainsString('/pages/child-order', $html);
         self::assertStringNotContainsString('name="mode"', $html);
         self::assertStringContainsString('data-order="date-desc"', $html);
         self::assertStringNotContainsString('drag-handle', $this->recordList($app));
         self::assertSame(['newer', 'post'], $this->records($app));
+    }
+
+    public function testDateStreamOffersALocalDirectionToggle(): void
+    {
+        $app = $this->boot([], prepare: function (TestSite $site): void {
+            $site->write('site/content/pages/blog/page.txt', "Title: Blog\nStatus: published\nAllowedChildTemplates: page\n---\nBlog\n");
+            $site->write('site/content/pages/blog/post/page.txt', "Title: Post\nStatus: published\nPublishedAt: 2026-01-01\n---\nPost\n");
+            foreach (['newer' => "Ahoy\nPublishedAt: 2026-05-01", 'undated' => 'Zed'] as $slug => $meta) {
+                @mkdir($site->dir . "/site/content/pages/blog/{$slug}", 0775, true);
+                $site->write("site/content/pages/blog/{$slug}/page.txt", "Title: {$meta}\nStatus: published\n---\nx\n");
+            }
+            // No Updated: and an old mtime ⇒ no date at all for `undated`.
+            touch($site->dir . '/site/content/pages/blog/undated/page.txt', 0);
+        });
+        $html = (string) $this->get($app, '/admin/pages?view=streams&stream=%2Fblog')->getBody();
+
+        self::assertStringContainsString('class="filter-pills stream-direction"', $html);
+        self::assertMatchesRegularExpression('/<button type="button" class="active" aria-pressed="true" data-dir="defined">Newest first</', $html);
+        self::assertMatchesRegularExpression('/data-dir="reversed">Oldest first</', $html);
+        self::assertStringNotContainsString('/pages/child-order', $html, 'nothing is stored');
+
+        // Defined order: newer, post, undated(mtime 0 = oldest). Reversed (date-asc): the
+        // mtime fallback makes `undated` the oldest dated page ⇒ first.
+        preg_match_all('/<li data-slug="([^"]+)"[^>]*data-rank="(\d+)" data-rank-reversed="(\d+)"/', $html, $m, PREG_SET_ORDER);
+        $ranks = [];
+        foreach ($m as [, $slug, $rank, $rev]) {
+            $ranks[$slug] = [(int) $rank, (int) $rev];
+        }
+        self::assertSame(['newer' => [0, 2], 'post' => [1, 1], 'undated' => [2, 0]], $ranks);
+    }
+
+    public function testCustomStreamHasNoDirectionToggle(): void
+    {
+        $this->app();
+        $this->setBlogOrder('custom');
+        $html = (string) $this->get($this->reboot(), '/admin/pages?view=streams&stream=%2Fblog')->getBody();
+        self::assertStringNotContainsString('class="filter-pills stream-direction"', $html);
+        self::assertStringNotContainsString('data-rank=', $html);
     }
 
     public function testStreamDefinitionSetsTheMode(): void

@@ -212,6 +212,8 @@
 
 
 .stream-order { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); }
+.stream-order .stream-direction { margin: 0; gap: var(--s-1); }
+.stream-order .stream-direction button { padding: .1rem .6rem; font-size: var(--text-xs); }
 .stream-order-label { font-size: var(--text-sm); color: var(--text-subtle); }
 .stream-order-hint { font-size: var(--text-xs); color: var(--text-subtle); }
 .stream-records-list.is-auto .stream-record-row { padding-left: .75rem; }
@@ -543,11 +545,22 @@ a.badge-group:hover { background: var(--surface-hover); }
                 {% set mode = stream.childOrder ?? 'date-desc' %}
                 {# The mode is part of the stream's definition (`ChildOrder:` in its
                    front matter); the admin shows it, and lets editors drag only in custom. #}
-                <p class="stream-order" title="{{ t.order_defined_hint }}">
+                {% set reversed = stream.reversedOrder ?? null %}
+                <div class="stream-order" title="{{ t.order_defined_hint }}">
                     <span class="stream-order-label">{{ t.order_label }}:</span>
-                    <span class="tag">{{ attribute(t, 'order_' ~ mode|replace({'-': '_'}) ~ '_title') }}</span>
-                    {% if mode == 'custom' %}<span class="stream-order-hint">{{ t.order_drag_hint }}</span>{% endif %}
-                </p>
+                    {% if reversed %}
+                        {# Direction only, for this browser: the stream's ChildOrder (and the site) stay as defined. #}
+                        <span class="filter-pills stream-direction" role="group" aria-label="{{ t.order_direction_label }}"
+                              data-stream-url="{{ sp.urlPath }}" title="{{ t.order_direction_hint }}">
+                            <button type="button" class="active" aria-pressed="true" data-dir="defined">{{ attribute(t, 'order_' ~ mode|replace({'-': '_'}) ~ '_title') }}</button>
+                            <button type="button" aria-pressed="false" data-dir="reversed">{{ attribute(t, 'order_' ~ reversed|replace({'-': '_'}) ~ '_title') }}</button>
+                        </span>
+                        <span class="stream-order-hint">{{ t.order_direction_note }}</span>
+                    {% else %}
+                        <span class="tag">{{ attribute(t, 'order_' ~ mode|replace({'-': '_'}) ~ '_title') }}</span>
+                        <span class="stream-order-hint">{{ t.order_drag_hint }}</span>
+                    {% endif %}
+                </div>
 
                 <div class="tree-card">
                 {{ _self.columns(t, languages ?? [], t.pages_col_page) }}
@@ -555,7 +568,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                     {% for child in stream.children %}
                         {% set cp      = child.page %}
                         {% set cEdit   = cp.urlPath|trim('/') %}
-                        <li data-slug="{{ cp.slug }}" data-url="{{ cp.urlPath }}">
+                        <li data-slug="{{ cp.slug }}" data-url="{{ cp.urlPath }}"{% if reversed %} data-rank="{{ loop.index0 }}" data-rank-reversed="{{ stream.reversedRank[cp.urlPath] ?? loop.index0 }}"{% endif %}>
                             <div class="stream-record-row">
                                 {% if mode == 'custom' %}<span class="drag-handle" aria-hidden="true" title="{{ t.pages_drag }}">{{ icons.icon('grip', 16) }}</span>{% endif %}
                                 <span class="title">
@@ -805,6 +818,9 @@ a.badge-group:hover { background: var(--surface-hover); }
 
         const items = Array.from(ul.children);
         const total = items.length;
+        if (pgEl._render) {          // re-init (order changed): back to the first page
+            paginationState[idx] = { page: 0 };
+        }
 
         if (total <= PAGE_SIZE) {
             pgEl.style.display = 'none';
@@ -824,25 +840,65 @@ a.badge-group:hover { background: var(--surface-hover); }
         function render() {
             const start = state.page * PAGE_SIZE;
             const end   = start + PAGE_SIZE;
-            items.forEach((li, i) => { li.hidden = i < start || i >= end; });
+            Array.from(ul.children).forEach((li, i) => { li.hidden = i < start || i >= end; });
             pageInfo.textContent = `${start + 1}–${Math.min(end, total)} of ${total}`;
             prevBtn.disabled = state.page === 0;
             nextBtn.disabled = state.page >= totalPages - 1;
         }
 
-        // Bind once by checking for a flag
+        // Bind once; the handlers call the latest render (it is replaced on re-init).
+        pgEl._render = render;
+        pgEl._state  = state;
+        pgEl._pages  = totalPages;
         if (!pgEl._bound) {
             pgEl._bound = true;
             prevBtn.addEventListener('click', () => {
-                if (state.page > 0) { state.page--; render(); }
+                if (pgEl._state.page > 0) { pgEl._state.page--; pgEl._render(); }
             });
             nextBtn.addEventListener('click', () => {
-                if (state.page < totalPages - 1) { state.page++; render(); }
+                if (pgEl._state.page < pgEl._pages - 1) { pgEl._state.page++; pgEl._render(); }
             });
         }
 
         render();
     }
+
+    // ── Local direction of a date / title order (admin view only) ─────────
+    // Remembered per stream in this browser; the stream's ChildOrder and the
+    // site's order are untouched. Ranks come from the server (PageOrder).
+
+    const DIR_KEY = 's0_streamDirection';
+    function readDirs() { try { return JSON.parse(localStorage.getItem(DIR_KEY) || '{}') || {}; } catch (e) { return {}; } }
+    function writeDirs(d) { try { localStorage.setItem(DIR_KEY, JSON.stringify(d)); } catch (e) {} }
+
+    function applyDirection(group, dir) {
+        const view = group.closest('.stream-records-view');
+        const ul   = view && view.querySelector('.stream-records-list');
+        if (!ul) return;
+        const key = dir === 'reversed' ? 'rankReversed' : 'rank';
+        Array.from(ul.children)
+            .sort((a, b) => Number(a.dataset[key]) - Number(b.dataset[key]))
+            .forEach(li => ul.appendChild(li));
+        group.querySelectorAll('button[data-dir]').forEach(b => {
+            const on = b.dataset.dir === dir;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        if (view.classList.contains('active')) initPagination(view.dataset.streamIdx);
+    }
+
+    document.querySelectorAll('.stream-direction').forEach(group => {
+        const url = group.dataset.streamUrl;
+        if (readDirs()[url] === 'reversed') applyDirection(group, 'reversed');
+        group.addEventListener('click', e => {
+            const btn = e.target.closest('button[data-dir]');
+            if (!btn) return;
+            const dirs = readDirs();
+            if (btn.dataset.dir === 'reversed') dirs[url] = 'reversed'; else delete dirs[url];
+            writeDirs(dirs);
+            applyDirection(group, btn.dataset.dir);
+        });
+    });
 
     // Init pagination for the visible streams (one, or every one in a group)
     document.querySelectorAll('.stream-records-view.active')

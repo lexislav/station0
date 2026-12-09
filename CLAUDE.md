@@ -560,8 +560,13 @@ undated last. Ties: title, then slug. Titles via `Collator`
   like `AllowedChildTemplates`) — no admin setting (the 0.18.0 switch +
   `POST /pages/child-order` were removed). `reorder()` → 409 when the parent
   is not `custom` (a move into it is kept, no resequencing). `buildTree()`
-  nodes carry `childOrder`; `pages/list.twig`: read-only `p.stream-order`
-  (`order_<mode>_title`) in the stream records panel, handles + Sortable only on
+  nodes carry `childOrder`; stream nodes also `reversedOrder` /
+  `reversedRank` (`withReversedOrder()`, `PageOrder::reversed()` +
+  `ContentRepository::orderPages()`). `pages/list.twig`: `div.stream-order`
+  (`order_<mode>_title`) in the stream records panel; date / title streams
+  get `.filter-pills.stream-direction` pills (`data-dir` defined | reversed),
+  rows `data-rank` / `data-rank-reversed`, JS re-sorts locally (localStorage
+  `s0_streamDirection`, nothing posted) and re-inits pagination. Handles + Sortable only on
   `.stream-records-list[data-order=custom]`; tree `ul[data-order]` non-custom
   ⇒ Sortable `sort: false`; `rootOrder` for the top-level list. Lang keys
   `order_*`, `pages_drag_move`.
