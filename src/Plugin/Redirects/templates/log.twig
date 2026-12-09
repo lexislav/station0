@@ -24,6 +24,20 @@
     <p class="tag {{ bulk.failed ? 'warn' : 'ok' }}" style="margin-bottom:1rem">{{ t.redirects_log_bulk_done|replace({'{n}': bulk.created, '{failed}': bulk.failed}) }}</p>
 {% endif %}
 
+{% if showIgnored %}
+<section class="r404-box" id="ignore-globs">
+    <h2>{{ t.redirects_log_globs_title }}</h2>
+    {% if ignoreGlobs is empty %}
+        <p class="muted">{{ t.redirects_log_globs_none }}</p>
+    {% else %}
+        <p class="muted">{{ ignoreDefault ? t.redirects_log_globs_default : t.redirects_log_globs_custom }}</p>
+        <p class="r404-globs">{% for glob in ignoreGlobs %}<code>{{ glob }}</code> {% endfor %}</p>
+    {% endif %}
+    <p class="muted r404-globs-hint">{{ t.redirects_log_globs_hint }}</p>
+</section>
+<h2 class="r404-ignored-title">{{ t.redirects_log_ignored_manual }}</h2>
+{% endif %}
+
 {% if not showIgnored %}
 <section class="r404-box">
     <div class="r404-head">
@@ -242,6 +256,10 @@
 .r404-box h2 { font-size: 1rem; margin: 0 0 .5rem; }
 .r404-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: .5rem; }
 .r404-head .filter-pills { margin: 0; }
+.r404-globs { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0; }
+.r404-globs code { font-size: var(--text-xs); background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: .1rem .4rem; }
+.r404-globs-hint { font-size: var(--text-xs); margin: 0; }
+.r404-ignored-title { font-size: 1rem; margin: 0 0 .75rem; }
 .r404-trend { display: block; overflow: visible; }
 .r404-trend .r404-axis { stroke: var(--border); }
 .r404-trend text { font-size: 10px; fill: var(--muted); }

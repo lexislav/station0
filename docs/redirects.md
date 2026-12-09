@@ -180,7 +180,9 @@ and editors.
   **Create redirect** opens the form with the path and the suggestion filled
   in. Either way you come back to the log with your filters kept. **Ignore**
   hides a path; tick several rows to ignore them at once (or, in the ignored
-  view, to show them again). **Clear** (admins only) empties the log.
+  view, to show them again). The **Ignored paths** view starts with the
+  `ignore404` patterns in force (never logged, see below), then the paths
+  ignored by hand. **Clear** (admins only) empties the log.
 - **Roles.** Editors can add, edit and delete exact rules. Patterns, regexes
   and force rules redirect broadly or hide pages, so only admins can manage
   them.
@@ -216,9 +218,30 @@ for GET/HEAD requests that end in a 404 and that no rule answered.
 
 - The path is stored without its query string and cut to 512 characters.
   The referrer is stored without its query string.
-- `ignore404` globs are never logged. They ignore letter case. The defaults
-  cover scanners probing for other software and leaked files. Setting
-  `ignore404` replaces the whole list.
+- `ignore404` globs are never logged — not even as ignored rows; the visitor
+  still gets the normal 404. The defaults cover scanners probing for other
+  software and leaked files:
+
+  | Pattern | Skips |
+  |---|---|
+  | `/wp-*` | WordPress probes: `/wp-admin`, `/wp-login.php`, `/wp-content/…` |
+  | `*.php`, `*.asp`, `*.aspx`, `*.jsp`, `*.cgi`, `/cgi-bin/*` | other server software |
+  | `/phpmyadmin*`, `/xmlrpc*` | admin tools, XML-RPC |
+  | `/.env*`, `/.git*`, `/.aws*`, `/.ds_store` | leaked config and repository files |
+  | `*.sql`, `*.bak`, `*.old`, `*.swp` | dumps and backup copies |
+  | `/.well-known/*`, `/favicon.ico`, `/apple-touch-icon*` | browser and client lookups |
+
+  Matching is `fnmatch()` without path semantics: `*` also matches `/`, so
+  `/wp-*` covers `/wp-content/uploads/x.jpg` too, and letter case is ignored
+  (`/WP-Admin`). A pattern is anchored at both ends: `/wp-*` does not match
+  `/blog/wp-x`, `*.php` matches any path ending in `.php`. Hyphens and other
+  characters in a path have no special meaning. Mind your own URLs under a
+  default pattern: with a section at `/wp-tips`, broken links into it are
+  not logged.
+- Setting `ignore404` **replaces the whole list**. To log WordPress probes
+  but keep the rest, copy the defaults without `/wp-*`; `'ignore404' => []`
+  logs every miss. The list in force is shown in the admin's **Ignored
+  paths** view (`Plugin::IGNORE404` = the defaults).
 - No IP addresses or user agents are stored.
 - On a multilingual site the path keeps its language prefix (`/en/x`).
 - Opening the log drops the paths that something now answers: a rule
