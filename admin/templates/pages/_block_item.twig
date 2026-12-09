@@ -1,15 +1,19 @@
+{% import '@admin/_icons.twig' as icons %}
 {% set schema = blockTypesMap[block.type] ?? null %}
 {% set blockLabel = schema.label ?? block.type %}
 <div class="block-item" data-type="{{ block.type }}" data-block-id="{{ id }}">
     <div class="block-header">
+        <button type="button" class="block-handle" title="{{ t.block_drag }}" aria-label="{{ t.block_drag }}: {{ blockLabel }}">
+            {{- icons.icon('grip', 16) -}}
+        </button>
         <span class="block-label"><span class="block-label-icon" aria-hidden="true">
             {%- include '@admin/pages/_block_icon.twig' with {type: block.type, icon: schema.icon ?? null, size: 14} only -%}
         </span>{{ blockLabel }}</span>
         <span class="block-toggle" aria-hidden="true">▾</span>
         <div class="block-actions">
-            <button type="button" class="block-btn block-up"     title="{{ t.block_move_up }}">↑</button>
-            <button type="button" class="block-btn block-down"   title="{{ t.block_move_down }}">↓</button>
-            <button type="button" class="block-btn block-remove" title="{{ t.block_remove }}">×</button>
+            <button type="button" class="block-btn block-up"     title="{{ t.block_move_up }}" aria-label="{{ t.block_move_up }}">↑</button>
+            <button type="button" class="block-btn block-down"   title="{{ t.block_move_down }}" aria-label="{{ t.block_move_down }}">↓</button>
+            <button type="button" class="block-btn block-remove" title="{{ t.block_remove }}" aria-label="{{ t.block_remove }}">×</button>
         </div>
     </div>
     <div class="block-fields">
