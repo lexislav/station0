@@ -355,6 +355,8 @@ return [
     'lang_translation_hint_item'      => 'Slug, pořadí a sdílená pole se upravují ve výchozím jazyce.',
     'lang_delete_translation_confirm_item' => 'Smazat tento překlad? Položka sama zůstane.',
     'lang_shared_field'               => 'Stejné ve všech jazycích — upravuje se ve výchozím jazyce.',
+    'lang_block_structure'            => 'Pořadí a počet bloků se řídí výchozím jazykem — mění se na jeho záložce; tady se překládá jen text.',
+    'lang_block_structure_aligned'    => 'Bloky tohoto překladu neodpovídaly výchozímu jazyku a byly k němu srovnány. Zkontrolujte text a uložte.',
     'lang_shared_list'                => 'Položky a sdílené hodnoty se řídí výchozím jazykem; tady se překládá jen text.',
     'lang_filter'                     => 'Filtr překladů',
     'lang_filter_all'                 => 'Všechny stránky',

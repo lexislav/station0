@@ -53,7 +53,7 @@
                 <a class="btn" href="{{ url(page, editLang) }}" target="_blank" rel="noopener" title="{{ t.page_preview }}"><span class="edit-preview-label">{{ t.page_preview }}</span> {{ icons.icon('external', 14) }}</a>
             {% endif %}
             <a class="btn" href="{{ cancelUrl|default(app.adminPath ~ '/pages') }}">{{ t.page_cancel }}</a>
-            <button type="submit" class="btn primary" id="save-btn" title="{{ t.page_save_shortcut }}" {% if not untranslated and not rerendered %}disabled{% endif %}>{{ t.page_save }}</button>
+            <button type="submit" class="btn primary" id="save-btn" title="{{ t.page_save_shortcut }}" {% if not untranslated and not rerendered and not (structureAligned ?? false) %}disabled{% endif %}>{{ t.page_save }}</button>
         </div>
     </header>
 
@@ -71,6 +71,7 @@
         {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
         {% if errorKey is defined and errorKey %}<p class="error" role="alert">{{ attribute(t, errorKey) }}</p>{% endif %}
         {% include '@admin/_required_missing.twig' %}
+        {% if structureAligned ?? false %}<p class="notice" role="status">{{ t.lang_block_structure_aligned }}</p>{% endif %}
 
         {% if mode == 'edit' %}
             {% include '@admin/pages/_language_tabs.twig' with {page: page, editKey: editKey, editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
@@ -117,21 +118,28 @@
                (off when the template's manifest says `blocks: false`).
                Reorder: drag the ⠿ handle (SortableJS), arrow keys on it, or ↑ ↓. #}
             {% if tab.blocks %}
-            <div class="page-builder{{ blocks is empty ? ' is-empty' : '' }}" id="page-builder" role="group" aria-labelledby="page-builder-title">
+            {# Translation with shared block fields (`translate: false`): they
+               match the default body by index, so the block structure follows
+               the default language — no handles, ↑ ↓, × or Add block. #}
+            {% set _locked = structureLocked ?? false %}
+            <div class="page-builder{{ blocks is empty ? ' is-empty' : '' }}{{ _locked ? ' is-structure-locked' : '' }}" id="page-builder" role="group" aria-labelledby="page-builder-title"{% if _locked %} data-structure-locked{% endif %}>
                 <header class="builder-head">
                     <div class="builder-head-text">
                         <h2 class="builder-title" id="page-builder-title">{{ t.page_blocks }} <span class="builder-count">{{ blocks|length ?: '' }}</span></h2>
-                        <p class="section-hint">{{ t.page_blocks_hint }}</p>
+                        <p class="section-hint{{ _locked ? ' builder-locked-hint' : '' }}">{{ _locked ? t.lang_block_structure : t.page_blocks_hint }}</p>
                     </div>
+                    {% if not _locked %}
                     <button type="button" class="btn btn-sm block-add-toggle builder-add-top" aria-expanded="false" aria-controls="block-add-menu">
                         {{ icons.icon('plus', 14) }} {{ t.page_add_block }}
                     </button>
+                    {% endif %}
                 </header>
                 <div id="block-list">
                     {% for i, block in blocks %}
-                        {% include '@admin/pages/_block_item.twig' with {block: block, id: i, lockShared: i in (sharedBlocks ?? [])} %}
+                        {% include '@admin/pages/_block_item.twig' with {block: block, id: i, lockShared: i in (sharedBlocks ?? []), lockStructure: _locked} %}
                     {% endfor %}
                 </div>
+                {% if not _locked %}
                 <div class="block-add">
                     <p class="block-empty">{{ t.page_blocks_empty }}</p>
                     <button type="button" class="block-add-toggle builder-add-end" aria-expanded="false" aria-controls="block-add-menu">
@@ -148,6 +156,7 @@
                         {% endfor %}
                     </div>
                 </div>
+                {% endif %}
                 <p class="visually-hidden" id="block-live" aria-live="polite"></p>
             </div>{# /.page-builder #}
 
@@ -536,7 +545,8 @@ const i18n = {{ {
 
     // ── Drag & drop (SortableJS): blocks by their ⠿ handle, list rows too ──
     const hasSortable = typeof Sortable !== 'undefined';
-    if (hasSortable && blockList) {
+    // Not on a translation whose block structure follows the default language.
+    if (hasSortable && blockList && !(builder && builder.hasAttribute('data-structure-locked'))) {
         new Sortable(blockList, {
             handle: '.block-handle',
             draggable: '.block-item',

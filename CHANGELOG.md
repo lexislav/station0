@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Translation tabs of the page editor can no longer put blocks out of step
+  with the default language when shared (`translate: false`) block fields
+  exist — those match the default body by position, so a reordered, added
+  or removed block lost its shared values. On such a page the translation's
+  block structure follows the default: no drag handle, ↑ ↓, remove or
+  **Add block** there, plus a hint. The server re-aligns a posted
+  translation body to the default structure (`BlockMerge::align()`, same
+  type in order, else a copy of the default block), and a translation stored
+  out of step opens re-aligned with a notice. Pages without shared block
+  fields are unchanged.
+
 ## [0.19.1] - 2026-12-09
 
 ### Added

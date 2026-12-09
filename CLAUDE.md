@@ -483,6 +483,18 @@ two or more; first = default, no prefix; others under `/{code}`.
   `saveTranslation()`, `matched()` → `sharedBlocks` in
   `PageController::editorData()` → `_fields.twig` `lockShared` (inert
   shared fields, `list-field--shared`). Markdown bodies are left alone.
+  Block structure: when the default body has a block with shared fields
+  (`BlockMerge::locksStructure()`), `editorData()` sets `structureLocked`
+  (builder `.is-structure-locked[data-structure-locked]`, `_block_item.twig`
+  `lockStructure`: no handle / ↑ ↓ / ×, no add toggles or menu, block
+  Sortable skipped, hint `lang_block_structure`); `updateTranslation()`
+  runs `BlockMerge::align()` (default order, same type first-unused, else a
+  default copy, extras dropped) on the posted body; `renderEditForm()`
+  aligns a stored out-of-step translation (+ `mergeBody()`) and shows
+  `structureAligned` (notice `lang_block_structure_aligned`, Save enabled).
+  Block fields from `blockFieldsOf()` (any type, not only the palette).
+  Tests: `tests/Multilingual/BlockStructureAlignTest.php`,
+  `SharedBlockFieldsAppTest.php`.
 - **Admin select labels:** `FieldOptions` `$labelLang` =
   `Bootstrap::adminContentLanguage()` (`admin_locale` when it is a
   non-default site language): offered set + values from `in('')`, labels from
@@ -1410,7 +1422,8 @@ moves it under the used toggle (`.is-top`). Reordering: `.block-handle`
 (`block_moved`). The DOM node moves, so ToastUI instances (keyed by
 `data-block-id`) survive; `collectBlocks()` reads DOM order. List rows:
 `.list-item-handle` (`_fields.twig`, `createListItem()`),
-`initListSortables()`, none on `.list-field--shared`. File-drop zones
+`initListSortables()`, none on `.list-field--shared`. A translation tab with
+`structureLocked` has no block handles / ↑ ↓ / × / add (see "Shared block fields"). File-drop zones
 ignore non-file drags (`isFileDrag()`). Inline JS stays (Twig
 values). Tests: `tests/Admin/AdminLayoutAppTest.php`,
 `tests/Admin/PageEditLayoutAppTest.php`, `tests/Admin/PageBuilderLayoutAppTest.php`.

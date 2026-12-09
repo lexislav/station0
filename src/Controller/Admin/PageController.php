@@ -599,8 +599,21 @@ final class PageController
         $parentPage = $this->parentPageOf($page->urlPath);
         $editKey    = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
 
+        // A translation out of step with the default block structure (stored
+        // before the lock, or the default changed since) opens re-aligned,
+        // with a notice: the form can no longer move, add or remove blocks.
+        $structureAligned = false;
+        if ($lang !== null && ($default = $this->defaultBody($page)) !== null) {
+            $aligned = BlockMerge::align($default, $page->body, $this->blockFieldsOf());
+            if ($aligned !== $page->body) {
+                $page->body       = BlockMerge::mergeBody($default, $aligned, $this->blockFieldsOf());
+                $structureAligned = true;
+            }
+        }
+
         return $this->twig->render($response, '@admin/pages/edit.twig', [
             'mode'               => 'edit',
+            'structureAligned'   => $structureAligned,
             'page'               => $page,
             'breadcrumb'         => $this->breadcrumbFor($page->urlPath),
             'blocks'             => $this->renderer->parseBlocks($page->body),
@@ -799,6 +812,11 @@ final class PageController
         $data = (array) $request->getParsedBody();
         $page->title     = trim((string) ($data['title'] ?? $page->title));
         $page->body      = (string) ($data['body'] ?? $page->body);
+        // Shared block fields match by index: the block structure follows
+        // the default language, whatever was posted (see BlockMerge::align()).
+        if (array_key_exists('body', $data) && ($default = $this->defaultBody($page)) !== null) {
+            $page->body = BlockMerge::align($default, $page->body, $this->blockFieldsOf());
+        }
         $page->metatitle = trim((string) ($data['metatitle'] ?? '')) ?: null;
         $this->pageFields->apply($page, $this->postedFields($data), $this->translatableFields($page->template));
         $this->pluginFields?->apply($page, $this->postedFields($data), true);
@@ -974,19 +992,21 @@ final class PageController
 
         // Translation: blocks whose `translate: false` fields come from the
         // default body (same index and type, see BlockMerge) — locked in the form.
-        $sharedBlocks = [];
-        if ($lang !== null && ($default = $this->content->in('')->find($page->urlPath)) !== null) {
-            $sharedBlocks = array_keys(BlockMerge::matched(
-                $default->body,
-                $page->body,
-                static fn (string $type): array => $blockTypesMap[$type]['fields'] ?? [],
-            ));
+        // When any default block has shared fields, the block structure
+        // (order, count, types) follows the default language: no reordering,
+        // adding or removing on the translation tab.
+        $sharedBlocks    = [];
+        $structureLocked = false;
+        if ($lang !== null && ($default = $this->defaultBody($page)) !== null) {
+            $sharedBlocks    = array_keys(BlockMerge::matched($default, $page->body, $this->blockFieldsOf()));
+            $structureLocked = BlockMerge::locksStructure($default, $this->blockFieldsOf());
         }
 
         return [
-            'blockTypes'    => $blockTypes,
-            'blockTypesMap' => $blockTypesMap,
-            'sharedBlocks'  => $sharedBlocks,
+            'blockTypes'      => $blockTypes,
+            'blockTypesMap'   => $blockTypesMap,
+            'sharedBlocks'    => $sharedBlocks,
+            'structureLocked' => $structureLocked,
             'builder'       => $this->templateBlocks->builderEnabled($page->template),
             'pageFields'    => $this->fieldOptions->resolveFields($fields),
             'fieldLayout'   => $this->templateBlocks->layout($page->template),
@@ -1062,6 +1082,23 @@ final class PageController
         }
         $map = array_combine(array_column($list, 'type'), $list);
         return [$list, $map];
+    }
+
+    /** Body of the page in the default language (translations align to it). */
+    private function defaultBody(Page $page): ?string
+    {
+        return $this->content->in('')->find($page->urlPath)?->body;
+    }
+
+    /**
+     * Normalized schema fields of any block type (not only the template's
+     * palette) — what BlockMerge matches shared fields by.
+     *
+     * @return \Closure(string): list<array<string, mixed>>
+     */
+    private function blockFieldsOf(): \Closure
+    {
+        return fn (string $type): array => FieldSchema::normalize((array) ($this->blocks->schema($type)['fields'] ?? []));
     }
 
     /** @return list<string> */

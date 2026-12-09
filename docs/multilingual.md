@@ -100,11 +100,31 @@ fields:
 A photo added to the gallery in the default language shows up in every
 translation (with the default caption until it is translated). A block whose
 type differs at that position, or that has no default counterpart, is used
-as it is — keep the block order of a translation the same as the default's.
-Saving a translation does not store the shared values in it. In the admin,
-shared fields of matched blocks are read-only on a translation tab, and a
-list with shared subfields cannot get or lose items there. Collection item
+as it is. Saving a translation does not store the shared values in it. In the
+admin, shared fields of matched blocks are read-only on a translation tab, and
+a list with shared subfields cannot get or lose items there. Collection item
 bodies merge the same way (no block editor for them in the admin).
+
+**The block structure follows the default language** *(unreleased)*. Because
+blocks are matched by position, a page whose default body has at least one
+block with shared fields (`BlockMerge::locksStructure()`) keeps the default's
+block order, count and types in every translation:
+
+- On a translation tab the builder has no drag handle, no ↑ ↓ or remove
+  buttons and no **Add block**; a hint under "Content blocks" says why.
+  Blocks are added, removed and reordered on the default tab.
+- Saving a translation re-aligns the posted body to the default structure
+  (`BlockMerge::align()`): for each default block, in order, the first unused
+  translated block of the same type, else a copy of the default block
+  (default text, as in a new translation). Extra blocks are dropped; a
+  Markdown body counts as one text block. A body posted from the form passes
+  unchanged.
+- A translation stored out of step (before this rule, by hand, or after
+  blocks were added to the default) opens re-aligned, with a notice, and Save
+  enabled — check the text and save.
+
+Pages whose blocks have no shared fields are not locked: their translations
+may have their own blocks.
 
 A translation file is never a page of its own. A folder that holds only
 `page.en.txt` is not a page. A translation file is never served from `/media`.
@@ -277,7 +297,8 @@ site/content/collections/products/
   form. A translation tab (`?lang=en`) edits the title, metatitle, body,
   translatable page fields, display date, the translation's visibility and
   its **slug** (empty = the folder slug). Template, listing, cascade and
-  `translate: false` fields stay on the default tab.
+  `translate: false` fields stay on the default tab. With shared block fields
+  the block structure stays there too (see "Shared block fields").
 - An untranslated page opens with the default text and a notice. Saving it
   creates `page.en.txt`.
 - **Delete translation** removes only that file. Deleting the page removes
