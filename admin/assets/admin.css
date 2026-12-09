@@ -897,6 +897,8 @@ td.row-links > * + * { margin-left: var(--s-3); }
 .block-header .toastui-editor-mode-switch .tab-item:first-child { border-left: none; }
 .block-header .toastui-editor-mode-switch .tab-item.active { background: var(--text); color: var(--surface); }
 .block-header .toastui-editor-mode-switch .tab-item:not(.active):hover { background: var(--surface-hover); }
+/* Collapsed block: the editor is hidden, so is its mode switch */
+.block-item.collapsed .block-header .toastui-editor-mode-switch { display: none; }
 
 /* ══ Page edit (pages/edit.twig) ══════════════════════════════════════════
    Grid: sticky header / main column + meta aside. The <form> is
