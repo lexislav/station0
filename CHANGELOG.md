@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.3] - 2026-12-09
+
 ### Added
 - Admin: a stream ordered by date or title shows both directions as pills
   (*Newest first* / *Oldest first*, *A–Z* / *Z–A*), and an editor can flip
@@ -1154,6 +1156,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.18.3]: https://github.com/lexislav/station0/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/lexislav/station0/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/lexislav/station0/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/lexislav/station0/compare/v0.17.3...v0.18.0
