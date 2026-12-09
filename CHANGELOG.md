@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-09
+
 ### Added
 - `console fields:check [--template=a,b] [--collection=c]`: lists published
   pages and collection items (every language) whose required fields are
@@ -1195,6 +1197,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.19.1]: https://github.com/lexislav/station0/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/lexislav/station0/compare/v0.18.3...v0.19.0
 [0.18.3]: https://github.com/lexislav/station0/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/lexislav/station0/compare/v0.18.1...v0.18.2
