@@ -80,6 +80,7 @@ return [
     'dashboard_pages'        => 'pages',
     'dashboard_new_page'     => 'New page',
     'dashboard_users'        => 'Users',
+    'dashboard_widgets'      => 'Widgets',
 
     // Pages list
     'pages_title'           => 'Pages',

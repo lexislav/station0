@@ -112,6 +112,7 @@ return [
     'dashboard_pages'        => 'stránek',
     'dashboard_new_page'     => 'Nová stránka',
     'dashboard_users'        => 'Uživatelé',
+    'dashboard_widgets'      => 'Přehledy',
 
     // Seznam stránek
     'pages_title'            => 'Stránky',

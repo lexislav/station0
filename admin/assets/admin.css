@@ -546,6 +546,24 @@ td.row-links > * + * { margin-left: var(--s-3); }
 .cards .big { display: block; font-size: 2.25rem; font-weight: 700; line-height: 1.1; }
 .cards li a.card-action { justify-content: center; align-items: center; flex-direction: row; gap: var(--s-2); color: var(--accent-strong); font-weight: 600; }
 
+/* Dashboard: plugin widgets (Registrar::dashboardWidget) on a 6-column grid */
+.dashboard-widgets { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s-4); margin: 0 0 var(--s-6); }
+.dashboard-widget {
+    grid-column: span 3; min-width: 0; display: flex; flex-direction: column; gap: var(--s-3);
+    padding: var(--s-4) var(--s-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+}
+.dashboard-widget.size-third { grid-column: span 2; }
+.dashboard-widget.size-full { grid-column: 1 / -1; }
+.dashboard-widget-title {
+    margin: 0; font-size: var(--text-xs); color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: .06em; font-weight: 600;
+}
+.dashboard-widget-body { min-width: 0; }
+.dashboard-widget-body > :first-child { margin-top: 0; }
+.dashboard-widget-body > :last-child { margin-bottom: 0; }
+@media (max-width: 1100px) { .dashboard-widget.size-third { grid-column: span 3; } }
+@media (max-width: 760px) { .dashboard-widget, .dashboard-widget.size-third { grid-column: 1 / -1; } }
+
 /* Settings */
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-6); }
 .settings-section h2 {
