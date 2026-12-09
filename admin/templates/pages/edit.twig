@@ -14,6 +14,8 @@
     {% set formAction = app.adminPath ~ '/pages/' ~ editKey ~ '/update' ~ (editLang ? '?lang=' ~ editLang : '') %}
 {% endif %}
 {% set untranslated = editLang and not page.translated %}
+{# A re-render after a refused save (422): the form holds unsaved input, so Save starts enabled. #}
+{% set rerendered = (error ?? false) or (errorKey ?? false) or (requiredMissing ?? []) is not empty %}
 {% set pluginSections = pluginFieldSections ?? [] %}
 {% set panels = plugin_panels('page', mode == 'edit' ? page : null, csrf) %}
 
@@ -51,7 +53,7 @@
                 <a class="btn" href="{{ url(page, editLang) }}" target="_blank" rel="noopener" title="{{ t.page_preview }}"><span class="edit-preview-label">{{ t.page_preview }}</span> {{ icons.icon('external', 14) }}</a>
             {% endif %}
             <a class="btn" href="{{ cancelUrl|default(app.adminPath ~ '/pages') }}">{{ t.page_cancel }}</a>
-            <button type="submit" class="btn primary" id="save-btn" title="{{ t.page_save_shortcut }}" {% if not untranslated %}disabled{% endif %}>{{ t.page_save }}</button>
+            <button type="submit" class="btn primary" id="save-btn" title="{{ t.page_save_shortcut }}" {% if not untranslated and not rerendered %}disabled{% endif %}>{{ t.page_save }}</button>
         </div>
     </header>
 
@@ -691,7 +693,7 @@ const i18n = {{ {
                       + `<label>${sf.label}${reqMark(sf)}</label>`
                       + `<div class="file-upload-widget" data-field="${sf.name}">`
                       + `<div class="input-with-btn">`
-                      + `<input type="text" data-subfield="${sf.name}" value="" placeholder="document.pdf" readonly>`
+                      + `<input type="text" data-subfield="${sf.name}" value="" placeholder="document.pdf" readonly${reqAttr(sf)}>`
                       + `<button type="button" class="btn btn-sm file-upload-trigger">Upload</button>`
                       + `<button type="button" class="btn btn-sm file-upload-clear" style="display:none">× Clear</button>`
                       + `</div>`

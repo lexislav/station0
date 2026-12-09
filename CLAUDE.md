@@ -264,6 +264,7 @@ Route middleware:
 | `FrontMatter` | `src/Support/FrontMatter.php` | Front-matter codec (pages + collection items); single-line values verbatim, YAML blocks for multi-line / arrays |
 | `FieldSchema` | `src/Support/FieldSchema.php` | `normalize()` dict-form schema fields → list form (`name`, `item` → `item_fields`) |
 | `RequiredFields` | `src/Support/RequiredFields.php` | `required: true` / list `min:` check of page, block and collection fields when publishing |
+| `RequiredCheck` | `src/Service/RequiredCheck.php` | Required fields of a page (manifest + blocks) or collection item — admin saves and `console fields:check` |
 | `UserRepository` | `src/Service/UserRepository.php` | Wrapper around Delight\Auth |
 | `FileCache` | `src/Service/FileCache.php` | File-based cache (get/set/flush; `flushedAt()`) |
 | `Session` | `src/Support/Session.php` | Lazily started PHP session (see "Sessions & HTTP caching") |
@@ -352,10 +353,16 @@ kept, `requiredMissing` → `@admin/_required_missing.twig` (block, row,
 sub-field, `min`). A required `boolean` must be checked; `info` never counts;
 plugin field sections (`ignoreRequired`) and task params keep their own rules.
 Forms: `_fields.twig` / `collections/_fields.twig` add `.req-mark` +
-`data-required`; `_required_fields.js.twig` sets `required` while
-`#visibility-status` = published (not hidden / read-only inputs) and opens a
-collapsed block on `invalid`; JS-built list rows (`reqAttr()` in `edit.twig`)
-too. Tests: `tests/Support/RequiredFieldsTest.php`,
+`data-required` (lists `data-min`); `_required_fields.js.twig` sets
+`required` while `#visibility-status` = published (not hidden / read-only
+inputs), opens a collapsed block on `invalid`, and on submit (capture) checks
+hidden / read-only `[data-required]` + row counts itself (`.req-missing`,
+`.req-error`, opens tab / block); JS-built list rows (`reqAttr()` in
+`edit.twig`) too. `Service\RequiredCheck` (container; `page()` / `item()` /
+static `itemMissing()`, blocks via static `PageRenderer::blocksOf()`) is
+shared by the controllers and `console fields:check [--template=a,b]
+[--collection=c]` (published content per language, exit 1 on gaps). A 422
+re-render of the page form starts with Save enabled (`rerendered`). Tests: `tests/Support/RequiredFieldsTest.php`,
 `tests/Admin/RequiredFieldsAppTest.php`.
 Rich text in a block = a `textarea` rendered with `{{ block.body|markdown }}`
 (alias `markdown_to_html`): `PageRenderer::markdown()`, the text-block path —

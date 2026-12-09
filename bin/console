@@ -375,6 +375,68 @@ switch ($command) {
         }
         break;
 
+    case 'fields:check':
+        // Published pages / collection items whose `required` fields are
+        // empty (content from before a field became required, written by
+        // hand or by a task). Exit 1 when something is missing.
+        $opt = function (string $name) use ($args): ?array {
+            foreach ($args as $a) {
+                if (str_starts_with($a, '--' . $name . '=')) {
+                    return array_values(array_filter(array_map('trim', explode(',', substr($a, strlen($name) + 3)))));
+                }
+            }
+            return null;
+        };
+        $onlyTemplates   = $opt('template');
+        $onlyCollections = $opt('collection');
+        $container   = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
+        $check       = $container->get(\Station0\Service\RequiredCheck::class);
+        $languages   = $container->get(\Station0\Service\Languages::class);
+        $pagesRepo   = $container->get(ContentRepository::class);
+        $collRepo    = $container->get(CollectionRepository::class);
+        $describe    = static function (array $m): string {
+            return (isset($m['block']) ? "blok {$m['block']} ({$m['blockLabel']}) › " : '')
+                . $m['label']
+                . (isset($m['item']) ? " › položka {$m['item']} › {$m['sub']}" : '')
+                . (isset($m['min']) ? " — počet položek alespoň {$m['min']}" : '');
+        };
+        $found = 0;
+        foreach ($languages->codes() ?: [''] as $code) {
+            $translation = $code !== '' && !$languages->isDefault($code);
+            $label       = $translation ? " [{$code}]" : '';
+            if ($onlyCollections === null || $onlyTemplates !== null) {
+                foreach ($pagesRepo->in($code, true)->all() as $page) {
+                    if (($translation && !$page->translated) || !\Station0\Support\RequiredFields::applies($page->status)
+                        || ($onlyTemplates !== null && !in_array($page->template, $onlyTemplates, true))) {
+                        continue;
+                    }
+                    $missing = $check->page($page, $translation);
+                    if ($missing !== []) {
+                        $found++;
+                        echo "{$page->urlPath}{$label} ({$page->template}): " . implode('; ', array_map($describe, $missing)) . "\n";
+                    }
+                }
+            }
+            if ($onlyTemplates === null || $onlyCollections !== null) {
+                foreach ($onlyCollections ?? $collRepo->names() as $name) {
+                    foreach ($collRepo->in($code, true)->items($name, true) as $item) {
+                        if (($translation && !$item->translated) || !\Station0\Support\RequiredFields::applies($item->status)) {
+                            continue;
+                        }
+                        $missing = $check->item($item, $translation);
+                        if ($missing !== []) {
+                            $found++;
+                            echo "{$name}/{$item->slug}{$label}: " . implode('; ', array_map($describe, $missing)) . "\n";
+                        }
+                    }
+                }
+            }
+        }
+        echo $found === 0
+            ? "Hotovo: všechen publikovaný obsah má povinná pole vyplněná.\n"
+            : "Hotovo: {$found}× chybí povinná pole (uložit půjde jen jako koncept, dokud se nedoplní).\n";
+        exit($found === 0 ? 0 : 1);
+
     case 'task:list':
     case 'task:run':
     case 'task:worker':
@@ -494,6 +556,7 @@ switch ($command) {
         echo "  assets:relink [--dry-run]     Převede absolutní /media/... odkazy na page-local názvy\n";
         echo "  assets:sanitize-svg [--dry-run]  Vyčistí uložená SVG (skripty, on* atributy, externí odkazy)\n";
         echo "  collections:retitle [name…] [--dry-run]  Přepočítá titulky položek podle vzoru title v _collection.yaml\n";
+        echo "  fields:check [--template=a,b] [--collection=c]  Vypíše publikované stránky / položky s nevyplněnými povinnými poli\n";
         echo "  task:list                     Vypíše úlohy webu (site/tasks/*.php)\n";
         echo "  task:run <name> [--param=value]  Spustí úlohu webu\n";
         echo "  plugins:list                  Vypíše zapnuté pluginy, jejich příkazy a migrace\n";

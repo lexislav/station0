@@ -20,6 +20,7 @@ use Station0\Support\Events;
 use Station0\Support\ContentVersion;
 use Station0\Service\TemplateBlocks;
 use Station0\Support\FieldSchema;
+use Station0\Service\RequiredCheck;
 use Station0\Support\RequiredFields;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
@@ -577,9 +578,7 @@ final class CollectionController
         if (!RequiredFields::applies($item->status)) {
             return [];
         }
-        $schema = $this->collections->schema($item->collection);
-        $fields = FieldSchema::normalize(is_array($schema['fields'] ?? null) ? $schema['fields'] : []);
-        return RequiredFields::missing($fields, $item->extra, $translation);
+        return RequiredCheck::itemMissing($this->collections->schema($item->collection), $item, $translation);
     }
 
     /**

@@ -392,7 +392,9 @@ too): drafts and archived entries may stay incomplete. The admin marks the
 fields with `*`, the browser stops a publishing save on an empty one, and
 the server answers a save that misses something with 422 and a list of the
 gaps (block, row, sub-field). On a translation tab, `translate: false`
-fields are checked in the default language only. Details:
+fields are checked in the default language only. Published content that
+predates a required field: `php vendor/bin/console fields:check
+[--template=a,b] [--collection=c]` *(≥ 0.19.1)*. Details:
 [docs/required-fields.md](docs/required-fields.md).
 
 ## Select options from a collection

@@ -7,14 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-- Page editor, Content tab: the template's fields and the block builder are
-  now two labelled parts. **Page details** (card, hint "Fixed fields of the
-  “…” template") and **Content blocks** (header with the block count, a hint
-  on ordering and its own *Add block* button). An empty builder shows "No
-  blocks yet" with the add button in a dashed box. Fields-only templates
-  (`blocks: false`) are unchanged. The aside card of `section: meta` fields
-  is called *Page details* too; the collection item's is *Details*.
+## [0.19.1] - 2026-12-09
 
 ### Added
 - Drag & drop of blocks in the page editor: a ⠿ handle in each block header
@@ -24,6 +17,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   buttons stay and are disabled at the ends. Rows of `list` fields
   (galleries, features…) get the same handle; shared lists on a
   translation tab don't.
+- `console fields:check [--template=a,b] [--collection=c]`: lists published
+  pages and collection items (every language) whose required fields are
+  empty — content from before a field became required, written by hand or
+  by a task. Exit code 1 when something is missing.
+  `Station0\Service\RequiredCheck` (shared with the admin saves) and
+  `PageRenderer::blocksOf()`.
+
+### Changed
+- Page editor, Content tab: the template's fields and the block builder are
+  now two labelled parts. **Page details** (card, hint "Fixed fields of the
+  “…” template") and **Content blocks** (header with the block count, a hint
+  on ordering and its own *Add block* button). An empty builder shows "No
+  blocks yet" with the add button in a dashed box. Fields-only templates
+  (`blocks: false`) are unchanged. The aside card of `section: meta` fields
+  is called *Page details* too; the collection item's is *Details*.
+- Admin: what the browser could not check for required fields — gallery
+  images, file fields and the number of list rows (`min:`) — is now checked
+  by the form before it is sent: the field is outlined with a message, its
+  tab or block opens and the save stops (the server still checks
+  everything).
+
+### Fixed
+- Admin: after a refused save (422) the page form's Save button starts
+  enabled; it no longer needs an edit first.
 
 ## [0.19.0] - 2026-12-09
 
@@ -1194,6 +1211,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.19.1]: https://github.com/lexislav/station0/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/lexislav/station0/compare/v0.18.3...v0.19.0
 [0.18.3]: https://github.com/lexislav/station0/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/lexislav/station0/compare/v0.18.1...v0.18.2

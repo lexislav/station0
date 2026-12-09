@@ -243,4 +243,94 @@ final class RequiredFieldsAppTest extends TestCase
         self::assertSame(422, $res->getStatusCode());
         self::assertStringContainsString('Pro zveřejnění vyplňte povinná pole', (string) $res->getBody());
     }
+
+    // ── Follow-ups (0.19.1) ──────────────────────────────────────────────
+
+    public function testFormCarriesWhatTheBrowserChecksOnSubmit(): void
+    {
+        $app  = $this->app(fn (TestSite $s) => $s->write('site/templates/article.blocks.yaml', <<<'YAML'
+            fields:
+              summary: { type: text, label: Summary, required: true }
+              doc:     { type: file, label: Document, required: true }
+              sources:
+                type: list
+                min: 2
+                item:
+                  title: { type: text, required: true }
+              tags: { type: list, required: true }
+              notes: { type: list }
+            YAML));
+        $html = (string) $this->get($app, self::FORM)->getBody();
+        self::assertMatchesRegularExpression('/data-field="doc"\s+value=""\s+placeholder="document.pdf" readonly data-required>/', $html, 'read-only file input');
+        self::assertMatchesRegularExpression('/data-field="sources" data-min="2"/', $html);
+        self::assertMatchesRegularExpression('/data-field="tags" data-min="1"/', $html);
+        self::assertDoesNotMatchRegularExpression('/data-field="notes" data-min/', $html);
+        self::assertStringContainsString('.list-field[data-min]', $html, 'submit check script');
+    }
+
+    public function testSaveStartsEnabledAfterARefusedSave(): void
+    {
+        $app  = $this->app();
+        $html = (string) $this->get($app, self::FORM)->getBody();
+        self::assertMatchesRegularExpression('/id="save-btn"[^>]*disabled/', $html, 'unchanged form: disabled');
+
+        $res = $this->save($app, 'published', ['summary' => ''] + self::COMPLETE);
+        self::assertSame(422, $res->getStatusCode());
+        self::assertDoesNotMatchRegularExpression('/id="save-btn"[^>]*disabled/', (string) $res->getBody());
+    }
+
+    /** @return array{int, string} exit code, output */
+    private function console(string ...$args): array
+    {
+        $root = dirname(__DIR__, 2);
+        $cmd  = 'SITE_PATH=' . escapeshellarg($this->site->dir . '/site') . ' ' . escapeshellarg(PHP_BINARY)
+            . ' ' . escapeshellarg($root . '/bin/console') . ' ' . implode(' ', array_map('escapeshellarg', $args)) . ' 2>&1';
+        $out = [];
+        exec('cd ' . escapeshellarg($root) . ' && ' . $cmd, $out, $code);
+        return [$code, implode("\n", $out)];
+    }
+
+    public function testConsoleListsIncompletePublishedContent(): void
+    {
+        $this->app(function (TestSite $s) {
+            $s->write('site/content/pages/news/article.txt', "Title: News\nStatus: published\nSummary: Ok\nAgree: true\nCategory: world\n---\n- type: gallery\n  images:\n    - src: a.jpg\n      alt: ''\n");
+            @mkdir($s->dir . '/site/content/pages/draft', 0775, true);
+            $s->write('site/content/pages/draft/article.txt', "Title: Draft\nStatus: draft\n---\n");
+            $s->write('site/content/collections/products/chair/item.txt', "Title: Chair\nStatus: published\nTagline: Comfy\n---\n");
+        });
+
+        [$code, $out] = $this->console('fields:check');
+        self::assertSame(1, $code, $out);
+        self::assertStringContainsString('/news (article): Sources — počet položek alespoň 1; blok 1 (Gallery) › Images › položka 1 › Alt text', $out);
+        self::assertStringContainsString('products/chair: Price', $out);
+        self::assertStringNotContainsString('/draft', $out, 'drafts may stay incomplete');
+        self::assertStringContainsString('Hotovo: 2× chybí povinná pole', $out);
+
+        [, $out] = $this->console('fields:check', '--collection=products');
+        self::assertStringNotContainsString('/news', $out);
+        self::assertStringContainsString('products/chair', $out);
+
+        [, $out] = $this->console('fields:check', '--template=page');
+        self::assertStringContainsString('Hotovo: všechen publikovaný obsah', $out);
+
+        [, $help] = $this->console('help');
+        self::assertStringContainsString('fields:check', $help);
+    }
+
+    public function testConsoleChecksTranslationsWithoutSharedFields(): void
+    {
+        $this->app(function (TestSite $s) {
+            $s->configure(['languages' => ['cs' => [], 'en' => []]]);
+            // Category (translate: false) missing in the default file; the translation has a gallery without alt.
+            $s->write('site/content/pages/news/article.txt', "Title: News\nStatus: published\nSummary: Ok\nAgree: true\nSources:\n  - title: A\n---\n");
+            $s->write('site/content/pages/news/article.en.txt', "Title: News\nStatus: published\n---\n- type: gallery\n  images:\n    - src: ''\n      alt: ''\n");
+            $s->write('site/content/collections/products/chair/item.txt', "Title: Chair\nStatus: draft\n---\n");
+        });
+        [$code, $out] = $this->console('fields:check');
+        self::assertSame(1, $code, $out);
+        self::assertStringContainsString("/news (article): Category\n", $out . "\n");
+        self::assertMatchesRegularExpression('~/news \\[en\\] \\(article\\): [^\\n]*~', $out);
+        preg_match('~/news \\[en\\] \\(article\\): ([^\\n]*)~', $out, $m);
+        self::assertStringNotContainsString('Category', $m[1] ?? '', 'shared field: the default language answers for it');
+    }
 }

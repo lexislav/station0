@@ -74,6 +74,17 @@ final class PageRenderer
     /** @return list<array<string, mixed>> */
     public function parseBlocks(string $body): array
     {
+        return self::blocksOf($body);
+    }
+
+    /**
+     * A page body as blocks: a YAML block list, else one `text` block
+     * (plain Markdown), [] when empty.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function blocksOf(string $body): array
+    {
         $body = trim($body);
         if ($body === '') {
             return [];
