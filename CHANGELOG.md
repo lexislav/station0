@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The **Ignored paths** view of the 404 log (redirects plugin) now starts
+  with the `ignore404` patterns in force — the misses that are never logged
+  at all (by default `/wp-*`, `*.php`, `/.env*` …) — marked as the default
+  list or the one from `site/config.php`, with how to change it. Paths
+  ignored by hand follow under their own heading.
+
+### Changed
+- `docs/redirects.md` lists the default `ignore404` patterns with what they
+  skip and how they match (`*` also matches `/`, case ignored, anchored),
+  and how to log WordPress probes again (the option replaces the whole list).
+
 ## [0.19.3] - 2026-12-09
 
 ### Fixed

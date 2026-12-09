@@ -217,6 +217,9 @@ final class AdminController
             'params'      => array_filter($filter, fn ($v) => $v !== '' && $v !== false),
             'resolved'    => $resolved,
             'showIgnored' => $filter['ignored'],
+            // The ignored view also lists the globs that are never logged.
+            'ignoreGlobs' => $filter['ignored'] ? $log->patterns() : [],
+            'ignoreDefault' => $log->patterns() === Plugin::IGNORE404,
             'isAdmin'     => $this->isAdmin(),
             'trend'       => Charts::trend($trend, [
                 'open'   => $this->t('redirects_log_trend_open'),
