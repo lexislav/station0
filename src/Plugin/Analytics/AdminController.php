@@ -1,0 +1,192 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Station0\Plugin\Analytics;
+
+use Psr\Http\Message\ResponseInterface as Response;
+use Psr\Http\Message\ServerRequestInterface as Request;
+use Slim\Views\Twig;
+use Station0\Service\ContentRepository;
+use Station0\Support\Charts;
+
+/**
+ * Admin "Traffic" page ({adminPath}/analytics) and its CSV export.
+ *
+ * Query: `period` (today | 7d | 30d | 90d | 12m | custom + `from` / `to`)
+ * and filters (Report::FILTERS keys). Clicking a table row adds its filter.
+ */
+final class AdminController
+{
+    /** Tables on the page, in order: dimension ⇒ title key. */
+    public const TABLES = [
+        'page' => 'analytics_t_pages', 'entry' => 'analytics_t_entry', 'exit' => 'analytics_t_exit',
+        'channel' => 'analytics_t_channels', 'source' => 'analytics_t_sources',
+        'utm_campaign' => 'analytics_t_campaigns', 'utm_source' => 'analytics_t_utm_source', 'utm_medium' => 'analytics_t_utm_medium',
+        'device' => 'analytics_t_devices', 'browser' => 'analytics_t_browsers', 'os' => 'analytics_t_os',
+        'country' => 'analytics_t_countries', 'lang' => 'analytics_t_languages',
+    ];
+
+    /**
+     * @param \Closure(string, array): string $t
+     * @param \Closure(): list<array{url: string, label: string}> $links
+     */
+    public function __construct(
+        private readonly Report $report,
+        private readonly Twig $twig,
+        private readonly ContentRepository $pages,
+        private readonly string $adminPath,
+        private readonly \Closure $t,
+        private readonly \Closure $links,
+        private readonly array $options = [],
+    ) {}
+
+    public function index(Request $request, Response $response): Response
+    {
+        $q       = $request->getQueryParams();
+        $range   = $this->rangeOf($q);
+        $filters = Report::cleanFilters($q);
+        $data    = $this->report->run($range, $filters, array_keys(self::TABLES), 10);
+
+        $tables = [];
+        foreach (self::TABLES as $dim => $title) {
+            $rows = $data['dims'][$dim] ?? [];
+            $max  = max(1, ...array_column($rows, 'visitors') ?: [0]);
+            $tables[$dim] = [
+                'dim'    => $dim,
+                'title'  => $title,
+                'filter' => Report::FILTER_OF[$dim],
+                'rows'   => array_map(fn (array $r) => $r + [
+                    'label' => $this->label($dim, $r['value']),
+                    'edit'  => in_array($dim, ['page', 'entry', 'exit'], true) ? $this->editUrl($r['value']) : null,
+                    'share' => round(100 * $r['visitors'] / $max, 1),
+                ], $rows),
+            ];
+        }
+
+        $base   = ['period' => $range['period']] + ($range['period'] === 'custom' ? ['from' => $range['from'], 'to' => $range['to']] : []);
+        return $this->twig->render($response->withHeader('Cache-Control', 'private, no-store'), '@analytics/traffic.twig', [
+            'activeNav' => 'plugin-analytics',
+            'range'     => $range,
+            'periods'   => Report::PERIODS,
+            'base'      => $base,
+            'filters'   => $filters,
+            'filterLabels' => array_map(fn ($k, $v) => ['key' => $k, 'value' => $v, 'label' => $this->label($k === 'page' ? 'page' : $k, $v)],
+                array_keys($filters), $filters),
+            'totals'    => $data['totals'],
+            'previous'  => $data['previous'],
+            'delta'     => $data['delta'],
+            'chart'     => $this->chart($data['series'], $range),
+            'tables'    => $tables,
+            'coverage'  => $data['coverage'],
+            'comparable' => $data['comparable'],
+            'now'       => $this->report->realtime(),
+            'beacon'    => ($this->options['collect'] ?? 'server') !== 'server',
+            'links'     => ($this->links)(),
+        ]);
+    }
+
+    /** CSV: the daily totals of the period (no filter) or every table of the filtered report. */
+    public function export(Request $request, Response $response): Response
+    {
+        $q       = $request->getQueryParams();
+        $range   = $this->rangeOf($q);
+        $filters = Report::cleanFilters($q);
+        $out     = fopen('php://temp', 'r+');
+        if ($filters === [] && ($q['what'] ?? '') !== 'tables') {
+            fputcsv($out, ['day', 'visitors', 'visits', 'pageviews', 'bounces', 'engaged_ms_avg'], ',', '"', '');
+            foreach ($this->report->days($range['from'], $range['to']) as $d) {
+                fputcsv($out, [$d['day'], $d['visitors'], $d['visits'], $d['pageviews'], $d['bounces'], $d['engagedAvg'] ?? ''], ',', '"', '');
+            }
+        } else {
+            $data = $this->report->run($range, $filters, array_keys(self::TABLES), 1000);
+            fputcsv($out, ['table', 'value', 'visitors', 'visits', 'pageviews', 'bounces'], ',', '"', '');
+            foreach ($data['dims'] as $dim => $rows) {
+                foreach ($rows as $r) {
+                    fputcsv($out, array_map(self::csvCell(...), [$dim, $r['value'], $r['visitors'], $r['visits'], $r['pageviews'], $r['bounces']]), ',', '"', '');
+                }
+            }
+        }
+        rewind($out);
+        $response->getBody()->write((string) stream_get_contents($out));
+        return $response
+            ->withHeader('Content-Type', 'text/csv; charset=utf-8')
+            ->withHeader('Content-Disposition', 'attachment; filename="traffic-' . $range['from'] . '-' . $range['to'] . '.csv"')
+            ->withHeader('Cache-Control', 'private, no-store');
+    }
+
+    /** Referrers and campaign names are visitor-supplied: keep spreadsheet apps from running one as a formula. */
+    public static function csvCell(string|int $value): string|int
+    {
+        return is_string($value) && preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+    }
+
+    private function rangeOf(array $q): array
+    {
+        return $this->report->range(
+            is_string($q['period'] ?? null) ? $q['period'] : '30d',
+            is_string($q['from'] ?? null) ? $q['from'] : '',
+            is_string($q['to'] ?? null) ? $q['to'] : '',
+        );
+    }
+
+    private function chart(array $series, array $range): string
+    {
+        $t = $this->t;
+        $points = [];
+        foreach ($series as $p) {
+            $label = match ($range['bucket']) {
+                'hour'  => $p['key'] . ':00',
+                'month' => date('n/Y', (int) strtotime($p['key'] . '-01')),
+                default => date('j. n.', (int) strtotime($p['key'])),
+            };
+            $points[] = [
+                'label' => $label,
+                'value' => $p['visitors'],
+                'prev'  => $p['prevVisitors'],
+                'tip'   => $label . ' — ' . ($p['prevVisitors'] === null
+                    ? $t('analytics_tip_now', ['{visitors}' => (string) $p['visitors'], '{pageviews}' => (string) $p['pageviews']])
+                    : $t('analytics_tip', ['{visitors}' => (string) $p['visitors'],
+                        '{pageviews}' => (string) $p['pageviews'], '{prev}' => (string) $p['prevVisitors']])),
+            ];
+        }
+        return Charts::bars($points, $t('analytics_chart_aria'), 760, 170, 'an-chart');
+    }
+
+    private function label(string $dim, string $value): string
+    {
+        $t = $this->t;
+        return match ($dim) {
+            'page', 'entry', 'exit' => $this->title($value),
+            'channel' => $t('analytics_channel_' . $value),
+            'device'  => $t('analytics_device_' . $value),
+            'lang'    => strtoupper($value),
+            default   => $value,
+        };
+    }
+
+    /** @var array<string, string> */
+    private array $titles = [];
+
+    private function title(string $path): string
+    {
+        if (!isset($this->titles[$path])) {
+            try {
+                $page = $this->pages->in('')->find($path);
+            } catch (\Throwable) {
+                $page = null;
+            }
+            $this->titles[$path] = $page?->title ?? '';
+        }
+        return $this->titles[$path];
+    }
+
+    private function editUrl(string $path): ?string
+    {
+        if ($this->title($path) === '') {
+            return null;
+        }
+        $segment = $path === '/' ? '~' : implode('/', array_map('rawurlencode', explode('/', ltrim($path, '/'))));
+        return $this->adminPath . '/pages/' . $segment . '/edit';
+    }
+}

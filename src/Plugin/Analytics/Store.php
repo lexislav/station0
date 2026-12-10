@@ -1,0 +1,324 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Station0\Plugin\Analytics;
+
+use PDO;
+
+/**
+ * `writable/analytics.sqlite` — its own file, outside `cache/`, so
+ * `cache:clear` keeps it and a slow write never locks the main database.
+ *
+ * - `hits`: one row per counted page view, kept `rawDays`. No IP, no user
+ *   agent, no full referrer: `visitor` is the first 16 hex of
+ *   sha256(daily salt | truncated IP | UA | host), meaningful within its
+ *   day only; `vstart` = start of the visit (30 min rule); `source`,
+ *   `channel`, `utm_*` belong to the visit (copied from its entry hit).
+ * - `visits`: page views and last hit per (visitor, vstart) — bounces and
+ *   exit pages without a scan; pruned with the hits.
+ * - `daily` / `daily_dim`: rollups of finished days (totals; per dimension
+ *   value), kept `retentionMonths`.
+ * - `salt`: today's random salt only. The rollup of a day deletes every
+ *   older salt, so a past day's hashes can't be recomputed from an IP.
+ *
+ * Maintenance (rollup, salt rotation, pruning) runs on the first hit of a
+ * day and from `console analytics:rollup`. Writes use a short busy timeout:
+ * a hit is dropped rather than waited for.
+ */
+final class Store
+{
+    public const FORMAT = 1;
+    public const VISIT_GAP = 1800;
+
+    /** Rollup dimensions ⇒ the `hits` column (or expression) they group by. */
+    public const DIMS = [
+        'page'         => 'path',
+        'entry'        => 'path',
+        'exit'         => 'path',
+        'source'       => 'source',
+        'channel'      => 'channel',
+        'utm_source'   => 'utm_source',
+        'utm_medium'   => 'utm_medium',
+        'utm_campaign' => 'utm_campaign',
+        'device'       => 'device',
+        'browser'      => 'browser',
+        'os'           => 'os',
+        'country'      => 'country',
+        'lang'         => 'lang',
+    ];
+
+    /** Rows kept per day and dimension in the rollup (the long tail is cut). */
+    public const ROLLUP_LIMIT = 500;
+
+    private ?PDO $pdo = null;
+
+    /** @var \Closure(): int */
+    private readonly \Closure $clock;
+
+    public function __construct(
+        private readonly string $file,
+        private readonly int $rawDays = 30,
+        private readonly int $retentionMonths = 25,
+        ?\Closure $clock = null,
+        private readonly int $busyMs = 250,
+    ) {
+        $this->clock = $clock ?? static fn (): int => time();
+    }
+
+    public function now(): int
+    {
+        return ($this->clock)();
+    }
+
+    public function today(): string
+    {
+        return date('Y-m-d', $this->now());
+    }
+
+    public function file(): string
+    {
+        return $this->file;
+    }
+
+    public function pdo(): PDO
+    {
+        if ($this->pdo !== null) {
+            return $this->pdo;
+        }
+        $dir = dirname($this->file);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $pdo = new PDO('sqlite:' . $this->file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo->setAttribute(PDO::ATTR_TIMEOUT, max(1, (int) ceil($this->busyMs / 1000)));
+        $pdo->exec('PRAGMA busy_timeout = ' . $this->busyMs);
+        $pdo->exec('PRAGMA journal_mode = WAL');
+        $pdo->exec('PRAGMA synchronous = NORMAL');
+        if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < self::FORMAT) {
+            $pdo->exec(self::SCHEMA);
+            $pdo->exec('PRAGMA user_version = ' . self::FORMAT);
+        }
+        return $this->pdo = $pdo;
+    }
+
+    private const SCHEMA = <<<'SQL'
+        CREATE TABLE IF NOT EXISTS hits (
+            id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, day TEXT NOT NULL,
+            path TEXT NOT NULL, lang TEXT NOT NULL DEFAULT '',
+            visitor TEXT NOT NULL, vstart INTEGER NOT NULL, entry INTEGER NOT NULL DEFAULT 0,
+            ref TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL DEFAULT 'direct',
+            utm_source TEXT NOT NULL DEFAULT '', utm_medium TEXT NOT NULL DEFAULT '', utm_campaign TEXT NOT NULL DEFAULT '',
+            device TEXT NOT NULL DEFAULT '', browser TEXT NOT NULL DEFAULT '', os TEXT NOT NULL DEFAULT '',
+            country TEXT NOT NULL DEFAULT '', pv TEXT NOT NULL DEFAULT '',
+            human INTEGER NOT NULL DEFAULT 0, engaged INTEGER NOT NULL DEFAULT 0, via TEXT NOT NULL DEFAULT 's');
+        CREATE INDEX IF NOT EXISTS hits_day ON hits (day);
+        CREATE INDEX IF NOT EXISTS hits_visitor ON hits (visitor, day);
+        CREATE INDEX IF NOT EXISTS hits_pv ON hits (pv);
+        CREATE INDEX IF NOT EXISTS hits_ts ON hits (ts);
+        CREATE TABLE IF NOT EXISTS daily (
+            day TEXT PRIMARY KEY, visitors INTEGER NOT NULL, visits INTEGER NOT NULL,
+            pageviews INTEGER NOT NULL, bounces INTEGER NOT NULL,
+            engaged INTEGER NOT NULL DEFAULT 0, engaged_n INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS daily_dim (
+            day TEXT NOT NULL, dim TEXT NOT NULL, value TEXT NOT NULL,
+            visitors INTEGER NOT NULL, visits INTEGER NOT NULL, pageviews INTEGER NOT NULL, bounces INTEGER NOT NULL,
+            PRIMARY KEY (day, dim, value));
+        CREATE INDEX IF NOT EXISTS daily_dim_value ON daily_dim (dim, value, day);
+        CREATE TABLE IF NOT EXISTS visits (
+            visitor TEXT NOT NULL, vstart INTEGER NOT NULL, day TEXT NOT NULL,
+            n INTEGER NOT NULL DEFAULT 1, last INTEGER NOT NULL,
+            PRIMARY KEY (visitor, vstart));
+        CREATE INDEX IF NOT EXISTS visits_day ON visits (day);
+        CREATE TABLE IF NOT EXISTS salt (day TEXT PRIMARY KEY, value TEXT NOT NULL);
+        SQL;
+
+    // ── Writing ──────────────────────────────────────────────────────────
+
+    /**
+     * Store one page view. $hit carries the classes (path, lang, ref,
+     * source, channel, utm_*, device, browser, os, country, pv, via,
+     * human) and `fingerprint` = truncated IP | UA | host, which is hashed
+     * with today's salt here and then forgotten.
+     */
+    public function record(array $hit): void
+    {
+        $pdo = $this->pdo();
+        $now = $this->now();
+        $day = date('Y-m-d', $now);
+        $salt = $this->salt($day);
+        $visitor = substr(hash('sha256', $salt . '|' . (string) ($hit['fingerprint'] ?? '')), 0, 16);
+
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $last = $pdo->prepare('SELECT ts, vstart, source, channel, utm_source, utm_medium, utm_campaign
+                FROM hits WHERE visitor = ? AND day = ? ORDER BY id DESC LIMIT 1');
+            $last->execute([$visitor, $day]);
+            $prev = $last->fetch(PDO::FETCH_ASSOC) ?: null;
+            $continues = $prev !== null && $now - (int) $prev['ts'] < self::VISIT_GAP
+                // A visit that arrives with a new campaign starts a new visit.
+                && (($hit['utm_source'] ?? '') === '' || ($hit['utm_source'] ?? '') === $prev['utm_source']);
+            $row = [
+                'ts' => $now, 'day' => $day,
+                'path' => mb_strcut((string) $hit['path'], 0, 500), 'lang' => (string) ($hit['lang'] ?? ''),
+                'visitor' => $visitor,
+                'vstart' => $continues ? (int) $prev['vstart'] : $now,
+                'entry' => $continues ? 0 : 1,
+                'ref' => (string) ($hit['ref'] ?? ''),
+                'source' => $continues ? $prev['source'] : (string) ($hit['source'] ?? ''),
+                'channel' => $continues ? $prev['channel'] : (string) ($hit['channel'] ?? 'direct'),
+                'utm_source' => $continues ? $prev['utm_source'] : (string) ($hit['utm_source'] ?? ''),
+                'utm_medium' => $continues ? $prev['utm_medium'] : (string) ($hit['utm_medium'] ?? ''),
+                'utm_campaign' => $continues ? $prev['utm_campaign'] : (string) ($hit['utm_campaign'] ?? ''),
+                'device' => (string) ($hit['device'] ?? ''), 'browser' => (string) ($hit['browser'] ?? ''),
+                'os' => (string) ($hit['os'] ?? ''), 'country' => (string) ($hit['country'] ?? ''),
+                'pv' => (string) ($hit['pv'] ?? ''), 'human' => (int) ($hit['human'] ?? 0),
+                'via' => (string) ($hit['via'] ?? 's'),
+            ];
+            $cols = array_keys($row);
+            $pdo->prepare('INSERT INTO hits (' . implode(', ', $cols) . ') VALUES (:' . implode(', :', $cols) . ')')
+                ->execute($row);
+            // The visit: page views so far and its last hit (bounce, exit page).
+            $pdo->prepare('INSERT INTO visits (visitor, vstart, day, n, last) VALUES (?, ?, ?, 1, ?)
+                ON CONFLICT(visitor, vstart) DO UPDATE SET n = n + 1, last = excluded.last')
+                ->execute([$visitor, $row['vstart'], $day, (int) $pdo->lastInsertId()]);
+            $pdo->exec('COMMIT');
+        } catch (\Throwable $e) {
+            $pdo->exec('ROLLBACK');
+            throw $e;
+        }
+    }
+
+    /** Beacon: the page view `pv` of today was shown by a browser that runs scripts. */
+    public function confirm(string $pv): bool
+    {
+        $st = $this->pdo()->prepare('UPDATE hits SET human = 1 WHERE pv = ? AND day = ?');
+        $st->execute([$pv, $this->today()]);
+        return $st->rowCount() > 0;
+    }
+
+    public function hasPv(string $pv): bool
+    {
+        $st = $this->pdo()->prepare('SELECT 1 FROM hits WHERE pv = ? AND day = ? LIMIT 1');
+        $st->execute([$pv, $this->today()]);
+        return $st->fetchColumn() !== false;
+    }
+
+    /** Beacon: visible time (ms) of the page view `pv`, added up. */
+    public function engage(string $pv, int $ms): void
+    {
+        $ms = max(0, min($ms, self::VISIT_GAP * 1000));
+        $this->pdo()->prepare('UPDATE hits SET engaged = MIN(engaged + ?, ?) WHERE pv = ? AND day = ?')
+            ->execute([$ms, 4 * 3600 * 1000, $pv, $this->today()]);
+    }
+
+    /** Today's salt; on the first call of a day, maintenance runs first. */
+    private function salt(string $day): string
+    {
+        $pdo = $this->pdo();
+        $st = $pdo->prepare('SELECT value FROM salt WHERE day = ?');
+        $st->execute([$day]);
+        $salt = $st->fetchColumn();
+        if (is_string($salt)) {
+            return $salt;
+        }
+        $this->maintain();
+        $pdo->prepare('INSERT OR IGNORE INTO salt (day, value) VALUES (?, ?)')->execute([$day, bin2hex(random_bytes(32))]);
+        $st->execute([$day]);
+        return (string) $st->fetchColumn();
+    }
+
+    // ── Maintenance ──────────────────────────────────────────────────────
+
+    /**
+     * Roll up every finished day that has raw hits and no rollup, delete
+     * salts of past days, prune raw hits older than rawDays and rollups
+     * older than retentionMonths.
+     *
+     * @return array{rolled: list<string>, pruned: int}
+     */
+    public function maintain(): array
+    {
+        $pdo   = $this->pdo();
+        $today = $this->today();
+        $rolled = [];
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $days = $pdo->prepare('SELECT DISTINCT day FROM hits WHERE day < ? AND day NOT IN (SELECT day FROM daily) ORDER BY day');
+            $days->execute([$today]);
+            foreach ($days->fetchAll(PDO::FETCH_COLUMN) as $day) {
+                $this->rollup((string) $day);
+                $rolled[] = (string) $day;
+            }
+            $pdo->prepare('DELETE FROM salt WHERE day < ?')->execute([$today]);
+            $rawCut = date('Y-m-d', strtotime($today . ' -' . $this->rawDays . ' days'));
+            $del = $pdo->prepare('DELETE FROM hits WHERE day < ?');
+            $del->execute([$rawCut]);
+            $pdo->prepare('DELETE FROM visits WHERE day < ?')->execute([$rawCut]);
+            $pruned = $del->rowCount();
+            $keepCut = date('Y-m-d', strtotime($today . ' -' . $this->retentionMonths . ' months'));
+            $pdo->prepare('DELETE FROM daily WHERE day < ?')->execute([$keepCut]);
+            $pdo->prepare('DELETE FROM daily_dim WHERE day < ?')->execute([$keepCut]);
+            $pdo->exec('COMMIT');
+        } catch (\Throwable $e) {
+            $pdo->exec('ROLLBACK');
+            throw $e;
+        }
+        return ['rolled' => $rolled, 'pruned' => $pruned];
+    }
+
+    /** (Re)build the rollup of one day from its raw hits. */
+    public function rollup(string $day): void
+    {
+        $pdo = $this->pdo();
+        $agg = new Aggregate($pdo);
+        $where = ['day = ?'];
+        $totals = $agg->totals($where, [$day], $day, $day);
+        $pdo->prepare('DELETE FROM daily WHERE day = ?')->execute([$day]);
+        $pdo->prepare('DELETE FROM daily_dim WHERE day = ?')->execute([$day]);
+        $pdo->prepare('INSERT INTO daily (day, visitors, visits, pageviews, bounces, engaged, engaged_n) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$day, $totals['visitors'], $totals['visits'], $totals['pageviews'], $totals['bounces'], $totals['engaged'], $totals['engaged_n']]);
+        $ins = $pdo->prepare('INSERT INTO daily_dim (day, dim, value, visitors, visits, pageviews, bounces) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        foreach (array_keys(self::DIMS) as $dim) {
+            foreach ($agg->dimension($dim, $where, [$day], $day, $day, self::ROLLUP_LIMIT) as $row) {
+                $ins->execute([$day, $dim, $row['value'], $row['visitors'], $row['visits'], $row['pageviews'], $row['bounces']]);
+            }
+        }
+    }
+
+    /** Delete data: everything, or days before $before (Y-m-d). Returns rows removed. */
+    public function purge(?string $before = null): int
+    {
+        $pdo = $this->pdo();
+        $n = 0;
+        foreach (['hits', 'visits', 'daily', 'daily_dim', 'salt'] as $table) {
+            if ($before === null) {
+                $n += (int) $pdo->exec('DELETE FROM ' . $table);
+            } else {
+                $st = $pdo->prepare('DELETE FROM ' . $table . ' WHERE day < ?');
+                $st->execute([$before]);
+                $n += $st->rowCount();
+            }
+        }
+        return $n;
+    }
+
+    /** Earliest day with raw hits ('' when none). */
+    public function firstRawDay(): string
+    {
+        return (string) ($this->pdo()->query('SELECT MIN(day) FROM hits')->fetchColumn() ?: '');
+    }
+
+    /** Days in [from, to] that have a rollup. @return array<string, true> */
+    public function rolledDays(string $from, string $to): array
+    {
+        $st = $this->pdo()->prepare('SELECT day FROM daily WHERE day BETWEEN ? AND ?');
+        $st->execute([$from, $to]);
+        return array_fill_keys(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), true);
+    }
+
+    public function rawDays(): int
+    {
+        return $this->rawDays;
+    }
+}

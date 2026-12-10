@@ -1,0 +1,29 @@
+{# Page edit form panel (contentPanel 'traffic'): this page over the last 30 days. #}
+<div class="an-panel">
+    <p class="an-panel-figures">
+        <span><strong>{{ data.totals.pageviews }}</strong> {{ t.analytics_panel_views }}</span>
+        <span><strong>{{ data.totals.visitors }}</strong> {{ t.analytics_panel_visitors }}</span>
+        {% if data.delta.pageviews is not null %}<span class="muted">{{ data.delta.pageviews > 0 ? '▲' : (data.delta.pageviews < 0 ? '▼' : '') }} {{ data.delta.pageviews|abs }} % {{ t.analytics_panel_vs }}</span>{% endif %}
+    </p>
+    {% if data.spark %}<div class="an-panel-spark">{{ data.spark|raw }}</div>{% endif %}
+    {% if data.sources is not empty %}
+        <p class="an-panel-sub">{{ t.analytics_panel_sources }}</p>
+        <ul class="an-panel-list">{% for s in data.sources %}<li><span>{{ s.value }}</span><span class="muted">{{ s.visitors }}</span></li>{% endfor %}</ul>
+    {% elseif data.totals.pageviews == 0 %}
+        <p class="muted">{{ t.analytics_panel_none }}</p>
+    {% endif %}
+    {% if data.coverage %}<p class="muted an-panel-note">{{ t.analytics_coverage|replace({'{day}': data.coverage|date('j. n. Y')}) }}</p>{% endif %}
+    <p><a href="{{ pluginUrl }}?{{ {period: '30d', page: data.path}|url_encode }}">{{ t.analytics_panel_link }}</a></p>
+</div>
+<style>
+.an-panel p { margin: 0 0 var(--s-2); }
+.an-panel-figures { display: flex; flex-wrap: wrap; gap: var(--s-4); align-items: baseline; }
+.an-panel-figures strong { font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
+.an-panel-spark svg { display: block; width: 100%; height: auto; margin-bottom: var(--s-2); }
+.an-panel-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.an-panel-spark circle { fill: var(--accent); }
+.an-panel-sub { font-weight: 600; font-size: var(--text-sm); }
+.an-panel-list { list-style: none; margin: 0 0 var(--s-2); padding: 0; font-size: var(--text-sm); }
+.an-panel-list li { display: flex; justify-content: space-between; padding: .15rem 0; border-top: 1px solid var(--border-subtle); }
+.an-panel-note { font-size: var(--text-xs); }
+</style>

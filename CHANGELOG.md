@@ -16,6 +16,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The redirect manager shows the 404 misses of the last 14 days on the
   dashboard (sparkline, still open, new paths, link to the 404 log) while
   `log404` is on.
+- Bundled plugin `analytics`: cookieless visitor statistics that need no
+  consent banner (`'plugins' => ['analytics' => []]`). Page views are
+  counted on the server from the page request after the response is sent;
+  no cookies, no storage API, no IP or user agent stored; visitors are told
+  apart within a day by a hash with a daily salt that is deleted when the
+  day is rolled up. Bots, prefetches, `Sec-GPC` / `DNT`, signed-in editors
+  and `excludePaths` are not counted. Optional script (`collect: beacon |
+  both`) for time on page and CDN-cached sites. Admin **Tools → Traffic**
+  (periods with comparison, KPIs, chart, pages / entry / exit / channels /
+  sources / campaigns / devices / browsers / OS / countries / languages,
+  click-to-filter, CSV export with defused cells), a dashboard widget, a
+  page panel, optional tree badges, settings in the admin, console
+  `analytics:rollup|stats|export|purge`. Data in
+  `writable/analytics.sqlite` (raw hits `rawDays` 30, daily rollups
+  `retentionMonths` 25). Reference with privacy-policy texts (CZ / EN):
+  `docs/analytics.md`.
+- `Station0\Support\Charts`: inline SVG sparkline and bar chart (with a
+  comparison line) for admin screens and plugins; the redirect manager's
+  sparkline uses it.
 
 ## [0.20.0] - 2026-12-09
 

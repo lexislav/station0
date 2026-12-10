@@ -302,6 +302,8 @@ Route middleware:
 | `Migrations` | `src/Plugin/Migrations.php` | Plugin SQLite migrations, once each, tracked in `station0_migrations` |
 | `PluginSettings` / `SettingsStore` | `src/Plugin/PluginSettings.php`, `SettingsStore.php` | Admin-editable plugin options (`Registrar::settings()`): form, save + validation, merge into options; `site/content/_plugins/{name}.yaml` |
 | `Redirects\Store` / `Matcher` / `Redirector` | `src/Plugin/Redirects/` | Redirect manager: rules file + compile, lookup, 404/410 + force responses |
+| `Analytics\Collector` / `Store` / `Report` | `src/Plugin/Analytics/` | Cookieless analytics: count page views after the response, `writable/analytics.sqlite`, rollups, Traffic report |
+| `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins |
 
 ## Local development
 
@@ -1340,6 +1342,52 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
   `station0.post` after `DOMContentLoaded`), sets placeholders and pixel
   meters (canvas Arial 20 / 14 px vs `Preview::TITLE_PX` / `DESCRIPTION_PX`).
 - **Tests:** `tests/Plugin/Seo/` (`SeoPreviewAppTest`: resolve = head values).
+
+## Analytics (bundled plugin `analytics`)
+
+Reference: `docs/analytics.md`. Code: `src/Plugin/Analytics/`. Off unless
+`'plugins' => ['analytics' => [...]]`. No cookies / storage API / IP / UA
+stored (legal design in the doc, with CZ / EN privacy-policy texts).
+
+- **`Collector`** (plugin middleware, every request; cheap exits first):
+  GET, 200 / 304, HTML (or no Content-Type), path not `skipPaths()`
+  (adminPath, `/media`, `/thumb`, `/_s0`, `Plugins::reservedPaths()`,
+  loginPath, action paths), `ContentRepository::find()` live (preview /
+  404 never), not `Detect::isBot()` / no `Accept-Language` / prefetch /
+  GPC-DNT (`respectGpc`) / staff (`Visitor::current()['staff']`,
+  `countStaff`) / `excludePaths` globs (folder + `station0.publicPath`).
+  The hit (classes only + `fingerprint` = truncated IP | UA | host) is
+  queued and written after the response (shutdown function +
+  `fastcgi_finish_request`, like IndexNow); `flush()` writes it (tests
+  call it). Beacon: `GET /_s0/a` (`beacon()`, reserved path, 204, no-store,
+  `sameOrigin()`): `t=p` (beacon mode: records with the script's `pv`,
+  dedup `hasPv()`; both: `confirm()` = human), `t=e` (`engage()` ms).
+  `Beacon::script()` via `head()` when `collect` ≠ server (both: server
+  `pv()` printed; beacon: random per load in JS). GET + `credentials:
+  'omit'` instead of sendBeacon: no CSRF guard, no session, no cookie.
+- **`Store`**: own PDO (WAL, `busy_timeout` 250 ms, `user_version` =
+  `FORMAT`). Tables `hits` (visitor = sha256(salt|fingerprint)[0..16],
+  `vstart` 30-min visits, entry, source / channel / utm of the visit copied
+  from its last hit), `visits` (n, last — bounces / exits, written in the
+  same transaction), `daily` / `daily_dim` (`DIMS`, top `ROLLUP_LIMIT`),
+  `salt` (today). `salt()` missing ⇒ `maintain()`: rollup finished
+  unrolled days (`Aggregate`), delete past salts, prune `rawDays` /
+  `retentionMonths`.
+- **`Aggregate`** (raw SQL over a WHERE of fixed columns: `f` CTE joined to
+  `visits`), **`Report`**: `range()` (today / 7d / 30d / 90d / 12m = 12
+  months from the 1st / custom; prev = same length before; bucket hour /
+  day / month), `run()` = totals + previous + `delta` + series + dims;
+  unfiltered = rollups + unrolled raw days, filtered (`FILTERS`) = raw
+  only (`coverage` = first raw day when the period is longer).
+  Visitors = sum of daily uniques.
+- **Admin:** `AdminController` `{adminPath}/analytics` (editor,
+  `@analytics/traffic.twig`, click-to-filter = `FILTER_OF`, `Charts::bars`),
+  `/export` (daily totals or `what=tables`, `csvCell()` defuses). Widget
+  `traffic` (`Plugin::widget()`), panel `traffic` (30d, `page` filter),
+  badge (`badges`, `Report::pageViews()` memoized). Settings (admin).
+  Console `analytics:rollup|stats|export|purge`.
+- **Tests:** `tests/Plugin/Analytics/` (`BootsAnalytics` keeps the
+  container + optional Store clock); bench `WriteBenchTest` (`--group bench`).
 
 ## Redirect manager (bundled plugin `redirects`)
 

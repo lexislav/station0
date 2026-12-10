@@ -49,6 +49,7 @@ Bundled plugins:
 |---|---|
 | `redirects` | Redirect manager: automatic redirects on slug change / move, rules, 404 log ([redirects.md](redirects.md)) |
 | `seo` | Head tags, sitemap, robots.txt with an AI policy, llms.txt, Markdown versions, IndexNow ([seo.md](seo.md)) |
+| `analytics` | Cookieless visitor statistics: Traffic page, dashboard widget, page panel ([analytics.md](analytics.md)) |
 
 ## Writing a plugin
 
@@ -420,7 +421,11 @@ follows light and dark mode. A `<style>` block in the template is fine.
   `id="widget-{plugin}-{id}"`.
 
 The bundled `redirects` plugin shows the 404 misses of the last 14 days
-(while `log404` is on).
+(while `log404` is on); `analytics` shows visitors today / in 7 days.
+
+For charts, `Station0\Support\Charts` renders inline SVG (`spark()`,
+`bars()` with a comparison line) styled by classes, so a template colours
+it with tokens.
 
 ### Migrations
 

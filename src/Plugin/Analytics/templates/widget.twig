@@ -1,0 +1,32 @@
+{# Dashboard widget (Plugin::register → dashboardWidget 'traffic'). #}
+<div class="an-widget">
+    <div class="an-widget-figures">
+        <p><span class="an-widget-big">{{ data.today.visitors }}</span> {{ t.analytics_widget_today }}</p>
+        <p><span class="an-widget-big">{{ data.week.visitors }}</span> {{ t.analytics_widget_week }}
+            {% if data.delta.visitors is not null %}<span class="an-widget-delta {{ data.delta.visitors >= 0 ? 'up' : 'down' }}">{{ data.delta.visitors > 0 ? '▲' : (data.delta.visitors < 0 ? '▼' : '') }} {{ data.delta.visitors|abs }} %</span>{% endif %}</p>
+    </div>
+    {% if data.spark %}<div class="an-widget-spark">{{ data.spark|raw }}</div>{% endif %}
+    {% if data.pages is not empty %}
+    <ol class="an-widget-pages">
+        {% for p in data.pages %}<li><span>{{ p.value }}</span><span class="muted">{{ p.visitors }}</span></li>{% endfor %}
+    </ol>
+    {% else %}
+    <p class="muted">{{ t.analytics_widget_none }}</p>
+    {% endif %}
+    <p class="an-widget-link"><span class="muted">{{ t.analytics_now|replace({'{n}': data.now}) }}</span> <a href="{{ pluginUrl }}?period=7d">{{ t.analytics_widget_link }}</a></p>
+</div>
+<style>
+.an-widget p { margin: 0 0 var(--s-2); }
+.an-widget-figures { display: flex; gap: var(--s-5); flex-wrap: wrap; }
+.an-widget-big { font-size: var(--text-2xl); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.an-widget-delta { font-size: var(--text-xs); margin-left: .25rem; }
+.an-widget-delta.up { color: var(--ok); }
+.an-widget-delta.down { color: var(--danger); }
+.an-widget-spark svg { display: block; width: 100%; height: auto; margin-bottom: var(--s-2); }
+.an-widget-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.an-widget-spark circle { fill: var(--accent); }
+.an-widget-pages { list-style: none; margin: 0 0 var(--s-2); padding: 0; font-size: var(--text-sm); }
+.an-widget-pages li { display: flex; justify-content: space-between; gap: var(--s-3); padding: .2rem 0; border-top: 1px solid var(--border-subtle); }
+.an-widget-pages li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-widget-link { display: flex; justify-content: space-between; font-size: var(--text-sm); margin-bottom: 0 !important; }
+</style>
