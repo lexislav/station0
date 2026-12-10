@@ -296,6 +296,29 @@
 </script>
 {% endif %}
 
+<script src="{{ app.adminPath }}/assets/paste.js?v={{ app.assetVersion }}"></script>
+<script>
+(function () {
+    // Clean paste (Word / Google Docs / web pages) into the Markdown body.
+    var body = document.getElementById('f-body');
+    if (!body || !window.Station0Paste) return;
+    Station0Paste.textarea(body, {
+        adminPath: {{ app.adminPath|json_encode|raw }},
+        csrf: {
+            nameKey: {{ csrf.nameKey|json_encode|raw }}, name: {{ csrf.name|json_encode|raw }},
+            valueKey: {{ csrf.valueKey|json_encode|raw }}, value: {{ csrf.value|json_encode|raw }}
+        },
+        upload: {{ (isNew ? null : {
+            url: app.adminPath ~ '/upload-collection',
+            fields: {collectionName: collectionName, itemSlug: item.slug}
+        })|json_encode|raw }},
+        i18n: {{ {
+            stored: t.paste_stored, failed: t.paste_failed, unsaved: t.paste_unsaved,
+            dropped: t.paste_dropped, remote: t.paste_remote, error: t.paste_error
+        }|json_encode|raw }}
+    });
+})();
+</script>
 <script>
 (function () {
     var adminPath = {{ app.adminPath|json_encode|raw }};

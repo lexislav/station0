@@ -230,6 +230,12 @@ return [
     'js_upload_failed'      => 'Upload failed: ',
     'js_upload_network'     => 'Upload failed: network error',
     'js_select_images'      => 'Please select image files.',
+    'paste_stored'          => '{n} pasted image(s) saved.',
+    'paste_failed'          => '{n} pasted image(s) could not be saved — upload them separately.',
+    'paste_unsaved'         => 'Save first to keep pasted images — {n} image(s) left out.',
+    'paste_dropped'         => '{n} image(s) could not be copied (e.g. from Word) — upload them separately.',
+    'paste_remote'          => '{n} image(s) still point to another website — download and upload them to keep them here.',
+    'paste_error'           => 'The pasted content could not be cleaned; it was inserted as plain text.',
 
     // Collections
     'collections_title'          => 'Collections',

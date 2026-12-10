@@ -304,6 +304,7 @@ Route middleware:
 | `Redirects\Store` / `Matcher` / `Redirector` | `src/Plugin/Redirects/` | Redirect manager: rules file + compile, lookup, 404/410 + force responses |
 | `Analytics\Collector` / `Store` / `Report` | `src/Plugin/Analytics/` | Cookieless analytics: count page views after the response, `writable/analytics.sqlite`, rollups, Traffic report |
 | `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins |
+| `PasteMarkdown` | `src/Support/PasteMarkdown.php` | Clipboard HTML (Word, Google Docs, web) → clean Markdown for the admin editors (`POST {adminPath}/paste`, `PasteController`) |
 
 ## Local development
 
@@ -1538,6 +1539,31 @@ also behind `layout()`; `body: true` = `blocks: true`), fields partial
 `.form-grid` = 12-col grid for plugin settings / task params; list
 sub-field `.field.w-*` = flex share (JS `widthClass()`). Tests:
 `tests/Admin/EditorExtrasAppTest.php`.
+**Clean paste (0.22):** reference `docs/editor-paste.md`.
+`admin/assets/paste.js` (`Station0Paste.editor(ed, root, opts)` in
+`initTextEditor()`, `.textarea()` on the collection `#f-body`; `opts` =
+adminPath, csrf, `upload` {url, fields} | null when unsaved, i18n
+`paste_*`) takes a paste with `text/html` (not plain text, not ToastUI's
+own `data-pm-slice` copy, not a lone copied image file) in the capture
+phase: `data:` / `blob:` images → existing upload endpoint
+(`pasted-image.<ext>`, bare filename), then `POST {adminPath}/paste`
+(`PasteController`, JSON `{markdown, html, remoteImages, droppedImages}`,
+4 MB cap, stores nothing) → `Support\PasteMarkdown::convert()`
+(`Dom\HTMLDocument`; normalize: comments / DROP / hidden out, Word
+`mso-list` paragraphs → nested lists, styled spans → strong / em / s /
+code, Docs `font-weight:normal` `<b>` unwrapped, monospace `white-space:
+pre` blocks → pre, runs merged; render: escaped text, line-start escapes,
+GFM tables, one-column tables flattened, links without Google redirect /
+`utm_*`, images `http(s)` kept (counted), `data:` / `file:` … dropped
+(counted), lone nbsp kept). Markdown mode / textarea: inserted at the
+caret, blocks padded with blank lines (`separated()`); WYSIWYG: `html`
+(site CommonMark) dispatched as a synthetic paste with `data-pm-slice="0 0
+[]"`. Notice `.paste-notice` after the editor. Remote images are never
+fetched (`TODO/admin-paste-remote-images.md`); paste as blocks:
+`TODO/admin-paste-as-blocks.md`. Tests:
+`tests/Support/PasteMarkdownTest.php` (fixtures
+`tests/Support/fixtures/paste/`), `tests/Admin/PasteAppTest.php`,
+`tests/js/paste.test.mjs` via `tests/Admin/PasteJsTest.php`.
 
 ## Common gotchas
 

@@ -185,6 +185,16 @@ with `child_pages(page.urlPath, order: 'title-asc')`. Reference:
 editors preview non-live pages with a "not public" bar. Set `timezone` in
 `site/config.php`; dates are stored in it.
 
+## Pasting from Word, Google Docs and web pages
+
+Text pasted into a `text` block or a collection item body is cleaned on the
+way in: headings, bold / italic, lists (Word's too), links, tables, quotes
+and code stay; styles, Office and Google Docs markup, `&nbsp;` runs and
+tracking parameters go. Pasted `data:` images are uploaded next to the page;
+images Word can't hand over and remote images get a notice. Plain-text
+paste (Cmd/Ctrl + Shift + V) is unchanged. Details:
+[docs/editor-paste.md](docs/editor-paste.md).
+
 ## Media & uploads
 
 Uploaded assets are stored **next to the page** they belong to:
@@ -689,7 +699,7 @@ bin/console        CLI binary (exposed via composer bin)
 config/roles.php   Role definitions
 src/               PHP source (namespace Station0\)
 src/Plugin/        Plugin API and bundled plugins
-docs/              Reference docs (routing, visibility, multilingual, plugins, redirects, seo, analytics)
+docs/              Reference docs (routing, visibility, multilingual, plugins, redirects, seo, analytics, editor-paste)
 ```
 
 ## License
