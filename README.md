@@ -637,6 +637,18 @@ IndexNow pings on publish, rename, move, delete and scheduled changes
 indexable pages (live, public, translated, not noindex) are ever listed or
 submitted. See [docs/seo.md](docs/seo.md).
 
+### Analytics (`'analytics' => []`)
+
+Cookieless visitor statistics that need no consent banner: page views are
+counted on the server from the page request (optionally also by a small
+script for time on page), no IP or user agent is stored, and visitors are
+told apart by a hash whose salt changes daily and is deleted. Bots,
+prefetches, GPC / DNT and signed-in editors are left out. The admin gets
+**Tools → Traffic** (periods with comparison, KPIs, pages, sources,
+campaigns, devices, click-to-filter, CSV), a dashboard widget and a panel
+on each page. Data lives in `writable/analytics.sqlite`. See
+[docs/analytics.md](docs/analytics.md) (with privacy-policy texts).
+
 ## Multilingual sites
 
 `'languages' => ['cs' => […], 'en' => […]]` (two or more) turns it on: the
@@ -666,6 +678,7 @@ php vendor/bin/console plugins:list               # enabled plugins, their comma
 php vendor/bin/console redirects:test <url>       # redirects plugin: also list|add|import|compile|404
 php vendor/bin/console seo:sitemap                # seo plugin: also seo:robots, seo:llms [--full] [--lang=…]
 php vendor/bin/console seo:indexnow [path…|--all] [--dry-run]   # submit URLs to IndexNow
+php vendor/bin/console analytics:stats [--period=7d]   # analytics plugin: also rollup|export|purge
 ```
 
 ## Package structure
@@ -676,7 +689,7 @@ bin/console        CLI binary (exposed via composer bin)
 config/roles.php   Role definitions
 src/               PHP source (namespace Station0\)
 src/Plugin/        Plugin API and bundled plugins
-docs/              Reference docs (routing, visibility, multilingual, plugins, redirects, seo)
+docs/              Reference docs (routing, visibility, multilingual, plugins, redirects, seo, analytics)
 ```
 
 ## License

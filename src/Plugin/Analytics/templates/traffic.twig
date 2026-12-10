@@ -1,0 +1,167 @@
+{% extends '@admin/layout.twig' %}
+{% block title %}{{ t.analytics_title }} · {{ app.name }}{% endblock %}
+
+{% macro delta(value, inverse) %}
+    {%- if value is not null -%}
+        {%- set good = inverse ? value < 0 : value > 0 -%}
+        <span class="an-delta {{ value == 0 ? 'flat' : (good ? 'up' : 'down') }}">{{ value > 0 ? '▲' : (value < 0 ? '▼' : '•') }} {{ value|abs }} %</span>
+    {%- else -%}
+        <span class="an-delta flat">–</span>
+    {%- endif -%}
+{% endmacro %}
+
+{% macro duration(ms) %}{% if ms is null %}–{% else %}{{ ms // 60000 }}:{{ '%02d'|format((ms // 1000) % 60) }}{% endif %}{% endmacro %}
+
+{% block body %}
+{% set root = app.adminPath ~ '/analytics' %}
+{% set state = base|merge(filters) %}
+<div class="toolbar">
+    <h1>{{ t.analytics_title }}</h1>
+    <span class="an-now" title="{{ t.analytics_now_hint }}"><i></i>{{ t.analytics_now|replace({'{n}': now}) }}</span>
+</div>
+<p class="muted an-intro">{{ t.analytics_intro }}</p>
+
+<div class="an-controls">
+    <nav class="filter-pills" aria-label="{{ t.analytics_period }}">
+        {% for p in periods %}
+            <a href="{{ root }}?{{ filters|merge({period: p})|url_encode }}" {{ range.period == p ? 'aria-current="true" class="active"' }}>{{ attribute(t, 'analytics_period_' ~ p) }}</a>
+        {% endfor %}
+    </nav>
+    <form method="get" action="{{ root }}" class="an-custom">
+        <input type="hidden" name="period" value="custom">
+        {% for k, v in filters %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+        <label>{{ t.analytics_from }} <input type="date" name="from" value="{{ range.from }}" max="{{ range.to }}"></label>
+        <label>{{ t.analytics_to }} <input type="date" name="to" value="{{ range.to }}"></label>
+        <button type="submit" class="btn btn-sm{{ range.period == 'custom' ? ' primary' }}">{{ t.analytics_apply }}</button>
+    </form>
+    <a class="an-export" href="{{ root }}/export?{{ state|url_encode }}">{{ t.analytics_export }}</a>
+</div>
+
+{% if filters is not empty %}
+<div class="an-filters" aria-label="{{ t.analytics_filters }}">
+    <span class="muted">{{ t.analytics_filtered }}</span>
+    {% for f in filterLabels %}
+        <a class="tag an-chip" href="{{ root }}?{{ state|filter((v, k) => k != f.key)|url_encode }}" title="{{ t.analytics_filter_remove }}">
+            {{ attribute(t, 'analytics_f_' ~ f.key) }}: <strong>{{ f.label ?: f.value }}</strong>{% if f.label and f.label != f.value %} <code>{{ f.value }}</code>{% endif %} ×</a>
+    {% endfor %}
+    <a href="{{ root }}?{{ base|url_encode }}">{{ t.analytics_filter_clear }}</a>
+</div>
+{% endif %}
+{% if coverage %}
+    <p class="notice an-coverage">{{ t.analytics_coverage|replace({'{day}': coverage|date('j. n. Y')}) }}</p>
+{% endif %}
+
+<p class="muted an-range">{{ range.from|date('j. n. Y') }}{% if range.to != range.from %} – {{ range.to|date('j. n. Y') }}{% endif %}
+    · {% if comparable %}{{ t.analytics_compared|replace({'{from}': range.prevFrom|date('j. n. Y'), '{to}': range.prevTo|date('j. n. Y')}) }}{% else %}{{ t.analytics_not_comparable }}{% endif %}</p>
+
+<section class="an-kpis" aria-label="{{ t.analytics_kpis }}">
+    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_visitors }}</span><strong>{{ totals.visitors|number_format(0, ',', ' ') }}</strong>{{ _self.delta(delta.visitors, false) }}</div>
+    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_visits }}</span><strong>{{ totals.visits|number_format(0, ',', ' ') }}</strong>{{ _self.delta(delta.visits, false) }}</div>
+    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_pageviews }}</span><strong>{{ totals.pageviews|number_format(0, ',', ' ') }}</strong>{{ _self.delta(delta.pageviews, false) }}</div>
+    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_per_visit }}</span><strong>{{ totals.viewsPerVisit|number_format(1, ',', ' ') }}</strong>{{ _self.delta(delta.viewsPerVisit, false) }}</div>
+    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_bounce }}</span><strong>{{ totals.bounceRate is null ? '–' : totals.bounceRate|number_format(0) ~ ' %' }}</strong>{{ _self.delta(delta.bounceRate, true) }}</div>
+    {% if beacon %}
+    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_engaged }}</span><strong>{{ _self.duration(totals.engagedAvg) }}</strong>{{ _self.delta(delta.engagedAvg, false) }}</div>
+    {% endif %}
+</section>
+
+<section class="card an-chart-box">
+    {% if chart %}
+        {{ chart|raw }}
+        <p class="an-legend muted"><span><i class="an-key"></i>{{ t.analytics_legend_visitors }}</span>{% if comparable %}<span><i class="an-key prev"></i>{{ t.analytics_legend_previous }}</span>{% endif %}</p>
+    {% else %}
+        <p class="muted an-empty">{{ t.analytics_empty }}</p>
+    {% endif %}
+</section>
+
+<div class="an-tables">
+{% for table in tables %}
+    {% if table.rows is not empty or table.dim in ['page', 'channel', 'source', 'device'] %}
+    <section class="card an-table" id="an-{{ table.dim }}">
+        <h2>{{ attribute(t, table.title) }}</h2>
+        {% if table.rows is empty %}
+            <p class="muted an-empty">{{ t.analytics_none }}</p>
+        {% else %}
+        <table>
+            <thead><tr><th></th><th class="text-right" title="{{ t.analytics_k_visitors }}">{{ t.analytics_th_visitors }}</th><th class="text-right" title="{{ t.analytics_k_pageviews }}">{{ t.analytics_th_views }}</th></tr></thead>
+            <tbody>
+            {% for row in table.rows %}
+                {% set active = attribute(filters, table.filter) is defined and attribute(filters, table.filter) == row.value %}
+                <tr style="--share: {{ row.share }}%">
+                    <td class="an-cell">
+                        <a href="{{ root }}?{{ state|merge({(table.filter): row.value})|url_encode }}" class="an-row-link{{ active ? ' active' }}" title="{{ t.analytics_filter_by }}">
+                            {%- if table.dim in ['page', 'entry', 'exit'] -%}
+                                {{ row.label ?: row.value }}{% if row.label %} <span class="an-path">{{ row.value }}</span>{% endif %}
+                            {%- else -%}
+                                {{ row.label ?: row.value }}
+                            {%- endif -%}
+                        </a>
+                        {% if row.edit %}<a href="{{ row.edit }}" class="an-edit" title="{{ t.analytics_edit_page }}" aria-label="{{ t.analytics_edit_page }}">✎</a>{% endif %}
+                    </td>
+                    <td class="text-right">{{ row.visitors|number_format(0, ',', ' ') }}</td>
+                    <td class="text-right muted">{{ row.pageviews|number_format(0, ',', ' ') }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </section>
+    {% endif %}
+{% endfor %}
+</div>
+
+<p class="muted an-foot">{{ t.analytics_foot }}
+    {% for link in links %} · <a href="{{ link.url }}">{{ attribute(t, link.label) }}</a>{% endfor %}
+    {% if admin_user().isAdmin ?? false %} · <a href="{{ root }}/settings">{{ t.analytics_settings }}</a>{% endif %}
+</p>
+
+<style>
+.an-intro { margin: 0 0 var(--s-4); max-width: 60rem; }
+.an-now { display: inline-flex; align-items: center; gap: .4rem; font-size: var(--text-sm); color: var(--text-muted); }
+.an-now i { width: .55rem; height: .55rem; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.an-controls { display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-4); align-items: center; margin-bottom: var(--s-3); }
+.an-controls .filter-pills { margin: 0; }
+.an-custom { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; font-size: var(--text-sm); color: var(--text-muted); }
+.an-custom input[type=date] { padding: .3rem .45rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; }
+.an-export { margin-left: auto; font-size: var(--text-sm); }
+.an-filters { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; margin-bottom: var(--s-3); font-size: var(--text-sm); }
+.an-chip { text-decoration: none; }
+.an-chip code { font-size: var(--text-xs); color: var(--text-muted); }
+.an-coverage { margin-bottom: var(--s-3); }
+.an-range { font-size: var(--text-sm); margin: 0 0 var(--s-3); }
+.an-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--s-3); margin-bottom: var(--s-4); }
+.an-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: .15rem; }
+.an-kpi-label { font-size: var(--text-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.an-kpi strong { font-size: var(--text-2xl); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.an-delta { font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.an-delta.up { color: var(--ok); }
+.an-delta.down { color: var(--danger); }
+.an-delta.flat { color: var(--text-subtle); }
+.an-chart-box { margin-bottom: var(--s-4); }
+.an-chart { display: block; }
+.an-chart .ch-bar { fill: var(--accent); }
+.an-chart .ch-hit { fill: transparent; }
+.an-chart g:hover .ch-bar { fill: var(--accent-strong); }
+.an-chart .ch-prev { fill: none; stroke: var(--text-subtle); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.an-chart .ch-axis { stroke: var(--border-strong); vector-effect: non-scaling-stroke; }
+.an-chart text { fill: var(--text-muted); font-size: 11px; }
+.an-legend { display: flex; gap: var(--s-4); font-size: var(--text-xs); margin: var(--s-2) 0 0; }
+.an-key { display: inline-block; width: .8rem; height: .55rem; background: var(--accent); margin-right: .35rem; border-radius: 2px; vertical-align: middle; }
+.an-key.prev { background: none; border-top: 2px dashed var(--text-subtle); height: 0; }
+.an-tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: var(--s-4); }
+.an-table { padding: var(--s-4); min-width: 0; }
+.an-table h2 { font-size: var(--text-base); margin: 0 0 var(--s-2); }
+.an-table table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.an-table th { font-size: var(--text-xs); color: var(--text-muted); font-weight: 500; padding: 0 0 var(--s-1) var(--s-3); border: 0; white-space: nowrap; }
+.an-table td { padding: .3rem 0 .3rem var(--s-3); white-space: nowrap; border: 0; border-top: 1px solid var(--border-subtle); font-variant-numeric: tabular-nums; }
+.an-table td.an-cell { padding-left: 0; width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    background: linear-gradient(90deg, var(--accent-soft) var(--share), transparent var(--share)) no-repeat; background-size: 100% calc(100% - 6px); background-position: 0 3px; }
+.an-row-link { color: var(--text); text-decoration: none; padding-left: .4rem; }
+.an-row-link:hover, .an-row-link.active { color: var(--accent-strong); text-decoration: underline; }
+.an-path { color: var(--text-muted); font-size: var(--text-xs); }
+.an-edit { margin-left: .35rem; color: var(--text-subtle); text-decoration: none; font-size: var(--text-xs); }
+.an-edit:hover { color: var(--accent-strong); }
+.an-empty { margin: var(--s-2) 0; }
+.an-foot { margin-top: var(--s-5); font-size: var(--text-sm); }
+</style>
+{% endblock %}

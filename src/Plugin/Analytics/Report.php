@@ -1,0 +1,350 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Station0\Plugin\Analytics;
+
+use PDO;
+
+/**
+ * The numbers behind the Traffic page, the widget and the page panel.
+ *
+ * Without filters a period is read from the rollups (`daily`,
+ * `daily_dim`) plus raw hits of days not rolled up yet (today). With a
+ * filter (`page=/about`, `source=google.com` …) it is read from raw hits
+ * only, which reach back `rawDays`; `coverage` then says from which day.
+ */
+final class Report
+{
+    /** Filter keys ⇒ `hits` column. */
+    public const FILTERS = [
+        'page' => 'path', 'source' => 'source', 'channel' => 'channel',
+        'utm_source' => 'utm_source', 'utm_medium' => 'utm_medium', 'utm_campaign' => 'utm_campaign',
+        'device' => 'device', 'browser' => 'browser', 'os' => 'os', 'country' => 'country', 'lang' => 'lang',
+    ];
+
+    /** Dimension ⇒ the filter a click on its row sets. */
+    public const FILTER_OF = [
+        'page' => 'page', 'entry' => 'page', 'exit' => 'page', 'source' => 'source', 'channel' => 'channel',
+        'utm_source' => 'utm_source', 'utm_medium' => 'utm_medium', 'utm_campaign' => 'utm_campaign',
+        'device' => 'device', 'browser' => 'browser', 'os' => 'os', 'country' => 'country', 'lang' => 'lang',
+    ];
+
+    public const PERIODS = ['today', '7d', '30d', '90d', '12m'];
+
+    public function __construct(private readonly Store $store) {}
+
+    /**
+     * A period by name (`today`, `7d`, `30d`, `90d`, `12m`, `custom` with
+     * $from / $to as Y-m-d), ending today; plus the previous period of the
+     * same length.
+     *
+     * @return array{period: string, from: string, to: string, days: int, bucket: string, prevFrom: string, prevTo: string}
+     */
+    public function range(string $period, string $from = '', string $to = ''): array
+    {
+        $today = $this->store->today();
+        if ($period === 'custom' && self::isDay($from) && self::isDay($to)) {
+            if ($from > $to) {
+                [$from, $to] = [$to, $from];
+            }
+            $to = min($to, $today);
+            $from = min($from, $to);
+        } else {
+            $period = in_array($period, self::PERIODS, true) ? $period : '30d';
+            $to = $today;
+            $from = match ($period) {
+                'today' => $today,
+                '7d'    => self::shift($today, -6),
+                '90d'   => self::shift($today, -89),
+                // This month and the 11 before it: 12 monthly bars.
+                '12m'   => date('Y-m-01', strtotime(substr($today, 0, 7) . '-01 -11 months')),
+                default => self::shift($today, -29),
+            };
+        }
+        $days = (int) round((strtotime($to) - strtotime($from)) / 86400) + 1;
+        return [
+            'period' => $period, 'from' => $from, 'to' => $to, 'days' => $days,
+            'bucket' => $days === 1 ? 'hour' : ($days > 120 ? 'month' : 'day'),
+            'prevFrom' => self::shift($from, -$days), 'prevTo' => self::shift($from, -1),
+        ];
+    }
+
+    /**
+     * The whole report for a range and filters.
+     *
+     * @param array<string, string> $filters filter key ⇒ value (unknown keys ignored)
+     */
+    public function run(array $range, array $filters = [], array $dims = [], int $limit = 10): array
+    {
+        $filters = self::cleanFilters($filters);
+        $dims = $dims === [] ? array_keys(Store::DIMS) : $dims;
+        $totals = $this->totals($range['from'], $range['to'], $filters);
+        $prev   = $this->totals($range['prevFrom'], $range['prevTo'], $filters);
+        $series = $this->series($range, $filters);
+        $out = [
+            'range'    => $range,
+            'filters'  => $filters,
+            'totals'   => $totals,
+            'previous' => $prev,
+            'delta'    => self::deltas($totals, $prev),
+            'series'   => $series,
+            'dims'     => [],
+            'coverage' => null,
+            'comparable' => true,
+        ];
+        foreach ($dims as $dim) {
+            $out['dims'][$dim] = $this->dimension($dim, $range['from'], $range['to'], $filters, $limit);
+        }
+        if ($filters !== []) {
+            // Raw hits pruned (rollups exist from before them) don't cover the
+            // whole period: say so, and drop a comparison they can't support
+            // rather than show a misleading +1900 %.
+            $first = $this->store->firstRawDay() ?: Report::shift($range['to'], 1);
+            if ($this->rolledBefore($range['from'], $first)) {
+                $out['coverage'] = $first;
+            }
+            if ($this->rolledBefore($range['prevFrom'], $first)) {
+                $out['comparable'] = false;
+                $out['delta'] = array_map(fn () => null, $out['delta']);
+                foreach ($out['series'] as &$point) {
+                    $point['prevPageviews'] = $point['prevVisitors'] = null;
+                }
+                unset($point);
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * @return array{pageviews: int, visitors: int, visits: int, bounces: int, engaged: int, engaged_n: int,
+     *               viewsPerVisit: float, bounceRate: ?float, engagedAvg: ?int}
+     */
+    public function totals(string $from, string $to, array $filters = []): array
+    {
+        $agg = new Aggregate($this->store->pdo());
+        if ($filters !== []) {
+            [$where, $params] = $this->where($from, $to, $filters);
+            return self::derive($agg->totals($where, $params, $from, $to));
+        }
+        $st = $this->store->pdo()->prepare('SELECT COALESCE(SUM(visitors),0) visitors, COALESCE(SUM(visits),0) visits,
+            COALESCE(SUM(pageviews),0) pageviews, COALESCE(SUM(bounces),0) bounces,
+            COALESCE(SUM(engaged),0) engaged, COALESCE(SUM(engaged_n),0) engaged_n FROM daily WHERE day BETWEEN ? AND ?');
+        $st->execute([$from, $to]);
+        $sum = array_map('intval', $st->fetch(PDO::FETCH_ASSOC));
+        [$where, $params] = $this->unrolled($from, $to);
+        foreach ($agg->totals($where, $params, $from, $to) as $k => $v) {
+            $sum[$k] += $v;
+        }
+        return self::derive($sum);
+    }
+
+    /** @return list<array{value: string, visitors: int, visits: int, pageviews: int, bounces: int}> */
+    public function dimension(string $dim, string $from, string $to, array $filters = [], int $limit = 10): array
+    {
+        $agg = new Aggregate($this->store->pdo());
+        if ($filters !== []) {
+            [$where, $params] = $this->where($from, $to, $filters);
+            return $agg->dimension($dim, $where, $params, $from, $to, $limit);
+        }
+        $st = $this->store->pdo()->prepare('SELECT value, SUM(visitors) visitors, SUM(visits) visits,
+            SUM(pageviews) pageviews, SUM(bounces) bounces FROM daily_dim
+            WHERE dim = ? AND day BETWEEN ? AND ? GROUP BY value');
+        $st->execute([$dim, $from, $to]);
+        $rows = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $rows[(string) $r['value']] = array_map('intval', $r) + ['value' => (string) $r['value']];
+            $rows[(string) $r['value']]['value'] = (string) $r['value'];
+        }
+        [$where, $params] = $this->unrolled($from, $to);
+        foreach ($agg->dimension($dim, $where, $params, $from, $to, Store::ROLLUP_LIMIT) as $r) {
+            if (!isset($rows[$r['value']])) {
+                $rows[$r['value']] = $r;
+                continue;
+            }
+            foreach (['visitors', 'visits', 'pageviews', 'bounces'] as $k) {
+                $rows[$r['value']][$k] += $r[$k];
+            }
+        }
+        $rows = array_values($rows);
+        usort($rows, fn (array $a, array $b) => [$b['visitors'], $b['pageviews'], $a['value']] <=> [$a['visitors'], $a['pageviews'], $b['value']]);
+        return array_slice($rows, 0, $limit);
+    }
+
+    /**
+     * Points of the chart: per hour (one day), per day, or per month (long
+     * periods), with the previous period's values aligned by position.
+     *
+     * @return list<array{key: string, pageviews: int, visitors: int, prevPageviews: ?int, prevVisitors: ?int}>
+     */
+    public function series(array $range, array $filters = []): array
+    {
+        $cur  = $this->bucketed($range['from'], $range['to'], $range['bucket'], $filters);
+        $prev = $this->bucketed($range['prevFrom'], $range['prevTo'], $range['bucket'], $filters);
+        $prevList = array_values($prev);
+        $out = [];
+        $i = 0;
+        foreach ($cur as $key => $v) {
+            $p = $prevList[$i++] ?? ['pageviews' => 0, 'visitors' => 0];
+            $out[] = ['key' => (string) $key, 'pageviews' => $v['pageviews'], 'visitors' => $v['visitors'],
+                'prevPageviews' => $p['pageviews'], 'prevVisitors' => $p['visitors']];
+        }
+        return $out;
+    }
+
+    /** @return array<string, array{pageviews: int, visitors: int}> every bucket of the range, zeros included */
+    private function bucketed(string $from, string $to, string $bucket, array $filters): array
+    {
+        $agg = new Aggregate($this->store->pdo());
+        $out = [];
+        if ($bucket === 'hour') {
+            for ($h = 0; $h < 24; $h++) {
+                $out[(string) $h] = ['pageviews' => 0, 'visitors' => 0];
+            }
+            [$where, $params] = $this->where($from, $to, $filters);
+            foreach ($agg->series($where, $params, 'hour') as $h => $v) {
+                $out[(string) $h] = $v;
+            }
+            return $out;
+        }
+        for ($d = $from; $d <= $to; $d = self::shift($d, 1)) {
+            $out[$d] = ['pageviews' => 0, 'visitors' => 0];
+        }
+        if ($filters === []) {
+            $st = $this->store->pdo()->prepare('SELECT day, pageviews, visitors FROM daily WHERE day BETWEEN ? AND ?');
+            $st->execute([$from, $to]);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $out[(string) $r['day']] = ['pageviews' => (int) $r['pageviews'], 'visitors' => (int) $r['visitors']];
+            }
+            [$where, $params] = $this->unrolled($from, $to);
+        } else {
+            [$where, $params] = $this->where($from, $to, $filters);
+        }
+        foreach ($agg->series($where, $params, 'day') as $d => $v) {
+            if (isset($out[$d])) {
+                $out[$d]['pageviews'] += $v['pageviews'];
+                $out[$d]['visitors'] += $v['visitors'];
+            }
+        }
+        if ($bucket !== 'month') {
+            return $out;
+        }
+        $months = [];
+        foreach ($out as $d => $v) {
+            $m = substr($d, 0, 7);
+            $months[$m] ??= ['pageviews' => 0, 'visitors' => 0];
+            $months[$m]['pageviews'] += $v['pageviews'];
+            $months[$m]['visitors'] += $v['visitors'];
+        }
+        return $months;
+    }
+
+    /** Whether a day in [$from, $before) has a rollup — data from then exists, raw hits of it are gone. */
+    private function rolledBefore(string $from, string $before): bool
+    {
+        $st = $this->store->pdo()->prepare('SELECT 1 FROM daily WHERE day >= ? AND day < ? LIMIT 1');
+        $st->execute([$from, $before]);
+        return $st->fetchColumn() !== false;
+    }
+
+    /** Visitors seen in the last $seconds. */
+    public function realtime(int $seconds = 300): int
+    {
+        return (new Aggregate($this->store->pdo()))->realtime($this->store->now() - $seconds);
+    }
+
+    /**
+     * Page views of each page path over the last $days (badges): one query
+     * on the rollups + today's raw hits.
+     *
+     * @return array<string, int>
+     */
+    public function pageViews(int $days = 30): array
+    {
+        $to = $this->store->today();
+        $from = self::shift($to, -($days - 1));
+        $out = [];
+        $st = $this->store->pdo()->prepare("SELECT value, SUM(pageviews) n FROM daily_dim WHERE dim = 'page' AND day BETWEEN ? AND ? GROUP BY value");
+        $st->execute([$from, $to]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $out[(string) $r['value']] = (int) $r['n'];
+        }
+        $st = $this->store->pdo()->prepare('SELECT path, COUNT(*) n FROM hits WHERE day BETWEEN ? AND ?
+            AND day NOT IN (SELECT day FROM daily) GROUP BY path');
+        $st->execute([$from, $to]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $out[(string) $r['path']] = ($out[(string) $r['path']] ?? 0) + (int) $r['n'];
+        }
+        return $out;
+    }
+
+    /** Daily totals of every day in [from, to] (export). @return list<array<string, int|string>> */
+    public function days(string $from, string $to): array
+    {
+        $out = [];
+        for ($d = $from; $d <= $to; $d = self::shift($d, 1)) {
+            $out[] = ['day' => $d] + $this->totals($d, $d);
+        }
+        return $out;
+    }
+
+    /** @return array{0: list<string>, 1: list<string>} raw hits of the range matching the filters */
+    private function where(string $from, string $to, array $filters): array
+    {
+        $where = ['day BETWEEN ? AND ?'];
+        $params = [$from, $to];
+        foreach ($filters as $key => $value) {
+            $where[] = self::FILTERS[$key] . ' = ?';
+            $params[] = $value;
+        }
+        return [$where, $params];
+    }
+
+    /** Raw hits of days in the range that have no rollup yet (today, a missed day). */
+    private function unrolled(string $from, string $to): array
+    {
+        return [['day BETWEEN ? AND ?', 'day NOT IN (SELECT day FROM daily WHERE day BETWEEN ? AND ?)'], [$from, $to, $from, $to]];
+    }
+
+    /** @return array<string, string> only known keys with a non-empty string value */
+    public static function cleanFilters(array $filters): array
+    {
+        $out = [];
+        foreach (self::FILTERS as $key => $_) {
+            if (isset($filters[$key]) && is_string($filters[$key]) && trim($filters[$key]) !== '') {
+                $out[$key] = mb_substr(trim($filters[$key]), 0, 500);
+            }
+        }
+        return $out;
+    }
+
+    private static function derive(array $t): array
+    {
+        $t['viewsPerVisit'] = $t['visits'] > 0 ? round($t['pageviews'] / $t['visits'], 2) : 0.0;
+        $t['bounceRate']    = $t['visits'] > 0 ? round(100 * $t['bounces'] / $t['visits'], 1) : null;
+        $t['engagedAvg']    = $t['engaged_n'] > 0 ? intdiv($t['engaged'], $t['engaged_n']) : null;
+        return $t;
+    }
+
+    /** Δ % per KPI; null when the previous value is 0 (no base). */
+    private static function deltas(array $cur, array $prev): array
+    {
+        $out = [];
+        foreach (['visitors', 'visits', 'pageviews', 'viewsPerVisit', 'bounceRate', 'engagedAvg'] as $k) {
+            $a = (float) ($cur[$k] ?? 0);
+            $b = (float) ($prev[$k] ?? 0);
+            $out[$k] = $b > 0 ? round(100 * ($a - $b) / $b, 1) : null;
+        }
+        return $out;
+    }
+
+    public static function isDay(string $s): bool
+    {
+        return (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $s) && strtotime($s) !== false;
+    }
+
+    public static function shift(string $day, int $days): string
+    {
+        return date('Y-m-d', strtotime($day . ' ' . ($days >= 0 ? '+' : '') . $days . ' days'));
+    }
+}

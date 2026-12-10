@@ -65,20 +65,7 @@ final class Charts
     /** A small line of daily counts with the last value dotted; '' when there is nothing to draw. */
     public static function spark(array $values, string $title = '', int $width = 64, int $height = 22): string
     {
-        $n = count($values);
-        if ($n < 2 || max($values) <= 0) {
-            return '';
-        }
-        $max  = max(1, ...$values);
-        $step = ($width - 3) / ($n - 1);
-        $pts  = [];
-        foreach (array_values($values) as $i => $v) {
-            $pts[] = sprintf('%.1f,%.1f', 1 + $i * $step, $height - 2 - ($height - 4) * $v / $max);
-        }
-        [$lx, $ly] = explode(',', end($pts));
-        return sprintf('<svg class="r404-spark" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="%s"><title>%s</title>'
-            . '<polyline points="%s"/><circle cx="%s" cy="%s" r="1.8"/></svg>',
-            $width, $height, $width, $height, self::e($title), self::e($title), implode(' ', $pts), $lx, $ly);
+        return \Station0\Support\Charts::spark($values, $title, $width, $height, 'r404-spark');
     }
 
     private static function e(string $s): string
