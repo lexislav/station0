@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-10
+
 ### Added
 - Clean paste into the admin editors: HTML pasted from Word, Google Docs,
   web pages or mail into a `text` block (WYSIWYG and Markdown mode) or a
@@ -1318,6 +1320,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.22.0]: https://github.com/lexislav/station0/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/lexislav/station0/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/lexislav/station0/compare/v0.19.4...v0.20.0
 [0.19.4]: https://github.com/lexislav/station0/compare/v0.19.3...v0.19.4
