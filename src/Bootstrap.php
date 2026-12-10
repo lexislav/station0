@@ -1174,6 +1174,7 @@ final class Bootstrap
 
                 $authed->post('/upload', [UploadController::class, 'store'])->setName('admin.upload');
                 $authed->post('/upload-collection', [CollectionController::class, 'upload'])->setName('admin.upload-collection');
+                $authed->post('/paste', [\Station0\Controller\Admin\PasteController::class, 'convert'])->setName('admin.paste');
 
                 $authed->get('/collections', [CollectionController::class, 'index'])->setName('admin.collections.index');
                 $authed->get('/groups/{group}', [AdminPageController::class, 'group'])->setName('admin.groups.show');

@@ -480,6 +480,15 @@ fieldset.visibility .hint { margin: 0 0 var(--s-3); font-size: var(--text-sm); c
 .notice-ok { background: var(--ok-soft); color: var(--ok); }
 .notice { background: var(--accent-soft); color: var(--accent-strong); }
 .edit-conflict p { margin: 0 0 var(--s-2); }
+/* Clean paste (admin/assets/paste.js): what happened to pasted images */
+.paste-notice { position: relative; margin: var(--s-2) 0 0; padding-right: var(--s-8); }
+.paste-notice p { margin: 0; }
+.paste-notice p + p { margin-top: var(--s-1); }
+.paste-notice-close {
+    position: absolute; top: var(--s-2); right: var(--s-2); border: 0; background: none;
+    color: inherit; font-size: var(--text-lg); line-height: 1; cursor: pointer;
+}
+.is-pasting, .is-pasting * { cursor: progress !important; }
 .edit-conflict p:last-child { margin: 0; display: flex; gap: var(--s-2); flex-wrap: wrap; }
 
 /* Tags / status pills: .tag(.ok|.planned|.gone|.hidden|.subtle|.failed) */

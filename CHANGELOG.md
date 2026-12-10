@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Clean paste into the admin editors: HTML pasted from Word, Google Docs,
+  web pages or mail into a `text` block (WYSIWYG and Markdown mode) or a
+  collection item body becomes clean Markdown. Kept: headings, bold /
+  italic / strikethrough (also as styled spans), nested lists (incl. Word's
+  `mso-list` paragraphs and Google Docs nesting), links (Google redirects
+  unwrapped, `utm_*` / `fbclid` / `gclid` … removed, `javascript:` links
+  dropped), GFM tables, quotes, code. Dropped: Office markup, conditional
+  comments, Docs wrappers, styles, classes, `&nbsp;` runs, soft hyphens,
+  scripts and handlers. Pasted `data:` / `blob:` images are uploaded next to
+  the page; `file:` images (Word) and remote images get a notice under the
+  editor. Plain-text paste is unchanged. Converter
+  `Station0\Support\PasteMarkdown`, endpoint `POST {adminPath}/paste`,
+  script `admin/assets/paste.js`. Reference: `docs/editor-paste.md`.
+
 ## [0.21.0] - 2026-12-10
 
 ### Added

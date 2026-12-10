@@ -262,6 +262,12 @@ return [
     'js_upload_failed'  => 'Nahrání selhalo: ',
     'js_upload_network' => 'Nahrání selhalo: chyba sítě',
     'js_select_images'  => 'Vyberte prosím soubory obrázků.',
+    'paste_stored'      => 'Uložené vložené obrázky: {n}.',
+    'paste_failed'      => 'Vložené obrázky, které se nepodařilo uložit: {n} — nahrajte je zvlášť.',
+    'paste_unsaved'     => 'Aby se vložené obrázky uložily, nejdřív uložte — vynecháno: {n}.',
+    'paste_dropped'     => 'Obrázky, které nešlo zkopírovat (např. z Wordu): {n} — nahrajte je zvlášť.',
+    'paste_remote'      => 'Obrázky, které dál vedou na jiný web: {n} — chcete-li je mít tady, stáhněte je a nahrajte.',
+    'paste_error'       => 'Vložený obsah se nepodařilo vyčistit, vložil se jako prostý text.',
 
     // Uživatelé
     'users_title'         => 'Uživatelé',
