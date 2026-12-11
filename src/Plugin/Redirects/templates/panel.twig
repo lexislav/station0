@@ -3,7 +3,7 @@
     <p class="muted">{{ t.redirects_panel_new }}</p>
 {% else %}
 <style>.redirects-panel .redirects-inline { display: flex; gap: .5rem; align-items: center; }
-.redirects-panel .redirects-inline input { flex: 1; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: var(--radius); font: inherit; }</style>
+.redirects-panel .redirects-inline input { flex: 1; min-height: var(--control-h); padding: .4rem .7rem; border: 1px solid var(--border-strong); border-radius: var(--radius); font: inherit; }</style>
 <div class="redirects-panel" data-url="{{ pluginUrl }}" data-target="{{ data.path }}">
     {% if data.blocking is not empty %}
         <p class="error">{{ t.redirects_panel_blocking }}
