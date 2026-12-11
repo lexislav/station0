@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-11
+
 ### Fixed
 - Admin select boxes now match the inputs and buttons next to them: every
   single-choice `<select>` (forms, category / state / template filters, the
@@ -1398,6 +1400,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.25.1]: https://github.com/lexislav/station0/compare/v0.25.0...v0.25.1
 [0.25.0]: https://github.com/lexislav/station0/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/lexislav/station0/compare/v0.23.1...v0.24.0
 [0.23.1]: https://github.com/lexislav/station0/compare/v0.23.0...v0.23.1
