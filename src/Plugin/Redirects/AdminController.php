@@ -57,7 +57,7 @@ final class AdminController
                         'rule'     => $rule,
                         'warnings' => [],
                         'hits'     => $hits[$rule['id']] ?? null,
-                        'counted'  => $this->countAll || $rule['count'],
+                        'counted'  => $rule['count'] ?? $this->countAll,
                         'editable' => $this->mayEdit($rule),
                         'pos'      => $i,
                     ];
@@ -209,7 +209,8 @@ final class AdminController
             'status'   => (int) ($data['status'] ?? 301),
             'force'    => !empty($data['force']),
             'caseless' => !empty($data['caseless']),
-            'count'    => !empty($data['count']),
+            // Checkbox (with a hidden 0): stored only where it differs from `countAll`.
+            'count'    => $this->countChoice($data['count'] ?? null),
             'query'    => ($data['query'] ?? '') === 'drop' ? 'drop' : 'keep',
             'note'     => (string) ($data['note'] ?? ''),
             'lang'     => trim((string) ($data['lang'] ?? '')),
@@ -580,6 +581,16 @@ final class AdminController
         $pages  = $this->pages->in($lang);
         $folder = $pages->resolvePublicPath($path);
         return $folder !== null ? $pages->find($folder) : null;
+    }
+
+    /** The posted "Count hits" box: stored only when it differs from `countAll`. */
+    private function countChoice(mixed $posted): ?bool
+    {
+        if ($posted === null) {
+            return null;
+        }
+        $on = filter_var($posted, FILTER_VALIDATE_BOOLEAN);
+        return $on === $this->countAll ? null : $on;
     }
 
     private function hits(array $rules): array

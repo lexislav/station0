@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.2] - 2026-12-11
+
+### Changed
+- Redirects: "Count hits" is back in the rule form, checked by default —
+  untick it to stop counting one rule (`count: false` in
+  `_redirects.yaml`). The plugin option `countAll` (admin setting "Count
+  hits of rules by default") is now the default for rules without their
+  own choice; `count: true` still counts a rule while it is off.
+
 ## [0.25.1] - 2026-12-11
 
 ### Fixed
@@ -1400,6 +1409,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.25.2]: https://github.com/lexislav/station0/compare/v0.25.1...v0.25.2
 [0.25.1]: https://github.com/lexislav/station0/compare/v0.25.0...v0.25.1
 [0.25.0]: https://github.com/lexislav/station0/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/lexislav/station0/compare/v0.23.1...v0.24.0

@@ -13,6 +13,7 @@ use Station0\Plugin\Redirects\ForceMiddleware;
 use Station0\Plugin\Redirects\Log;
 use Station0\Plugin\Redirects\Plugin;
 use Station0\Plugin\Redirects\Redirector;
+use Station0\Plugin\Redirects\Rules;
 use Station0\Plugin\Redirects\Store;
 use Station0\Tests\Plugin\BootsApp;
 use Station0\Tests\Plugin\TestSite;
@@ -393,18 +394,31 @@ final class RedirectsAppTest extends TestCase
 
     public function testEveryRuleCountsHitsUnlessTurnedOff(): void
     {
-        $app = $this->app();
+        $app = $this->app(self::RULES . "\n- from: /quiet\n  to: /about\n  count: false\n");
         $this->get($app, '/old-page');
         $this->get($app, '/old-page');
         $this->get($app, '/p/7');
+        $this->get($app, '/quiet');
         $app  = $this->reboot();
         $html = (string) $this->get($app, '/admin/redirects?sort=hits')->getBody();
         self::assertMatchesRegularExpression('~<code>/old-page</code>.*?<td class="redirects-hits">2</td>~s', $html);
         self::assertLessThan(strpos($html, '<code>^/p/'), strpos($html, '<code>/old-page</code>'));
         self::assertStringContainsString('Last hit', $html);
-        self::assertStringNotContainsString('name="count"', (string) $this->get($app, '/admin/redirects?new=1')->getBody());
+        // `count: false` opts one rule out.
+        self::assertMatchesRegularExpression('~<code>/quiet</code>.*?not counted~s', $html);
+        self::assertArrayNotHasKey(Rules::id('exact', '/quiet'), $app->getContainer()->get(Log::class)->hits());
 
-        // countAll off: only `count: true` rules, others say so.
+        // The form's checkbox starts checked; only a change from the default is stored.
+        self::assertMatchesRegularExpression('~name="count" value="1" checked~', (string) $this->get($app, '/admin/redirects?new=1')->getBody());
+        $this->post($app, '/admin/redirects/rules', ['from' => '/a1', 'to' => '/about', 'count' => '1'], '/admin/redirects');
+        $this->post($app, '/admin/redirects/rules', ['from' => '/a2', 'to' => '/about', 'count' => '0'], '/admin/redirects');
+        $yaml = file_get_contents($this->site->dir . '/site/content/_redirects.yaml');
+        self::assertMatchesRegularExpression('~from: /a1\n  to: /about\n(?!  count)~', $yaml);
+        self::assertMatchesRegularExpression('~from: /a2\n  to: /about\n  count: false~', $yaml);
+        self::assertDoesNotMatchRegularExpression('~name="count" value="1" checked~',
+            (string) $this->get($app, '/admin/redirects?edit=' . Rules::id('exact', '/a2'))->getBody());
+
+        // countAll off: only `count: true` rules; the checkbox starts unchecked.
         $off = $this->app(self::RULES . "\n- from: /counted\n  to: /about\n  count: true\n", ['countAll' => false]);
         $this->get($off, '/old-page');
         $this->get($off, '/counted');
@@ -412,11 +426,11 @@ final class RedirectsAppTest extends TestCase
         $html = (string) $this->get($off, '/admin/redirects')->getBody();
         self::assertMatchesRegularExpression('~<code>/counted</code>.*?<td class="redirects-hits">1</td>~s', $html);
         self::assertMatchesRegularExpression('~<code>/old-page</code>.*?not counted~s', $html);
-        self::assertStringContainsString('name="count"', (string) $this->get($off, '/admin/redirects?new=1')->getBody());
+        self::assertMatchesRegularExpression('~name="count" value="1"\s*>~', (string) $this->get($off, '/admin/redirects?new=1')->getBody());
 
         // An admin setting (Settings → Plugins); set in the config it is read-only there.
         $settings = (string) $this->get($this->reboot(), '/admin/redirects/settings')->getBody();
-        self::assertStringContainsString('Count hits of every rule', $settings);
+        self::assertStringContainsString('Count hits of rules by default', $settings);
         self::assertMatchesRegularExpression('~name="settings\[countAll\]"[^>]*disabled~', $settings);
     }
 

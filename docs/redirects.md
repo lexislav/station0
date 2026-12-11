@@ -22,7 +22,7 @@ by default. It does three things:
         'maxAge'    => 3600,     // Cache-Control max-age of 301 / 308 responses
         'logLimit'  => 5000,     // rows kept in the 404 log
         'logDays'   => 90,       // days of daily counts (trend chart, sparklines), 7–730
-        'countAll'  => true,     // count hits of every rule (false: only `count: true` rules)
+        'countAll'  => true,     // count hits of rules without their own `count` (false: only `count: true` rules)
     ],
 ],
 ```
@@ -92,7 +92,7 @@ admin.
 | `force` | `true`: redirect even when a live page exists at `from`. |
 | `caseless` | `true`: match regardless of letter case. Matching is case-sensitive by default. |
 | `query` | `drop`: don't append the request's query string to the target. By default it is appended. |
-| `count` | `true`: count this rule's hits while the option `countAll` is off. With `countAll` (default) every rule is counted. |
+| `count` | `false`: don't count this rule's hits; `true`: count them even with `countAll: false`. Absent = follow `countAll` (default: counted). |
 | `lang` | Multilingual sites: the rule applies only to requests in this language. `from` and `to` are then public paths in that language (translated slugs, no prefix). Can't be combined with `force`. See `docs/multilingual.md`. |
 | `auto`, `note` | Information only. `auto` is the date of an automatic rule. |
 
@@ -180,9 +180,12 @@ and editors.
   (without the filter when the filter would hide it).
 - **Hit counts.** Each redirect adds one to its rule's counter
   (`station0_redirect_hits`: hits, last hit) — one SQLite write per
-  redirect. The list shows hits and the date of the last hit. With
-  `countAll: false` only rules with `count: true` ("Count hits" in the
-  form) are counted, the others say "not counted". Counters are keyed by
+  redirect. The list shows hits and the date of the last hit. "Count
+  hits" in the rule form starts checked (the `countAll` default); untick it
+  to stop counting one rule (`count: false`), the list then says "not
+  counted". With `countAll: false` the box starts unchecked and only rules
+  with `count: true` are counted. Only a choice that differs from
+  `countAll` is stored. Counters are keyed by
   the rule's id (type, language, source): changing a rule's source starts
   a new counter.
 - **Test a URL.** Shows which rule answers a URL and where it leads,
