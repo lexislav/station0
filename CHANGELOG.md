@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-11
+
 ### Added
 - `multiple: true` on a `select` field: the editor picks any number of
   options as chips (× removes one, "+ Add…" offers the rest, Backspace /
@@ -1335,6 +1337,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.23.0]: https://github.com/lexislav/station0/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/lexislav/station0/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/lexislav/station0/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/lexislav/station0/compare/v0.19.4...v0.20.0
