@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Stream records filter: the *Filter* button is as tall as the search box
+  and selects next to it (was the small button size).
+
 ## [0.25.2] - 2026-12-11
 
 ### Changed
