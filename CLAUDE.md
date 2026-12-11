@@ -1443,7 +1443,13 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
 - **Events:** `page.saved` with `previous_path` and `page.moved` →
   `recordMove()` (note "Renamed/Moved in admin by {email}") when `auto`.
 - **Admin:** `AdminController` under `/admin/redirects` (role editor; editors
-  only exact non-force rules — `mayEdit()`), `/redirects/404` log
+  only exact non-force rules — `mayEdit()`); rule list: `listFilter()` (`q`
+  over from / to / note / lang / status, `kind` = `KINDS`, `sort` =
+  `RULE_SORTS`), `RULES_PER_PAGE` pages (`p`), form closed unless `new` /
+  `edit` / `from` prefill / 422 (then above the list), posted `list` =
+  the list's query (`postedList()`), save ⇒ `?saved=<id>` opens the page
+  showing that rule (`.is-current`). Hits: option `countAll` (default true,
+  admin setting) or rule `count`, `Redirector::respond()` → `Log::hit()`; `/redirects/404` log
   (`Log::search()` filters / sort / paging, `Log::forgetResolved()` drops
   paths a rule or live page now answers on each view, `Suggester` target,
   bulk `paths[]` ignore, `back` = log query kept through the rule form), JSON

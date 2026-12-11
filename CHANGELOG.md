@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Redirects plugin, rule list: **+ Add a rule** button above the list (the
+  form opens at the top, no more scrolling past every rule), search over
+  source / target / note / language / status, a kind filter (by hand,
+  automatic, patterns, force, 410), sorting by source, hits or last hit,
+  and paging (50 rules per page). After a save the list returns to the
+  page that shows the rule, highlighted; edit / delete keep the filter and
+  page. "Test a URL" is a collapsible box under the toolbar.
+- Redirects plugin: hits and the last hit date of every rule. New option
+  `countAll` (default `true`, also an admin setting at
+  `/admin/redirects/settings`); `false` = only rules with `count: true`
+  as before.
+
+### Changed
+- Redirects plugin: hits are counted for every rule by default (one SQLite
+  write per redirect). Set `'countAll' => false` for the previous opt-in.
+
 ## [0.23.1] - 2026-12-11
 
 ### Fixed

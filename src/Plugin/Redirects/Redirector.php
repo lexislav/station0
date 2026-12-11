@@ -19,6 +19,7 @@ final class Redirector
     /**
      * @param \Closure(): Log  $log   built lazily — only a 404 or a counted rule opens the DB
      * @param \Closure(): Twig $twig  for 410 pages
+     * @param bool $countAll  count hits of every rule, not only `count: true` ones
      */
     public function __construct(
         private readonly Store $store,
@@ -27,6 +28,7 @@ final class Redirector
         private readonly int $maxAge = 3600,
         private readonly bool $log404 = true,
         private readonly ?LoggerInterface $logger = null,
+        private readonly bool $countAll = false,
     ) {}
 
     /** notFound() resolver: a rule for the missing path, else log the miss. */
@@ -85,7 +87,7 @@ final class Redirector
      */
     public function respond(Response $response, array $hit, string $path, ?Request $request = null): Response
     {
-        if ($hit['rule']['count']) {
+        if ($this->countAll || $hit['rule']['count']) {
             try {
                 ($this->log)()->hit($hit['rule']['id']);
             } catch (\Throwable $e) {
