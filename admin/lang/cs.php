@@ -252,6 +252,8 @@ return [
     'block_list_item_remove'    => '✕ Odebrat',
     'block_list_item_add'       => '+ Přidat položku',
     'select_missing_option'     => 'nenalezeno',
+    'chip_add'                  => '+ Přidat…',
+    'chip_remove'               => 'Odebrat %s',
     'block_gallery_placeholder' => 'Klikněte nebo přetáhněte obrázky',
     'block_gallery_upload'      => '+ Nahrát obrázky',
     'block_files_placeholder'   => 'Klikněte nebo přetáhněte soubory',

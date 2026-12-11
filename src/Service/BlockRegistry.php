@@ -135,6 +135,8 @@ final class BlockRegistry
                 } else {
                     $out .= $pad . "  - \n";
                 }
+            } elseif (FieldSchema::isMultiple($field)) {
+                $out .= $pad . $name . ': ' . Yaml::dump(self::fieldDefault($field), 0) . "\n";
             } elseif ($type === 'boolean') {
                 $out .= $pad . $name . ': ' . (self::fieldDefault($field) ? 'true' : 'false') . "\n";
             } else {
@@ -156,6 +158,9 @@ final class BlockRegistry
      */
     public static function fieldDefault(array $field): mixed
     {
+        if (FieldSchema::isMultiple($field)) {
+            return FieldSchema::multiValues($field['default'] ?? []);
+        }
         return match ((string) ($field['type'] ?? 'text')) {
             'list'    => [],
             'boolean' => ($field['default'] ?? false) === true

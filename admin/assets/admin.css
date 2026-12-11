@@ -740,6 +740,37 @@ td.row-links > * + * { margin-left: var(--s-3); }
 .color-field { display: flex; gap: .5rem; align-items: center; }
 
 
+/* ── Multiple select (`select` + `multiple: true`, _multi_select.twig, chips.js) ── */
+.chip-select {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
+    min-height: 36px; padding: .25rem .35rem;
+    border: 1px solid var(--border-strong); border-radius: var(--radius);
+    background: var(--surface); transition: border-color .12s, box-shadow .12s;
+}
+.chip-select:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.chip-list { display: contents; list-style: none; margin: 0; padding: 0; }
+.chip {
+    display: inline-flex; align-items: center; gap: .15rem; max-width: 100%;
+    padding: .1rem .15rem .1rem .55rem; border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent-strong);
+    font-size: var(--text-sm); line-height: 1.5;
+}
+.chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip--missing { background: var(--warn-soft); color: var(--warn); }
+.chip-remove {
+    display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; padding: 0;
+    border: 0; border-radius: 50%; background: transparent; color: inherit;
+    font: inherit; font-size: 1rem; line-height: 1; cursor: pointer;
+}
+.chip-remove:hover { background: var(--surface-hover); }
+.chip-remove:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.field .chip-select .chip-add {
+    flex: 1 1 8rem; width: auto; min-width: 8rem; min-height: 28px; padding: .15rem .35rem;
+    border: 0; box-shadow: none; background: transparent; color: var(--text-muted); font-size: var(--text-sm);
+}
+.field .chip-select .chip-add:focus { box-shadow: none; outline: none; color: var(--text); }
+[inert] .chip-remove, .field-shared .chip-remove, .field-shared .chip-add { display: none; }
+
 /* ── List field (repeater) ─────────────────────────────────────────────── */
 .list-field { display: flex; flex-direction: column; gap: .5rem; }
 .list-item {

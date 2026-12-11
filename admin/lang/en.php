@@ -220,6 +220,8 @@ return [
     'block_list_item_remove'    => '✕ Remove',
     'block_list_item_add'       => '+ Add item',
     'select_missing_option'     => 'not found',
+    'chip_add'                  => '+ Add…',
+    'chip_remove'               => 'Remove %s',
     'block_gallery_placeholder' => 'Click or drag images here',
     'block_gallery_upload'      => '+ Upload images',
     'block_files_placeholder'   => 'Click or drag files here',

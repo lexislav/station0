@@ -110,7 +110,7 @@ path. Station0 keeps the reverse direction in
 - block fields in page and item bodies (`blocks/<type>/schema.yaml`),
 
 including selects inside `list` fields ("related articles" = a list whose
-item has one select).
+item has one select) and selects with `multiple: true` (every picked value).
 
 ```twig
 {# "Articles by this author" on a person's page, or "what links here" #}

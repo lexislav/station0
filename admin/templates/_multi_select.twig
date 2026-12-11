@@ -1,0 +1,51 @@
+{#-
+  A `select` with `multiple: true` (Station0\Support\FieldSchema::isMultiple()):
+  the picked options as chips (× removes one), one native <select> below adds
+  the next. Behaviour: admin/assets/chips.js (delegated, so blocks added later
+  work too). Chips keep the order they were picked in.
+
+  Params:
+    field    — normalized field with resolved options (FieldOptions)
+    values   — stored value(s); read through multiValues-like rules below
+    postName — collection forms: chips post `postName[]` (plus an empty
+               `postName` marker, so "no chips" clears the field); omitted on
+               page / block forms, where collectFields() reads `data-field`
+    min      — chips needed to publish (`required` = 1, `min: N`); 0 = none
+    inputId  — optional id of the add <select> (for a <label for>)
+-#}
+{% set _vals = [] %}
+{% for v in (values is iterable ? values : (values is not null and values ~ '' != '' ? [values] : [])) %}
+    {# A row of a list with one select (stored before the field became multiple). #}
+    {% set _sc = v is iterable ? v|filter(x => x is not iterable and x ~ '' != '') : [v] %}
+    {% set _v = _sc|length == 1 ? _sc|first : '' %}
+    {% if _v ~ '' != '' and (_v ~ '') not in _vals %}{% set _vals = _vals|merge([_v ~ '']) %}{% endif %}
+{% endfor %}
+{% set _labels = {} %}
+{% for o in field.options ?? [] %}{% set _labels = _labels|merge({('k' ~ o.value): o.label}) %}{% endfor %}
+{% set _groups = field.option_groups ?? [{label: '', options: field.options ?? []}] %}
+<div class="chip-select" data-multi-field="{{ field.name }}"
+     {%- if postName ?? false %} data-post-name="{{ postName }}"{% endif %}
+     {%- if (min ?? 0) > 0 %} data-min="{{ min }}"{% endif %}
+     data-remove-label="{{ t.chip_remove }}">
+    {% if postName ?? false %}<input type="hidden" name="{{ postName }}" value="">{% endif %}
+    <ul class="chip-list" aria-label="{{ field.label ?? field.name }}">
+        {% for v in _vals %}
+            {% set _label = _labels['k' ~ v] ?? (v ~ ' (' ~ t.select_missing_option ~ ')') %}
+            <li class="chip{{ _labels['k' ~ v] is defined ? '' : ' chip--missing' }}" data-value="{{ v }}">
+                <span class="chip-label">{{ _label }}</span>
+                <button type="button" class="chip-remove" aria-label="{{ t.chip_remove|format(_label) }}" title="{{ t.chip_remove|format(_label) }}">×</button>
+                {% if postName ?? false %}<input type="hidden" name="{{ postName }}[]" value="{{ v }}">{% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+    <select class="chip-add"{% if inputId ?? false %} id="{{ inputId }}"{% endif %} aria-label="{{ t.chip_add }} — {{ field.label ?? field.name }}">
+        <option value="">{{ t.chip_add }}</option>
+        {% for group in _groups %}
+            {% if group.label != '' %}<optgroup label="{{ group.label }}">{% endif %}
+            {% for opt in group.options %}
+                <option value="{{ opt.value }}"{{ (opt.value ~ '') in _vals ? ' hidden disabled' }}>{{ opt.label }}</option>
+            {% endfor %}
+            {% if group.label != '' %}</optgroup>{% endif %}
+        {% endfor %}
+    </select>
+</div>

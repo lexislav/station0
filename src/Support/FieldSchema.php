@@ -23,6 +23,50 @@ final class FieldSchema
     }
 
     /**
+     * A `select` with `multiple: true`: the editor picks any number of
+     * options (chips), the value is a list of option values.
+     *
+     * @param array<string, mixed> $field
+     */
+    public static function isMultiple(array $field): bool
+    {
+        if (($field['type'] ?? 'text') !== 'select') {
+            return false;
+        }
+        $m = $field['multiple'] ?? false;
+        return $m === true || (is_scalar($m) && filter_var($m, FILTER_VALIDATE_BOOLEAN));
+    }
+
+    /**
+     * The values of a multiple select: trimmed, non-empty, unique strings in
+     * stored order. Also reads what the field may have stored before it became
+     * multiple — a single value (`Rubrika: beh`) or the rows of a list whose
+     * item had one select (`- rubrika: beh`), so switching a manifest to
+     * `multiple: true` keeps the content.
+     *
+     * @return list<string>
+     */
+    public static function multiValues(mixed $value): array
+    {
+        $items = is_array($value) ? array_values($value) : [$value];
+        $out   = [];
+        foreach ($items as $item) {
+            if (is_array($item)) {
+                $scalars = array_values(array_filter($item, static fn ($v): bool => is_scalar($v) && trim((string) $v) !== ''));
+                $item    = count($scalars) === 1 ? $scalars[0] : null;
+            }
+            if (!is_scalar($item) || is_bool($item)) {
+                continue;
+            }
+            $item = trim(str_replace(["\r", "\n"], ' ', (string) $item));
+            if ($item !== '' && !in_array($item, $out, true)) {
+                $out[] = $item;
+            }
+        }
+        return $out;
+    }
+
+    /**
      * $fields without the display-only ones ({@see DISPLAY_TYPES}).
      *
      * @param list<array<string, mixed>> $fields

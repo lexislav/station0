@@ -343,6 +343,7 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 {# Clean paste from Word / Google Docs / web pages (POST /paste) #}
 <script src="{{ app.adminPath }}/assets/paste.js?v={{ app.assetVersion }}"></script>
+<script src="{{ app.adminPath }}/assets/chips.js?v={{ app.assetVersion }}"></script>
 <script>
 const i18n = {{ {
     savePFirst:     t.js_save_first,
@@ -1172,12 +1173,18 @@ const i18n = {{ {
         // Scalar fields (skip anything nested inside a .list-item)
         container.querySelectorAll('input[data-field], select[data-field], textarea[data-field]')
             .forEach(el => {
-                if (el.closest('.list-item')) return;
+                if (el.closest('.list-item') || el.closest('.chip-select')) return;
                 const name = el.dataset.field;
                 if (el.type === 'checkbox')    into[name] = el.checked;
                 else if (el.type === 'number') into[name] = el.value === '' ? '' : Number(el.value);
                 else                           into[name] = el.value;
             });
+
+        // Multiple selects (chips, admin/assets/chips.js)
+        container.querySelectorAll('.chip-select[data-multi-field]').forEach(box => {
+            if (box.closest('.list-item')) return;
+            into[box.dataset.multiField] = window.Station0Chips.values(box);
+        });
 
         // List fields
         container.querySelectorAll('.list-field[data-field]').forEach(listEl => {

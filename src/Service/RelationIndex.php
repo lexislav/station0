@@ -365,7 +365,7 @@ final class RelationIndex
             if ($type !== 'select' || !is_string($field['options_from'] ?? null)) {
                 continue;
             }
-            foreach (is_array($value) ? $value : [$value] as $v) {
+            foreach (FieldSchema::isMultiple($field) ? FieldSchema::multiValues($value) : (is_array($value) ? $value : [$value]) as $v) {
                 if (!is_scalar($v)) {
                     continue;
                 }

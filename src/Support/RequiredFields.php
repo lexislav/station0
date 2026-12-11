@@ -14,6 +14,8 @@ namespace Station0\Support;
  *   is missing; a required `boolean` must be checked.
  * - `list`: `required: true` = at least one row, `min: N` = at least N rows;
  *   `required` on an item sub-field is checked in every row.
+ * - `select` with `multiple: true`: the same count rule — `required` = at
+ *   least one value, `min: N` = at least N.
  * - Display-only fields (`info`) never count.
  *
  * Each problem is a dict for `@admin/_required_missing.twig`:
@@ -35,7 +37,8 @@ final class RequiredFields
     }
 
     /**
-     * Rows a list field needs: `min`, else 1 when `required`, else 0.
+     * Rows a list field (values a multiple select) needs: `min`, else 1
+     * when `required`, else 0.
      *
      * @param array<string, mixed> $field
      */
@@ -76,6 +79,13 @@ final class RequiredFields
             $label = self::label($field);
             $value = array_key_exists($name, $values) ? $values[$name] : ($values[strtolower($name)] ?? null);
 
+            if (FieldSchema::isMultiple($field)) {
+                $min = self::minItems($field);
+                if (count(FieldSchema::multiValues($value)) < $min) {
+                    $out[] = ['field' => $name, 'label' => $label, 'min' => $min];
+                }
+                continue;
+            }
             if (($field['type'] ?? 'text') === 'list') {
                 $rows = is_array($value) ? array_values($value) : [];
                 $min  = self::minItems($field);

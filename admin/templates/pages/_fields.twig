@@ -9,6 +9,8 @@
   `required: true` (Station0\Support\RequiredFields) adds a marker and
   `data-required`; edit.twig turns that into `required` while the status is
   Published. Lists: marker for `required` / `min`, rows checked server-side.
+  `select` + `multiple: true` = chips (@admin/_multi_select.twig, chips.js),
+  read by collectFields() from `.chip-select[data-multi-field]`.
 
   Params: fields — normalized field defs ({name, type, label, …, item_fields})
           values — current values keyed by field name (missing ⇒ field default)
@@ -89,6 +91,14 @@
             <label>{{ field.label }}{{ _mark|raw }}</label>
             <textarea data-field="{{ field.name }}"{% if _req %} data-required{% endif %}
                       rows="4">{{ _value ?? '' }}</textarea>
+        </div>
+
+    {% elseif field.type == 'select' and field.multiple is defined and field.multiple %}
+        {% set _min = _noReq or _shared ? 0 : (field.min is defined and field.min > 0 ? field.min : (_req ? 1 : 0)) %}
+        {% set _mark = _min > 0 ? ' <abbr class="req-mark" title="' ~ t.field_required_hint|e('html_attr') ~ '">*</abbr>' : '' %}
+        <div class="field">
+            <label>{{ field.label }}{{ _mark|raw }}</label>
+            {% include '@admin/_multi_select.twig' with {field: field, values: _value, min: _min} %}
         </div>
 
     {% elseif field.type == 'select' %}

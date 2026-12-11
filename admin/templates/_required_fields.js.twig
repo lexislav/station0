@@ -3,7 +3,8 @@
     only while the status is Published — drafts and archived entries save
     incomplete, like the server check (Station0\Support\RequiredFields).
     What the browser cannot check — hidden (gallery image) and read-only
-    (file) inputs, list row counts (`.list-field[data-min]`) — is checked on
+    (file) inputs, list row counts (`.list-field[data-min]`), chips of a
+    multiple select (`.chip-select[data-min]`) — is checked on
     submit: the field gets `.req-missing` + a `.req-error` line, its tab /
     block is opened, the save is stopped. Expects `form` in scope. -#}
     // ── Required fields: enforced only when publishing ────────────────────
@@ -60,6 +61,13 @@
             form.querySelectorAll('[data-required]').forEach(el => {
                 if (!(el.type === 'hidden' || el.readOnly) || el.closest('[inert]') || el.value.trim() !== '') return;
                 bad.push(mark(el.closest('.img-thumb-upload') || el.closest('.field') || el.parentElement, msgRequired));
+            });
+            form.querySelectorAll('.chip-select[data-min]').forEach(box => {
+                const min = parseInt(box.dataset.min, 10) || 0;
+                if (box.closest('[inert]')) return;
+                if (box.querySelectorAll('.chip-list > .chip').length < min) {
+                    bad.push(mark(box.closest('.field') || box, min > 1 ? msgMin.replace('%d', String(min)) : msgRequired));
+                }
             });
             form.querySelectorAll('.list-field[data-min]').forEach(list => {
                 const min = parseInt(list.dataset.min, 10) || 0;

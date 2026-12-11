@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `multiple: true` on a `select` field: the editor picks any number of
+  options as chips (× removes one, "+ Add…" offers the rest, Backspace /
+  Delete on a chip) — one plain field instead of a list of rows with drag
+  handles. The value is a YAML list of option values; templates iterate it
+  (`{% for slug in fields.categories %}`). Works with static `options` and
+  every `options_from`, in page fields, blocks and collection items;
+  `required` / `min: N` count the picked options when publishing (server
+  and browser). Relations (`referrers()`, `references` / `via`, "Used by"),
+  `where` (any value) and the stream records filter read every value.
+  Switching a manifest keeps the content: a former single value or the rows
+  of a list whose item had one select are read as values and written as
+  the new list on the next save. `Support\FieldSchema::isMultiple()` /
+  `multiValues()`, `@admin/_multi_select.twig`, `admin/assets/chips.js`.
+
 ## [0.22.0] - 2026-12-10
 
 ### Added
