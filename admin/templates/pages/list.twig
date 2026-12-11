@@ -596,7 +596,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                         {% endfor %}
                     </select>
                     {% endfor %}
-                    <button type="submit" class="btn btn-sm">{{ t.records_filter_apply }}</button>
+                    <button type="submit" class="btn">{{ t.records_filter_apply }}</button>
                     {% if rec.filtered %}<a class="filter-clear" href="{{ rec.clearUrl }}">{{ t.records_filter_clear }}</a>{% endif %}
                     <span class="filter-count">{{ rec.filtered ? t.records_count_filtered|replace({'%n%': res.total, '%total%': rec.total}) : t.records_count|replace({'%total%': rec.total}) }}</span>
                 </form>
