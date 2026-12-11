@@ -131,9 +131,12 @@ Twig `search(q, {limit, offset, kinds, collections})`; `admin()` → `GET
 `.topbar-search` `[data-qs-open]`, `data-qs-query` = search that text).
 Search log (`search.log`, `logDays`): `Service\SearchLog` — table
 `station0_search_log` (query normalized, lang, day, hits, latest results;
-no visitor data) in the main PDO, written by `site()` (offset 0, option
+no visitor data) in its own `writable/search-log.sqlite` (lazy open, WAL,
+`BUSY_MS` 250; ≤ 0.23.0 rows moved from the main PDO via `legacy` when the
+file is created, then dropped there), written by `site()` (offset 0, option
 `log` ≠ false, once per query + lang per instance), pruned ~1/50 writes
-(age, cap 20 000); `SearchLogController` `GET {adminPath}/search-log`
+(age, cap 20 000); `record()` never throws (busy / error ⇒ not counted,
+one warning per instance); `SearchLogController` `GET {adminPath}/search-log`
 (`?days=7|30|90|365`, `show=none`, `p`), `POST /search-log/clear` (admin),
 Tools nav via `search_log_enabled()`. Page templates get `query` (GET params,
 strings). No FTS5 ⇒ empty results + `available: false`. Reference:
@@ -249,7 +252,7 @@ Route middleware:
 | `StreamRecords` | `src/Service/StreamRecords.php` | Admin stream records view: one page of a stream's children in any state, filters (state, template, select fields, title), direction |
 | `QueryResult` | `src/Service/QueryResult.php` | Iterable page of a query: `items`, `total`, `page`, `pageCount`, `hasNext()` |
 | `RelationIndex` | `src/Service/RelationIndex.php` | Reverse relations of `options_from` selects in `writable/cache/relations.sqlite`, synced against `ContentIndex::documents()` |
-| `SearchLog` | `src/Service/SearchLog.php` | Opt-in log of public search queries (`station0_search_log`): record, prune, report for the admin "Search log" |
+| `SearchLog` | `src/Service/SearchLog.php` | Opt-in log of public search queries (`writable/search-log.sqlite`): best-effort record, prune, report for the admin "Search log" |
 | `ContentSearch` | `src/Service/ContentSearch.php` | Search rules: public `site()` (live, language, access, collections opt-in), admin `admin()` (all states, group roles) |
 | `Page` | `src/Service/Page.php` | Page entity |
 | `PageRenderer` | `src/Service/PageRenderer.php` | Markdown + block rendering, cache |
