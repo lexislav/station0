@@ -33,6 +33,8 @@ final class StreamRecords
         private readonly ContentRepository $pages,
         private readonly TemplateBlocks $templates,
         private readonly FieldOptions $options = new FieldOptions(),
+        /** @var (\Closure(string): bool)|null records the user may open (NavGroups::canAccessPage); others are left out */
+        private readonly ?\Closure $canOpen = null,
     ) {
     }
 
@@ -54,6 +56,9 @@ final class StreamRecords
         $reversed = PageOrder::reversed($mode);
         $dir      = $reversed !== null && ($params['dir'] ?? '') === 'reversed' ? 'reversed' : 'defined';
         $all      = $this->pages->records($stream->urlPath, $dir === 'reversed' ? $reversed : null);
+        if ($this->canOpen !== null) {
+            $all = array_values(array_filter($all, fn (Page $p): bool => ($this->canOpen)($p->urlPath)));
+        }
 
         $stateCounts = array_fill_keys(self::STATES, 0);
         $templates   = [];

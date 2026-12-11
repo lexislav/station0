@@ -131,11 +131,12 @@ final class ContentSearch
     /**
      * Admin search (⌘K): pages and items in every language, any state.
      *
-     * @param (\Closure(string): bool)|null $canCollection group roles (NavGroups::canAccessCollection)
+     * @param (\Closure(string): bool)|null $canCollection group / own roles (NavGroups::canAccessCollection)
+     * @param (\Closure(string): bool)|null $canPage       group / own roles (NavGroups::canAccessPage)
      * @return list<array{kind: string, title: string, titleHtml: string, snippetHtml: string, url: string,
      *                    state: string, lang: string, context: string}>
      */
-    public function admin(string $query, ?\Closure $canCollection = null, int $limit = 20): array
+    public function admin(string $query, ?\Closure $canCollection = null, int $limit = 20, ?\Closure $canPage = null): array
     {
         $out     = [];
         $allowed = [];
@@ -146,6 +147,9 @@ final class ContentSearch
             $langCode = $multi ? ($lang !== '' ? $lang : $this->languages->default()) : '';
             $langArg  = $lang !== '' ? '?lang=' . rawurlencode($lang) : '';
             if ($hit['kind'] === 'page') {
+                if ($canPage !== null && !$canPage($hit['path'])) {
+                    continue;
+                }
                 $page = $this->pages->in($lang, true)->find($hit['path']);
                 if ($page === null) {
                     continue;

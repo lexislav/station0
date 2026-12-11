@@ -598,14 +598,24 @@ When a group needs more settings, declare it centrally (optional):
 shop:                 # id — `group: shop` and `group: Shop` both match
   label: E-shop       # overrides the inline label
   icon: "🛒"          # text/emoji, or inline <svg …> markup
-  roles: [editor]     # who sees the tab; admins always do; omit = everyone
+  roles: [editor]     # who may open its members; admins always may; omit = everyone
 ```
 
 Tabs follow the order of `_groups.yaml`, then inline-only groups alphabetically.
-A central group without any member produces no tab. For collections, `roles`
-is enforced server-side too: the collection's list, forms, saves and uploads
-return 403 for users without the role. For pages, `roles` only hides the tab;
-the pages remain editable through the Structure tree.
+A central group without any member produces no tab. `roles` is enforced
+server-side for collections and pages alike (≥ 0.26; before, it only hid the
+tab for pages): forms, saves, deletes, moves, new sub-pages, uploads, previews
+of non-live pages return 403 for users without the role, and the Structure
+tree, stream records, the quick search and the group tab leave those pages and
+collections out.
+
+A single collection or page subtree can restrict itself on top of its group
+(≥ 0.26) — `roles: [chief-editor]` in `_collection.yaml`, `Roles:
+chief-editor` in a page's front matter (comma list, inherited by the
+subtree; the homepage's own value is not inherited). Both must pass. So a
+"Taxonomy" tab for editors can hold a "Rubrics" collection only chief editors
+may open. Selects with `options_from` still offer such a collection's items
+in other forms. Details: [docs/admin-access.md](docs/admin-access.md).
 
 ## Admin roles
 

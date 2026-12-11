@@ -26,8 +26,18 @@ use Symfony\Component\Yaml\Yaml;
  *   shop:
  *     label: E-shop        ← overrides the inline label
  *     icon: 🛒             ← text/emoji, or inline <svg …> markup
- *     roles: [editor]      ← who sees the tab (admins always do); omit = everyone.
- *                            Enforced for collections; for pages it only hides the tab.
+ *     roles: [editor]      ← who may open the group's members (admins always may;
+ *                            the role ladder applies: editor admits chief editors);
+ *                            omit = everyone. Enforced for collections and pages alike.
+ *
+ * Own roles (≥ 0.26), checked on top of the group's:
+ *   _collection.yaml:  roles: [chief-editor]
+ *   page front matter: Roles: chief-editor     ← comma list; the page and its
+ *                       subtree (nearest ancestor-or-self that sets it wins;
+ *                       like Access, the homepage's own value is not inherited)
+ * canAccessCollection() / canAccessPage() are the single checks every admin
+ * action uses: group roles and own roles must both pass. A group tab lists
+ * only the members the user may open; a group without any gets no tab.
  *
  * A member joins a group when its `group` slugifies to the group id, so
  * `group: shop` and `group: Shop` both reference the central `shop` entry.
@@ -44,6 +54,12 @@ final class NavGroups
 
     /** @var array<string, string> page URL path → group id (only pages that declare `Group`) */
     private array $pageGroupIds = [];
+
+    /** @var array<string, list<string>> page URL path → own `Roles:` (only pages that declare it) */
+    private array $pageRoles = [];
+
+    /** @var array<string, bool> memoized canAccessPage() */
+    private array $pageAccess = [];
 
     /**
      * @param \Closure(string): bool|null $hasRole role-name check for the current user;
@@ -70,10 +86,40 @@ final class NavGroups
         return $this->groups ??= $this->build();
     }
 
-    /** Groups the current user may see. */
+    /**
+     * Groups the current user may see, each reduced to the members they may
+     * open (own roles of a collection / page subtree); none left ⇒ no tab.
+     */
     public function visible(): array
     {
-        return array_values(array_filter($this->all(), fn (array $g) => $this->canAccess($g)));
+        $out = [];
+        foreach ($this->all() as $group) {
+            $group = $this->accessibleMembers($group);
+            if ($group !== null) {
+                $out[] = $group;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * $group with only the members the current user may open, or null when
+     * the group's roles deny them or no member is left.
+     */
+    public function accessibleMembers(array $group): ?array
+    {
+        if (!$this->canAccess($group)) {
+            return null;
+        }
+        $group['collections'] = array_values(array_filter(
+            $group['collections'],
+            fn (array $col): bool => $this->rolesAllow($this->collectionRoles($col['name'])),
+        ));
+        $group['pages'] = array_values(array_filter(
+            $group['pages'],
+            fn (array $page): bool => $this->canAccessPage($page['path']),
+        ));
+        return $group['collections'] === [] && $group['pages'] === [] ? null : $group;
     }
 
     public function find(string $id): ?array
@@ -136,15 +182,86 @@ final class NavGroups
         ));
     }
 
+    /** The group's own `roles` (not its members'). */
     public function canAccess(array $group): bool
     {
-        if ($group['roles'] === [] || $this->hasRole === null) {
+        return $this->rolesAllow($group['roles']);
+    }
+
+    /**
+     * May the current user open this collection and its items in the admin?
+     * Its group's roles and its own `roles` (_collection.yaml) must both
+     * pass; neither set ⇒ every signed-in admin user, as before.
+     */
+    public function canAccessCollection(string $collection): bool
+    {
+        if ($this->hasRole === null) {
+            return true;
+        }
+        $group = $this->groupOfCollection($collection);
+        return ($group === null || $this->canAccess($group))
+            && $this->rolesAllow($this->collectionRoles($collection));
+    }
+
+    /**
+     * May the current user open this page in the admin (form, save, delete,
+     * move, children, media, preview)? The roles of its group (nearest
+     * ancestor-or-self with `Group:`) and its own roles (nearest
+     * ancestor-or-self with `Roles:`) must both pass.
+     */
+    public function canAccessPage(string $urlPath): bool
+    {
+        if ($this->hasRole === null) {
+            return true;
+        }
+        $path = '/' . trim($urlPath, '/');
+        if (isset($this->pageAccess[$path])) {
+            return $this->pageAccess[$path];
+        }
+        $group = $this->groupOfPage($path);
+        return $this->pageAccess[$path] = ($group === null || $this->canAccess($group))
+            && $this->rolesAllow($this->rolesOfPage($path));
+    }
+
+    /**
+     * Own roles that apply to a page: the `Roles:` of its nearest
+     * ancestor-or-self that declares it (the homepage's own value only for
+     * the homepage). [] = no restriction of its own.
+     *
+     * @return list<string>
+     */
+    public function rolesOfPage(string $urlPath): array
+    {
+        $this->all();
+        $path = '/' . trim($urlPath, '/');
+        if ($path === '/') {
+            return $this->pageRoles['/'] ?? [];
+        }
+        while ($path !== '/') {
+            if (isset($this->pageRoles[$path])) {
+                return $this->pageRoles[$path];
+            }
+            $path = rtrim(dirname($path), '/') ?: '/';
+        }
+        return [];
+    }
+
+    /** @return list<string> own `roles` of a collection (_collection.yaml) */
+    public function collectionRoles(string $collection): array
+    {
+        return self::roleList($this->collections->schema($collection)['roles'] ?? null);
+    }
+
+    /** @param list<string> $roles [] = no restriction; admins always pass */
+    private function rolesAllow(array $roles): bool
+    {
+        if ($roles === [] || $this->hasRole === null) {
             return true;
         }
         if (($this->hasRole)('admin')) {
             return true;
         }
-        foreach ($group['roles'] as $role) {
+        foreach ($roles as $role) {
             if (($this->hasRole)($role)) {
                 return true;
             }
@@ -152,11 +269,27 @@ final class NavGroups
         return false;
     }
 
-    /** Ungrouped collections are open to every logged-in user, as before. */
-    public function canAccessCollection(string $collection): bool
+    /**
+     * Role names from a list or a comma-separated string.
+     *
+     * @return list<string>
+     */
+    public static function roleList(mixed $raw): array
     {
-        $group = $this->groupOfCollection($collection);
-        return $group === null || $this->canAccess($group);
+        if (is_string($raw)) {
+            $raw = explode(',', $raw);
+        }
+        if (!is_array($raw)) {
+            return [];
+        }
+        $out = [];
+        foreach ($raw as $role) {
+            $role = is_scalar($role) ? trim((string) $role) : '';
+            if ($role !== '' && !in_array($role, $out, true)) {
+                $out[] = $role;
+            }
+        }
+        return $out;
     }
 
     // ─── Build ───
@@ -207,7 +340,13 @@ final class NavGroups
         // Pages come in tree order (parents first), so a member whose ancestor
         // already roots the same group is covered by that subtree.
         $this->pageGroupIds = [];
+        $this->pageRoles    = [];
+        $this->pageAccess   = [];
         foreach ($this->pages?->all() ?? [] as $page) {
+            $roles = self::roleList($page->extra['roles'] ?? null);
+            if ($roles !== []) {
+                $this->pageRoles[$page->urlPath] = $roles;
+            }
             $id = $join((string) $page->group);
             if ($id === '') {
                 continue;
@@ -246,16 +385,11 @@ final class NavGroups
 
     private function makeGroup(string $id, ?string $label, array $def): array
     {
-        $roles = $def['roles'] ?? [];
-        if (is_string($roles)) {
-            $roles = [$roles];
-        }
-
         return [
             'id'          => $id,
             'label'       => $label !== null && $label !== '' ? $label : $this->labelFromName($id),
             'icon'        => trim((string) ($def['icon'] ?? '')),
-            'roles'       => array_values(array_filter(array_map('strval', (array) $roles), fn ($r) => $r !== '')),
+            'roles'       => self::roleList($def['roles'] ?? []),
             'collections' => [],
             'pages'       => [],
         ];

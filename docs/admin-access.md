@@ -1,0 +1,123 @@
+# Admin access: menu groups and roles
+
+Who may open what in the admin. Three things decide it, checked together:
+
+1. the **admin role ladder** — `admin` ⊃ `chief-editor` ⊃ `editor`
+   (`Station0\Support\Roles`); a check for a role passes for every role
+   above it, and `admin` passes every check;
+2. the **roles of a menu group** — `roles:` in `site/content/_groups.yaml`;
+3. **own roles** *(≥ 0.26)* — `roles:` in a collection's `_collection.yaml`,
+   `Roles:` in a page's front matter.
+
+A collection or page with neither group roles nor own roles is open to every
+admin user (`admin.roles`), as before. When both are set, both must pass.
+
+Fine-grained rights (who may publish or delete, rights per item) are not part
+of this: a user who may open a page or collection may do everything an
+editor may with it.
+
+## Menu groups
+
+```yaml
+# site/content/_groups.yaml
+taxonomy: { label: Taxonomy, roles: [editor] }
+sections: { label: Sections, roles: [chief-editor] }
+```
+
+Members join with `group: Taxonomy` (`_collection.yaml`) or `Group:
+Taxonomy` (page front matter; the page and its subtree, the nearest
+ancestor-or-self with `Group:` wins). `roles` accepts a list or a comma
+list; omitted = everyone.
+
+Since 0.26 the group's roles are **enforced for pages too**, not only for
+the tab (before, an editor could still open a restricted group's pages
+through the Structure tree).
+
+## Own roles
+
+A collection:
+
+```yaml
+# site/content/collections/rubrics/_collection.yaml
+label: Rubrics
+group: Taxonomy           # the editors' tab …
+roles: [chief-editor]     # … but only chief editors (and admins) may open it
+```
+
+A page subtree:
+
+```
+# site/content/pages/magazine/archive/page.txt
+Title: Archive
+Roles: chief-editor
+---
+```
+
+- `Roles:` is a comma list (or a YAML list) of role names from
+  `config/roles.php`; the ladder applies (`Roles: editor` admits chief
+  editors and admins).
+- It covers the page and every page below it. The nearest ancestor-or-self
+  that sets `Roles:` wins, so a sub-page may set its own. Like `Access:`, the
+  **homepage's own value is not inherited**: `Roles:` on the homepage guards
+  the homepage only, never the whole site.
+- It is a structure key: read from the default-language file only (never a
+  translation), not editable in the page form, reserved as a page-field name.
+  Set it in the file, like `Group:` and `AllowedChildTemplates:`.
+
+## What is enforced
+
+`Station0\Service\NavGroups` has one check per kind — every admin action
+uses it:
+
+- `canAccessCollection($name)` — the collection's group roles and its own
+  `roles`;
+- `canAccessPage($urlPath)` — the roles of the page's group and its own
+  `Roles:` (both inherited as above).
+
+Pages (403 for a user who fails the check):
+
+| Action | Checked |
+|---|---|
+| Edit form, save, save a translation | the page |
+| Rename (slug change), delete | the page and every page below it |
+| Delete a translation | the page |
+| New page form, create, template list for a parent | a new child of the parent |
+| Drag & drop move (`/pages/reorder` with `moved`) | the moved page with its subtree and the target parent (JSON 403) |
+| Reorder, *Move to position…*, records window | the parent (JSON 403); a sibling the user may not open keeps its `Sort:` |
+| Upload (`/upload`, `pagePath`) | the page (JSON 403) |
+| Preview of a non-live page on the public site | the page (else 404 / 410 as for visitors) |
+| SEO plugin preview (`/seo/resolve?path=`) | the page (JSON 403) |
+
+Collections: list, items, forms, saves, deletes and uploads (`/upload-
+collection`) — 403, as before for group roles; now the collection's own
+`roles` count too.
+
+What the user sees:
+
+- **Menu:** a group tab lists only the members the user may open; a group
+  without any gets no tab. The generic *Collections* and *Streams* tabs leave
+  out what the user may not open.
+- **Structure tree:** pages the user may not open are left out with their
+  subtree. When a page below one of them is open to the user (its own
+  `Group:` / `Roles:`), the hidden page stays as a *locked* row — title only,
+  no link, no actions, no dragging, nothing can be dropped into it — so the
+  path to the open page is kept. Stream previews and the stream records panel
+  leave out records the user may not open. The *Parent* choice of the page
+  form lists only pages the user may add children to.
+- **Quick search (⌘K):** pages and items the user may not open are left out.
+- **Used by** card and delete warning: a page or item that points here but
+  that the user may not open is counted, shown as *Content you cannot open* —
+  no title, path or link. The delete warning keeps the full count, so the
+  user still learns that deleting breaks links.
+- **Select fields** with `options_from: collection:x` / `pages:` keep
+  working in forms of users who may not open `x`: they only choose a value,
+  the options (titles) are listed as before.
+
+Not covered: dashboard widgets of plugins (the analytics widget lists the
+most visited public URLs, the redirects widget 404 paths — public data),
+plugin admin pages other than the SEO preview (they check their own role),
+the redirect rules (site-wide).
+
+## Tests
+
+`tests/Admin/GroupRolesAppTest.php`.

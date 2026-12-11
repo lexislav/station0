@@ -111,6 +111,7 @@ return [
     'pages_tab_streams'     => '≡ Streams',
     'pages_all_records'     => 'All %count% stream records…',
     'pages_drag' => 'Drag to reorder or move under another page',
+    'pages_locked' => 'You cannot open this page; it is shown for the pages below it.',
     'pages_drag_move' => 'Drag to move under another page (this list is ordered automatically)',
     'order_label'            => 'Order',
     'order_date_desc_title'  => 'Newest first',
@@ -456,5 +457,6 @@ return [
     'search_log_clear_confirm' => 'Delete the whole search log?',
     'search_log_cleared' => 'The search log was cleared.',
     'used_by' => 'Used by',
+    'used_by_hidden' => 'Content you cannot open',
     'used_by_delete_warning' => '%d pages or items point here — their links will stop working.',
 ];

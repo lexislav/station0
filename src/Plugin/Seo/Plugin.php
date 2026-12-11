@@ -455,6 +455,12 @@ final class Plugin extends BasePlugin
         $r->adminRoutes(function ($group) use ($r) {
             $group->map(['GET', 'POST'], '/resolve', function (ServerRequestInterface $request, ResponseInterface $response) use ($r) {
                 $query = $request->getQueryParams();
+                // The page's group / own roles apply (NavGroups::canAccessPage()).
+                if (!$r->get(\Station0\Service\NavGroups::class)->canAccessPage((string) ($query['path'] ?? ''))) {
+                    $response->getBody()->write('{"error":"forbidden"}');
+                    return $response->withStatus(403)->withHeader('Content-Type', 'application/json')
+                        ->withHeader('Cache-Control', 'private, no-store');
+                }
                 $body  = $request->getMethod() === 'POST' ? (array) ($request->getParsedBody() ?? []) : [];
                 $out   = $r->get(Preview::class)->resolve(
                     (string) ($query['path'] ?? ''),
