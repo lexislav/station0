@@ -11,6 +11,7 @@ use Station0\Service\SearchLog;
 final class SearchLogTest extends TestCase
 {
     private PDO $pdo;
+    private array $dirs = [];
 
     protected function setUp(): void
     {
@@ -90,6 +91,77 @@ final class SearchLogTest extends TestCase
         $log->clear();
         self::assertSame([], $log->report(365)['entries']);
         self::assertTrue($log->record('x', '', 1), 'counted again after a clear');
+    }
+
+    public function testFileDatabaseIsCreatedOnFirstUseInWalMode(): void
+    {
+        $dir  = $this->tempDir();
+        $file = $dir . '/sub/' . SearchLog::FILE;
+        $log  = new SearchLog($file);
+        self::assertFileDoesNotExist($file, 'nothing opened before the first search');
+        self::assertTrue($log->record('kůň', '', 1));
+        self::assertFileExists($file);
+        self::assertSame('wal', $log->pdo()->query('PRAGMA journal_mode')->fetchColumn());
+        self::assertSame(['kůň'], array_column((new SearchLog($file))->report(1)['entries'], 'query'));
+    }
+
+    public function testBusyDatabaseSkipsTheSearchQuickly(): void
+    {
+        $file = $this->tempDir() . '/' . SearchLog::FILE;
+        (new SearchLog($file))->record('first', '', 1);
+
+        $lock = new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $lock->exec('BEGIN IMMEDIATE');                      // another request holds the write lock
+
+        $logger = new \Monolog\Logger('test', [$handler = new \Monolog\Handler\TestHandler()]);
+        $log    = new SearchLog($file, logger: $logger);
+        $start  = microtime(true);
+        self::assertFalse($log->record('second', '', 1), 'not counted, no exception');
+        self::assertFalse($log->record('third', '', 1));
+        self::assertLessThan(2.0, microtime(true) - $start, 'waits about BUSY_MS, not PDO\'s default 60 s');
+        self::assertCount(1, $handler->getRecords(), 'one warning per instance');
+        self::assertStringContainsString('Search log write skipped', $handler->getRecords()[0]['message']);
+
+        $lock->exec('ROLLBACK');
+        self::assertTrue($log->record('fourth', '', 1), 'counts again once the lock is gone');
+        self::assertSame(['first', 'fourth'], $this->pdoOf($file)->query('SELECT query FROM station0_search_log ORDER BY query')->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    public function testRowsOfTheMainDatabaseMoveToTheNewFile(): void
+    {
+        new SearchLog($this->pdo);                           // ≤ 0.23: table in the main database
+        $this->row('kontakt', '', -1, 5, 2);
+        $this->row('ceník', 'en', 0, 1, 0);
+
+        $file = $this->tempDir() . '/' . SearchLog::FILE;
+        $log  = new SearchLog($file, legacy: fn () => $this->pdo);
+        self::assertSame(['kontakt', 'ceník'], array_column($log->report(30)['entries'], 'query'));
+        self::assertSame(6, $log->report(30)['searches']);
+        self::assertFalse($this->pdo->query("SELECT 1 FROM sqlite_master WHERE name = 'station0_search_log'")->fetchColumn(), 'dropped from the main database');
+
+        $called = false;
+        (new SearchLog($file, legacy: function () use (&$called) { $called = true; return $this->pdo; }))->report(30);
+        self::assertFalse($called, 'an existing file never reads the main database');
+    }
+
+    private function tempDir(): string
+    {
+        $dir = sys_get_temp_dir() . '/s0-searchlog-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        $this->dirs[] = $dir;
+        return $dir;
+    }
+
+    private function pdoOf(string $file): PDO
+    {
+        return new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->dirs as $dir) {
+            exec('rm -rf ' . escapeshellarg($dir));
+        }
     }
 
     private function row(string $query, string $lang, int $dayOffset, int $hits, int $results): void

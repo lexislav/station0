@@ -860,10 +860,14 @@ final class Bootstrap
             $c->get(AccessPolicy::class),
             $c->get(\Station0\Service\RelationIndex::class),
         ));
-        // Search log (`search.log`): station0_search_log in the main database.
+        // Search log (`search.log`): writable/search-log.sqlite (own file, so
+        // its writes never hold the main database's lock); an older version's
+        // table in the main database moves over when the file is created.
         $container->set(\Station0\Service\SearchLog::class, fn ($c) => new \Station0\Service\SearchLog(
-            $c->get(PDO::class),
+            dirname((string) $config['paths']['cache']) . '/' . \Station0\Service\SearchLog::FILE,
             max(1, (int) ($config['search']['logDays'] ?? 365)),
+            legacy: fn () => $c->get(PDO::class),
+            logger: $c->get(Logger::class),
         ));
         $container->set(\Station0\Controller\Admin\SearchLogController::class, fn ($c) => new \Station0\Controller\Admin\SearchLogController(
             $c->get(\Station0\Service\SearchLog::class),

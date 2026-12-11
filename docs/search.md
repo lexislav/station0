@@ -129,7 +129,9 @@ find — shows what content is missing. Turn the log on in
 ```
 
 Every `search()` on the site then counts its query in the table
-`station0_search_log` of the main database (`writable/db.sqlite`): one row
+`station0_search_log` of its own database `writable/search-log.sqlite`
+(WAL; up to 0.23.0 it was a table of the main `writable/db.sqlite`, moved
+over automatically when the new file is created): one row
 per query, language and day, with the number of searches and what the
 latest one found. The query is stored normalized — lower-case, whitespace
 collapsed, at most 100 characters. **No IP address, visitor, cookie or time
@@ -140,6 +142,11 @@ of day is stored**, only the words.
   search out with `search(q, {log: false})` (e.g. a "related pages" box).
 - Rows older than `logDays` and rows above 20,000 are pruned on about
   every 50th write.
+- Counting never slows down or breaks a page: the log has its own file,
+  so its writes never wait for (or block) sign-ins and rate limits in the
+  main database, and a write that cannot get the lock within 250 ms — a
+  burst of searches — is skipped (one warning per request in
+  `writable/logs/app.log`). The search itself is not affected.
 - A browser that reloads a results page it already has may get a `304`
   without running the template — such repeats are not counted.
 

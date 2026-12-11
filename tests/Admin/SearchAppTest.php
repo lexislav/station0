@@ -145,6 +145,7 @@ final class SearchAppTest extends TestCase
         self::assertStringContainsString('data-qs-open data-qs-query="nic takoveho"', $html);
         self::assertStringNotContainsString('admin-only', $html);
         self::assertSame(1, substr_count($html, '<span class="tag gone">'), 'one query without results');
+        self::assertFileExists($this->site->dir . '/writable/' . \Station0\Service\SearchLog::FILE, 'own database file');
 
         $none = (string) $this->get($app, '/admin/search-log?show=none&days=7')->getBody();
         self::assertStringContainsString('<span class="search-log-query">nic takoveho</span>', $none);
