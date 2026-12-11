@@ -407,7 +407,20 @@ renders them through `admin/templates/_select_options.twig` (server) and
   (`page.extra`). Stored paths are not rewritten on page rename/move — the
   admin then shows the value as "(not found)".
 - Multiple relations ("related articles") = a `list` field whose item has
-  one `select` subfield.
+  one `select` subfield, or a `select` with `multiple: true` (0.23): value
+  = a list of option values (YAML list), `FieldSchema::isMultiple()` /
+  `multiValues()` (trimmed, unique, order kept; also reads a single value
+  and the rows of a one-select list, so a switched manifest keeps its
+  content; single select reading a list = first value). Admin: chips,
+  `@admin/_multi_select.twig` + `admin/assets/chips.js` (delegated; page /
+  block forms: `collectFields()` reads `.chip-select[data-multi-field]` via
+  `Station0Chips.values()`; collection forms post `name[]` + empty `name`
+  marker, `CollectionController::extractExtraFields()`). `required` / `min`
+  count values (`RequiredFields`, client `.chip-select[data-min]`).
+  `PageFields`, `BlockRegistry::fieldDefault()` (list), `RelationIndex`,
+  `StreamRecords` filters (any value) and `ContentQuery` `where` handle it.
+  Not inside list `item:` sub-fields. Tests: `tests/Support/MultiSelectTest.php`,
+  `tests/Admin/MultiSelectAppTest.php`.
 - `FieldOptions::initialValue()` is the select default used by
   `BlockRegistry::fieldDefault()`: explicit `default`, else `''` for
   data-source/placeholder selects, else the first static option.

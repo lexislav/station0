@@ -73,6 +73,13 @@
                        style="width:120px;">
             </div>
 
+        {% elseif ftype == 'select' and field.multiple is defined and field.multiple %}
+            {% set _min = field.min is defined and field.min > 0 ? field.min : (_req ? 1 : 0) %}
+            <div class="field">
+                <label for="f-{{ fname }}">{{ flabel }}{{ (_min > 0 ? ' <abbr class="req-mark" title="' ~ t.field_required_hint|e('html_attr') ~ '">*</abbr>' : '')|raw }}</label>
+                {% include '@admin/_multi_select.twig' with {field: field, values: fvalue, postName: fname, min: _min, inputId: 'f-' ~ fname} %}
+            </div>
+
         {% elseif ftype == 'select' %}
             <div class="field">
                 <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>

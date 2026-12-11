@@ -16,8 +16,9 @@ use Station0\Support\FieldSchema;
  * go through the lower-cased name. Only declared fields are ever read or
  * written; any other extra front-matter keys are left untouched.
  *
- * Supported types: text, textarea, image, file, number, select, boolean,
- * color, list (with `item:` sub-fields).
+ * Supported types: text, textarea, image, file, number, select (also
+ * `multiple: true` ⇒ a list of values), boolean, color, list (with `item:`
+ * sub-fields).
  */
 final class PageFields
 {
@@ -120,6 +121,13 @@ final class PageFields
         if ($type === 'boolean') {
             return self::toBool($value);
         }
+        if (FieldSchema::isMultiple($field)) {
+            return FieldSchema::multiValues($value);
+        }
+        if ($type === 'select' && is_array($value)) {
+            // Stored by a multiple select before the field became single: the first value.
+            $value = FieldSchema::multiValues($value)[0] ?? '';
+        }
         if (is_array($value) || is_object($value)) {
             return '';
         }
@@ -196,6 +204,12 @@ final class PageFields
         }
         if ($type === 'boolean') {
             return self::toBool($value);
+        }
+        if (FieldSchema::isMultiple($field)) {
+            return FieldSchema::multiValues($value);
+        }
+        if ($type === 'select' && is_array($value)) {
+            return FieldSchema::multiValues($value)[0] ?? '';
         }
         if ($type === 'number') {
             if (is_int($value) || is_float($value)) {

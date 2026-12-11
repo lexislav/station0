@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Support\FieldSchema;
 use Station0\Support\PageOrder;
 use Station0\Support\Visibility;
 
@@ -237,7 +238,8 @@ final class StreamRecords
         }
         $stored = $page->extra[$name] ?? null;
         if ($sub === null) {
-            return is_scalar($stored) && trim((string) $stored) === $value;
+            // A select, or a multiple select (a list of values, any of them).
+            return in_array($value, FieldSchema::multiValues($stored), true);
         }
         foreach (is_array($stored) ? $stored : [] as $row) {
             if (!is_array($row)) {

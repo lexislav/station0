@@ -445,6 +445,48 @@ exists, the editor keeps it as a "(not found)" option instead of dropping it.
 
 `{collection}` is available in `option_label` / `sort_by` next to the item fields.
 
+## Picking several options (`multiple: true`)
+
+A `select` with `multiple: true` lets the editor pick any number of options —
+several categories, tags, sizes. The editor sees one field: the picked
+options as chips (× removes one) and a "+ Add…" list with the rest. Chips
+keep the order they were picked in; there are no rows and nothing to drag.
+
+```yaml
+categories:
+  type: select
+  label: Categories
+  multiple: true
+  min: 1                              # optional: at least 1 to publish (required: true = 1)
+  options_from: collection:categories # or options: / pages: / collections — as for any select
+```
+
+The value is a plain list of option values, stored as a YAML list:
+
+```
+Categories:
+  - news
+  - how-to
+```
+
+```twig
+{% for slug in fields.categories %}
+  {% set c = collection_item('categories', slug) %}
+  {% if c %}<a href="{{ url('/blog/categories/' ~ c.slug) }}">{{ c.title }}</a>{% endif %}
+{% endfor %}
+```
+
+It works in page fields, block schemas and collection schemas (not inside a
+`list` item — a list is already "several"). Relations (`referrers()`, `pages({references,
+via})`, the admin's "Used by"), `where: {categories: 'news'}` (matches any
+value) and the stream records filter all read every value.
+
+**Switching an existing field:** a field that used to be a single `select`,
+or a `list` whose item had one `select` (the older way to pick several),
+keeps its content — Station0 reads both old shapes as values and writes the
+list on the next save. Templates then iterate values (`slug`) instead of rows
+(`row.category`). Back from `multiple` to a single select reads the first value.
+
 ## Select options from pages
 
 Relations between pages ("article → related article") use `options_from: pages`:

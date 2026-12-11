@@ -633,6 +633,14 @@ final class CollectionController
 
             if ($type === 'boolean') {
                 $extra[$name] = isset($data[$name]) ? 'true' : 'false';
+            } elseif (FieldSchema::isMultiple($field)) {
+                // Chips post `name[]`; a form without any chip posts the empty
+                // marker `name` = '' — either way the list replaces the stored one.
+                if (array_key_exists($name, $data)) {
+                    $extra[$name] = FieldSchema::multiValues($value);
+                }
+            } elseif (is_array($value)) {
+                continue;
             } elseif ($value !== null) {
                 $extra[$name] = trim((string) $value);
             }

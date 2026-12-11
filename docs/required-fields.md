@@ -42,6 +42,8 @@ fields:
 - **Lists:** `required: true` = at least one row, `min: N` = at least N rows;
   `required` on an `item:` sub-field is checked in every row (e.g. `alt` of
   each gallery image).
+- **Multiple selects** (`multiple: true`, *≥ 0.23*): the same count —
+  `required: true` = at least one picked option, `min: N` = at least N.
 - **Blocks** are checked one by one, in the order of the page; the message
   names the block (*Block 3 (Gallery) › Images › item 2 › Alt text*). The
   built-in `text` block has no schema and is never checked.
