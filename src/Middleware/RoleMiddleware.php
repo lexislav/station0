@@ -10,12 +10,16 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Slim\Psr7\Factory\ResponseFactory;
+use Station0\Support\Roles;
 
-/** 403 unless the signed-in user has the role; `admin` always passes. */
+/**
+ * 403 unless the signed-in user has the role or one above it
+ * (`Support\Roles`: admin ⊃ chief-editor ⊃ editor); `admin` always passes.
+ */
 final class RoleMiddleware implements MiddlewareInterface
 {
-    private readonly int $roleValue;
-    private readonly ?int $adminValue;
+    /** @var list<int> */
+    private readonly array $masks;
 
     /** @param Auth|\Closure(): Auth $auth  a closure keeps Auth (and the session) unbuilt until a request reaches the route */
     public function __construct(private readonly Auth|\Closure $auth, array $rolesMap, string $roleName)
@@ -23,16 +27,13 @@ final class RoleMiddleware implements MiddlewareInterface
         if (!isset($rolesMap[$roleName])) {
             throw new \InvalidArgumentException("Unknown role: {$roleName}");
         }
-        $this->roleValue  = $rolesMap[$roleName];
-        $this->adminValue = $rolesMap['admin'] ?? null;
+        $this->masks = Roles::grantingMasks($roleName, $rolesMap);
     }
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $auth    = $this->auth instanceof \Closure ? ($this->auth)() : $this->auth;
-        $allowed = $auth->isLoggedIn() && ($auth->hasRole($this->roleValue)
-            || ($this->adminValue !== null && $auth->hasRole($this->adminValue)));
-        if (!$allowed) {
+        $auth = $this->auth instanceof \Closure ? ($this->auth)() : $this->auth;
+        if (!$auth->isLoggedIn() || !$auth->hasAnyRole(...$this->masks)) {
             $response = (new ResponseFactory())->createResponse(403);
             $response->getBody()->write('Forbidden');
             return $response;

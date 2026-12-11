@@ -607,6 +607,20 @@ is enforced server-side too: the collection's list, forms, saves and uploads
 return 403 for users without the role. For pages, `roles` only hides the tab;
 the pages remain editable through the Structure tree.
 
+## Admin roles
+
+| Role | May |
+|---|---|
+| `admin` | everything: site settings, plugin settings, tasks without `roles`, every account |
+| `chief-editor` | what an editor may, plus **Users** (create and delete editors, chief editors and members — never admins), clearing the search log, every kind of redirect rule (patterns, regex, force) and the 404 log's bulk actions |
+| `editor` | content, collections, uploads, plugin pages and tasks for `editor` |
+| `member` | no admin — public-site sign-in only ([Members-only access](#members-only-access)) |
+
+Roles form a ladder, `admin` ⊃ `chief-editor` ⊃ `editor`: whatever is open to
+a role is open to the roles above it — `roles: [editor]` on a task or a menu
+group, a plugin page for `editor`, and `admin.roles` (`['admin', 'editor']`
+lets chief editors in too). Code: `Station0\Support\Roles`.
+
 ## Members-only access
 
 Gate the whole public site (or parts of it) behind a sign-in — `site/config.php`:
@@ -714,7 +728,7 @@ block fields marked `translate: false` are shared. Twig gets `lang`,
 ## CLI (via skeleton)
 
 ```bash
-php vendor/bin/console user:create <username> <email> [role]   # role: admin | editor | member
+php vendor/bin/console user:create <username> <email> [role]   # role: admin | chief-editor | editor | member
 php vendor/bin/console user:reset-password <email>
 php vendor/bin/console cache:clear              # also marks content as changed for the content index
 php vendor/bin/console index:rebuild              # re-read every content file into the content index

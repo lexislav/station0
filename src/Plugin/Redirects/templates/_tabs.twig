@@ -16,5 +16,18 @@
 .redirects-box h2 { font-size: 1rem; margin: 0 0 .75rem; }
 .redirects-inline { display: flex; gap: .5rem; align-items: center; }
 .redirects-inline input[type=text] { flex: 1; min-height: var(--control-h); padding: .4rem .7rem; border: 1px solid var(--border-strong); border-radius: var(--radius); font: inherit; background: var(--surface); color: var(--text); }
+.redirects-filter { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: 1rem; }
+.redirects-filter input { min-height: var(--control-h); padding: .4rem .7rem; border: 1px solid var(--border-strong); border-radius: var(--radius); font: inherit; font-size: var(--text-sm); background: var(--surface); color: var(--text); }
+.redirects-filter input[type=search] { min-width: 12rem; }
+.redirects-sort { color: inherit; text-decoration: none; white-space: nowrap; }
+.redirects-pager { display: flex; gap: 1rem; align-items: center; justify-content: center; margin: 1rem 0; }
+.redirects-bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: flex-start; justify-content: space-between; }
+.redirects-bar .redirects-filter { flex: 1; }
+.redirects-form { margin-top: 0; }
+.redirects-test-box { margin: 0 0 1rem; max-width: 760px; }
+.redirects-test-box summary { cursor: pointer; color: var(--text-muted); font-size: var(--text-sm, .875rem); margin-bottom: .5rem; }
+.redirects-count { margin: 0 0 .5rem; font-size: var(--text-sm, .875rem); }
+.redirects-hits { text-align: right; font-variant-numeric: tabular-nums; }
+.redirects-table tr.is-current td { background: var(--accent-soft); }
 .redirects-flags { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem 1rem; margin-bottom: 1rem; }
 </style>

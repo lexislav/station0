@@ -15,6 +15,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the smaller native control. Buttons (`.btn`) grow from 34 to 36 px to
   line up; new token `--control-h`.
 
+## [0.25.0] - 2026-12-11
+
+### Added
+- Role **`chief-editor`** (Šéfredaktor) between `admin` and `editor`. A chief
+  editor may do everything an editor may, plus manage the editorial accounts
+  (**Users**: create and delete editors, chief editors and members — admin
+  accounts and the `admin` role stay out of reach), clear the search log and
+  manage every kind of redirect rule (patterns, regex, force, 404-log bulk
+  actions). Site settings, plugin settings and tasks without `roles` stay
+  with admins. Create one in **Users** or with
+  `console user:create <user> <email> chief-editor`.
+- `Station0\Support\Roles`: the role ladder `admin` ⊃ `chief-editor` ⊃
+  `editor`. Every role check (routes, plugin pages, panels, badges,
+  widgets, menu groups, tasks, `admin.roles`) passes for the roles above the
+  one asked for. `admin.user` gives `role` and `isChief`.
+- Users: role names are translated, the new-user form keeps its input after
+  an error and selects `editor` by default.
+
+### Changed
+- `admin.roles` (who may enter the admin) also lets in the roles above the
+  listed ones: the usual `['admin', 'editor']` admits chief editors. Default
+  is now `['admin', 'chief-editor', 'editor']`.
+
+## [0.24.0] - 2026-12-11
+
+### Added
+- Redirects plugin, rule list: **+ Add a rule** button above the list (the
+  form opens at the top, no more scrolling past every rule), search over
+  source / target / note / language / status, a kind filter (by hand,
+  automatic, patterns, force, 410), sorting by source, hits or last hit,
+  and paging (50 rules per page). After a save the list returns to the
+  page that shows the rule, highlighted; edit / delete keep the filter and
+  page. "Test a URL" is a collapsible box under the toolbar.
+- Redirects plugin: hits and the last hit date of every rule. New option
+  `countAll` (default `true`, also an admin setting at
+  `/admin/redirects/settings`); `false` = only rules with `count: true`
+  as before.
+
+### Changed
+- Redirects plugin: hits are counted for every rule by default (one SQLite
+  write per redirect). Set `'countAll' => false` for the previous opt-in.
+
 ## [0.23.1] - 2026-12-11
 
 ### Fixed
@@ -1356,6 +1398,8 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.25.0]: https://github.com/lexislav/station0/compare/v0.24.0...v0.25.0
+[0.24.0]: https://github.com/lexislav/station0/compare/v0.23.1...v0.24.0
 [0.23.1]: https://github.com/lexislav/station0/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/lexislav/station0/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/lexislav/station0/compare/v0.21.0...v0.22.0

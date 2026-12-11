@@ -34,26 +34,68 @@ final class AdminController
         private readonly string $adminPath,
         private readonly ?Languages $languages = null,
         private readonly ?\Closure $translate = null,
+        private readonly bool $countAll = false,
     ) {}
+
+    public const RULES_PER_PAGE = 50;
+    /** Rule list filter `kind` ⇒ test on a normalized rule. */
+    public const KINDS = ['manual', 'auto', 'pattern', 'force', 'gone'];
+    public const RULE_SORTS = ['from', 'hits', 'last'];
 
     public function index(Request $request, Response $response, array $args = [], array $form = [], ?string $error = null): Response
     {
         $query  = $request->getQueryParams();
+        $list   = self::listFilter($query);
         $loaded = $this->store->load();
         $hits   = $this->hits($loaded['rules']);
 
-        $rows = [];
-        foreach ($loaded['rules'] as $rule) {
-            $rows[] = [
-                'rule'     => $rule,
-                'warnings' => $this->warnings($rule),
-                'hits'     => $hits[$rule['id']] ?? null,
-                'editable' => $this->mayEdit($rule),
-            ];
+        $build = function (array $list) use ($loaded, $hits): array {
+            $rows = [];
+            foreach ($loaded['rules'] as $i => $rule) {
+                if (self::listed($rule, $list)) {
+                    $rows[] = [
+                        'rule'     => $rule,
+                        'warnings' => [],
+                        'hits'     => $hits[$rule['id']] ?? null,
+                        'counted'  => $this->countAll || $rule['count'],
+                        'editable' => $this->mayEdit($rule),
+                        'pos'      => $i,
+                    ];
+                }
+            }
+            return self::sortRows($rows, $list['sort']);
+        };
+        $rows = $build($list);
+
+        // Back from saving a rule: open the page that shows it (no filter if it hides it).
+        $savedId = (string) ($query['saved'] ?? '');
+        $at      = null;
+        if ($savedId !== '' && $savedId !== '1') {
+            $at = array_search($savedId, array_map(fn ($r) => $r['rule']['id'], $rows), true);
+            if ($at === false && ($list['q'] !== '' || $list['kind'] !== '')) {
+                $list = ['q' => '', 'kind' => ''] + $list;
+                $rows = $build($list);
+                $at   = array_search($savedId, array_map(fn ($r) => $r['rule']['id'], $rows), true);
+            }
+            $at = $at === false ? null : $at;
         }
 
+        $total = count($loaded['rules']);
+        $found = count($rows);
+        $pages = max(1, (int) ceil($found / self::RULES_PER_PAGE));
+        $page  = $at !== null ? intdiv($at, self::RULES_PER_PAGE) + 1 : (int) ($query['p'] ?? 1);
+        $page  = max(1, min($pages, $page));
+        $rows  = array_slice($rows, ($page - 1) * self::RULES_PER_PAGE, self::RULES_PER_PAGE);
+        foreach ($rows as &$row) {
+            $row['warnings'] = $this->warnings($row['rule']);   // page lookups: shown rows only
+        }
+        unset($row);
+        $listQuery = self::listQuery($list + ['p' => $page > 1 ? (string) $page : '']);
+
         $editing = isset($query['edit']) ? $this->store->find((string) $query['edit']) : null;
+        $prefill = isset($query['from']) || isset($query['to']);
         if ($form === [] && ($editing === null || !$this->mayEdit($editing))) {
+            $editing = null;
             [$lang, $from] = $this->splitLang((string) ($query['from'] ?? ''));
             $form = ['from' => $from, 'to' => (string) ($query['to'] ?? ''), 'status' => 301, 'lang' => $lang !== '' ? $lang : null];
         }
@@ -65,12 +107,22 @@ final class AdminController
             [$path, $q] = array_pad(explode('?', trim((string) $query['test']), 2), 2, '');
             [$lang, $path] = $this->splitLang($path);
             $hit = $this->store->matcher()->test($path, $q, $lang);
-            $page = $hit === null ? $this->pageAt(Rules::normalizePath($path), $lang) : null;
-            $test = ['input' => (string) $query['test'], 'hit' => $hit, 'page' => $page !== null && $page->isLive()];
+            $page404 = $hit === null ? $this->pageAt(Rules::normalizePath($path), $lang) : null;
+            $test = ['input' => (string) $query['test'], 'hit' => $hit, 'page' => $page404 !== null && $page404->isLive()];
         }
 
         return $this->twig->render($response->withStatus($error !== null ? 422 : 200), '@redirects/list.twig', [
             'rows'      => $rows,
+            'total'     => $total,
+            'found'     => $found,
+            'page'      => $page,
+            'pages'     => $pages,
+            'list'      => $list,
+            'listQuery' => $listQuery,
+            'kinds'     => self::KINDS,
+            'showForm'  => $error !== null || $editing !== null || $prefill || isset($query['new']),
+            'counting'  => $this->countAll || in_array(true, array_column($loaded['rules'], 'count'), true),
+            'countAll'  => $this->countAll,
             'invalid'   => $loaded['invalid'],
             'broken'    => $loaded['broken'],
             'form'      => $form,
@@ -78,10 +130,72 @@ final class AdminController
             'test'      => $test,
             'isAdmin'   => $this->isAdmin(),
             'saved'     => isset($query['saved']),
+            'savedId'   => $at !== null ? $savedId : null,
             'file'      => $this->store->file(),
             'languages' => $this->languages?->all() ?? [],
             'activeNav' => 'plugin-redirects',
         ]);
+    }
+
+    /** @return array{q: string, kind: string, sort: string} */
+    private static function listFilter(array $query): array
+    {
+        $kind = (string) ($query['kind'] ?? '');
+        $sort = (string) ($query['sort'] ?? '');
+        return [
+            'q'    => trim((string) ($query['q'] ?? '')),
+            'kind' => in_array($kind, self::KINDS, true) ? $kind : '',
+            'sort' => in_array($sort, self::RULE_SORTS, true) ? $sort : '',
+        ];
+    }
+
+    /** The rule list's query string (q, kind, sort, p), reduced to known values. */
+    private static function listQuery(array $values): string
+    {
+        $page = (int) ($values['p'] ?? 0);
+        $out  = self::listFilter($values) + ['p' => $page > 1 ? (string) $page : ''];
+        return http_build_query(array_filter($out, fn ($v) => $v !== ''));
+    }
+
+    /** A posted `list` (the list the form was opened from) as a query string. */
+    private static function postedList(mixed $list): string
+    {
+        parse_str(ltrim((string) $list, '?'), $query);
+        return self::listQuery($query);
+    }
+
+    private static function listed(array $rule, array $list): bool
+    {
+        $ok = match ($list['kind']) {
+            'manual'  => $rule['auto'] === null,
+            'auto'    => $rule['auto'] !== null,
+            'pattern' => $rule['type'] !== 'exact',
+            'force'   => $rule['force'],
+            'gone'    => $rule['status'] === 410,
+            default   => true,
+        };
+        if (!$ok || $list['q'] === '') {
+            return $ok;
+        }
+        $hay = mb_strtolower(implode("\n", [$rule['from'], $rule['to'] ?? '', $rule['note'] ?? '', $rule['lang'] ?? '', (string) $rule['status']]));
+        return str_contains($hay, mb_strtolower($list['q']));
+    }
+
+    /** File order by default; `from` A–Z, `hits` / `last` (last hit) most first, uncounted last. */
+    private static function sortRows(array $rows, string $sort): array
+    {
+        if ($sort === '') {
+            return $rows;
+        }
+        usort($rows, function (array $a, array $b) use ($sort): int {
+            $cmp = match ($sort) {
+                'from'  => strnatcasecmp($a['rule']['from'], $b['rule']['from']),
+                'hits'  => ($b['hits']['hits'] ?? -1) <=> ($a['hits']['hits'] ?? -1),
+                'last'  => strcmp((string) ($b['hits']['last_hit'] ?? ''), (string) ($a['hits']['last_hit'] ?? '')),
+            };
+            return $cmp ?: $a['pos'] <=> $b['pos'];
+        });
+        return $rows;
     }
 
     public function save(Request $request, Response $response): Response
@@ -113,7 +227,7 @@ final class AdminController
             $rule = Rules::normalize($raw);
             $old  = $replaceId !== null ? $this->store->find($replaceId) : null;
             if (!$this->mayEdit($rule) || ($old !== null && !$this->mayEdit($old))) {
-                throw new \InvalidArgumentException('Only an admin can manage pattern, regex or force rules.');
+                throw new \InvalidArgumentException('Only an admin or a chief editor can manage pattern, regex or force rules.');
             }
             $rule = $this->store->save($raw, $replaceId);
         } catch (\InvalidArgumentException | \RuntimeException $e) {
@@ -121,7 +235,7 @@ final class AdminController
                 return $this->json($response, ['ok' => false, 'error' => $e->getMessage()], 422);
             }
             $back = isset($data['back']) ? self::logQuery((string) $data['back']) : null;
-            return $this->index($request, $response, [], ['id' => $replaceId, 'back' => $back] + $raw, $e->getMessage());
+            return $this->index($request->withQueryParams(self::posted($data)), $response, [], ['id' => $replaceId, 'back' => $back] + $raw, $e->getMessage());
         }
 
         if ($this->wantsJson($request)) {
@@ -130,7 +244,20 @@ final class AdminController
         if (isset($data['back'])) {
             return $this->redirect($response, self::logUrl(self::logQuery((string) $data['back'])));
         }
-        return $this->redirect($response, '/redirects?saved=1');
+        return $this->redirect($response, self::rulesUrl(self::postedList($data['list'] ?? ''), $rule['id']));
+    }
+
+    /** The list's filter / page from a posted `list` field, as query params. */
+    private static function posted(array $data): array
+    {
+        parse_str(self::postedList($data['list'] ?? ''), $query);
+        return $query;
+    }
+
+    private static function rulesUrl(string $listQuery, ?string $ruleId = null): string
+    {
+        return '/redirects?saved=' . rawurlencode($ruleId ?? '1') . ($listQuery !== '' ? '&' . $listQuery : '')
+            . ($ruleId !== null ? '#rule-' . $ruleId : '');
     }
 
     public function delete(Request $request, Response $response, array $args): Response
@@ -148,7 +275,7 @@ final class AdminController
         }
         return $this->wantsJson($request)
             ? $this->json($response, ['ok' => true])
-            : $this->redirect($response, '/redirects?saved=1');
+            : $this->redirect($response, self::rulesUrl(self::postedList(((array) $request->getParsedBody())['list'] ?? '')));
     }
 
     public const LOG_PER_PAGE = 100;
@@ -457,7 +584,7 @@ final class AdminController
 
     private function hits(array $rules): array
     {
-        if (!in_array(true, array_column($rules, 'count'), true)) {
+        if (!$this->countAll && !in_array(true, array_column($rules, 'count'), true)) {
             return [];
         }
         try {
@@ -474,7 +601,9 @@ final class AdminController
 
     private function isAdmin(): bool
     {
-        return (bool) (($this->user)()['isAdmin'] ?? false);
+        $user = ($this->user)();
+        // Admins and chief editors manage every kind of rule (Support\Roles).
+        return (bool) ($user['isChief'] ?? $user['isAdmin'] ?? false);
     }
 
     private function wantsJson(Request $request): bool

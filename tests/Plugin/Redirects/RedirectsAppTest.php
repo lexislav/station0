@@ -8,6 +8,7 @@ use Delight\Auth\Role;
 use PHPUnit\Framework\TestCase;
 use Slim\App;
 use Station0\Plugin\Plugins;
+use Station0\Plugin\Redirects\AdminController;
 use Station0\Plugin\Redirects\ForceMiddleware;
 use Station0\Plugin\Redirects\Log;
 use Station0\Plugin\Redirects\Plugin;
@@ -339,6 +340,84 @@ final class RedirectsAppTest extends TestCase
         $res = $this->post($app, '/admin/redirects/rules', ['from' => '/legacy/{a*}', 'to' => '/about'], '/admin/redirects');
         self::assertSame(303, $res->getStatusCode());
         self::assertSame('/about', $this->get($app, '/legacy/q/r')->getHeaderLine('Location'));
+    }
+
+    public function testRuleListAddButtonSearchAndPaging(): void
+    {
+        $yaml = '';
+        for ($i = 1; $i <= 120; $i++) {
+            $yaml .= sprintf("- from: /old-%03d\n  to: /about\n%s", $i, $i % 10 === 0 ? "  note: Tenth rule\n" : '');
+        }
+        $yaml .= "- from: /gone-for-good\n  status: 410\n";
+        $app  = $this->app($yaml);
+
+        // The form is closed; an "Add" button above the list opens it at the top.
+        $html = (string) $this->get($app, '/admin/redirects')->getBody();
+        self::assertStringNotContainsString('id="rule-form"', $html);
+        self::assertMatchesRegularExpression('~href="/admin/redirects\?new=1#rule-form">\+ Add a rule</a>.*<table~s', $html);
+        self::assertStringContainsString('121 rules', $html);
+        self::assertSame(AdminController::RULES_PER_PAGE, substr_count($html, '<tr id="rule-'));
+        self::assertStringContainsString('Page 1 of 3', $html);
+        self::assertStringNotContainsString('/old-051', $html);
+
+        $form = (string) $this->get($app, '/admin/redirects?new=1')->getBody();
+        self::assertLessThan(strpos($form, '<table'), strpos($form, 'id="rule-form"'));
+
+        // Page 3 holds the rest; out-of-range pages clamp.
+        $last = (string) $this->get($app, '/admin/redirects?p=9')->getBody();
+        self::assertStringContainsString('Page 3 of 3', $last);
+        self::assertStringContainsString('<code>/gone-for-good</code>', $last);
+
+        // Search in from / to / note, kind filter.
+        $found = (string) $this->get($app, '/admin/redirects?q=tenth')->getBody();
+        self::assertStringContainsString('12 of 121 rules', $found);
+        self::assertStringNotContainsString('<nav class="redirects-pager"', $found);
+        $gone = (string) $this->get($app, '/admin/redirects?kind=gone')->getBody();
+        self::assertSame(1, substr_count($gone, '<tr id="rule-'));
+        self::assertStringContainsString('No rule matches', (string) $this->get($app, '/admin/redirects?q=nope')->getBody());
+
+        // Sorted by source, descending file order is the default.
+        $sorted = (string) $this->get($app, '/admin/redirects?sort=from')->getBody();
+        self::assertLessThan(strpos($sorted, '/old-001'), strpos($sorted, '/gone-for-good'));
+
+        // Saving from a filtered page returns to the page that shows the rule.
+        $res = $this->post($app, '/admin/redirects/rules', ['from' => '/added-late', 'to' => '/about', 'list' => 'q=tenth&evil=1'], '/admin/redirects');
+        self::assertSame(303, $res->getStatusCode());
+        $location = $res->getHeaderLine('Location');
+        self::assertStringContainsString('q=tenth', $location);
+        self::assertStringNotContainsString('evil', $location);
+        $back = (string) $this->get($app, str_replace('#', '%23', explode('#', $location)[0]))->getBody();
+        self::assertStringContainsString('Page 3 of 3', $back);
+        self::assertMatchesRegularExpression('~<tr id="rule-[0-9a-f]+" class="is-current">\s*<td>\s*<code>/added-late</code>~', $back);
+    }
+
+    public function testEveryRuleCountsHitsUnlessTurnedOff(): void
+    {
+        $app = $this->app();
+        $this->get($app, '/old-page');
+        $this->get($app, '/old-page');
+        $this->get($app, '/p/7');
+        $app  = $this->reboot();
+        $html = (string) $this->get($app, '/admin/redirects?sort=hits')->getBody();
+        self::assertMatchesRegularExpression('~<code>/old-page</code>.*?<td class="redirects-hits">2</td>~s', $html);
+        self::assertLessThan(strpos($html, '<code>^/p/'), strpos($html, '<code>/old-page</code>'));
+        self::assertStringContainsString('Last hit', $html);
+        self::assertStringNotContainsString('name="count"', (string) $this->get($app, '/admin/redirects?new=1')->getBody());
+
+        // countAll off: only `count: true` rules, others say so.
+        $off = $this->app(self::RULES . "\n- from: /counted\n  to: /about\n  count: true\n", ['countAll' => false]);
+        $this->get($off, '/old-page');
+        $this->get($off, '/counted');
+        $off  = $this->reboot();
+        $html = (string) $this->get($off, '/admin/redirects')->getBody();
+        self::assertMatchesRegularExpression('~<code>/counted</code>.*?<td class="redirects-hits">1</td>~s', $html);
+        self::assertMatchesRegularExpression('~<code>/old-page</code>.*?not counted~s', $html);
+        self::assertStringContainsString('name="count"', (string) $this->get($off, '/admin/redirects?new=1')->getBody());
+
+        // An admin setting (Settings → Plugins); set in the config it is read-only there.
+        $settings = (string) $this->get($this->reboot(), '/admin/redirects/settings')->getBody();
+        self::assertStringContainsString('Count hits of every rule', $settings);
+        self::assertMatchesRegularExpression('~name="settings\[countAll\]"[^>]*disabled~', $settings);
     }
 
     public function testEditorsManageExactRulesOnly(): void

@@ -47,6 +47,7 @@ final class Plugin extends BasePlugin
             'maxAge'    => 3600,                                    // Cache-Control of 301 / 308
             'logLimit'  => 5000,                                    // rows kept in the 404 log
             'logDays'   => 90,                                      // days of daily history (trend, sparklines)
+            'countAll'  => true,                                    // count hits of every rule (else `count: true` rules)
         ];
     }
 
@@ -61,6 +62,7 @@ final class Plugin extends BasePlugin
         $config['maxAge']    = max(0, (int) $config['maxAge']);
         $config['logLimit']  = max(100, (int) $config['logLimit']);
         $config['logDays']   = max(7, min(730, (int) $config['logDays']));
+        $config['countAll']  = (bool) $config['countAll'];
         return $config;
     }
 
@@ -89,6 +91,7 @@ final class Plugin extends BasePlugin
             $options['maxAge'],
             $options['log404'],
             $c->get(Logger::class),
+            $options['countAll'],
         ));
         $r->service(ForceMiddleware::class, fn (ContainerInterface $c) => new ForceMiddleware($c->get(Redirector::class)));
         $r->service(AdminController::class, fn (ContainerInterface $c) => new AdminController(
@@ -100,6 +103,7 @@ final class Plugin extends BasePlugin
             $c->get('config')['adminPath'],
             $c->has(Languages::class) ? $c->get(Languages::class) : null,
             fn (string $key, array $params = []): string => strtr((string) ($c->get('lang')[$key] ?? $key), $params),
+            $options['countAll'],
         ));
         foreach (Log::migrations() as $id => $sql) {
             $r->migration($id, $sql);
@@ -136,6 +140,10 @@ final class Plugin extends BasePlugin
         }
 
         // ── Admin ─────────────────────────────────────────────────────────
+        // Settings → Plugins → redirects; a key set in site/config.php wins (read-only).
+        $r->settings([
+            'countAll' => ['type' => 'boolean', 'label' => 'redirects_setting_count_all', 'help' => 'redirects_setting_count_all_help', 'default' => true],
+        ], 'admin', 'redirects_settings');
         $r->templates('redirects', __DIR__ . '/templates');
         $r->translations(['en' => require __DIR__ . '/lang/en.php', 'cs' => require __DIR__ . '/lang/cs.php']);
         $r->adminNav('redirects_nav', null, 'editor', '↪');
@@ -162,7 +170,7 @@ final class Plugin extends BasePlugin
                     'incoming' => self::incoming($r, $page),
                     'blocking' => $matcher->blocking($page->urlPath),
                     'shadowed' => $matcher->shadowed($page->urlPath),
-                    'isAdmin'  => (bool) ($user['isAdmin'] ?? false),
+                    'isAdmin'  => (bool) ($user['isChief'] ?? $user['isAdmin'] ?? false),
                 ];
             }, 'editor');
         $r->contentBadge('page', function (Page $page) use ($r): ?array {
