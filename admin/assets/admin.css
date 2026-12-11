@@ -53,6 +53,7 @@
     --radius-sm: 4px;
     --radius: 6px;
     --radius-lg: 10px;
+    --control-h: 36px;            /* inputs, selects, buttons side by side */
     --radius-pill: 999px;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, .06);
     --shadow: 0 4px 16px rgba(0, 0, 0, .08);
@@ -392,7 +393,7 @@ small { font-size: var(--text-xs); }
 /* Buttons: .btn · .btn.primary · .btn.danger · .btn-sm · button.link */
 .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
-    min-height: 34px; padding: .4rem .9rem; border-radius: var(--radius);
+    min-height: var(--control-h); padding: .4rem .9rem; border-radius: var(--radius);
     border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
     font: inherit; font-size: var(--text-sm); font-weight: 500; line-height: 1.2;
     text-decoration: none; cursor: pointer; white-space: nowrap;
@@ -442,12 +443,35 @@ button.link.danger, a.danger { color: var(--danger); }
 .field input[type=text], .field input[type=email], .field input[type=password], .field input[type=number],
 .field input[type=url], .field input[type=search], .field input[type=date], .field input[type=datetime-local],
 .field input[type=file], .field select, .field textarea, .input {
-    width: 100%; min-height: 36px; padding: .45rem .7rem;
+    width: 100%; min-height: var(--control-h); padding: .45rem .7rem;
     border: 1px solid var(--border-strong); border-radius: var(--radius);
-    font: inherit; font-size: var(--text-md); color: var(--text); background: var(--surface);
+    font: inherit; font-size: var(--text-md); color: var(--text); background-color: var(--surface);
     transition: border-color .12s, box-shadow .12s;
 }
 .field textarea { min-height: 0; line-height: 1.5; resize: vertical; }
+/* Every single-choice select in the admin (forms, filter bars, toolbars): no native
+   control, same height / border / radius as the inputs and .btn next to it,
+   chevron drawn from tokens (so it follows dark mode). :where() keeps it at
+   element specificity, so a screen can still narrow or resize its own. */
+select:where(:not([multiple], [size])) {
+    -webkit-appearance: none; appearance: none;
+    min-height: var(--control-h); max-width: 100%; padding: .4rem 2rem .4rem .7rem;
+    border: 1px solid var(--border-strong); border-radius: var(--radius);
+    font: inherit; font-size: var(--text-sm); line-height: 1.2; color: var(--text);
+    background-color: var(--surface);
+    background-image:
+        linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+        linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+    background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%;
+    background-size: 5px 5px; background-repeat: no-repeat;
+    cursor: pointer; transition: border-color .12s, box-shadow .12s;
+}
+select:where(:not([multiple], [size])):hover { border-color: var(--text-subtle); }
+select:where(:not([multiple], [size])):focus {
+    outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring);
+}
+select:where(:not([multiple], [size])):disabled { opacity: .6; cursor: not-allowed; background-color: var(--surface-sunken); }
+.field select { padding-right: 2rem; font-size: var(--text-md); }
 .field input:focus, .field select:focus, .field textarea:focus, .input:focus {
     outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring);
 }
@@ -766,7 +790,7 @@ td.row-links > * + * { margin-left: var(--s-3); }
 .chip-remove:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .field .chip-select .chip-add {
     flex: 1 1 8rem; width: auto; min-width: 8rem; min-height: 28px; padding: .15rem .35rem;
-    border: 0; box-shadow: none; background: transparent; color: var(--text-muted); font-size: var(--text-sm);
+    border: 0; box-shadow: none; background-color: transparent; color: var(--text-muted); font-size: var(--text-sm);
 }
 .field .chip-select .chip-add:focus { box-shadow: none; outline: none; color: var(--text); }
 [inert] .chip-remove, .field-shared .chip-remove, .field-shared .chip-add { display: none; }

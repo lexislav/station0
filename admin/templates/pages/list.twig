@@ -244,10 +244,11 @@
 
 /* ── Filters + pagination (server-side, one page of records) ───────────── */
 .stream-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); }
-.stream-filters input[type=search], .stream-filters select {
-    padding: .3rem .55rem; border: 1px solid var(--border); border-radius: var(--radius-sm);
+.stream-filters input[type=search] {
+    min-height: var(--control-h); padding: .4rem .7rem; border: 1px solid var(--border-strong); border-radius: var(--radius);
     font: inherit; font-size: var(--text-sm); background: var(--surface); color: var(--text); max-width: 14rem;
 }
+.stream-filters select { max-width: 14rem; }
 .stream-filters input[type=search] { min-width: 12rem; }
 .stream-filters .filter-clear { font-size: var(--text-sm); }
 .stream-filters .filter-count { font-size: var(--text-sm); color: var(--text-subtle); margin-left: auto; }
