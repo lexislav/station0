@@ -66,8 +66,10 @@
                 {% endif %}
             </div>
 
-            {% set isAdmin = me.isAdmin ?? false %}
-            {% if pluginNav is not empty or has_tasks() or search_log_enabled() or isAdmin %}
+            {# _nav* names: a `set` here leaks into the page's blocks (plugin templates use isAdmin). #}
+            {% set _navAdmin = me.isAdmin ?? false %}
+            {% set _navChief = me.isChief ?? _navAdmin %}
+            {% if pluginNav is not empty or has_tasks() or search_log_enabled() or _navChief %}
             <div class="nav-section">
                 <div class="nav-heading">{{ t.nav_section_tools }}</div>
                 {% for item in pluginNav %}
@@ -80,8 +82,10 @@
                 {% if has_tasks() %}
                     <a data-nav="tasks" href="{{ app.adminPath }}/tasks" title="{{ t.nav_tasks }}">{{ icons.navIcon(null, 'tasks') }}<span class="nav-label">{{ t.nav_tasks }}</span></a>
                 {% endif %}
-                {% if isAdmin %}
+                {% if _navChief %}
                     <a data-nav="users" href="{{ app.adminPath }}/users" title="{{ t.nav_users }}">{{ icons.navIcon(null, 'users') }}<span class="nav-label">{{ t.nav_users }}</span></a>
+                {% endif %}
+                {% if _navAdmin %}
                     <a data-nav="settings" href="{{ app.adminPath }}/settings" title="{{ t.nav_site_settings }}">{{ icons.navIcon(null, 'settings') }}<span class="nav-label">{{ t.nav_site_settings }}</span></a>
                 {% endif %}
             </div>
@@ -95,7 +99,7 @@
                     <span class="avatar" aria-hidden="true">{{ me.email|first|upper }}</span>
                     <span class="sidebar-user-text">
                         <span class="sidebar-user-email">{{ me.email }}</span>
-                        {% set _role = (me.roles ?? [])|filter(r => r in ['admin', 'editor'])|first %}
+                        {% set _role = me.role ?? null %}
                         {% if _role %}<span class="sidebar-user-role">{{ attribute(t, 'role_' ~ _role) }}</span>{% endif %}
                     </span>
                 </a>

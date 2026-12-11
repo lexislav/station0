@@ -32,6 +32,7 @@ final class DashboardController
             'user' => [
                 'email' => $this->auth->getEmail(),
                 'isAdmin' => $this->auth->hasRole($this->rolesMap['admin']),
+                'isChief' => $this->auth->hasAnyRole(...\Station0\Support\Roles::grantingMasks('chief-editor', $this->rolesMap)),
             ],
             'pageCount' => count($pages),
             'widgets' => $widgets,

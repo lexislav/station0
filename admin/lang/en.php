@@ -46,6 +46,8 @@ return [
     'nav_menu'            => 'Menu',
     'role_admin'          => 'Administrator',
     'role_editor'         => 'Editor',
+    'role_chief-editor'   => 'Chief editor',
+    'role_member'         => 'Member',
 
     // Login
     'login_title'             => 'Log in',
@@ -317,6 +319,8 @@ return [
     'err_username_empty'         => 'Username must not be empty.',
     'err_delete_self'            => 'You cannot delete your own account.',
     'err_delete_last_admin'      => 'Cannot delete the last administrator.',
+    'err_role_not_allowed'       => 'You cannot give this role.',
+    'err_delete_not_allowed'     => 'Only an administrator can delete this account.',
 
     // Password-reset e-mail
     'email_reset_subject' => 'Password reset – Station0',

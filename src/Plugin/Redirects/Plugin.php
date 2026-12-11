@@ -170,7 +170,7 @@ final class Plugin extends BasePlugin
                     'incoming' => self::incoming($r, $page),
                     'blocking' => $matcher->blocking($page->urlPath),
                     'shadowed' => $matcher->shadowed($page->urlPath),
-                    'isAdmin'  => (bool) ($user['isAdmin'] ?? false),
+                    'isAdmin'  => (bool) ($user['isChief'] ?? $user['isAdmin'] ?? false),
                 ];
             }, 'editor');
         $r->contentBadge('page', function (Page $page) use ($r): ?array {

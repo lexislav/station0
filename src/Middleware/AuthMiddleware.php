@@ -12,6 +12,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Views\Twig;
 use Station0\Service\UserRepository;
+use Station0\Support\Roles;
 
 final class AuthMiddleware implements MiddlewareInterface
 {
@@ -22,7 +23,7 @@ final class AuthMiddleware implements MiddlewareInterface
         private readonly Twig $twig,
         private readonly array $rolesMap,
         /** Role names allowed into the admin (config `admin.roles`). */
-        private readonly array $adminRoles = ['admin', 'editor'],
+        private readonly array $adminRoles = ['admin', 'chief-editor', 'editor'],
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -41,6 +42,7 @@ final class AuthMiddleware implements MiddlewareInterface
         $this->twig->getEnvironment()->addGlobal('user', [
             'email'   => $this->auth->getEmail(),
             'isAdmin' => $this->auth->hasRole($this->rolesMap['admin']),
+            'isChief' => $this->auth->hasAnyRole(...Roles::grantingMasks(Roles::CHIEF_EDITOR, $this->rolesMap)),
         ]);
         return $handler->handle($request);
     }

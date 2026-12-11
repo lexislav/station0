@@ -227,7 +227,7 @@ final class AdminController
             $rule = Rules::normalize($raw);
             $old  = $replaceId !== null ? $this->store->find($replaceId) : null;
             if (!$this->mayEdit($rule) || ($old !== null && !$this->mayEdit($old))) {
-                throw new \InvalidArgumentException('Only an admin can manage pattern, regex or force rules.');
+                throw new \InvalidArgumentException('Only an admin or a chief editor can manage pattern, regex or force rules.');
             }
             $rule = $this->store->save($raw, $replaceId);
         } catch (\InvalidArgumentException | \RuntimeException $e) {
@@ -601,7 +601,9 @@ final class AdminController
 
     private function isAdmin(): bool
     {
-        return (bool) (($this->user)()['isAdmin'] ?? false);
+        $user = ($this->user)();
+        // Admins and chief editors manage every kind of rule (Support\Roles).
+        return (bool) ($user['isChief'] ?? $user['isAdmin'] ?? false);
     }
 
     private function wantsJson(Request $request): bool
