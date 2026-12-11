@@ -141,8 +141,8 @@ return [
     'redirects_none_found'      => 'Filtru neodpovídá žádné pravidlo.',
     'redirects_th_last_hit'     => 'Naposledy',
     'redirects_not_counted'     => 'nepočítá se',
-    'redirects_not_counted_hint' => 'Přístupy tohoto pravidla se nepočítají. Zapněte u pravidla „Počítat přístupy“, nebo počítání všech pravidel v nastavení pluginu.',
+    'redirects_not_counted_hint' => 'Přístupy tohoto pravidla se nepočítají. Zapněte „Počítat přístupy“ ve formuláři pravidla.',
     'redirects_settings'        => 'Přesměrování',
-    'redirects_setting_count_all' => 'Počítat přístupy všech pravidel',
-    'redirects_setting_count_all_help' => 'Každé přesměrování přičte jedničku k počítadlu svého pravidla v databázi webu (vidíte ho ve výpisu pravidel). Vypnuto: jen pravidla s „Počítat přístupy“.',
+    'redirects_setting_count_all' => 'Ve výchozím stavu počítat přístupy pravidel',
+    'redirects_setting_count_all_help' => 'Výchozí stav pro všechna pravidla: každé přesměrování přičte jedničku k počítadlu svého pravidla v databázi webu (vidíte ho ve výpisu pravidel). U jednotlivého pravidla jde počítání zapnout nebo vypnout volbou „Počítat přístupy“ v jeho formuláři.',
 ];

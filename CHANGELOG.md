@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Redirects: "Count hits" is back in the rule form, checked by default —
+  untick it to stop counting one rule (`count: false` in
+  `_redirects.yaml`). The plugin option `countAll` (admin setting "Count
+  hits of rules by default") is now the default for rules without their
+  own choice; `count: true` still counts a rule while it is off.
+
 ## [0.25.1] - 2026-12-11
 
 ### Fixed

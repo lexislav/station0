@@ -142,8 +142,8 @@ return [
     'redirects_none_found'      => 'No rule matches the filter.',
     'redirects_th_last_hit'     => 'Last hit',
     'redirects_not_counted'     => 'not counted',
-    'redirects_not_counted_hint' => 'Hits of this rule are not counted. Turn on "Count hits" for the rule, or count all rules in the plugin settings.',
+    'redirects_not_counted_hint' => 'Hits of this rule are not counted. Turn on "Count hits" in the rule\'s form.',
     'redirects_settings'        => 'Redirects',
-    'redirects_setting_count_all' => 'Count hits of every rule',
-    'redirects_setting_count_all_help' => 'Each redirect adds one to its rule\'s counter in the site database (shown in the rule list). Off: only rules with "Count hits".',
+    'redirects_setting_count_all' => 'Count hits of rules by default',
+    'redirects_setting_count_all_help' => 'The default for every rule: each redirect adds one to its rule\'s counter in the site database (shown in the rule list). A rule can still be switched on or off with "Count hits" in its form.',
 ];

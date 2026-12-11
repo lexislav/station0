@@ -1450,8 +1450,8 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   `RULE_SORTS`), `RULES_PER_PAGE` pages (`p`), form closed unless `new` /
   `edit` / `from` prefill / 422 (then above the list), posted `list` =
   the list's query (`postedList()`), save ⇒ `?saved=<id>` opens the page
-  showing that rule (`.is-current`). Hits: option `countAll` (default true,
-  admin setting) or rule `count`, `Redirector::respond()` → `Log::hit()`; `/redirects/404` log
+  showing that rule (`.is-current`). Hits: rule `count` (?bool, stored only when ≠ the
+  option) else option `countAll` (default true, admin setting; Compiler VERSION 4), `Redirector::respond()` → `Log::hit()`; `/redirects/404` log
   (`Log::search()` filters / sort / paging, `Log::forgetResolved()` drops
   paths a rule or live page now answers on each view, `Suggester` target,
   bulk `paths[]` ignore, `back` = log query kept through the rule form), JSON

@@ -24,7 +24,7 @@ namespace Station0\Plugin\Redirects;
  */
 final class Compiler
 {
-    public const VERSION = 3;
+    public const VERSION = 4;   // 4: rule `count` is ?bool (null = countAll)
 
     /** @param list<array> $rules normalized, valid rules in file order */
     public static function compile(array $rules): array

@@ -10,7 +10,7 @@ namespace Station0\Plugin\Redirects;
  *
  * A normalized rule:
  *   id, type (exact|pattern|regex), from, to (?string), status (301|302|307|308|410),
- *   force, caseless, query (keep|drop), count, auto (?Y-m-d), note (?string),
+ *   force, caseless, query (keep|drop), count (?bool, null = option countAll), auto (?Y-m-d), note (?string),
  *   lang (?string)
  *
  * `lang: en` scopes a rule to one language of a multilingual site: it
@@ -79,7 +79,9 @@ final class Rules
             'force'    => filter_var($raw['force'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'caseless' => filter_var($raw['caseless'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'query'    => ($raw['query'] ?? 'keep') === 'drop' ? 'drop' : 'keep',
-            'count'    => filter_var($raw['count'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            // null = follow the plugin option `countAll`; true / false = this rule's own choice
+            'count'    => isset($raw['count']) && $raw['count'] !== ''
+                ? filter_var($raw['count'], FILTER_VALIDATE_BOOLEAN) : null,
             'auto'     => $auto !== null && $auto !== '' && $auto !== false ? (string) $auto : null,
             'note'     => isset($raw['note']) && trim((string) $raw['note']) !== '' ? trim((string) $raw['note']) : null,
             'lang'     => $lang,
@@ -99,10 +101,13 @@ final class Rules
         if ($rule['status'] !== 301) {
             $out['status'] = $rule['status'];
         }
-        foreach (['force', 'caseless', 'count'] as $flag) {
+        foreach (['force', 'caseless'] as $flag) {
             if ($rule[$flag]) {
                 $out[$flag] = true;
             }
+        }
+        if (($rule['count'] ?? null) !== null) {
+            $out['count'] = $rule['count'];
         }
         if ($rule['query'] === 'drop') {
             $out['query'] = 'drop';

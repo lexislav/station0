@@ -95,9 +95,7 @@
         {% endif %}
         <label><input type="checkbox" name="caseless" value="1" {% if form.caseless ?? false %}checked{% endif %}> {{ t.redirects_form_caseless }}</label>
         <label><input type="checkbox" name="query" value="drop" {% if (form.query ?? '') == 'drop' %}checked{% endif %}> {{ t.redirects_form_drop }}</label>
-        {% if not countAll %}
-        <label><input type="checkbox" name="count" value="1" {% if form.count ?? false %}checked{% endif %}> {{ t.redirects_form_count }}</label>
-        {% endif %}
+        <label><input type="hidden" name="count" value="0"><input type="checkbox" name="count" value="1" {% if form.count ?? countAll %}checked{% endif %}> {{ t.redirects_form_count }}</label>
     </div>
     {% if not isAdmin %}<p class="muted" style="font-size:.85rem">{{ t.redirects_editor_hint }}</p>{% endif %}
     <button type="submit" class="btn primary">{{ t.redirects_form_save }}</button>
