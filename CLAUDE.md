@@ -237,7 +237,8 @@ Route middleware:
 
 - `AccessMiddleware` — page routes and `/media` + `/thumb`: members-only access (`access` config)
 - `AuthMiddleware` — admin group: redirects to `/admin/setup` (no users) or `/admin/login` (not logged in); 403 for accounts without an `admin.roles` role (members)
-- `RoleMiddleware` — role check (`admin` / `editor`); `admin` always passes
+- `RoleMiddleware` — role check by name; passes for the role and every role
+  above it (`Support\Roles::grantingMasks()`: `admin` ⊃ `chief-editor` ⊃ `editor`)
 
 ## Key classes
 
@@ -306,6 +307,7 @@ Route middleware:
 | `PluginSettings` / `SettingsStore` | `src/Plugin/PluginSettings.php`, `SettingsStore.php` | Admin-editable plugin options (`Registrar::settings()`): form, save + validation, merge into options; `site/content/_plugins/{name}.yaml` |
 | `Redirects\Store` / `Matcher` / `Redirector` | `src/Plugin/Redirects/` | Redirect manager: rules file + compile, lookup, 404/410 + force responses |
 | `Analytics\Collector` / `Store` / `Report` | `src/Plugin/Analytics/` | Cookieless analytics: count page views after the response, `writable/analytics.sqlite`, rollups, Traffic report |
+| `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` (`INCLUDES`): `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |
 | `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins |
 | `PasteMarkdown` | `src/Support/PasteMarkdown.php` | Clipboard HTML (Word, Google Docs, web) → clean Markdown for the admin editors (`POST {adminPath}/paste`, `PasteController`) |
 

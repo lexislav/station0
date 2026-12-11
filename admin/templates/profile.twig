@@ -14,7 +14,7 @@
             <span class="avatar avatar-lg" aria-hidden="true">{{ (me.email ?? '?')|first|upper }}</span>
             <div>
                 <div class="profile-email">{{ me.email }}</div>
-                {% set _role = (me.roles ?? [])|filter(r => r in ['admin', 'editor'])|first %}
+                {% set _role = me.role ?? null %}
                 <div class="muted">{% if account and account.username %}{{ account.username }} · {% endif %}{{ _role ? attribute(t, 'role_' ~ _role) : (me.roles ?? [])|join(', ') }}</div>
             </div>
         </div>

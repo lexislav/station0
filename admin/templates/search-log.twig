@@ -2,7 +2,7 @@
 {% block title %}{{ t.search_log_title }} · {{ app.name }}{% endblock %}
 {% block body %}
 {% set base = app.adminPath ~ '/search-log' %}
-{% set isAdmin = (admin_user().isAdmin ?? false) %}
+{% set isAdmin = (admin_user().isChief ?? false) %}
 <div class="toolbar">
     <h1>{{ t.search_log_title }}</h1>
     {% if isAdmin and report.queries > 0 %}

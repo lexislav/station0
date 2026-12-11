@@ -351,7 +351,8 @@ $r->contentPanel('page', 'redirects', 'redirects_panel', '@redirects/panel.twig'
   everything. Returning `null` hides the panel. On a new, unsaved page or
   item, `entity` is `null`. Narrowed targets then never match, and plain
   ones can show "available after the first save". `$user` holds `id`,
-  `email`, `roles` (names) and `isAdmin`.
+  `email`, `roles` (names), `role` (the highest admin role), `isAdmin` and
+  `isChief` (admin or chief editor).
 - **The template** gets `entity`, `data`, `csrf`, `panel` (`plugin`, `id`,
   `label`) and `pluginUrl` (`{adminPath}/{name}`).
 - **Placement.** Panels render as collapsible sections below the edit form,

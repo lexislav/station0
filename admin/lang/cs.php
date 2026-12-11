@@ -78,6 +78,8 @@ return [
     'nav_menu'            => 'Menu',
     'role_admin'          => 'Administrátor',
     'role_editor'         => 'Editor',
+    'role_chief-editor'   => 'Šéfredaktor',
+    'role_member'         => 'Člen',
 
     // Přihlášení
     'login_title'            => 'Přihlášení',
@@ -305,6 +307,8 @@ return [
     'err_username_empty'        => 'Uživatelské jméno nesmí být prázdné.',
     'err_delete_self'           => 'Nemůžete smazat vlastní účet.',
     'err_delete_last_admin'     => 'Nelze smazat posledního administrátora.',
+    'err_role_not_allowed'      => 'Tuto roli nemůžete přidělit.',
+    'err_delete_not_allowed'    => 'Tento účet může smazat jen administrátor.',
 
     // E-mail pro reset hesla
     'email_reset_subject' => 'Reset hesla – Station0',

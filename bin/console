@@ -545,7 +545,7 @@ switch ($command) {
             exit(is_int($exit) ? max(0, min(255, $exit)) : 0);
         }
         echo "Station0 console\n";
-        echo "  user:create <username> <email> [role]    Vytvoří uživatele (role: admin|editor)\n";
+        echo "  user:create <username> <email> [role]    Vytvoří uživatele (role: admin|chief-editor|editor|member)\n";
         echo "  user:reset-password <email>   Resetuje heslo\n";
         echo "  cache:clear                   Vyčistí cache obsahu (index obsahu se při dalším požadavku zkontroluje)\n";
         echo "  index:rebuild                 Znovu sestaví index obsahu (writable/cache/content-index.php)\n";

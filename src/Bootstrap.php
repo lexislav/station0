@@ -719,10 +719,12 @@ final class Bootstrap
         $container->set(RateLimiter::class, fn ($c) => new RateLimiter($c->get(PDO::class)));
         $container->set(LoginLinks::class, fn ($c) => new LoginLinks($c->get(PDO::class)));
         $container->set(Members::class, fn ($c) => new Members($c->get(PDO::class), fn () => $c->get(Auth::class), $roles));
-        $adminRoles = array_values(array_filter(
-            (array) ($config['admin']['roles'] ?? ['admin', 'editor']),
-            fn ($r) => isset($roles[$r]),
-        ));
+        // Roles that enter the admin; a role that includes a listed one is in
+        // too (['admin', 'editor'] lets chief editors in) — Support\Roles.
+        $adminRoles = \Station0\Support\Roles::expand(
+            array_values(array_map('strval', (array) ($config['admin']['roles'] ?? ['admin', 'chief-editor', 'editor']))),
+            $roles,
+        );
         $container->set(Visitor::class, fn ($c) => new Visitor(
             $c->get(PassStore::class),
             $c->get(Members::class),
@@ -816,14 +818,13 @@ final class Bootstrap
             $c->get(Logger::class),
         ));
         $container->set('middleware.role', fn ($c) => fn (string $name) => new RoleMiddleware(fn () => $c->get(Auth::class), $roles, $name));
-        // The signed-in admin user has a role (admin always passes) — plugin
-        // nav, panels and badges.
+        // The signed-in admin user passes a role check (the role or one above
+        // it, Support\Roles; admin always) — plugin nav, panels, badges,
+        // menu groups, tasks.
         $container->set('admin.can', fn ($c) => function (string $role) use ($c, $roles): bool {
-            $auth = $c->get(Auth::class);
-            if (!$auth->isLoggedIn()) {
-                return false;
-            }
-            return $auth->hasRole($roles['admin']) || (isset($roles[$role]) && $auth->hasRole($roles[$role]));
+            $masks = \Station0\Support\Roles::grantingMasks($role, $roles);
+            $auth  = $c->get(Auth::class);
+            return $masks !== [] && $auth->isLoggedIn() && $auth->hasAnyRole(...$masks);
         });
         // The signed-in admin user, as plugin panel callbacks get it.
         $container->set('admin.user', fn ($c) => function () use ($c, $roles): array {
@@ -836,7 +837,10 @@ final class Bootstrap
                 'id'      => (int) $auth->getUserId(),
                 'email'   => (string) $auth->getEmail(),
                 'roles'   => $names,
+                'role'    => \Station0\Support\Roles::top($names),
                 'isAdmin' => in_array('admin', $names, true),
+                // Admin or chief editor: editorial accounts, search log, all redirect rules.
+                'isChief' => \Station0\Support\Roles::allows($names, \Station0\Support\Roles::CHIEF_EDITOR, $roles),
             ];
         });
 
@@ -970,10 +974,7 @@ final class Bootstrap
 
         $container->set(NavGroups::class, fn ($c) => new NavGroups(
             $c->get(CollectionRepository::class),
-            function (string $role) use ($c, $roles): bool {
-                $auth = $c->get(Auth::class);
-                return isset($roles[$role]) && $auth->isLoggedIn() && $auth->hasRole($roles[$role]);
-            },
+            fn (string $role): bool => ($c->get('admin.can'))($role),
             $c->get(ContentRepository::class),
             $config['paths']['content'] . '/' . NavGroups::FILE,
         ));
@@ -1032,10 +1033,7 @@ final class Bootstrap
             $c->get(CollectionRepository::class),
             $c->get(FileCache::class),
             $c->get(FieldOptions::class),
-            function (string $role) use ($c, $roles): bool {
-                $auth = $c->get(Auth::class);
-                return isset($roles[$role]) && $auth->isLoggedIn() && $auth->hasRole($roles[$role]);
-            },
+            fn (string $role): bool => ($c->get('admin.can'))($role),
         ));
 
         $container->set(TaskLauncher::class, fn ($c) => new TaskLauncher(
@@ -1199,7 +1197,7 @@ final class Bootstrap
                 if ($searchLog) {
                     $authed->get('/search-log', [\Station0\Controller\Admin\SearchLogController::class, 'index'])->setName('admin.search-log');
                     $authed->post('/search-log/clear', [\Station0\Controller\Admin\SearchLogController::class, 'clear'])
-                        ->setName('admin.search-log.clear')->add($roleMiddleware('admin'));
+                        ->setName('admin.search-log.clear')->add($roleMiddleware('chief-editor'));
                 }
 
                 // The signed-in user's own account (any admin role).
@@ -1212,7 +1210,7 @@ final class Bootstrap
                     $admin->get('/new', [UserController::class, 'createForm'])->setName('admin.users.new');
                     $admin->post('', [UserController::class, 'store'])->setName('admin.users.store');
                     $admin->post('/{id}/delete', [UserController::class, 'delete'])->setName('admin.users.delete');
-                })->add($roleMiddleware('admin'));
+                })->add($roleMiddleware('chief-editor'));
 
                 $authed->get('/settings', [SettingsController::class, 'index'])
                     ->setName('admin.settings')
