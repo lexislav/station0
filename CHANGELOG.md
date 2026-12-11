@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-11
+
+### Fixed
+- The search log can no longer slow down or break the site under a burst
+  of searches. It now has its own database, `writable/search-log.sqlite`
+  (WAL), instead of a table in the main database shared with sign-ins and
+  rate limits, which waited up to PDO's 60 s for its lock. A write that
+  cannot get the lock within 250 ms is skipped. Any error while counting is
+  logged once per request and never reaches the page. Rows already in the
+  main database move to the new file when it is created.
+
 ## [0.23.0] - 2026-12-11
 
 ### Added
@@ -1337,6 +1348,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.23.1]: https://github.com/lexislav/station0/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/lexislav/station0/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/lexislav/station0/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/lexislav/station0/compare/v0.20.0...v0.21.0
