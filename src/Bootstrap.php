@@ -419,7 +419,8 @@ final class Bootstrap
                     // Grouped streams live under their group's tab.
                     $groups = $c->get(NavGroups::class);
                     foreach ($c->get(ContentRepository::class)->all(false) as $page) {
-                        if (!empty($page->allowedChildTemplates) && $groups->groupOfPage($page->urlPath) === null) {
+                        if (!empty($page->allowedChildTemplates) && $groups->groupOfPage($page->urlPath) === null
+                            && $groups->canAccessPage($page->urlPath)) {
                             return true;
                         }
                     }
@@ -433,7 +434,7 @@ final class Bootstrap
                     // grouped collections live under their own group tabs.
                     $groups = $c->get(NavGroups::class);
                     foreach ($c->get(CollectionRepository::class)->names() as $name) {
-                        if ($groups->groupOfCollection($name) === null) {
+                        if ($groups->groupOfCollection($name) === null && $groups->canAccessCollection($name)) {
                             return true;
                         }
                     }
@@ -881,6 +882,7 @@ final class Bootstrap
         $container->set(\Station0\Controller\Admin\SearchController::class, fn ($c) => new \Station0\Controller\Admin\SearchController(
             $c->get(\Station0\Service\ContentSearch::class),
             fn (string $name): bool => $c->get(NavGroups::class)->canAccessCollection($name),
+            fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path),
         ));
 
         $container->set(\Station0\Controller\Admin\ProfileController::class, fn ($c) => new \Station0\Controller\Admin\ProfileController(
@@ -907,15 +909,17 @@ final class Bootstrap
             $c->get(PageRenderer::class),
             $c->get(Twig::class),
             $c->get(PageFields::class),
-            // Only admin roles — not `member` accounts.
-            function () use ($c, $roles, $adminRoles): bool {
+            // Only admin roles — not `member` accounts — and only for pages
+            // their group / own roles let them open (NavGroups::canAccessPage()).
+            function (?string $urlPath = null) use ($c, $roles, $adminRoles): bool {
                 // No session (cookie) ⇒ nobody signed into the admin; Auth would start one.
                 if ($adminRoles === [] || !$c->get(Session::class)->started()) {
                     return false;
                 }
                 $auth = $c->get(Auth::class);
                 return $auth->isLoggedIn()
-                    && $auth->hasAnyRole(...array_map(fn (string $r) => $roles[$r], $adminRoles));
+                    && $auth->hasAnyRole(...array_map(fn (string $r) => $roles[$r], $adminRoles))
+                    && ($urlPath === null || $c->get(NavGroups::class)->canAccessPage($urlPath));
             },
             $config['adminPath'],
             $c->get('lang'),
@@ -994,6 +998,7 @@ final class Bootstrap
         $container->set(UploadController::class, fn ($c) => new UploadController(
             $c->get(MediaService::class),
             $c->get(ThumbService::class),
+            fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path),
         ));
 
         $container->set(CollectionController::class, fn ($c) => new CollectionController(

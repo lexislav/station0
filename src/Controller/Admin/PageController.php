@@ -63,6 +63,49 @@ final class PageController
 
     private ?RequiredCheck $requiredCheck = null;
 
+    // ─── Access (group roles + own `Roles:`, NavGroups::canAccessPage()) ───
+
+    /** May the signed-in user open this page in the admin? */
+    private function mayOpen(string $urlPath): bool
+    {
+        return $this->groups === null || $this->groups->canAccessPage($urlPath);
+    }
+
+    /**
+     * The page and every page below it (delete, move and rename touch the
+     * whole subtree, and a sub-page may sit in another group).
+     */
+    private function mayOpenSubtree(string $urlPath): bool
+    {
+        if (!$this->mayOpen($urlPath)) {
+            return false;
+        }
+        if ($this->groups === null) {
+            return true;
+        }
+        $prefix = rtrim($urlPath, '/') . '/';
+        foreach ($this->content->all() as $page) {
+            if ($page->urlPath !== $urlPath && ($urlPath === '/' || str_starts_with($page->urlPath, $prefix))
+                && !$this->mayOpen($page->urlPath)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** May the user add a page (or move one) under $parentUrl? = may open a new child there. */
+    private function mayCreateUnder(string $parentUrl): bool
+    {
+        // '*' never is a page slug, so only the parent chain decides.
+        return $this->mayOpen(rtrim('/' . trim($parentUrl, '/'), '/') . '/*');
+    }
+
+    private function forbidden(Response $response): Response
+    {
+        $response->getBody()->write('Forbidden');
+        return $response->withStatus(403);
+    }
+
     // ─── Languages ───
 
     /**
@@ -96,7 +139,7 @@ final class PageController
 
     public function index(Request $request, Response $response): Response
     {
-        $tree = $this->buildTree();
+        $tree = $this->accessibleTree($this->buildTree());
 
         $params      = $request->getQueryParams();
         $view        = in_array($params['view'] ?? null, ['structure', 'streams'], true) ? $params['view'] : 'structure';
@@ -111,8 +154,9 @@ final class PageController
             $this->collectStreamNodes($tree, $streams);
             $streams = array_values(array_filter(
                 $streams,
-                fn (array $node) => $node['page']->urlPath === $streamParam
-                    || $this->groups?->groupOfPage($node['page']->urlPath) === null,
+                fn (array $node) => !($node['locked'] ?? false)
+                    && ($node['page']->urlPath === $streamParam
+                        || $this->groups?->groupOfPage($node['page']->urlPath) === null),
             ));
             // Only the selected stream (else the first) is rendered — one page of records.
             $activeStream = $streams === [] ? null : ($this->indexOfStream($streams, $streamParam) ?? 0);
@@ -170,9 +214,10 @@ final class PageController
         if ($group === null) {
             return $response->withStatus(404);
         }
-        if (!$this->groups->canAccess($group)) {
-            $response->getBody()->write('Forbidden');
-            return $response->withStatus(403);
+        // Only the members this user may open (group roles + own roles).
+        $group = $this->groups->accessibleMembers($group);
+        if ($group === null) {
+            return $this->forbidden($response);
         }
 
         $params = $request->getQueryParams();
@@ -181,11 +226,11 @@ final class PageController
         // Stream roots get the records panel, other roots their subtree.
         $roots   = [];
         $streams = [];
-        $tree    = $this->buildTree();
+        $tree    = $this->accessibleTree($this->buildTree());
         foreach ($group['pages'] as $member) {
             // A member inside a stream is not in the tree (streams are not expanded).
             $node = $this->findNode($tree, $member['path'])
-                ?? (($page = $this->content->find($member['path'])) !== null ? $this->treeNode($page) : null);
+                ?? (($page = $this->content->find($member['path'])) !== null ? $this->accessibleNode($this->treeNode($page)) : null);
             if ($node !== null && $node['isStream']) {
                 $path      = $node['page']->urlPath;
                 $streams[] = $this->withRecords(
@@ -223,7 +268,12 @@ final class PageController
      */
     private function withRecords(array $node, array $params, string $base, array $fixed): array
     {
-        $this->streamRecords ??= new StreamRecords($this->content, $this->templateBlocks, $this->fieldOptions);
+        $this->streamRecords ??= new StreamRecords(
+            $this->content,
+            $this->templateBlocks,
+            $this->fieldOptions,
+            $this->groups !== null ? $this->groups->canAccessPage(...) : null,
+        );
         $rec    = $this->streamRecords->query($node['page'], $params);
         $p      = $rec['params'];
         $anchor = '#records-' . (trim(preg_replace('/[^a-z0-9]+/i', '-', $node['page']->urlPath) ?? '', '-') ?: 'root');
@@ -303,7 +353,7 @@ final class PageController
             foreach ($group['pages'] as $member) {
                 $badges[$member['path']] = [
                     'label' => $group['label'],
-                    'url'   => $this->groups->canAccess($group) ? $this->adminPath . '/groups/' . $group['id'] : null,
+                    'url'   => $this->groups->accessibleMembers($group) !== null ? $this->adminPath . '/groups/' . $group['id'] : null,
                 ];
             }
         }
@@ -321,7 +371,7 @@ final class PageController
     {
         $pagePath ??= $parentPage?->urlPath;
         $group = $pagePath !== null ? $this->groups?->groupOfPage($pagePath) : null;
-        if ($group !== null && $this->groups->canAccess($group)) {
+        if ($group !== null && $this->groups->accessibleMembers($group) !== null) {
             return [
                 'activeNav' => 'group-' . $group['id'],
                 'cancelUrl' => $this->adminPath . '/groups/' . $group['id'],
@@ -348,11 +398,21 @@ final class PageController
         $order     = (array) ($data['order'] ?? []);
         $moved     = isset($data['moved']) && is_array($data['moved']) ? $data['moved'] : null;
 
+        // The target list (its order is written) and, for a move, the moved
+        // subtree must be the user's to change.
+        $denied = ['ok' => false, 'error' => 'You may not change these pages.', 'forbidden' => true];
+        if (!$this->mayCreateUnder($parentUrl)) {
+            return $this->jsonResponse($response, $denied, 403);
+        }
+
         try {
             if ($moved !== null && !empty($moved['from'])) {
                 $movedPage = $this->content->find((string) $moved['from']);
                 if ($movedPage === null) {
                     return $this->jsonResponse($response, ['ok' => false, 'error' => 'Source page not found.'], 404);
+                }
+                if (!$this->mayOpenSubtree($movedPage->urlPath)) {
+                    return $this->jsonResponse($response, $denied, 403);
                 }
                 $previousPath = $movedPage->urlPath;
                 $this->content->move($movedPage, $parentUrl);
@@ -400,7 +460,8 @@ final class PageController
                 }
                 $childUrl = ($parentUrl === '/' ? '' : rtrim($parentUrl, '/')) . '/' . $slug;
                 $page = $bySlug[$slug] ?? $this->content->find($childUrl);
-                if ($page === null || $page->sort === ($idx + 1) * $step) {
+                // A sibling the user may not open keeps its Sort: value.
+                if ($page === null || $page->sort === ($idx + 1) * $step || !$this->mayOpen($page->urlPath)) {
                     continue;
                 }
                 $page->sort = ($idx + 1) * $step;
@@ -523,11 +584,66 @@ final class PageController
         }
     }
 
+    /**
+     * The tree without the pages the user may not open: such a page is left
+     * out with its subtree, unless a page below it is open to them (its own
+     * group / roles) — then it stays as a `locked` row (title only, no
+     * links or actions) to keep the path. Stream previews drop such records.
+     *
+     * @param list<array<string, mixed>> $nodes
+     * @return list<array<string, mixed>>
+     */
+    private function accessibleTree(array $nodes): array
+    {
+        if ($this->groups === null) {
+            return $nodes;
+        }
+        $out = [];
+        foreach ($nodes as $node) {
+            $node = $this->accessibleNode($node);
+            if ($node !== null) {
+                $out[] = $node;
+            }
+        }
+        return $out;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function accessibleNode(array $node): ?array
+    {
+        if ($this->groups === null) {
+            return $node;
+        }
+        $open = $this->mayOpen($node['page']->urlPath);
+        $node['children'] = $this->accessibleTree($node['children']);
+        if ($node['isStream']) {
+            if (!$open) {
+                return null;
+            }
+            $node['preview'] = array_values(array_filter(
+                $node['preview'],
+                fn (array $row): bool => $this->mayOpen($row['page']->urlPath),
+            ));
+            return $node;
+        }
+        if (!$open) {
+            if ($node['children'] === []) {
+                return null;
+            }
+            $node['locked'] = true;
+        }
+        $node['childCount'] = count($node['children']);
+        return $node;
+    }
+
     // ─── Templates API (used by the parent-change JS) ───
 
     public function templatesForParent(Request $request, Response $response): Response
     {
         $parentUrl  = (string) ($request->getQueryParams()['parent'] ?? '/');
+        if (!$this->mayCreateUnder($parentUrl)) {
+            return $this->jsonResponse($response, ['error' => 'forbidden', 'templates' => []], 403);
+        }
         $parentPage = $this->content->find($parentUrl);
         return $this->jsonResponse($response, ['templates' => $this->availablePageTemplates($parentPage)]);
     }
@@ -540,6 +656,9 @@ final class PageController
         $parentPage        = $this->content->find($preselectedParent);
         if ($preselectedParent !== '/' && $parentPage === null) {
             $preselectedParent = '/';
+        }
+        if (!$this->mayCreateUnder($preselectedParent)) {
+            return $this->forbidden($response);
         }
 
         // The palette and pre-seeded blocks follow the template the form will
@@ -601,6 +720,9 @@ final class PageController
         $rawSlug   = trim((string) ($data['slug'] ?? ''));
         $parentUrl = trim((string) ($data['parent'] ?? '/'));
 
+        if (!$this->mayCreateUnder($parentUrl)) {
+            return $this->forbidden($response);
+        }
         $parentPage = $this->content->find($parentUrl);
 
         $template = $this->safeTemplate((string) ($data['template'] ?? 'page'), $parentPage);
@@ -702,6 +824,9 @@ final class PageController
         if ($page === null) {
             return $response->withStatus(404);
         }
+        if (!$this->mayOpen($page->urlPath)) {
+            return $this->forbidden($response);
+        }
 
         // `?from=default` on a translation: the form starts from the default
         // text (nothing is stored until it is saved).
@@ -787,17 +912,32 @@ final class PageController
         } catch (\Throwable) {
             return [];
         }
-        return self::withEditUrls($rows, $this->adminPath, $lang);
+        return self::withEditUrls($rows, $this->adminPath, $lang, $this->groups);
     }
 
     /**
+     * Rows of the "Used by" card. A referrer the user may not open (group /
+     * own roles) is counted but shown without title, path or link
+     * (`hidden`), so the delete warning still tells them the item is used.
+     *
      * @param list<array<string, mixed>> $rows ContentQuery::usedBy()
      * @return list<array<string, mixed>>
      */
-    public static function withEditUrls(array $rows, string $adminPath, ?string $lang): array
+    public static function withEditUrls(array $rows, string $adminPath, ?string $lang, ?NavGroups $groups = null): array
     {
         $q = $lang !== null && $lang !== '' ? '?lang=' . rawurlencode($lang) : '';
         foreach ($rows as &$row) {
+            $row['hidden'] = $groups !== null && !($row['kind'] === 'page'
+                ? $groups->canAccessPage($row['path'])
+                : $groups->canAccessCollection($row['collection']));
+            if ($row['hidden']) {
+                $row['title'] = '';
+                $row['url']   = null;
+                $row['state'] = '';
+                $row['page']  = null;
+                $row['item']  = null;
+                continue;
+            }
             if ($row['kind'] === 'page') {
                 $key          = $row['path'] === '/' ? '~' : ltrim($row['path'], '/');
                 $row['title'] = $row['page']?->title ?? $row['path'];
@@ -863,6 +1003,9 @@ final class PageController
     public function update(Request $request, Response $response, array $args): Response
     {
         $urlPath = $this->argsToUrlPath($args);
+        if ($this->content->find($urlPath) !== null && !$this->mayOpen($urlPath)) {
+            return $this->forbidden($response);
+        }
         $lang    = $this->editLang($request);
         if ($lang !== null) {
             return $this->updateTranslation($request, $response, $urlPath, $lang);
@@ -920,6 +1063,10 @@ final class PageController
         }
         $previousPath = $page->urlPath;
         if ($newSlug !== '' && $page->slug !== '' && $newSlug !== $page->slug) {
+            // A rename moves every sub-page's URL too.
+            if (!$this->mayOpenSubtree($page->urlPath)) {
+                return $this->forbidden($response);
+            }
             $this->content->rename($page, $newSlug);
         }
 
@@ -1031,8 +1178,14 @@ final class PageController
     public function delete(Request $request, Response $response, array $args): Response
     {
         $urlPath = $this->argsToUrlPath($args);
+        // The page and its whole subtree go (a translation: the page only).
+        $lang = $this->editLang($request);
+        if ($this->content->find($urlPath) !== null
+            && !($lang !== null ? $this->mayOpen($urlPath) : $this->mayOpenSubtree($urlPath))) {
+            return $this->forbidden($response);
+        }
         // `?lang=en` deletes that translation only; the page stays.
-        if (($lang = $this->editLang($request)) !== null) {
+        if ($lang !== null) {
             $page = $this->content->find($urlPath);
             if ($page === null) {
                 return $response->withStatus(404);
@@ -1105,9 +1258,9 @@ final class PageController
     /** All page URLs for the "Parent" dropdown, including root "/" */
     private function parentOptions(): array
     {
-        $opts = [['url' => '/', 'label' => '/ (root)']];
+        $opts = $this->mayCreateUnder('/') ? [['url' => '/', 'label' => '/ (root)']] : [];
         foreach ($this->content->all() as $p) {
-            if ($p->urlPath !== '/') {
+            if ($p->urlPath !== '/' && $this->mayCreateUnder($p->urlPath)) {
                 $depth  = $p->depth();
                 $indent = str_repeat('— ', $depth - 1);
                 $opts[] = ['url' => $p->urlPath, 'label' => $indent . $p->urlPath . ' (' . $p->title . ')'];

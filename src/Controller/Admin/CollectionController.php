@@ -79,12 +79,13 @@ final class CollectionController
 
     // ─── Collection list ───
 
-    /** Generic "Collections" tab — only collections not assigned to a group. */
+    /** Generic "Collections" tab — only collections not assigned to a group (and open to the user). */
     public function index(Request $request, Response $response): Response
     {
         $collections = array_values(array_filter(
             $this->collections->collections(),
-            fn (array $col) => $this->groups?->groupOfCollection($col['name']) === null,
+            fn (array $col) => $this->groups?->groupOfCollection($col['name']) === null
+                && $this->canAccess($col['name']),
         ));
 
         return $this->twig->render($response, '@admin/collections/list.twig', [
@@ -256,7 +257,7 @@ final class CollectionController
         } catch (\Throwable) {
             return [];
         }
-        return PageController::withEditUrls($rows, $this->adminPath, $lang);
+        return PageController::withEditUrls($rows, $this->adminPath, $lang, $this->groups);
     }
 
         /** Optimistic locking (ContentVersion): the file a save of $item writes in $lang. */

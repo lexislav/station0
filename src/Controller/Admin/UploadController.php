@@ -15,6 +15,8 @@ final class UploadController
     public function __construct(
         private readonly MediaService $media,
         private readonly ?ThumbService $thumbs = null,
+        /** @var (\Closure(string): bool)|null NavGroups::canAccessPage() */
+        private readonly ?\Closure $canPage = null,
     ) {}
 
     public function store(Request $request, Response $response): Response
@@ -33,6 +35,11 @@ final class UploadController
             return $this->json($response->withStatus(422), [
                 'error' => 'Save the page first — assets are stored alongside the page.',
             ]);
+        }
+
+        // Files belong to the page: the same group / own roles apply.
+        if ($this->canPage !== null && !($this->canPage)('/' . trim($pagePath, '/'))) {
+            return $this->json($response->withStatus(403), ['error' => 'You may not change this page.']);
         }
 
         try {

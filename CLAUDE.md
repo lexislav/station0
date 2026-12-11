@@ -1009,10 +1009,26 @@ label). Empty groups get no tab.
   in `group` mode: subtrees of non-stream roots (drag & drop as in Structure,
   roots fixed), a records panel (one page) for stream roots, then the collections
   table (`collections/_table.twig`).
-- **Roles:** enforced for collections — `CollectionController` returns 403 on
-  every `{name}` action (incl. upload) when the collection's group denies the
-  user. For pages `roles` only hides the tab / group view (nav only; the pages
-  stay editable through Structure).
+- **Roles (0.26, reference `docs/admin-access.md`):** group `roles` + own
+  roles (`roles:` in `_collection.yaml`, `Roles:` page front matter in
+  `Page::$extra['roles']`, comma list, nearest ancestor-or-self, homepage's
+  own value not inherited; `SHARED_KEYS` + `RESERVED_FIELD_NAMES`) — both
+  must pass. One check per kind: `NavGroups::canAccessCollection()` /
+  `canAccessPage()` (memoized; `hasRole` null = unrestricted).
+  `CollectionController::canAccess()` on every `{name}` action; admin
+  `PageController` `mayOpen()` (edit / update / translation / delete
+  translation), `mayOpenSubtree()` (rename, delete, moved page),
+  `mayCreateUnder()` (= `canAccessPage(parent/*)`: new form, store,
+  templates, reorder target) → 403 (reorder JSON); reorder skips
+  inaccessible siblings. `accessibleTree()` prunes the Structure tree
+  (`locked` row = hidden page above an open one, `data-locked`), streams,
+  stream previews, `StreamRecords` `canOpen`; `accessibleMembers()` filters
+  group members (`visible()`, group view, badges, `navContext()`).
+  Also: `UploadController` `canPage`, public preview (`canPreview($path)`),
+  `ContentSearch::admin($q, $canCollection, $limit, $canPage)`, SEO
+  `/seo/resolve`, `has_streams` / `has_collections`. Used by:
+  `withEditUrls(…, $groups)` ⇒ `hidden` rows (`used_by_hidden`). Selects
+  (`FieldOptions`) don't check. Tests: `tests/Admin/GroupRolesAppTest.php`.
 - Page forms get `activeNav` = `group-{id}` and `cancelUrl` = the group view
   (`PageController::navContext()`); deleting a page inside a group returns
   there. `CollectionController` passes `activeNav` + `backUrl`/`backLabel`.

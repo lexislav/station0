@@ -143,6 +143,7 @@ return [
     'pages_tab_streams'      => '≡ Streamy',
     'pages_all_records'      => 'Všech %count% záznamů…',
     'pages_drag' => 'Přetažením změníte pořadí nebo nadřazenou stránku',
+    'pages_locked' => 'Tuto stránku otevřít nemůžete; je vidět kvůli stránkám pod ní.',
     'pages_drag_move' => 'Přetažením přesunete pod jinou stránku (pořadí tohoto seznamu je automatické)',
     'order_label'            => 'Řazení',
     'order_date_desc_title'  => 'Nejnovější první',
@@ -444,5 +445,6 @@ return [
     'search_log_clear_confirm' => 'Smazat celý log hledání?',
     'search_log_cleared' => 'Log hledání byl vymazán.',
     'used_by' => 'Používá se v',
+    'used_by_hidden' => 'Obsah, ke kterému nemáte přístup',
     'used_by_delete_warning' => 'Odkazuje sem %d stránek nebo položek — jejich odkazy přestanou fungovat.',
 ];

@@ -68,7 +68,7 @@ final class ContentRepository
      */
     public const SHARED_KEYS = [
         'template', 'sort', 'allowedchildtemplates', 'group', 'listing', 'cascade', 'access',
-        'childorder',
+        'childorder', 'roles',
     ];
 
     /**

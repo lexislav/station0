@@ -67,7 +67,7 @@ final class PageController
         // A non-live page: signed-in editors get a preview, everyone else
         // 404 — or 410 when it (or the hiding ancestor) is archived / expired.
         $preview = !$page->isLive();
-        if ($preview && !($this->canPreview)()) {
+        if ($preview && !($this->canPreview)($page->urlPath)) {
             return $this->notFound($request, $response, $urlPath, $page->httpStatus());
         }
 

@@ -1,16 +1,21 @@
 {# "Used by": pages and collection items pointing at this page / item through
    a select field (RelationIndex via ContentQuery::usedBy()), in the edited
-   language and any state. Usage: {% include '@admin/_used_by.twig' with {rows: usedBy} %} #}
+   language and any state. Rows the user may not open (`hidden`) show no title or link. Usage: {% include '@admin/_used_by.twig' with {rows: usedBy} %} #}
 {% if rows is not empty %}
 <fieldset class="edit-card used-by" id="used-by">
     <legend>{{ t.used_by }} <span class="used-by-count">{{ rows|length }}</span></legend>
     <ul class="used-by-list">
         {% for r in rows %}
+        {% if r.hidden ?? false %}
+        {# A referrer the user may not open (group / own roles): counted, nothing told. #}
+        <li class="used-by-row used-by-hidden"><span class="used-by-title">{{ t.used_by_hidden }}</span></li>
+        {% else %}
         <li class="used-by-row">
             <a href="{{ r.url }}" class="used-by-title">{{ r.title }}</a>
             {% if r.state and r.state != 'live' %}<span class="tag subtle">{{ attribute(t, 'pages_status_' ~ r.state) ?? r.state }}</span>{% endif %}
             <span class="used-by-where">{{ r.kind == 'page' ? r.path : r.collection }} · {{ r.fields|join(', ') }}</span>
         </li>
+        {% endif %}
         {% endfor %}
     </ul>
 </fieldset>

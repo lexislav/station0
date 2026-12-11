@@ -11,16 +11,20 @@ use Station0\Service\ContentSearch;
 /**
  * `GET {adminPath}/search?q=` — JSON for the ⌘K / Ctrl+K quick search in the
  * admin layout: pages and collection items in every language and state,
- * collections the user's group roles deny left out.
+ * pages and collections the user's group / own roles deny left out.
  */
 final class SearchController
 {
     public const LIMIT = 20;
 
-    /** @param \Closure(string): bool $canCollection NavGroups::canAccessCollection() */
+    /**
+     * @param \Closure(string): bool      $canCollection NavGroups::canAccessCollection()
+     * @param (\Closure(string): bool)|null $canPage     NavGroups::canAccessPage()
+     */
     public function __construct(
         private readonly ContentSearch $search,
         private readonly \Closure $canCollection,
+        private readonly ?\Closure $canPage = null,
     ) {}
 
     public function search(Request $request, Response $response): Response
@@ -30,7 +34,7 @@ final class SearchController
         $body  = [
             'query'     => $query,
             'available' => $index->available(),
-            'results'   => $query === '' ? [] : $this->search->admin($query, $this->canCollection, self::LIMIT),
+            'results'   => $query === '' ? [] : $this->search->admin($query, $this->canCollection, self::LIMIT, $this->canPage),
         ];
         $response->getBody()->write((string) json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG));
         return $response

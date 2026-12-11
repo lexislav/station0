@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-11
+
+### Changed
+- **Menu group `roles` are enforced for pages** (security): before, they only
+  hid the group's tab, and an editor could still open, save, delete or move
+  the group's pages through the Structure tree. Now every admin action on a
+  page checks `NavGroups::canAccessPage()` — edit form, save (and
+  translations), rename and delete (the whole subtree), new sub-page and its
+  template list, drag & drop moves (source subtree and target), reordering
+  and *Move to position…*, uploads, the public preview of non-live pages and
+  the SEO plugin's preview endpoint — and answers 403 (JSON for the JSON
+  endpoints). Admins always pass; the role ladder applies (`roles: [editor]`
+  admits chief editors).
+- The Structure tree leaves out pages the user may not open (a page above
+  an open one stays as a locked row, title only); the Streams tab, stream
+  records and previews, the quick search, the *Parent* choice and the
+  generic *Collections* tab leave them out too. A group tab lists only the
+  members the user may open and disappears when none is left.
+- *Used by* card: a referrer the user may not open is counted but shown as
+  "Content you cannot open", without title, path or link (the delete
+  warning keeps the full count).
+- `roles` in `_groups.yaml` also takes a comma list.
+
+### Added
+- Own roles of a collection and a page subtree, checked on top of the
+  group's (both must pass): `roles: [chief-editor]` in `_collection.yaml`,
+  `Roles: chief-editor` in page front matter (comma list; inherited by
+  sub-pages, nearest wins; the homepage's own value is not inherited). A
+  structure key like `Group:` — default-language file only, reserved as a
+  page-field name. Lets one editors' tab hold a collection only chief
+  editors may open. Selects with `options_from` keep offering its items.
+- `NavGroups::canAccessPage()`, `rolesOfPage()`, `collectionRoles()`,
+  `accessibleMembers()`; `docs/admin-access.md`.
+
 ## [0.25.3] - 2026-12-11
 
 ### Fixed
@@ -1415,6 +1449,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.26.0]: https://github.com/lexislav/station0/compare/v0.25.3...v0.26.0
 [0.25.3]: https://github.com/lexislav/station0/compare/v0.25.2...v0.25.3
 [0.25.2]: https://github.com/lexislav/station0/compare/v0.25.1...v0.25.2
 [0.25.1]: https://github.com/lexislav/station0/compare/v0.25.0...v0.25.1

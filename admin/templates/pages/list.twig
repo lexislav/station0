@@ -61,6 +61,8 @@
 .page-row .tpl, .stream-record-row .tpl { font-size: .8rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drag-handle:active { cursor: grabbing; }
 .page-tree .page-row.root .drag-handle { visibility: hidden; }
+.page-tree .page-row.locked .drag-handle { visibility: hidden; cursor: default; }
+.page-tree .page-row.locked .locked-title { color: var(--text-muted); }
 .page-tree .page-row.root .drag-handle.home-icon { visibility: visible; cursor: default; color: var(--text-muted); background: none; }
 .page-row .title a { text-decoration: none; color: var(--text); font-weight: 500; }
 .page-row .title a:hover { text-decoration: underline; }
@@ -374,21 +376,26 @@ a.badge-group:hover { background: var(--surface-hover); }
     {% set p        = item.page %}
     {% set isRoot   = p.urlPath == '/' %}
     {% set isStream = item.isStream ?? false %}
+    {% set locked   = item.locked ?? false %}{# a page the user may not open, kept for a sub-page they may (NavGroups) #}
     {% set editPath = isRoot ? '~' : p.urlPath|trim('/') %}
     <li data-slug="{{ isRoot ? '' : p.slug }}"
         data-url="{{ p.urlPath }}"
         {% if isRoot %}data-root="1"{% endif %}
+        {% if locked %}data-locked="1"{% endif %}
         {% if isStream %}data-is-stream="1"{% endif %}>
 
-        <div class="page-row {% if isRoot %}root{% endif %}">
-            {% if isRoot %}
+        <div class="page-row {% if isRoot %}root{% endif %}{% if locked %} locked{% endif %}">
+            {% if locked %}
+                <span class="drag-handle locked-icon" aria-hidden="true"></span>
+            {% elseif isRoot %}
                 <span class="drag-handle home-icon" aria-hidden="true">{{ icons.icon('home', 16) }}</span>
             {% else %}
                 <span class="drag-handle" aria-hidden="true" title="{{ (parentOrder ?? 'custom') == 'custom' ? t.pages_drag : t.pages_drag_move }}">{{ icons.icon('grip', 16) }}</span>
             {% endif %}
 
             <span class="title">
-                <a href="{{ adminPath }}/pages/{{ editPath }}/edit">{{ p.title }}</a>
+                {% if locked %}<span class="locked-title" title="{{ t.pages_locked }}">{{ p.title }}</span>
+                {% else %}<a href="{{ adminPath }}/pages/{{ editPath }}/edit">{{ p.title }}</a>{% endif %}
                 {% set badge = badges[p.urlPath] ?? null %}
                 {% if badge %}
                     {% if badge.url %}<a class="badge-group" href="{{ badge.url }}">{{ badge.label }}</a>
@@ -411,6 +418,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                 <span class="tpl">{{ p.template }}</span>
                 <span class="updated">{{ _self.updated(item) }}</span>
                 <span class="actions">
+                    {% if not locked %}
                     <details class="row-actions">
                         <summary aria-label="{{ t.pages_actions }}" title="{{ t.pages_actions }}">{{ icons.icon('more', 18) }}</summary>
                         <div class="menu">
@@ -427,6 +435,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                             {% endif %}
                         </div>
                     </details>
+                    {% endif %}
                 </span>
             </span>
         </div>
@@ -802,8 +811,10 @@ a.badge-group:hover { background: var(--surface-hover); }
             animation: 150,
             fallbackOnBody: true,
             swapThreshold: 0.65,
-            filter: '[data-root]',
-            onMove: evt => !evt.dragged.hasAttribute('data-root'),
+            filter: '[data-root], [data-locked]',
+            // Locked rows (pages the user may not open) neither move nor take children.
+            onMove: evt => !evt.dragged.hasAttribute('data-root') && !evt.dragged.hasAttribute('data-locked')
+                && !evt.to.parentElement?.hasAttribute('data-locked'),
             onEnd: onTreeEnd,
         });
     });
