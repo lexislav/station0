@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-11
+
+### Added
+- Redirects plugin, rule list: **+ Add a rule** button above the list (the
+  form opens at the top, no more scrolling past every rule), search over
+  source / target / note / language / status, a kind filter (by hand,
+  automatic, patterns, force, 410), sorting by source, hits or last hit,
+  and paging (50 rules per page). After a save the list returns to the
+  page that shows the rule, highlighted; edit / delete keep the filter and
+  page. "Test a URL" is a collapsible box under the toolbar.
+- Redirects plugin: hits and the last hit date of every rule. New option
+  `countAll` (default `true`, also an admin setting at
+  `/admin/redirects/settings`); `false` = only rules with `count: true`
+  as before.
+
+### Changed
+- Redirects plugin: hits are counted for every rule by default (one SQLite
+  write per redirect). Set `'countAll' => false` for the previous opt-in.
+
 ## [0.23.1] - 2026-12-11
 
 ### Fixed
@@ -1348,6 +1367,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.24.0]: https://github.com/lexislav/station0/compare/v0.23.1...v0.24.0
 [0.23.1]: https://github.com/lexislav/station0/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/lexislav/station0/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/lexislav/station0/compare/v0.21.0...v0.22.0
