@@ -940,6 +940,11 @@ td.row-links > * + * { margin-left: var(--s-3); }
 /* The button row may shrink to the block width, so ToastUI moves what does
    not fit into its "more" (⋯) menu instead of overflowing the block. */
 .block-editor .toastui-editor-defaultUI-toolbar { flex: 1 1 auto; min-width: 0; }
+/* Markdown mode: no Write / Preview tabs. ToastUI's preview is its own
+   renderer (not the site's), the same as the WYSIWYG mode — the mode switch
+   is the only choice. The editor stays on the Write tab. ToastUI sets an
+   inline `display: block` on the tab bar when the mode switches. */
+.block-editor .toastui-editor-md-tab-container { display: none !important; }
 /* ToastUI dark theme (class toastui-editor-dark, set from the admin scheme in
    pages/edit.twig): its own near-black panels → the admin surface. */
 .block-editor .toastui-editor-dark .toastui-editor-defaultUI-toolbar { background: transparent; border-bottom-color: var(--border-subtle); }

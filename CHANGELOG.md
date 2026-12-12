@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Text blocks: no Write / Preview tabs in Markdown mode.** The preview was
+  ToastUI's own rendering — the same as the WYSIWYG mode, not the site's
+  output — so the editor now offers only the Markdown / WYSIWYG switch.
+
 ## [0.26.2] - 2026-12-12
 
 ### Security
