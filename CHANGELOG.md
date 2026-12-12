@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.2] - 2026-12-12
+
 ### Security
 - **Forgot password no longer reveals which e-mails have accounts.** The
   admin form answered an unknown address with "E-mail address not found"
@@ -1506,6 +1508,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.26.2]: https://github.com/lexislav/station0/compare/v0.26.1...v0.26.2
 [0.26.1]: https://github.com/lexislav/station0/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/lexislav/station0/compare/v0.25.3...v0.26.0
 [0.25.3]: https://github.com/lexislav/station0/compare/v0.25.2...v0.25.3
