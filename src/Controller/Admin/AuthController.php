@@ -178,7 +178,8 @@ final class AuthController
 
         return $response->withStatus(303)
             ->withHeader('Location', $this->adminPath . '/forgot-password?sent=1')
-            ->withHeader('Cache-Control', 'no-store');
+            ->withHeader('Cache-Control', 'no-store')
+            ->withHeader('Content-Length', '0');   // complete before the deferred work runs
     }
 
     private function forgotError(Request $request, Response $response, int $status, string $key): Response

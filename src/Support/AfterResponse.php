@@ -16,8 +16,9 @@ use Psr\Log\LoggerInterface;
  * password-reset and member sign-in link e-mails, so a known address answers
  * as fast as an unknown one.
  *
- * Without PHP-FPM (`php -S`, mod_php) the jobs still run after the response
- * body was written, but the connection may stay open until they finish.
+ * Without PHP-FPM (`php -S`, mod_php) output is flushed first; a response
+ * that sets `Content-Length` (the 303s that defer work do) is then complete
+ * for the client, though the connection stays open until the jobs finish.
  *
  * Tests: `new AfterResponse($logger, manual: true)`, then pending() / run().
  */
@@ -47,6 +48,13 @@ final class AfterResponse
             }
             if (function_exists('fastcgi_finish_request')) {
                 fastcgi_finish_request();
+            } else {
+                // php -S, mod_php: push out what was written; a response with
+                // Content-Length is complete for the client from here on.
+                while (ob_get_level() > 0) {
+                    @ob_end_flush();
+                }
+                flush();
             }
             $this->run();
         });

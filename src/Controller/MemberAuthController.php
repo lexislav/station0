@@ -245,7 +245,8 @@ final class MemberAuthController
     {
         return (new \Slim\Psr7\Factory\ResponseFactory())->createResponse(303)
             ->withHeader('Location', $path)
-            ->withHeader('Cache-Control', 'no-store');
+            ->withHeader('Cache-Control', 'no-store')
+            ->withHeader('Content-Length', '0');
     }
 
     private function ip(Request $request): string
