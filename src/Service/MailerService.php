@@ -8,7 +8,14 @@ use PHPMailer\PHPMailer\PHPMailer;
 
 final class MailerService
 {
-    public function __construct(private readonly array $config) {}
+    /**
+     * @param ?\Closure(string, string, string): void $transport  replaces PHPMailer
+     *        (to, subject, HTML body) — tests capture mail with it
+     */
+    public function __construct(
+        private readonly array $config,
+        private readonly ?\Closure $transport = null,
+    ) {}
 
     private function isSmtpConfigured(): bool
     {
@@ -17,6 +24,10 @@ final class MailerService
 
     public function send(string $to, string $subject, string $body): void
     {
+        if ($this->transport !== null) {
+            ($this->transport)($to, $subject, $body);
+            return;
+        }
         $mail = new PHPMailer(true);
 
         if ($this->isSmtpConfigured()) {

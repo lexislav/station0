@@ -781,6 +781,7 @@ final class Bootstrap
             $config['name'],
             $config['paths']['templates'],
             $_SESSION,
+            $c->get(\Station0\Support\AfterResponse::class),
         ));
         $container->set(ActionRegistry::class, fn ($c) => new ActionRegistry(
             $config['paths']['actions'] ?? dirname($config['paths']['templates']) . '/actions',
@@ -789,12 +790,22 @@ final class Bootstrap
             ])),
         ));
 
+        $container->set(\Station0\Support\AfterResponse::class, fn ($c) => new \Station0\Support\AfterResponse($c->get(Logger::class)));
+        $container->set(\Station0\Service\PasswordReset::class, fn ($c) => new \Station0\Service\PasswordReset(
+            fn (string $email, callable $callback) => $c->get(Auth::class)->forgotPassword($email, $callback),
+            $c->get(MailerService::class),
+            $c->get(Logger::class),
+            $config['baseUrl'],
+            $config['adminPath'],
+            $c->get('lang'),
+        ));
         $container->set(AuthController::class, fn ($c) => new AuthController(
             $c->get(Auth::class),
             $c->get(Twig::class),
             $c->get(Guard::class),
-            $c->get(MailerService::class),
-            $config['baseUrl'],
+            $c->get(\Station0\Service\PasswordReset::class),
+            $c->get(RateLimiter::class),
+            $c->get(\Station0\Support\AfterResponse::class),
             $config['adminPath'],
             $c->get('lang'),
             array_map(fn (string $r) => $roles[$r], $adminRoles),

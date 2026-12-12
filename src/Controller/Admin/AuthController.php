@@ -7,7 +7,6 @@ namespace Station0\Controller\Admin;
 use Delight\Auth\AmbiguousUsernameException;
 use Delight\Auth\AttemptCancelledException;
 use Delight\Auth\Auth;
-use Delight\Auth\EmailNotVerifiedException;
 use Delight\Auth\InvalidEmailException;
 use Delight\Auth\InvalidPasswordException;
 use Delight\Auth\InvalidSelectorTokenPairException;
@@ -19,7 +18,9 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Csrf\Guard;
 use Slim\Views\Twig;
-use Station0\Service\MailerService;
+use Station0\Service\PasswordReset;
+use Station0\Service\RateLimiter;
+use Station0\Support\AfterResponse;
 
 final class AuthController
 {
@@ -27,13 +28,20 @@ final class AuthController
         private readonly Auth $auth,
         private readonly Twig $twig,
         private readonly Guard $csrf,
-        private readonly MailerService $mailer,
-        private readonly string $baseUrl,
+        private readonly PasswordReset $passwordReset,
+        private readonly RateLimiter $limiter,
+        private readonly AfterResponse $afterResponse,
         private readonly string $adminPath,
         private readonly array $lang = [],
         /** Role bitmasks allowed into the admin (config `admin.roles`); [] = any account. */
         private readonly array $adminRoles = [],
     ) {}
+
+    /** Forgot-password limits: per client IP, and per address (any address, known or not). */
+    public const FORGOT_IP_MAX     = 5;
+    public const FORGOT_IP_WINDOW  = 900;
+    public const FORGOT_MAIL_MAX   = 3;
+    public const FORGOT_MAIL_WINDOW = 3600;
 
     private function userMayEnterAdmin(int $userId): bool
     {
@@ -135,44 +143,50 @@ final class AuthController
     {
         return $this->twig->render($response, '@admin/forgot-password.twig', [
             'csrf' => $this->csrfFields($request),
-            'sent' => false,
+            'sent' => ($request->getQueryParams()['sent'] ?? '') === '1',
             'error' => null,
         ]);
     }
 
+    /**
+     * Never reveals whether an address has an account: every well-formed,
+     * not throttled request gets the same 303 to `?sent=1`, and the work
+     * (Delight's token, the e-mail) runs after the response
+     * (`PasswordReset::send()` via `AfterResponse`), so the answer takes the
+     * same time too. Only malformed input (422) and the rate limit (429)
+     * answer differently — for every address alike.
+     */
     public function forgotPassword(Request $request, Response $response): Response
     {
-        $data = (array) $request->getParsedBody();
+        $data  = (array) $request->getParsedBody();
         $email = trim((string) ($data['email'] ?? ''));
-        $error = null;
 
-        try {
-            $this->auth->forgotPassword($email, function (string $selector, string $token) use ($email) {
-                $link = $this->baseUrl . $this->adminPath . '/reset-password?selector=' . rawurlencode($selector) . '&token=' . rawurlencode($token);
-                $body = '<p>' . htmlspecialchars($this->t('email_reset_intro')) . '</p>'
-                    . '<p><a href="' . htmlspecialchars($link) . '">' . htmlspecialchars($link) . '</a></p>'
-                    . '<p>' . htmlspecialchars($this->t('email_reset_ignore')) . '</p>';
-                $this->mailer->send($email, $this->t('email_reset_subject'), $body);
-            });
-            return $this->twig->render($response, '@admin/forgot-password.twig', [
-                'csrf' => $this->csrfFields($request),
-                'sent' => true,
-                'error' => null,
-            ]);
-        } catch (InvalidEmailException | EmailNotVerifiedException) {
-            $error = $this->t('err_email_not_found');
-        } catch (ResetDisabledException) {
-            $error = $this->t('err_reset_disabled');
-        } catch (TooManyRequestsException) {
-            $error = $this->t('err_too_many_attempts');
-        } catch (\Throwable) {
-            $error = $this->t('err_email_send_failed');
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return $this->forgotError($request, $response, 422, 'err_invalid_email');
         }
 
-        return $this->twig->render($response->withStatus(422), '@admin/forgot-password.twig', [
+        $ip   = (string) ($request->getServerParams()['REMOTE_ADDR'] ?? '');
+        $byIp = $this->limiter->hit('admin-forgot:ip:' . $ip, self::FORGOT_IP_MAX, self::FORGOT_IP_WINDOW);
+        $byMail = $this->limiter->hit('admin-forgot:mail:' . sha1(mb_strtolower($email)), self::FORGOT_MAIL_MAX, self::FORGOT_MAIL_WINDOW);
+        if (!$byIp['allowed'] || !$byMail['allowed']) {
+            $wait = max($byIp['retryAfter'], $byMail['retryAfter']);
+            return $this->forgotError($request, $response->withHeader('Retry-After', (string) $wait), 429, 'err_too_many_attempts');
+        }
+
+        $reset = $this->passwordReset;
+        $this->afterResponse->defer(static fn () => $reset->send($email));
+
+        return $response->withStatus(303)
+            ->withHeader('Location', $this->adminPath . '/forgot-password?sent=1')
+            ->withHeader('Cache-Control', 'no-store');
+    }
+
+    private function forgotError(Request $request, Response $response, int $status, string $key): Response
+    {
+        return $this->twig->render($response->withStatus($status), '@admin/forgot-password.twig', [
             'csrf' => $this->csrfFields($request),
             'sent' => false,
-            'error' => $error,
+            'error' => $this->t($key),
         ]);
     }
 
