@@ -63,9 +63,11 @@ choosing `www` or not and `http` → `https` is the web server's job. Rules for
 Apache and nginx: [docs/routing.md → Host and scheme](docs/routing.md#host-and-scheme).
 
 **Security headers:** every response under the admin path already carries
-`X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`,
-`Referrer-Policy: same-origin` and `X-Content-Type-Options: nosniff`, sent by
-station0 itself. Public pages get none of these from station0. Set the ones you
+`X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none';
+script-src 'self' 'nonce-…'` (scripts only from the site itself, inline
+scripts only with the request's nonce — since 0.27, see
+[docs/admin-access.md](docs/admin-access.md)), `Referrer-Policy: same-origin`
+and `X-Content-Type-Options: nosniff`, sent by station0 itself. Public pages get none of these from station0. Set the ones you
 want in the vhost (e.g. `Header always set X-Content-Type-Options "nosniff"`
 with `mod_headers`), because only you know whether the site is meant to be
 framed or embedded elsewhere.
