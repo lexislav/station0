@@ -153,7 +153,10 @@ final class Bootstrap
 
         $app->addErrorMiddleware($config['debug'], true, true, $container->get(Logger::class));
         // Outermost, so admin error pages get the headers too.
-        $app->add(new \Station0\Middleware\SecurityHeadersMiddleware($config['adminPath']));
+        $app->add(new \Station0\Middleware\SecurityHeadersMiddleware(
+            $config['adminPath'],
+            $container->get(\Station0\Support\CspNonce::class),
+        ));
 
         self::registerRoutes($app);
 
@@ -203,6 +206,8 @@ final class Bootstrap
         $container->set('station0Root', $station0Root);
         $container->set(Plugins::class, $plugins);
         $container->set(\Station0\Support\CurrentRequest::class, fn () => new \Station0\Support\CurrentRequest());
+        // The admin CSP nonce of this request (SecurityHeadersMiddleware, csp_nonce()).
+        $container->set(\Station0\Support\CspNonce::class, fn () => new \Station0\Support\CspNonce());
 
         // Admin UI translations — set 'admin_locale' in site/config.php ('en' default).
         // Missing keys always fall back to the English base. Shared by Twig (as the
@@ -446,6 +451,12 @@ final class Bootstrap
                 // links): id, email, roles, isAdmin; [] when nobody is signed in.
                 'admin_user',
                 fn (): array => ($c->get('admin.user'))()
+            ));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                // The admin CSP nonce: <script nonce="{{ csp_nonce() }}">. A
+                // function, not a global — globals freeze after the first render.
+                'csp_nonce',
+                fn (): string => $c->get(\Station0\Support\CspNonce::class)->value()
             ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 // The signed-in user's admin colour scheme for <html data-theme>:

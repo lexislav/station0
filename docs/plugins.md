@@ -373,6 +373,49 @@ $r->contentPanel('page', 'redirects', 'redirects_panel', '@redirects/panel.twig'
 - **Roles.** `role` hides the panel from users without that role. Admin
   always passes.
 
+### Scripts in admin templates (CSP nonce)
+
+Since 0.27 the admin sends `Content-Security-Policy: … script-src 'self'
+'nonce-…'` — no `'unsafe-inline'`. The browser runs an admin page's
+scripts only when they are
+
+- **files from the site's own origin** — `<script src="…">` (the
+  plugin serves them through an admin route or `public/`; never a CDN), or
+- **inline `<script>` blocks with this request's nonce**:
+
+  ```twig
+  <script nonce="{{ csp_nonce() }}">
+      document.querySelector('#hello-panel button').addEventListener('click', …);
+  </script>
+  ```
+
+  `csp_nonce()` is a Twig function (a new value on every request; it works
+  in any template — `@hello/…` included). PHP code that writes a script
+  tag itself gets the same value from the container:
+  `$r->get(\Station0\Support\CspNonce::class)->attribute()` (=
+  `nonce="…"`) or `->value()`.
+
+What never runs in the admin, nonce or not: inline event-handler
+attributes (`onclick="…"`, `onsubmit="…"`, `onerror="…"` …) and
+`javascript:` URLs. Attach listeners from a nonce'd block instead, or use
+the declarative attributes the admin's own `admin.js` handles on every
+admin page:
+
+| Attribute | Effect |
+|---|---|
+| `<form data-confirm="Delete it?">` | `confirm()` before the submit; Cancel stops it |
+| `<img data-hide-broken>` | hidden when the image fails to load |
+| `<input data-mirror="other-id">` | copies its value into `#other-id` on input |
+
+A plugin template from before 0.27 whose inline `<script>` lacks the nonce
+**stops working silently**: the browser blocks the script and logs
+"Executing inline script violates the following Content Security Policy
+directive" in the console — buttons do nothing, panels never load their
+data. Add `nonce="{{ csp_nonce() }}"` to each block and replace `on…=`
+attributes. JSON data blocks (`<script type="application/json">`) are not
+executed and need no nonce. The CSP applies to admin paths only; public
+pages (`head()` contributions) are not affected.
+
 ### Content badges
 
 ```php

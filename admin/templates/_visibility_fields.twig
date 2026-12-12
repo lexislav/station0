@@ -61,7 +61,7 @@
     </div>
     {% endif %}
 </fieldset>
-<script>
+<script nonce="{{ csp_nonce() }}">
 (() => {
     const status = document.getElementById('visibility-status');
     const at     = document.getElementById('visibility-publish-at');

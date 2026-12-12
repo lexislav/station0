@@ -324,14 +324,14 @@
 {% if mode == 'edit' and editLang and page.translated %}
 <form method="post" id="delete-translation-form" hidden
       action="{{ app.adminPath }}/pages/{{ editKey }}/delete?lang={{ editLang }}"
-      onsubmit="return confirm({{ t.lang_delete_translation_confirm|json_encode }})">
+      data-confirm="{{ t.lang_delete_translation_confirm }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>
 {% elseif mode == 'edit' and not editLang and page.urlPath != '/' %}
 <form method="post" id="delete-page-form" hidden
       action="{{ app.adminPath }}/pages/{{ editKey }}/delete"
-      onsubmit="return confirm({{ (t.page_delete_confirm|format(page.urlPath) ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : ''))|json_encode }})">
+      data-confirm="{{ (t.page_delete_confirm|format(page.urlPath) ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : '')) }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>
@@ -345,7 +345,7 @@
 <script src="{{ app.adminPath }}/assets/paste.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/chips.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/autogrow.js?v={{ app.assetVersion }}"></script>
-<script>
+<script nonce="{{ csp_nonce() }}">
 const i18n = {{ {
     savePFirst:     t.js_save_first,
     uploadFailed:   t.js_upload_failed,
@@ -355,7 +355,7 @@ const i18n = {{ {
     listItemDrag:   t.list_item_drag
 }|json_encode|raw }};
 </script>
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function () {
     const form       = document.getElementById('page-edit-form');
     // Both are absent when the template turns the page builder off.

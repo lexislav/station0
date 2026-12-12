@@ -6,7 +6,7 @@
 <div class="toolbar">
     <h1>{{ t.search_log_title }}</h1>
     {% if isAdmin and report.queries > 0 %}
-    <form method="post" action="{{ base }}/clear" class="inline" onsubmit="return confirm({{ t.search_log_clear_confirm|json_encode }})">
+    <form method="post" action="{{ base }}/clear" class="inline" data-confirm="{{ t.search_log_clear_confirm }}">
         <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
         <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
         <button type="submit" class="link danger">{{ t.search_log_clear }}</button>

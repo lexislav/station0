@@ -65,11 +65,13 @@ final class AccountEnumerationAppTest extends TestCase
         return $this->post($app, '/admin/forgot-password', ['email' => $email], '/admin/forgot-password', [], $ip);
     }
 
-    /** Status, headers (minus Set-Cookie) and body, for comparing two answers. */
+    /** Status, headers (minus Set-Cookie, nonce masked) and body, for comparing two answers. */
     private function shape(ResponseInterface $res): array
     {
         $headers = $res->getHeaders();
         unset($headers['Set-Cookie']);
+        // The CSP nonce is new on every response, telling nothing about the account.
+        $headers = array_map(fn (array $v) => preg_replace("#'nonce-[^']+'#", "'nonce-…'", $v), $headers);
         ksort($headers);
         return [$res->getStatusCode(), $headers, (string) $res->getBody()];
     }

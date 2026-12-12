@@ -171,12 +171,29 @@ with `?v={{ app.assetVersion }}` — package version + newest mtime under
 `vendor/lexislav/station0/` like the rest of `admin/assets/`.
 
 Every admin response carries `Content-Security-Policy: frame-ancestors
-'none'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri
-'self'` (`SecurityHeadersMiddleware`): no admin page may load a script from
-another host. Inline scripts stay allowed — the templates put Twig values
-in inline `<script>` blocks; moving to nonces is
-`TODO/admin-csp-nonces.md`. A plugin's admin template must therefore ship
-its scripts too (no CDN).
+'none'; script-src 'self' 'nonce-<random>'; object-src 'none'; base-uri
+'self'` (`SecurityHeadersMiddleware`, since 0.27; before: `'unsafe-inline'`).
+
+- **No script from another host** — the libraries above are vendored, and a
+  plugin's admin template must ship its scripts too (no CDN).
+- **Inline scripts only with the nonce.** `Support\CspNonce` (container)
+  holds one random value (16 bytes, base64) per request: the middleware
+  resets it when an admin request comes in and names it in the header;
+  templates print it with the Twig function `csp_nonce()` —
+  `<script nonce="{{ csp_nonce() }}">`. An injected `<script>` without it
+  does not run, which turns most stored-XSS payloads (a session in the
+  admin can publish content and manage users) into dead text.
+- **No inline handlers.** `on…=` attributes and `javascript:` URLs never
+  run under this policy. The admin templates use `data-confirm` (forms),
+  `data-hide-broken` (images) and `data-mirror` (colour inputs), handled by
+  `admin/assets/admin.js` (loaded synchronously in `<head>` of
+  `layout.twig`, delegated listeners on `document`); everything else is
+  wired with `addEventListener` in nonce'd blocks.
+- `'unsafe-eval'` was never allowed (ToastUI's `new Function` fallback is
+  not reached). `style-src` is not restricted — ToastUI and the templates
+  use inline styles.
+
+Plugin templates: see `docs/plugins.md` → "Scripts in admin templates".
 
 **Upgrading a library** (library repository only): change the version in
 `scripts/vendor_admin_assets.py`, run it (npm tarballs are checked against
@@ -191,4 +208,6 @@ files with fresh downloads.
 ## Tests
 
 `tests/Admin/GroupRolesAppTest.php`, `tests/Admin/AccountEnumerationAppTest.php`,
-`tests/Admin/VendorAssetsAppTest.php`.
+`tests/Admin/VendorAssetsAppTest.php`, `tests/Admin/CspNonceAppTest.php`
+(every inline script of the rendered admin screens carries the response's
+nonce, no `on…=` in templates), `tests/Middleware/SecurityHeadersMiddlewareTest.php`.

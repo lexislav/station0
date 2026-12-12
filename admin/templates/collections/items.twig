@@ -43,7 +43,7 @@
                 <td class="muted">{{ item.sort ?? '—' }}</td>
                 <td class="text-right row-links">
                     <a href="{{ app.adminPath }}/collections/{{ collectionName }}/{{ item.slug }}/edit">{{ t.pages_edit }}</a>
-                    <form method="post" action="{{ app.adminPath }}/collections/{{ collectionName }}/{{ item.slug }}/delete" class="inline" onsubmit="return confirm({{ t.collections_delete_confirm|json_encode }})">
+                    <form method="post" action="{{ app.adminPath }}/collections/{{ collectionName }}/{{ item.slug }}/delete" class="inline" data-confirm="{{ t.collections_delete_confirm }}">
                         <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
                         <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
                         <button type="submit" class="link danger">{{ t.pages_delete }}</button>

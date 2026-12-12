@@ -35,7 +35,7 @@ final class VendorAssetsAppTest extends TestCase
             self::assertSame(200, $res->getStatusCode(), $path);
             self::assertDoesNotMatchRegularExpression('#<(?:script|link)[^>]+(?:src|href)="(?:https?:)?//#i', $html, $path);
             self::assertStringNotContainsString('latest', preg_replace('#<(?!script|link)[^>]*>#', '', $html) ?? '', $path);
-            self::assertStringContainsString("script-src 'self' 'unsafe-inline'", $res->getHeaderLine('Content-Security-Policy'), $path);
+            self::assertMatchesRegularExpression("#script-src 'self' 'nonce-[^']+';#", $res->getHeaderLine('Content-Security-Policy'), $path);
         }
 
         $edit = (string) $this->get($app, '/admin/pages/about/edit')->getBody();

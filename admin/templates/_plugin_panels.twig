@@ -16,7 +16,7 @@
     </details>
     {% endfor %}
 </section>
-<script>
+<script nonce="{{ csp_nonce() }}">
 // station0.post(url, data) — a POST with the admin's CSRF fields, for panels.
 window.station0 = window.station0 || {};
 window.station0.post = window.station0.post || function (url, data) {
