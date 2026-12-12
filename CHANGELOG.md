@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Forgot password no longer reveals which e-mails have accounts.** The
+  admin form answered an unknown address with "E-mail address not found"
+  and a known one with "sent" — anyone could test which addresses belong to
+  staff. Now every well-formed address gets the same 303 to
+  `?sent=1` ("If that e-mail exists …"): same status, headers, page and
+  time. The account lookup, Delight's reset token and the e-mail run after
+  the response (`Support\AfterResponse`), mail goes only to real accounts,
+  and every outcome (unknown / unverified address, reset disabled, a failed
+  e-mail, Delight's own throttle) is written to `app.log` instead of being
+  shown — the token never is. Malformed input still gets 422, for every
+  address alike.
+- **Own rate limit on forgot password** (`RateLimiter`): 5 requests per IP
+  per 15 minutes and 3 per address per hour, any address, known or not;
+  then 429 with `Retry-After` until the window ends.
+- **Member sign-in links:** the answer was already the same, but a known
+  address answered slower (link + e-mail inside the request). Lookup, link
+  and e-mail now run after the response too; the per-address throttle key
+  stores a hash, not the address.
+- **No third-party CDNs in the admin.** ToastUI Editor was loaded from
+  `uicdn.toast.com/editor/latest/` — any upstream release reached every
+  site unannounced — plus SortableJS from jsDelivr and js-yaml from cdnjs.
+  They now ship in the package, pinned, in `admin/assets/vendor/`
+  (ToastUI 3.2.3, SortableJS 1.15.2, js-yaml 4.1.0 — byte-identical to
+  what the admin loaded until now; licences and SHA-256 in its README) and
+  are served from `{adminPath}/assets/vendor/`. The admin works offline /
+  on an intranet and contacts no third party.
+- Admin `Content-Security-Policy` adds `script-src 'self' 'unsafe-inline';
+  object-src 'none'; base-uri 'self'`: no admin page may load a script
+  from another host — a plugin's admin templates must ship their own
+  scripts. (Nonces instead of `'unsafe-inline'`:
+  `TODO/admin-csp-nonces.md`.)
+
+### Changed
+- Admin assets requested with the current `?v=` cache-buster are cached for
+  a year (`immutable`); the cache-buster now follows every file under
+  `admin/assets/` (was `admin.css` only). The asset route serves only
+  `.css` / `.js`.
+- `MailerService` takes an optional transport closure (tests).
+- Lang keys `err_email_not_found` and `err_email_send_failed` removed.
+
 ## [0.26.1] - 2026-12-12
 
 ### Added
