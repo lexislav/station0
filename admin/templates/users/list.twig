@@ -35,7 +35,7 @@
             <td class="text-right">
                 {% if u.deletable ?? true %}
                 <form method="post" action="{{ app.adminPath }}/users/{{ u.id }}/delete"
-                      onsubmit="return confirm({{ ('Delete ' ~ u.email ~ '?')|json_encode }});" class="inline">
+                      data-confirm="{{ ('Delete ' ~ u.email ~ '?') }}" class="inline">
                     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
                     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
                     <button class="link danger">{{ t.users_delete }}</button>

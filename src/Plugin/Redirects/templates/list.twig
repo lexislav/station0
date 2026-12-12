@@ -175,7 +175,7 @@
                 {% if row.editable %}
                     <a href="{{ base }}?{{ listParams|merge({edit: r.id})|url_encode }}#rule-form">{{ t.redirects_edit }}</a>
                     &nbsp;
-                    <form method="post" action="{{ app.adminPath }}/redirects/rules/{{ r.id }}/delete" style="display:inline" onsubmit="return confirm({{ t.redirects_delete_confirm|json_encode }})">
+                    <form method="post" action="{{ app.adminPath }}/redirects/rules/{{ r.id }}/delete" style="display:inline" data-confirm="{{ t.redirects_delete_confirm }}">
                         <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
                         <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
                         {% if listQuery %}<input type="hidden" name="list" value="{{ listQuery }}">{% endif %}

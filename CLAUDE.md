@@ -219,8 +219,12 @@ takes an optional `$transport` closure (tests capture mail). Reference:
 Global, outermost first (Slim runs the last-added first):
 
 1. `SecurityHeadersMiddleware` — admin paths only: `X-Frame-Options: DENY`,
-   `Content-Security-Policy: frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'`
-   (no third-party scripts in the admin), `Referrer-Policy: same-origin`,
+   `Content-Security-Policy: frame-ancestors 'none'; script-src 'self' 'nonce-…'; object-src 'none'; base-uri 'self'`
+   (no third-party scripts in the admin; 0.27: inline scripts only with the
+   request's nonce — `Support\CspNonce`, reset per admin request, Twig
+   `csp_nonce()`; no `on…=` / `javascript:` in templates — `data-confirm`,
+   `data-hide-broken`, `data-mirror` via `admin/assets/admin.js`; guard
+   `tests/Admin/CspNonceAppTest.php`, plugins: `docs/plugins.md`), `Referrer-Policy: same-origin`,
    `X-Content-Type-Options: nosniff` (outermost, so error pages get them too;
    headers a controller set are kept)
 2. `ErrorMiddleware`
@@ -288,6 +292,7 @@ Route middleware:
 | `AfterResponse` | `src/Support/AfterResponse.php` | Jobs run after the response is sent (reset / sign-in link mail) |
 | `UserRepository` | `src/Service/UserRepository.php` | Wrapper around Delight\Auth |
 | `FileCache` | `src/Service/FileCache.php` | File-based cache (get/set/flush; `flushedAt()`) |
+| `CspNonce` | `src/Support/CspNonce.php` | Admin CSP nonce per request (`SecurityHeadersMiddleware`, Twig `csp_nonce()`) |
 | `Session` | `src/Support/Session.php` | Lazily started PHP session (see "Sessions & HTTP caching") |
 | `PageCache` | `src/Service/PageCache.php` | Cache-Control / Last-Modified / 304 of public pages |
 | `MediaService` | `src/Service/MediaService.php` | Page-local asset storage + ref resolution; also serves collection assets via `_collections/` prefix |

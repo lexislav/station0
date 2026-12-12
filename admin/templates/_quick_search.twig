@@ -25,7 +25,7 @@
         </div>
     </div>
 </dialog>
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function() {
     var dlg = document.getElementById('quick-search');
     if (!dlg || typeof dlg.showModal !== 'function') return;

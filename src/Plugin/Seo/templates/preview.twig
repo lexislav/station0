@@ -68,7 +68,7 @@
     <p class="muted seo-preview-note">{{ t.seo_preview_note }}</p>
 </div>
 <p class="muted seo-preview-error" hidden></p>
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function () {
     var root  = document.currentScript.previousElementSibling.previousElementSibling;
     var errEl = root.nextElementSibling;

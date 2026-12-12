@@ -100,13 +100,13 @@
     </section>
 {% endif %}
 
-<script>
+<script nonce="{{ csp_nonce() }}">
     (function () {
         var form = document.querySelector('.task-form');
         if (form) {
             form.addEventListener('submit', function (e) {
-                var msg = form.getAttribute('data-confirm');
-                if (msg && !confirm(msg)) { e.preventDefault(); return; }
+                // data-confirm: asked by admin.js first; cancelled ⇒ nothing to do.
+                if (e.defaultPrevented) return;
                 form.querySelector('button[type=submit]').disabled = true;
                 form.querySelector('.task-running').hidden = false;
             });

@@ -41,7 +41,7 @@
     <p class="error redirects-error" hidden style="margin-top:.5rem"></p>
     <p style="margin:.75rem 0 0; font-size:.85rem"><a href="{{ pluginUrl }}">{{ t.redirects_panel_manage }}</a></p>
 </div>
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function () {
     var root = document.currentScript.previousElementSibling;
     var list = root.querySelector('.redirects-incoming');

@@ -427,7 +427,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                             <a href="{{ adminPath }}/pages/{{ editPath }}/edit">{{ t.pages_edit }}</a>
                             {% if not isRoot %}
                             <form method="post" action="{{ adminPath }}/pages/{{ editPath }}/delete"
-                                  onsubmit="return confirm('Delete {{ p.urlPath }}?');">
+                                  data-confirm="Delete {{ p.urlPath }}?">
                                 <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
                                 <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
                                 <button type="submit" class="danger">{{ t.pages_delete }}</button>
@@ -638,7 +638,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                                                 <a href="{{ app.adminPath }}/pages/{{ cEdit }}/edit">{{ t.pages_edit }}</a>
                                                 {% if mode == 'custom' %}<button type="button" class="move-to-position" data-slug="{{ cp.slug }}">{{ t.records_move_to }}</button>{% endif %}
                                                 <form method="post" action="{{ app.adminPath }}/pages/{{ cEdit }}/delete"
-                                                      onsubmit="return confirm('Delete {{ cp.urlPath }}?');">
+                                                      data-confirm="Delete {{ cp.urlPath }}?">
                                                     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
                                                     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
                                                     <button type="submit" class="danger">{{ t.pages_delete }}</button>
@@ -689,7 +689,7 @@ a.badge-group:hover { background: var(--surface-hover); }
 .lang-filter-hidden { display: none !important; }
 .lang-filter-context > .page-row, .lang-filter-context > .stream-record-row { opacity: .45; }
 </style>
-<script>
+<script nonce="{{ csp_nonce() }}">
 // "Untranslated in <lang>": rows whose own badge for that language is missing,
 // plus their ancestors (dimmed) so the tree keeps its shape.
 (function () {
@@ -721,7 +721,7 @@ a.badge-group:hover { background: var(--surface-hover); }
 </script>
 {% endif %}
 <script src="{{ app.adminPath }}/assets/vendor/sortable.min.js?v={{ app.assetVersion }}"></script>
-<script>
+<script nonce="{{ csp_nonce() }}">
 (() => {
     const adminPath = {{ app.adminPath|json_encode|raw }};
     const csrf = {

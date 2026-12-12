@@ -187,14 +187,14 @@
 {% if not isNew and editLang and item.translated %}
 <form method="post" id="delete-translation-form" hidden
       action="{{ itemsUrl }}/{{ item.slug }}/delete?lang={{ editLang }}"
-      onsubmit="return confirm({{ t.lang_delete_translation_confirm_item|json_encode }})">
+      data-confirm="{{ t.lang_delete_translation_confirm_item }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>
 {% elseif not isNew and not editLang %}
 <form method="post" id="delete-item-form" hidden
       action="{{ itemsUrl }}/{{ item.slug }}/delete"
-      onsubmit="return confirm({{ (t.collections_delete_confirm ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : ''))|json_encode }})">
+      data-confirm="{{ (t.collections_delete_confirm ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : '')) }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>
@@ -205,7 +205,7 @@
 {# Hidden file input for image field uploads #}
 <input type="file" id="collection-file-input" accept="image/*" style="display:none;">
 
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function () {
     const form = document.getElementById('collection-form');
     {% include '@admin/_required_fields.js.twig' %}
@@ -213,7 +213,7 @@
 </script>
 
 {% if tabbed %}
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function () {
     const form = document.getElementById('collection-form');
     {% include '@admin/_edit_tabs.js.twig' %}
@@ -222,7 +222,7 @@
 {% endif %}
 
 {% if ts is not null %}
-<script>
+<script nonce="{{ csp_nonce() }}">
 // Computed title preview. Mirrors Station0\Support\Placeholders::fill() —
 // the server recomputes on save, this only keeps the form honest.
 (function () {
@@ -299,7 +299,7 @@
 <script src="{{ app.adminPath }}/assets/paste.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/chips.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/autogrow.js?v={{ app.assetVersion }}"></script>
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function () {
     // Clean paste (Word / Google Docs / web pages) into the Markdown body.
     var body = document.getElementById('f-body');
@@ -321,7 +321,7 @@
     });
 })();
 </script>
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function () {
     var adminPath = {{ app.adminPath|json_encode|raw }};
     var fileInput = document.getElementById('collection-file-input');

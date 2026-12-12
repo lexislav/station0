@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Admin CSP without `'unsafe-inline'`.** Admin responses now send
+  `script-src 'self' 'nonce-…'` with a new random nonce on every request
+  (`Support\CspNonce`, Twig function `csp_nonce()`). Every inline
+  `<script>` of the admin and the bundled plugins (SEO preview, redirects,
+  analytics …) carries it; an injected script, `on…=` attribute or
+  `javascript:` URL no longer runs, so a stored-XSS payload in content or
+  a plugin's data stays dead text in the admin.
+- Inline handlers are gone from the templates: delete / clear forms use
+  `data-confirm`, image previews `data-hide-broken`, colour pickers
+  `data-mirror` — handled by the new `admin/assets/admin.js` (delegated,
+  loaded in `<head>`). The "Delete {path}?" prompt of the page tree no
+  longer builds JavaScript from the page path.
+
+### Breaking (third-party plugins)
+- **A plugin admin template with an inline `<script>` must add
+  `nonce="{{ csp_nonce() }}"`**, and replace `onclick=` / `onsubmit=` …
+  with listeners (or `data-confirm`). Without it the browser blocks the
+  script — panels, buttons and settings forms stop working, with a CSP
+  error in the console. Scripts written from PHP:
+  `$r->get(CspNonce::class)->attribute()`. Public pages are not affected.
+  See `docs/plugins.md` → "Scripts in admin templates".
+
+### Fixed
+- Collection item form: the image preview of a stored filename pointed at
+  the bare name (a Twig precedence slip in `not … starts with`) and was
+  always hidden as broken; it shows the thumbnail again.
+
 ## [0.26.3] - 2026-12-12
 
 ### Changed

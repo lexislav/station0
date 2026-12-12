@@ -78,7 +78,7 @@
         </form>
     </section>
 </div>
-<script>
+<script nonce="{{ csp_nonce() }}">
 // One click: show the scheme at once, then store it.
 document.querySelector('[data-theme-form]')?.addEventListener('change', (e) => {
     const value = e.target.value;

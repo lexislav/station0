@@ -118,7 +118,7 @@
     {% else %}
         <a href="{{ base }}?ignored=1">{{ t.redirects_log_ignored }}</a>
         {% if isAdmin and entries is not empty %}
-        <form method="post" action="{{ base }}/clear" onsubmit="return confirm({{ t.redirects_log_clear_confirm|json_encode }})">
+        <form method="post" action="{{ base }}/clear" data-confirm="{{ t.redirects_log_clear_confirm }}">
             <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
             <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
             <button type="submit" class="link danger">{{ t.redirects_log_clear }}</button>
@@ -225,7 +225,7 @@
 </nav>
 {% endif %}
 
-<script>
+<script nonce="{{ csp_nonce() }}">
 (() => {
     const all = document.getElementById('log-select-all');
     const boxes = [...document.querySelectorAll('.log-select')];
