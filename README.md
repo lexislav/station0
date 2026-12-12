@@ -345,6 +345,7 @@ fields:
   price:    { type: number, label: Price, section: meta }   # right column
   accent:   { type: color, label: Accent, tab: details }
   teaser:   { type: text, label: Teaser, tab: seo }         # on the SEO & sharing tab
+  perex:    { type: textarea, label: Perex, rows: 4 }       # fixed height (default: grows)
   specs:    { type: list, label: Specifications, item: { label: { type: text } } }
   datasheet: { type: file, label: Datasheet }
 ```
@@ -360,6 +361,12 @@ fields:
   collection schemas, plugin settings and task params. On list item
   sub-fields it is the share of the row. Below 760 px, and in the right
   column, every field takes the full row.
+- **Textarea height:** a `textarea` field grows with its text (from three
+  lines up), like the page builder's text blocks. `rows: N` (1–99) keeps it
+  at a fixed height of N lines — it scrolls and can be resized by hand —
+  e.g. for a perex that should look as short as it must be. Works in page
+  fields, block schemas and collection schemas; the collection item body
+  grows too.
 - **`type: info`** shows `label` (optional heading) and `text` (Markdown) in
   the form. It is never posted, stored or given to templates; it works in
   page fields, block schemas and collection schemas.

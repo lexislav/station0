@@ -89,8 +89,10 @@
     {% elseif field.type == 'textarea' %}
         <div class="field">
             <label>{{ field.label }}{{ _mark|raw }}</label>
+            {# `rows: N` = fixed height (N lines, scrolls); none = grows with the text #}
+            {% set _rows = field.rows is defined and (field.rows ~ '') matches '/^[1-9][0-9]?$/' ? (field.rows ~ '') + 0 : 0 %}
             <textarea data-field="{{ field.name }}"{% if _req %} data-required{% endif %}
-                      rows="4">{{ _value ?? '' }}</textarea>
+                      {% if _rows %}rows="{{ _rows }}"{% else %}rows="3" data-autogrow{% endif %}>{{ _value ?? '' }}</textarea>
         </div>
 
     {% elseif field.type == 'select' and field.multiple is defined and field.multiple %}
