@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-12
+
 ### Added
 - **Fixed-height textareas:** `rows: N` on a `textarea` field (page fields,
   block schemas, `_collection.yaml`) keeps it N lines high — it scrolls and
@@ -1463,6 +1465,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.26.1]: https://github.com/lexislav/station0/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/lexislav/station0/compare/v0.25.3...v0.26.0
 [0.25.3]: https://github.com/lexislav/station0/compare/v0.25.2...v0.25.3
 [0.25.2]: https://github.com/lexislav/station0/compare/v0.25.1...v0.25.2
