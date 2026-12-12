@@ -272,8 +272,8 @@ final class Bootstrap
             $twig->getEnvironment()->addGlobal('app', [
                 'name'          => $config['name'] ?? '',
                 'version'       => self::packageVersion(),
-                // Cache-buster for /admin/assets (served with max-age).
-                'assetVersion'  => substr(sha1(self::packageVersion() . '|' . (int) @filemtime($station0Root . '/admin/assets/admin.css')), 0, 10),
+                // Cache-buster for /admin/assets (immutable when it matches).
+                'assetVersion'  => self::assetVersion($station0Root),
                 'baseUrl'       => $config['baseUrl'],
                 'adminPath'     => $config['adminPath'],
                 'blockCollapse' => $config['admin']['blockCollapse'] ?? 'remember',
@@ -1258,21 +1258,22 @@ final class Bootstrap
             })->add(AuthMiddleware::class);
         });
 
-        // Admin static assets (CSS, JS) served from the library package — no auth required.
-        $app->get($adminPath . '/assets/{file:[a-z0-9._-]+}', function ($request, $response, $args) use ($container) {
-            $filePath = $container->get('station0Root') . '/admin/assets/' . $args['file'];
-            if (!is_file($filePath)) {
+        // Admin static assets (CSS, JS; third-party libraries in vendor/) served
+        // from the library package — no auth required. Asked with the current
+        // `?v=` cache-buster they never change: cached for a year.
+        $app->get($adminPath . '/assets/{file:(?:vendor/)?[a-z0-9][a-z0-9._-]*}', function ($request, $response, $args) use ($container) {
+            $root     = $container->get('station0Root');
+            $filePath = $root . '/admin/assets/' . $args['file'];
+            $ext      = pathinfo($filePath, PATHINFO_EXTENSION);
+            if (!in_array($ext, ['css', 'js'], true) || !is_file($filePath)) {
                 return $response->withStatus(404);
             }
-            $mime = match(pathinfo($filePath, PATHINFO_EXTENSION)) {
-                'css'  => 'text/css',
-                'js'   => 'application/javascript',
-                default => 'application/octet-stream',
-            };
+            $mime = $ext === 'css' ? 'text/css' : 'application/javascript';
+            $current = ($request->getQueryParams()['v'] ?? '') === self::assetVersion($root);
             $response->getBody()->write((string) file_get_contents($filePath));
             return $response
                 ->withHeader('Content-Type', $mime . '; charset=utf-8')
-                ->withHeader('Cache-Control', 'public, max-age=86400');
+                ->withHeader('Cache-Control', $current ? 'public, max-age=31536000, immutable' : 'public, max-age=86400');
         })->setName('admin.assets');
 
         // Page-local assets — must precede the page catch-all below.
@@ -1356,6 +1357,23 @@ final class Bootstrap
      * content language of the site, else '' (the default content language).
      */
     /** Installed station0 version (`0.16.0`, `dev-main`), `dev` when unknown. */
+    /**
+     * Cache-buster of the admin assets (`?v=`): package version + the newest
+     * mtime under admin/assets/ (vendored libraries included).
+     */
+    public static function assetVersion(string $station0Root): string
+    {
+        static $memo = [];
+        if (!isset($memo[$station0Root])) {
+            $mtime = 0;
+            foreach ([...(glob($station0Root . '/admin/assets/*') ?: []), ...(glob($station0Root . '/admin/assets/vendor/*') ?: [])] as $file) {
+                $mtime = max($mtime, (int) @filemtime($file));
+            }
+            $memo[$station0Root] = substr(sha1(self::packageVersion() . '|' . $mtime), 0, 10);
+        }
+        return $memo[$station0Root];
+    }
+
     public static function packageVersion(): string
     {
         if (class_exists(\Composer\InstalledVersions::class)
