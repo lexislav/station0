@@ -193,6 +193,19 @@ parsed this request + their parent folder), templates + lang dirs,
 `tests/Routing/PublicCacheAppTest.php` (BootsApp starts the session for a
 signed-in role).
 
+**Password reset / sign-in links (0.26.2):** `AuthController::forgotPassword()`
+and `MemberAuthController::requestLink()` answer every well-formed address
+with the same 303 (`Content-Length: 0`) and defer the lookup + token / link
++ mail to `Support\AfterResponse` (container; shutdown function,
+`fastcgi_finish_request` or a flush; tests: `manual: true`, `pending()` /
+`run()`). Admin: `Service\PasswordReset::send()` (Delight `forgotPassword`
+closure, every outcome only logged), `RateLimiter` keys
+`admin-forgot:ip:` 5 / 15 min + `admin-forgot:mail:<sha1>` 3 / h
+(`FORGOT_*` constants) ⇒ 429 + `Retry-After`; malformed ⇒ 422
+`err_invalid_email`. Member: `member-link:email:<sha1>`. `MailerService`
+takes an optional `$transport` closure (tests capture mail). Reference:
+`docs/admin-access.md`. Tests: `tests/Admin/AccountEnumerationAppTest.php`.
+
 **First-run setup:** `AuthMiddleware` detects empty `users` table → redirects to `/admin/setup`. `SetupController` creates the first admin account and logs them in. Once any user exists, `/admin/setup` redirects to `/admin/login`.
 
 ## PHP namespace & package
@@ -206,7 +219,8 @@ signed-in role).
 Global, outermost first (Slim runs the last-added first):
 
 1. `SecurityHeadersMiddleware` — admin paths only: `X-Frame-Options: DENY`,
-   `Content-Security-Policy: frame-ancestors 'none'`, `Referrer-Policy: same-origin`,
+   `Content-Security-Policy: frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'`
+   (no third-party scripts in the admin), `Referrer-Policy: same-origin`,
    `X-Content-Type-Options: nosniff` (outermost, so error pages get them too;
    headers a controller set are kept)
 2. `ErrorMiddleware`
@@ -270,6 +284,8 @@ Route middleware:
 | `FieldSchema` | `src/Support/FieldSchema.php` | `normalize()` dict-form schema fields → list form (`name`, `item` → `item_fields`) |
 | `RequiredFields` | `src/Support/RequiredFields.php` | `required: true` / list `min:` check of page, block and collection fields when publishing |
 | `RequiredCheck` | `src/Service/RequiredCheck.php` | Required fields of a page (manifest + blocks) or collection item — admin saves and `console fields:check` |
+| `PasswordReset` | `src/Service/PasswordReset.php` | Admin password-reset e-mail after the response; outcomes logged, never shown |
+| `AfterResponse` | `src/Support/AfterResponse.php` | Jobs run after the response is sent (reset / sign-in link mail) |
 | `UserRepository` | `src/Service/UserRepository.php` | Wrapper around Delight\Auth |
 | `FileCache` | `src/Service/FileCache.php` | File-based cache (get/set/flush; `flushedAt()`) |
 | `Session` | `src/Support/Session.php` | Lazily started PHP session (see "Sessions & HTTP caching") |
@@ -1510,7 +1526,16 @@ tasks, Users + Settings for admins) · footer: `admin_user()`, `station0 ·
 app.version`. Icons: `_icons.twig` (`icons.icon(name)`, `icons.navIcon()`).
 Collapse = `html.sidebar-collapsed` (localStorage `s0_sidebar`), drawer
 below 761 px = `html.sidebar-open`. Stylesheet links carry
-`?v={{ app.assetVersion }}`. Next phases: `TODO/admin-ui-redesign.md`.
+`?v={{ app.assetVersion }}` (`Bootstrap::assetVersion()`: package version +
+newest mtime under `admin/assets/`; route `{adminPath}/assets/(vendor/)?<file>`,
+`.css` / `.js` only, current `v` ⇒ `max-age=31536000, immutable`).
+**Third-party libraries (0.26.2)** are vendored in `admin/assets/vendor/`
+(no CDN): ToastUI Editor 3.2.3 (`toastui-editor-all.min.js`, `.min.css`,
+`toastui-editor-dark.min.css`), SortableJS 1.15.2 (`sortable.min.js`),
+js-yaml 4.1.0; licences + SHA-256 in its `README.md`. Upgrade:
+`scripts/vendor_admin_assets.py` (version in `LIBS`; npm integrity /
+pinned sha256; `--check`), then the check list in the README. Reference:
+`docs/admin-access.md`. Tests: `tests/Admin/VendorAssetsAppTest.php`. Next phases: `TODO/admin-ui-redesign.md`.
 
 **Page edit form** (`pages/edit.twig`): `.edit-page` grid = `.edit-head`
 (sticky: breadcrumb, Preview = `url(page, editLang)`, Cancel, `#save-btn`) ·
@@ -1535,7 +1560,7 @@ Add-block picker: two `.block-add-toggle`s (`.builder-add-top`,
 `.builder-add-end`) share `#block-add-menu` of `.block-type-btn` (schema
 `icon` from `PageController::blockTypeData()`); `setAddMenu(open, toggle)`
 moves it under the used toggle (`.is-top`). Reordering: `.block-handle`
-(⠿, SortableJS 1.15.2 `forceFallback`, same pinned CDN build as
+(⠿, SortableJS 1.15.2 `forceFallback`, same vendored build as
 `pages/list.twig`), ↑ / ↓ keys on a focused handle, `.block-up` /
 `.block-down` (disabled at the ends, `updateBuilder()`); `afterReorder()`
 = count, collapse state (`remember`), dirty, `#block-live` announcement

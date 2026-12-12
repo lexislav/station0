@@ -1,8 +1,8 @@
 {% extends '@admin/layout.twig' %}
 {% import '@admin/_icons.twig' as icons %}
 {% block head %}
-<link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css">
-<link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/theme/toastui-editor-dark.min.css">
+<link rel="stylesheet" href="{{ app.adminPath }}/assets/vendor/toastui-editor.min.css?v={{ app.assetVersion }}">
+<link rel="stylesheet" href="{{ app.adminPath }}/assets/vendor/toastui-editor-dark.min.css?v={{ app.assetVersion }}">
 {% endblock %}
 
 {% block body %}
@@ -337,10 +337,10 @@
 </form>
 {% endif %}
 
-<script src="https://uicdn.toast.com/editor/latest/toastui-editor-all.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+<script src="{{ app.adminPath }}/assets/vendor/toastui-editor-all.min.js?v={{ app.assetVersion }}"></script>
+<script src="{{ app.adminPath }}/assets/vendor/js-yaml.min.js?v={{ app.assetVersion }}"></script>
 {# Drag & drop of blocks and list rows (same pinned build as pages/list.twig) #}
-<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script src="{{ app.adminPath }}/assets/vendor/sortable.min.js?v={{ app.assetVersion }}"></script>
 {# Clean paste from Word / Google Docs / web pages (POST /paste) #}
 <script src="{{ app.adminPath }}/assets/paste.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/chips.js?v={{ app.assetVersion }}"></script>

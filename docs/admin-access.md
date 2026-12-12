@@ -1,6 +1,7 @@
-# Admin access: menu groups and roles
+# Admin access: menu groups, roles, sign-in
 
-Who may open what in the admin. Three things decide it, checked together:
+Who may open what in the admin (password reset and the admin's own assets:
+see the last sections). Three things decide it, checked together:
 
 1. the **admin role ladder** — `admin` ⊃ `chief-editor` ⊃ `editor`
    (`Station0\Support\Roles`); a check for a role passes for every role
@@ -118,6 +119,76 @@ most visited public URLs, the redirects widget 404 paths — public data),
 plugin admin pages other than the SEO preview (they check their own role),
 the redirect rules (site-wide).
 
+## Password reset and sign-in links *(≥ 0.26.2)*
+
+The admin's **Forgot password** form (`{adminPath}/forgot-password`) and
+the member sign-in link (`{loginPath}/link`) never tell whether an address
+has an account:
+
+- every well-formed address gets the same answer — a 303 to
+  `?sent=1` ("If that e-mail exists you will receive a … link"), same
+  headers, same page, same time;
+- the account lookup, Delight's reset token / the sign-in link and the
+  e-mail run **after the response** (`Support\AfterResponse`: shutdown
+  function, `fastcgi_finish_request` under PHP-FPM, else an explicit flush
+  of the `Content-Length: 0` redirect), so a known address is not slower;
+- mail goes out only for a real (admin: verified, reset allowed; member:
+  active) account. Everything else — unknown or unverified address, reset
+  disabled, Delight's own throttle, a failed e-mail — is written to
+  `writable/logs/app.log` (never the token) and never shown, so "I didn't
+  get the mail" is answered from the log;
+- only malformed input (422 "Please enter a valid e-mail address") and the
+  rate limit (429 with `Retry-After`) answer differently — for every
+  address alike.
+
+Rate limits (`RateLimiter`, table `station0_throttle`, fixed window with
+lockout for the rest of the window):
+
+| Flow | Per client IP | Per address (any, known or not) |
+|---|---|---|
+| Admin forgot password | `admin-forgot:ip:<ip>` 5 / 15 min | `admin-forgot:mail:<sha1>` 3 / hour |
+| Member sign-in link | `member-link:ip:<ip>` 10 / hour | `member-link:email:<sha1>` 3 / hour |
+
+Addresses are stored hashed (sha1 of the lower-cased address). Delight's own
+per-account reset throttle still applies on top, silently.
+
+## Admin assets and Content-Security-Policy *(≥ 0.26.2)*
+
+The admin loads no JS or CSS from other hosts. Its third-party libraries
+ship in the package, pinned, in `admin/assets/vendor/` (versions, licences
+and SHA-256 in its `README.md`):
+
+| Library | Version | Used by |
+|---|---|---|
+| ToastUI Editor (`-all` bundle + CSS + dark theme) | 3.2.3 | text blocks (`pages/edit.twig`) |
+| SortableJS | 1.15.2 | page tree (`pages/list.twig`), blocks and list rows |
+| js-yaml | 4.1.0 | block bodies in the page editor |
+
+They are served by `{adminPath}/assets/vendor/<file>` (only `.css` / `.js`)
+with `?v={{ app.assetVersion }}` — package version + newest mtime under
+`admin/assets/`; a request with the current `v` is cached for a year
+(`immutable`), other requests for a day. Works from
+`vendor/lexislav/station0/` like the rest of `admin/assets/`.
+
+Every admin response carries `Content-Security-Policy: frame-ancestors
+'none'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri
+'self'` (`SecurityHeadersMiddleware`): no admin page may load a script from
+another host. Inline scripts stay allowed — the templates put Twig values
+in inline `<script>` blocks; moving to nonces is
+`TODO/admin-csp-nonces.md`. A plugin's admin template must therefore ship
+its scripts too (no CDN).
+
+**Upgrading a library** (library repository only): change the version in
+`scripts/vendor_admin_assets.py`, run it (npm tarballs are checked against
+the registry's integrity; the ToastUI bundle, which exists only on NHN's
+CDN, against a pinned SHA-256 — the run prints the new values to paste
+back), go through the check list in `admin/assets/vendor/README.md`
+(editor modes, toolbar, image upload, dark theme, clean paste, drag & drop
+in the tree, stream records, blocks and list rows), add a CHANGELOG entry.
+`python3 scripts/vendor_admin_assets.py --check` compares the committed
+files with fresh downloads.
+
 ## Tests
 
-`tests/Admin/GroupRolesAppTest.php`.
+`tests/Admin/GroupRolesAppTest.php`, `tests/Admin/AccountEnumerationAppTest.php`,
+`tests/Admin/VendorAssetsAppTest.php`.

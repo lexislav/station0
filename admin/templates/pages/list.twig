@@ -720,7 +720,7 @@ a.badge-group:hover { background: var(--surface-hover); }
 })();
 </script>
 {% endif %}
-<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script src="{{ app.adminPath }}/assets/vendor/sortable.min.js?v={{ app.assetVersion }}"></script>
 <script>
 (() => {
     const adminPath = {{ app.adminPath|json_encode|raw }};

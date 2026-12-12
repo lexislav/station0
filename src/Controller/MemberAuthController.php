@@ -16,6 +16,7 @@ use Station0\Service\MailerService;
 use Station0\Service\Members;
 use Station0\Service\RateLimiter;
 use Station0\Service\Visitor;
+use Station0\Support\AfterResponse;
 
 /**
  * Member sign-in on the public site, enabled by `access.loginPath`
@@ -54,6 +55,7 @@ final class MemberAuthController
         private readonly string $siteName,
         private readonly string $templatesPath,
         private array &$session,
+        private readonly ?AfterResponse $afterResponse = null,
     ) {}
 
     public function show(Request $request, Response $response): Response
@@ -108,22 +110,18 @@ final class MemberAuthController
         $next  = ActionContext::localPath((string) ($data['next'] ?? ''));
 
         $ip   = $this->limiter->hit('member-link:ip:' . $this->ip($request), 10, 3600);
-        $mail = $this->limiter->hit('member-link:email:' . mb_strtolower($email), 3, 3600);
+        $mail = $this->limiter->hit('member-link:email:' . sha1(mb_strtolower($email)), 3, 3600);
         if (!$ip['allowed'] || !$mail['allowed']) {
             return $this->fail('throttled', ['email' => $email, 'retryAfter' => max($ip['retryAfter'], $mail['retryAfter']), 'next' => $next]);
         }
 
-        $member = $this->members->findByEmail($email);
-        if ($member !== null && $member['active']) {
-            $link = $this->links->create($member['id'], self::LINK_TTL);
-            $url  = rtrim($this->baseUrl, '/') . $this->paths()['link']
-                . '?selector=' . rawurlencode($link['selector']) . '&token=' . rawurlencode($link['token']);
-            try {
-                $this->sendLink($member, $url);
-            } catch (\Throwable $e) {
-                // Same answer as for an unknown address — log for the admin.
-                $this->logger->error('Member sign-in link e-mail failed: ' . $e->getMessage(), ['email' => $member['email']]);
-            }
+        // Lookup, link and e-mail after the response: a known address must
+        // not answer slower than an unknown one.
+        $job = fn () => $this->sendLinkTo($email);
+        if ($this->afterResponse !== null) {
+            $this->afterResponse->defer($job);
+        } else {
+            $job();
         }
 
         // Never reveal whether the address has an account.
@@ -191,6 +189,24 @@ final class MemberAuthController
         ];
     }
 
+    /** Create and mail a sign-in link when $email belongs to an active member; else nothing. */
+    private function sendLinkTo(string $email): void
+    {
+        $member = $email !== '' ? $this->members->findByEmail($email) : null;
+        if ($member === null || !$member['active']) {
+            return;
+        }
+        $link = $this->links->create($member['id'], self::LINK_TTL);
+        $url  = rtrim($this->baseUrl, '/') . $this->paths()['link']
+            . '?selector=' . rawurlencode($link['selector']) . '&token=' . rawurlencode($link['token']);
+        try {
+            $this->sendLink($member, $url);
+        } catch (\Throwable $e) {
+            // Same answer as for an unknown address — log for the admin.
+            $this->logger->error('Member sign-in link e-mail failed: ' . $e->getMessage(), ['email' => $member['email']]);
+        }
+    }
+
     private function sendLink(array $member, string $url): void
     {
         $vars = ['url' => $url, 'member' => $member, 'minutes' => intdiv(self::LINK_TTL, 60), 'site' => $this->siteName];
@@ -229,7 +245,8 @@ final class MemberAuthController
     {
         return (new \Slim\Psr7\Factory\ResponseFactory())->createResponse(303)
             ->withHeader('Location', $path)
-            ->withHeader('Cache-Control', 'no-store');
+            ->withHeader('Cache-Control', 'no-store')
+            ->withHeader('Content-Length', '0');
     }
 
     private function ip(Request $request): string

@@ -23,6 +23,8 @@ trait BootsApp
 {
     private ?TestSite $site = null;
     private TestHandler $log;
+    /** The container of the last (re)boot — set entries before the first request that needs them. */
+    private ?\DI\Container $container = null;
 
     protected function tearDown(): void
     {
@@ -55,6 +57,7 @@ trait BootsApp
 
         $container = Bootstrap::container($config, $roles, dirname(__DIR__, 2), Bootstrap::plugins($config, $logger), $logger);
         $container->set(Auth::class, (new \ReflectionClass(Auth::class))->newInstanceWithoutConstructor());
+        $this->container = $container;
         $this->signIn($role);
         if ($role !== null) {
             // A signed-in user's requests carry the session cookie.
@@ -87,12 +90,12 @@ trait BootsApp
      * POST with the CSRF fields taken from a GET of $formPage (the Guard keeps
      * its token in the container across requests).
      */
-    private function post(App $app, string $path, array $data, string $formPage = '/admin', array $headers = []): ResponseInterface
+    private function post(App $app, string $path, array $data, string $formPage = '/admin', array $headers = [], ?string $ip = null): ResponseInterface
     {
         $html = (string) $this->get($app, $formPage)->getBody();
         preg_match('/name="csrf_name" value="([^"]+)"/', $html, $name);
         preg_match('/name="csrf_value" value="([^"]+)"/', $html, $value);
-        $request = (new ServerRequestFactory())->createServerRequest('POST', $path)
+        $request = (new ServerRequestFactory())->createServerRequest('POST', $path, $ip !== null ? ['REMOTE_ADDR' => $ip] : [])
             ->withParsedBody($data + ['csrf_name' => $name[1] ?? '', 'csrf_value' => $value[1] ?? '']);
         foreach ($headers as $header => $v) {
             $request = $request->withHeader($header, $v);

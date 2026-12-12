@@ -112,7 +112,7 @@ final class PageBuilderLayoutAppTest extends TestCase
         $features = self::part($html, 'data-field="features"', 'list-item-add');
         self::assertSame(2, substr_count($features, '<button type="button" class="list-item-handle"'), 'one handle per list row');
 
-        self::assertStringContainsString('<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>', $html, 'same pinned SortableJS as the tree');
+        self::assertMatchesRegularExpression('#<script src="/admin/assets/vendor/sortable\.min\.js\?v=[0-9a-f]{10}"></script>#', $html, 'same vendored SortableJS as the tree');
         self::assertStringContainsString("handle: '.block-handle'", $html);
         self::assertStringContainsString("handle: '.list-item-handle'", $html);
     }
