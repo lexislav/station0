@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.3] - 2026-12-12
+
+### Changed
+- **Text blocks: no Write / Preview tabs in Markdown mode.** The preview was
+  ToastUI's own rendering — the same as the WYSIWYG mode, not the site's
+  output — so the editor now offers only the Markdown / WYSIWYG switch.
+
 ## [0.26.2] - 2026-12-12
 
 ### Security
@@ -1508,6 +1515,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.26.3]: https://github.com/lexislav/station0/compare/v0.26.2...v0.26.3
 [0.26.2]: https://github.com/lexislav/station0/compare/v0.26.1...v0.26.2
 [0.26.1]: https://github.com/lexislav/station0/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/lexislav/station0/compare/v0.25.3...v0.26.0
