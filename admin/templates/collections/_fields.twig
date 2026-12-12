@@ -24,7 +24,10 @@
         {% elseif ftype == 'textarea' %}
             <div class="field">
                 <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>
-                <textarea id="f-{{ fname }}" name="{{ fname }}" rows="4"{% if _req %} data-required{% endif %}>{{ fvalue }}</textarea>
+                {# `rows: N` = fixed height (N lines, scrolls); none = grows with the text #}
+                {% set _rows = field.rows is defined and (field.rows ~ '') matches '/^[1-9][0-9]?$/' ? (field.rows ~ '') + 0 : 0 %}
+                <textarea id="f-{{ fname }}" name="{{ fname }}"{% if _req %} data-required{% endif %}
+                          {% if _rows %}rows="{{ _rows }}"{% else %}rows="3" data-autogrow{% endif %}>{{ fvalue }}</textarea>
             </div>
 
         {% elseif ftype == 'image' %}

@@ -344,6 +344,7 @@
 {# Clean paste from Word / Google Docs / web pages (POST /paste) #}
 <script src="{{ app.adminPath }}/assets/paste.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/chips.js?v={{ app.assetVersion }}"></script>
+<script src="{{ app.adminPath }}/assets/autogrow.js?v={{ app.assetVersion }}"></script>
 <script>
 const i18n = {{ {
     savePFirst:     t.js_save_first,
@@ -425,7 +426,8 @@ const i18n = {{ {
 
         editors[id] = new toastui.Editor({
             el: editorDiv,
-            height: '280px',
+            height: 'auto',        // grows with the text; the toolbar stays sticky (admin.css)
+            minHeight: '160px',
             initialEditType: 'wysiwyg',
             previewStyle: 'tab',
             theme: editorDark() ? 'dark' : 'light',

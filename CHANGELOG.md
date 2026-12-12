@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Fixed-height textareas:** `rows: N` on a `textarea` field (page fields,
+  block schemas, `_collection.yaml`) keeps it N lines high — it scrolls and
+  can be resized by hand. Handy for a perex that should stay short.
+
+### Changed
+- **Text areas grow with their text.** Page-builder text blocks are no longer
+  a fixed 280 px box with their own scrollbar: they fit their content (at
+  least 160 px) and the formatting toolbar stays pinned under the header
+  while you scroll a long block. `textarea` fields without `rows:` and the
+  collection item body grow the same way (from three lines up), via CSS
+  `field-sizing: content` with a small script for browsers without it
+  (`admin/assets/autogrow.js`).
+
 ## [0.26.0] - 2026-12-11
 
 ### Changed

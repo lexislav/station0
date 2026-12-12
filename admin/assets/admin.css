@@ -449,6 +449,9 @@ button.link.danger, a.danger { color: var(--danger); }
     transition: border-color .12s, box-shadow .12s;
 }
 .field textarea { min-height: 0; line-height: 1.5; resize: vertical; }
+/* Textarea fields without `rows:` grow with their text (autogrow.js covers
+   browsers without field-sizing); `rows: N` keeps a fixed, resizable box. */
+.field textarea[data-autogrow] { field-sizing: content; min-height: calc(3lh + .9rem + 2px); resize: none; overflow-y: hidden; }
 /* Every single-choice select in the admin (forms, filter bars, toolbars): no native
    control, same height / border / radius as the inputs and .btn next to it,
    chevron drawn from tokens (so it follows dark mode). :where() keeps it at
@@ -1080,7 +1083,7 @@ fieldset.edit-section { border: 1px solid var(--border); border-radius: var(--ra
 .used-by-where { flex-basis: 100%; font-size: var(--text-xs); color: var(--text-subtle); overflow-wrap: anywhere; }
 
 /* Collection item form (collections/form.twig) — the page-edit grid */
-.collection-edit .field textarea { min-height: 5rem; }
+.collection-edit .field textarea:not([data-autogrow]) { min-height: 5rem; }
 .collection-edit .field textarea.body-area { min-height: 14rem; font-family: var(--mono); font-size: var(--text-sm); }
 .collection-edit .collection-fields { margin-bottom: var(--s-4); }
 .collection-edit #title-field { margin-bottom: var(--s-4); }

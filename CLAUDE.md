@@ -382,6 +382,13 @@ collection item / path argument overrides. A template that throws renders as
 with `debug`).
 `number` accepts decimals by default (`step="any"`); optional `step`, `min`, `max`
 keys map to the input attributes.
+`textarea` grows with its text (`data-autogrow`: CSS `field-sizing: content`,
+fallback `admin/assets/autogrow.js`, min 3 lines, no resize handle) unless the
+schema sets `rows: N` (1–99, else ignored) = fixed `rows="N"`, resizable
+(`pages/_fields.twig`, `collections/_fields.twig`; the collection `#f-body`
+grows too). Text blocks: ToastUI `height: 'auto'`, `minHeight: '160px'`, toolbar
+sticky under `.edit-head` (`--edit-head-h`). Tests:
+`tests/Admin/TextareaAutogrowAppTest.php`.
 Inputs are rendered by the shared `admin/templates/pages/_fields.twig` partial
 (used for blocks and page fields); `collectFields()` in `pages/edit.twig`
 serializes them.

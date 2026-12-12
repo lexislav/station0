@@ -118,7 +118,7 @@
             {% if tab.blocks %}
             <div class="field collection-body">
                 <label for="f-body">{{ t.collections_field_body }}</label>
-                <textarea id="f-body" name="body" class="body-area" rows="12">{{ item ? item.body : '' }}</textarea>
+                <textarea id="f-body" name="body" class="body-area" rows="12" data-autogrow>{{ item ? item.body : '' }}</textarea>
                 <p class="hint">{{ t.collections_field_body_hint }}</p>
             </div>
             {% endif %}
@@ -298,6 +298,7 @@
 
 <script src="{{ app.adminPath }}/assets/paste.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/chips.js?v={{ app.assetVersion }}"></script>
+<script src="{{ app.adminPath }}/assets/autogrow.js?v={{ app.assetVersion }}"></script>
 <script>
 (function () {
     // Clean paste (Word / Google Docs / web pages) into the Markdown body.
