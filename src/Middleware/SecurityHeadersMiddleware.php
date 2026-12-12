@@ -10,7 +10,12 @@ use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**
- * Anti-framing and referrer headers on every admin response.
+ * Anti-framing, referrer and script-source headers on every admin response.
+ *
+ * `script-src 'self' 'unsafe-inline'`: the admin's libraries are vendored
+ * (admin/assets/vendor/), so no admin page may load a script from another
+ * host. Inline scripts stay allowed — the templates carry Twig values in
+ * inline `<script>` blocks (nonces: TODO/admin-csp-nonces.md).
  *
  * Added outermost (after the error middleware), so error pages, CSRF
  * failures and unrouted /admin/* 404s carry the headers too. Headers a
@@ -20,7 +25,7 @@ final class SecurityHeadersMiddleware implements MiddlewareInterface
 {
     public const HEADERS = [
         'X-Frame-Options'         => 'DENY',
-        'Content-Security-Policy' => "frame-ancestors 'none'",
+        'Content-Security-Policy' => "frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'",
         'Referrer-Policy'         => 'same-origin',
         'X-Content-Type-Options'  => 'nosniff',
     ];
