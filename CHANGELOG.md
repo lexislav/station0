@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Profile → Change password accepts the current password again.** The
+  check used plain `password_verify()`, while Delight\Auth stores its
+  hashes with a `$pa01` prehash prefix — so it refused the current password
+  of every account created by the setup, **Users → New user**,
+  `console user:create`, a member sign-up or a password reset.
+  `UserRepository::verifyPassword()` now uses `PasswordHash::verify()`
+  (both formats) and `updatePassword()` stores `PasswordHash::from()`.
+
 ## [0.28.1] - 2026-12-13
 
 ### Added
