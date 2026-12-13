@@ -266,6 +266,13 @@ return [
 
     // Editor bloků — JS hlášení
     'js_save_first'     => 'Nejprve uložte stránku — soubory jsou uloženy ve složce stránky.',
+    'upload_limit'      => 'Max. {max}',
+    'js_upload_too_large' => '{name} má {size} — víc než povolených {max}.',
+    'js_upload_type'    => '{name}: do tohoto pole patří {types}.',
+    'js_upload_images'  => 'obrázky (JPEG, PNG, GIF, WebP, SVG)',
+    'js_upload_server_limit' => 'Webový server odmítl požadavek o velikosti {size} (limit těla požadavku, např. nginx client_max_body_size). Požádejte správce webu o jeho zvýšení nebo o snížení media.chunkSize.',
+    'js_upload_cancel'  => 'Zrušit',
+    'js_uploading'      => 'Nahrávání',
     'js_upload_failed'  => 'Nahrání selhalo: ',
     'js_upload_network' => 'Nahrání selhalo: chyba sítě',
     'js_select_images'  => 'Vyberte prosím soubory obrázků.',

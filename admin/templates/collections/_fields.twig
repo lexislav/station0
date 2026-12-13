@@ -36,19 +36,18 @@
                 <div class="input-with-btn">
                     <input type="text" id="f-{{ fname }}" name="{{ fname }}" value="{{ fvalue }}"
                            placeholder="filename.jpg or https://..."{% if _req %} data-required{% endif %}>
+                    {% set _up = upload_rule(field) %}
                     <button type="button" class="btn btn-sm upload-image-btn"
                             data-target="f-{{ fname }}"
                             data-preview="prev-{{ fname }}"
-                            {% if not isNew %}
                             data-collection="{{ collectionName }}"
-                            data-slug="{{ item.slug }}"
-                            {% else %}
-                            data-collection="{{ collectionName }}"
-                            data-slug="__new__"
-                            {% endif %}>
+                            data-slug="{{ isNew ? '__new__' : item.slug }}"
+                            data-accept="{{ _up.acceptAttr }}"
+                            data-upload-field="item.{{ fname }}" data-upload-kind="image" data-upload-max="{{ _up.max }}"{% if _up.own %} data-upload-own="1"{% endif %}{% if _up.accept %} data-upload-accept="{{ _up.accept|join(',') }}"{% endif %}>
                         {{ t.block_upload }}
                     </button>
                 </div>
+                <small class="field-limit">{{ t.upload_limit|replace({'{max}': _up.maxLabel}) }}{% if _up.accept %} · .{{ _up.accept|join(', .') }}{% endif %}</small>
                 {% if fvalue and '://' not in fvalue and not (fvalue starts with '/') %}
                     <img id="prev-{{ fname }}"
                          src="{{ ('/media/_collections/' ~ collectionName ~ '/' ~ item.slug ~ '/' ~ fvalue)|thumb(160, 160, 'cover') }}"
@@ -64,6 +63,25 @@
                 {% else %}
                     <img id="prev-{{ fname }}" src="" class="img-preview">
                 {% endif %}
+            </div>
+
+        {% elseif ftype == 'file' %}
+            {% set _up = upload_rule(field) %}
+            <div class="field">
+                <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>
+                <div class="input-with-btn">
+                    <input type="text" id="f-{{ fname }}" name="{{ fname }}" value="{{ fvalue }}"
+                           placeholder="document.pdf"{% if _req %} data-required{% endif %}>
+                    <button type="button" class="btn btn-sm upload-image-btn"
+                            data-target="f-{{ fname }}"
+                            data-collection="{{ collectionName }}"
+                            data-slug="{{ isNew ? '__new__' : item.slug }}"
+                            data-accept="{{ _up.acceptAttr }}"
+                            data-upload-field="item.{{ fname }}" data-upload-kind="file" data-upload-max="{{ _up.max }}"{% if _up.own %} data-upload-own="1"{% endif %}{% if _up.accept %} data-upload-accept="{{ _up.accept|join(',') }}"{% endif %}>
+                        {{ t.block_upload }}
+                    </button>
+                </div>
+                <small class="field-limit">{{ t.upload_limit|replace({'{max}': _up.maxLabel}) }}{% if _up.accept %} · .{{ _up.accept|join(', .') }}{% endif %}</small>
             </div>
 
         {% elseif ftype == 'number' %}

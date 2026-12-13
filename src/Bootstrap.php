@@ -472,6 +472,23 @@ final class Bootstrap
                     return $theme === UserPrefs::THEME_SYSTEM ? '' : $theme;
                 }
             ));
+            // ── Uploads (UploadRules) ─────────────────────────────────────────
+            // upload_rule(field): limit + accept of an image / file field (null
+            // = uploads without a field); upload_fields(fields): `upload` added
+            // to image / file (sub-)fields for JS-built list rows;
+            // upload_config(): settings for admin/assets/upload.js.
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                'upload_rule',
+                fn (?array $field = null): array => $c->get(\Station0\Service\UploadRules::class)->display($field)
+            ));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                'upload_fields',
+                fn (array $fields): array => $c->get(\Station0\Service\UploadRules::class)->annotate(array_values($fields))
+            ));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                'upload_config',
+                fn (): array => $c->get(\Station0\Service\UploadRules::class)->clientConfig()
+            ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'nav_groups',
                 function () use ($c, $config) {
@@ -1045,16 +1062,32 @@ final class Bootstrap
             self::adminContentLanguage($config, $c->get(Languages::class)),
         ));
 
+        $container->set(\Station0\Service\UploadRules::class, fn ($c) => \Station0\Service\UploadRules::fromConfig(
+            $config,
+            $c->get(TemplateBlocks::class),
+            $c->get(BlockRegistry::class),
+            $c->get(CollectionRepository::class),
+        ));
+
         $container->set(MediaService::class, fn ($c) => new MediaService(
             $c->get(ContentRepository::class),
             $config['paths']['content'] . '/pages',
             $config['paths']['content'] . '/collections',
+            $c->get(\Station0\Service\UploadRules::class)->maxImage,
+            $c->get(\Station0\Service\UploadRules::class)->maxFile,
         ));
 
         $container->set(UploadController::class, fn ($c) => new UploadController(
             $c->get(MediaService::class),
             $c->get(ThumbService::class),
             fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path),
+            $c->get(\Station0\Service\UploadRules::class),
+            // Chunked uploads (admin/assets/upload.js), assembled here, then
+            // moved next to the page — abandoned ones pruned after a day.
+            new \Station0\Service\UploadChunks($config['paths']['chunks'] ?? $config['paths']['cache'] . '/upload-chunks'),
+            $c->get(ContentRepository::class),
+            fn (): string => (string) (($c->get('admin.user'))()['id'] ?? ''),
+            fn (string $name): bool => $c->get(NavGroups::class)->canAccessCollection($name),
         ));
 
         $container->set(CollectionController::class, fn ($c) => new CollectionController(
@@ -1236,7 +1269,7 @@ final class Bootstrap
                 $authed->post('/pages/{path:.+}/delete', [AdminPageController::class, 'delete'])->setName('admin.pages.delete');
 
                 $authed->post('/upload', [UploadController::class, 'store'])->setName('admin.upload');
-                $authed->post('/upload-collection', [CollectionController::class, 'upload'])->setName('admin.upload-collection');
+                $authed->post('/upload-collection', [UploadController::class, 'storeCollection'])->setName('admin.upload-collection');
                 $authed->post('/paste', [\Station0\Controller\Admin\PasteController::class, 'convert'])->setName('admin.paste');
 
                 $authed->get('/collections', [CollectionController::class, 'index'])->setName('admin.collections.index');

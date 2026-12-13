@@ -316,6 +316,8 @@ Route middleware:
 | `Session` | `src/Support/Session.php` | Lazily started PHP session (see "Sessions & HTTP caching") |
 | `PageCache` | `src/Service/PageCache.php` | Cache-Control / Last-Modified / 304 of public pages |
 | `MediaService` | `src/Service/MediaService.php` | Page-local asset storage + ref resolution; also serves collection assets via `_collections/` prefix |
+| `UploadRules` | `src/Service/UploadRules.php` | Upload limits: site-wide `media` config, field `max_size` / `accept` looked up by the posted field id, chunk size, admin display |
+| `UploadChunks` | `src/Service/UploadChunks.php` | Chunked admin uploads: append in order, resume offset, assemble, prune |
 | `AssetController` | `src/Controller/AssetController.php` | Serves `/media/{path:.+}` and `/thumb/{spec}/{sig}/{path:.+}` |
 | `ThumbService` | `src/Service/ThumbService.php` | `\|thumb` / `\|thumb_srcset` Twig filters: signed thumbnail URLs, lazy GD generation into `cache/thumbs/` |
 | `Slug` | `src/Support/Slug.php` | URL slug + filename slugification |
@@ -828,7 +830,45 @@ site/content/pages/about/
 ```
 
 `MediaService` owns the storage logic; `UploadController` is a thin HTTP layer
-that delegates to it. Uploads accept: **jpg, png, gif, webp, svg** (max 8 MB).
+that delegates to it. Uploads accept: **jpg, png, gif, webp, svg** (default
+max 8 MB) and documents by extension (`DOCUMENT_EXT`, default max 32 MB;
+audio / video served inline, others `attachment` — `isDownload()`).
+
+**Limits & large files (0.29, reference `docs/media.md`):** config `media`
+`maxImageSize` / `maxSize` / `chunkSize` (`Support\ByteSize::parse()`:
+`45MB`, binary units) → `Service\UploadRules` (container; `fromConfig()`,
+also feeds `MediaService`'s caps). Field `max_size` / `accept` on `image` /
+`file` (blocks, manifest, `_collection.yaml`, list sub-fields):
+`ruleOf()` = `{kind, max, accept}`; the upload posts `field`
+(`page.<f>[.<sub>]`, `block.<type>.<f>[.<sub>]` — type must be allowed by
+the page's template —, `item.<f>`), resolved by `forPage()` /
+`forCollection()`; unresolved ⇒ defaults. `MediaService::checkUpload()`
+(shared by `storeForPage()` / `storeForCollection(…, $rule)`): error →
+type (image by MIME / document by ext) → field kind + accept → size →
+`.txt` on pages → SVG sanitize. `UploadController` handles both routes
+(`store()`, `storeCollection()` — access closures `canPage` /
+`canCollection` first, every request): whole file (`file` / `image`) or a
+chunk (`chunk` + `upload`, `offset`, `total`, `name`; `cancel=1`) →
+`Service\UploadChunks` (`writable/cache/upload-chunks/<32 hex>/meta.json +
+data`, owner = admin user id, target = page/item + field, flock, 409 +
+`received` out of order, 413 above `UploadRules::ceilingFor()`, 507 disk,
+`prune()` TTL 24 h on each new upload, `discard()` after store / refusal).
+Admin JS `admin/assets/upload.js` (`Station0Upload.send/targetOf/
+configure`, included with its settings by `@admin/_upload_script.twig`;
+`upload_config()` = `clientConfig()`, `chunkSize()` ≤ PHP per-request limit
+− 64 kB): single POST up to a chunk, else chunks with retry (3×) and
+resume, tray `.upload-tray` with progress + Cancel, early refusal by
+`check()`, `beforeunload` guard. Twig `upload_rule(field)` (= `display()`:
+max, maxLabel, accept, acceptAttr) and `upload_fields(fields)` (adds
+`upload` to (sub-)fields for JS-built rows); `_fields.twig` takes
+`uploadScope` (`page`, `block.<type>`, '' = plugin sections) and renders
+`data-upload-field` / `-kind` / `-max` / `-own` / `-accept` + `.field-limit`.
+`paste.js` image uploads stay single requests (defaults). `/media`:
+`AssetController::send()` streams `Support\FileRangeStream`, `Accept-Ranges`,
+`ETag`, `Last-Modified`, single `Range` ⇒ 206, unsatisfiable ⇒ 416
+(`parseRange()`). Tests: `tests/Admin/LargeUploadsAppTest.php`,
+`tests/Support/ByteSizeTest.php`, `tests/js/upload.test.mjs` via
+`tests/Admin/UploadJsTest.php`.
 SVG detection sniffs file content for `<svg xmlns` because `mime_content_type()`
 misidentifies SVGs as `text/plain`/`text/html`.
 **SVG uploads are sanitized** (page + collection, `MediaService::sanitizeSvgUpload()`
@@ -871,7 +911,8 @@ and `Cache-Control: immutable`. Route registered just before the catch-all
 page route in `Bootstrap`.
 
 **Upload contract:** `POST /admin/upload` requires the form field `pagePath`
-(URL path of the target page). Response: `{ filename, url }`. The admin JS
+(URL path of the target page), optional `field`; chunks see above. Response:
+`{ filename, url, thumb }` (chunk in between: `{ upload, received }`). The admin JS
 stores `filename` in image inputs and inserts it into ToastUI markdown so
 references stay page-local.
 
@@ -963,7 +1004,7 @@ fields:
     type: image
     label: Background Image
 ```
-Supported field types: `text`, `textarea`, `image`, `number`, `select`, `boolean`, `color`. Schema is optional — without it, items are free-form (title + body only).
+Supported field types: `text`, `textarea`, `image`, `file` (0.29), `number`, `select`, `boolean`, `color`. Schema is optional — without it, items are free-form (title + body only).
 Multilingual sites: `item.en.txt` translations, `translate: false` on shared
 fields (see "Multilingual content").
 

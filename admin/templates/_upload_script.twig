@@ -1,0 +1,12 @@
+{#- admin/assets/upload.js + its settings (UploadRules::clientConfig(), csrf, strings). -#}
+<script src="{{ app.adminPath }}/assets/upload.js?v={{ app.assetVersion }}"></script>
+<script nonce="{{ csp_nonce() }}">
+Station0Upload.configure(Object.assign({{ upload_config()|json_encode|raw }}, {
+    csrf: {{ {nameKey: csrf.nameKey, name: csrf.name, valueKey: csrf.valueKey, value: csrf.value}|json_encode|raw }},
+    i18n: {{ {
+        failed: t.js_upload_failed, network: t.js_upload_network, tooLarge: t.js_upload_too_large,
+        type: t.js_upload_type, images: t.js_upload_images, serverLimit: t.js_upload_server_limit,
+        cancel: t.js_upload_cancel, uploading: t.js_uploading
+    }|json_encode|raw }}
+}));
+</script>

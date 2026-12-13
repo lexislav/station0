@@ -430,43 +430,6 @@ final class CollectionController
         return $this->redirectToItems($response, $name);
     }
 
-    // ─── File upload for collection items ───
-
-    public function upload(Request $request, Response $response): Response
-    {
-        $data           = (array) $request->getParsedBody();
-        $collectionName = trim((string) ($data['collectionName'] ?? ''));
-        $itemSlug       = trim((string) ($data['itemSlug'] ?? ''));
-
-        if ($collectionName === '' || $itemSlug === '') {
-            $response->getBody()->write(json_encode(['error' => 'collectionName and itemSlug are required']));
-            return $response->withStatus(422)->withHeader('Content-Type', 'application/json');
-        }
-        if (!$this->canAccess($collectionName)) {
-            $response->getBody()->write(json_encode(['error' => 'Forbidden']));
-            return $response->withStatus(403)->withHeader('Content-Type', 'application/json');
-        }
-
-        $files = $request->getUploadedFiles();
-        $file  = $files['file'] ?? null;
-
-        if ($file === null) {
-            $response->getBody()->write(json_encode(['error' => 'No file uploaded']));
-            return $response->withStatus(422)->withHeader('Content-Type', 'application/json');
-        }
-
-        try {
-            $result = $this->media->storeForCollection($collectionName, $itemSlug, $file);
-            $result['thumb'] = $this->thumbs?->url($result['url'], ThumbService::ADMIN_PREVIEW, ThumbService::ADMIN_PREVIEW, 'cover')
-                ?? $result['url'];
-            $response->getBody()->write(json_encode($result));
-            return $response->withHeader('Content-Type', 'application/json');
-        } catch (\RuntimeException $e) {
-            $response->getBody()->write(json_encode(['error' => $e->getMessage()]));
-            return $response->withStatus(422)->withHeader('Content-Type', 'application/json');
-        }
-    }
-
     // ─── Helpers ───
 
     private function canAccess(string $name): bool

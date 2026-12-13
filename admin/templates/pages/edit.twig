@@ -109,7 +109,7 @@
                 <p class="section-hint page-fields-hint">{{ t.page_fields_hint|format('<span class="page-fields-template">' ~ (page.template|default('page'))|e ~ '</span>')|raw }}</p>
                 {% endif %}
                 <div class="block-fields">
-                    {% include '@admin/pages/_fields.twig' with {fields: tabFields, values: fieldValues} %}
+                    {% include '@admin/pages/_fields.twig' with {fields: tabFields, values: fieldValues, uploadScope: 'page'} %}
                 </div>
             </fieldset>
             {% endif %}
@@ -192,7 +192,7 @@
             {% if seoFields is not empty %}
             <fieldset class="page-fields template-fields is-plain">
                 <div class="block-fields">
-                    {% include '@admin/pages/_fields.twig' with {fields: seoFields, values: fieldValues} %}
+                    {% include '@admin/pages/_fields.twig' with {fields: seoFields, values: fieldValues, uploadScope: 'page'} %}
                 </div>
             </fieldset>
             {% endif %}
@@ -202,7 +202,7 @@
             <fieldset class="page-fields plugin-fields" id="plugin-fields-{{ section.plugin }}-{{ section.id }}" data-plugin="{{ section.plugin }}">
                 <legend>{{ attribute(t, section.label) ?? section.label }}</legend>
                 <div class="block-fields">
-                    {% include '@admin/pages/_fields.twig' with {fields: section.fields, values: section.values, ignoreRequired: true} %}
+                    {% include '@admin/pages/_fields.twig' with {fields: section.fields, values: section.values, ignoreRequired: true, uploadScope: ''} %}
                 </div>
             </fieldset>
             {% endfor %}
@@ -274,7 +274,7 @@
         <fieldset class="page-fields template-fields edit-card" id="page-fields-meta">
             <legend>{{ t.page_fields }}</legend>
             <div class="block-fields">
-                {% include '@admin/pages/_fields.twig' with {fields: metaFields, values: fieldValues} %}
+                {% include '@admin/pages/_fields.twig' with {fields: metaFields, values: fieldValues, uploadScope: 'page'} %}
             </div>
         </fieldset>
         {% endif %}
@@ -344,6 +344,7 @@
 {# Clean paste from Word / Google Docs / web pages (POST /paste) #}
 <script src="{{ app.adminPath }}/assets/paste.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/chips.js?v={{ app.assetVersion }}"></script>
+{% include '@admin/_upload_script.twig' %}
 <script src="{{ app.adminPath }}/assets/autogrow.js?v={{ app.assetVersion }}"></script>
 <script nonce="{{ csp_nonce() }}">
 const i18n = {{ {
@@ -714,7 +715,7 @@ const i18n = {{ {
                       + `<label class="img-thumb-wrap" title="Click to upload image">`
                       + `<span class="img-thumb-placeholder">Upload<br>image</span>`
                       + `</label>`
-                      + `<input type="file" class="upload-file-input" hidden accept="image/*,.svg">`
+                      + `<input type="file" class="upload-file-input" hidden accept="${escHtml(sf.upload ? sf.upload.acceptAttr : 'image/*,.svg')}">`
                       + `</div></div>`;
             } else if (sf.type === 'file') {
                 html += `<div class="field${widthClass(sf)}">`
@@ -725,8 +726,7 @@ const i18n = {{ {
                       + `<button type="button" class="btn btn-sm file-upload-trigger">Upload</button>`
                       + `<button type="button" class="btn btn-sm file-upload-clear" style="display:none">× Clear</button>`
                       + `</div>`
-                      + `<input type="file" class="file-upload-input" hidden`
-                      + ` accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.csv,.txt,.rtf,.zip,.gz,.tar,.7z,.rar,.mp3,.wav,.ogg,.mp4,.webm,.json,.xml,.md">`
+                      + `<input type="file" class="file-upload-input" hidden accept="${escHtml(sf.upload ? sf.upload.acceptAttr : '')}">`
                       + `<p class="file-upload-name" style="margin:.35rem 0 0;font-size:.82rem;color:var(--text-muted);display:none;"></p>`
                       + `</div></div>`;
             } else if (sf.type === 'select') {
@@ -750,42 +750,22 @@ const i18n = {{ {
      * Upload a file. Returns { filename, url, thumb } on success, null on failure.
      * `filename` is what we store in content (page-local reference); `url`
      * is for ToastUI inline display, `thumb` a small preview for image widgets.
-     * `onProgress` (optional) receives a 0–1 fraction during the upload.
+     * `onProgress` (optional) receives a 0–1 fraction during the upload;
+     * `target` = Station0Upload.targetOf(input): the schema field it is for
+     * (its max_size / accept), none = site-wide limits. Large files go in
+     * chunks (admin/assets/upload.js).
      */
-    function uploadFile(file, onProgress) {
-        return new Promise(resolve => {
-            if (!pagePath) {
-                alert(i18n.savePFirst);
-                resolve(null);
-                return;
-            }
-            const fd = new FormData();
-            fd.append('file', file);
-            fd.append('pagePath', pagePath);
-            fd.append(csrf.nameKey, csrf.name);
-            fd.append(csrf.valueKey, csrf.value);
-
-            const xhr = new XMLHttpRequest();
-            xhr.open('POST', '{{ app.adminPath }}/upload');
-            xhr.withCredentials = true;
-
-            if (onProgress) {
-                xhr.upload.addEventListener('progress', ev => {
-                    if (ev.lengthComputable) onProgress(ev.loaded / ev.total);
-                });
-            }
-            xhr.addEventListener('load', () => {
-                let json = {};
-                try { json = JSON.parse(xhr.responseText); } catch { /* non-JSON body */ }
-                if (xhr.status >= 200 && xhr.status < 300 && json.filename) {
-                    resolve({ filename: json.filename, url: json.url, thumb: json.thumb || json.url });
-                } else {
-                    alert(i18n.uploadFailed + (json.error || xhr.status));
-                    resolve(null);
-                }
-            });
-            xhr.addEventListener('error', () => { alert(i18n.uploadNetwork); resolve(null); });
-            xhr.send(fd);
+    function uploadFile(file, onProgress, target) {
+        if (!pagePath) {
+            alert(i18n.savePFirst);
+            return Promise.resolve(null);
+        }
+        return Station0Upload.send(file, {
+            url: {{ (app.adminPath ~ '/upload')|json_encode|raw }},
+            fields: { pagePath },
+            field: target ? target.field : null,
+            rule: target ? target.rule : null,
+            onProgress
         });
     }
 
@@ -864,7 +844,7 @@ const i18n = {{ {
         const bar     = imgWrap && imgWrap.querySelector('.img-thumb-progress-bar');
         const result  = await uploadFile(file, frac => {
             if (bar) bar.style.width = Math.round(frac * 100) + '%';
-        });
+        }, Station0Upload.targetOf(imgWrap ? imgWrap.querySelector('.upload-file-input') : row, 'image'));
         if (!result) { row.remove(); return; }
 
         const hidden = imgWrap.querySelector('input[type="hidden"][data-subfield]');
@@ -928,7 +908,8 @@ const i18n = {{ {
 
     /** Upload one file into an already-inserted file-list row. */
     async function uploadOneFileIntoRow(file, row) {
-        const result = await uploadFile(file);
+        const input  = row.querySelector('.file-upload-input');
+        const result = await uploadFile(file, null, Station0Upload.targetOf(input || row, 'file'));
         if (!result) { row.remove(); return; }
 
         const inp    = row.querySelector('input[type="text"][data-subfield]');
@@ -1116,7 +1097,7 @@ const i18n = {{ {
             const file   = e.target.files[0];
             const widget = e.target.closest('.file-upload-widget');
             if (!file || !widget) { e.target.value = ''; return; }
-            const result = await uploadFile(file);
+            const result = await uploadFile(file, null, Station0Upload.targetOf(e.target, 'file'));
             if (result) {
                 // Works for both top-level fields (data-field) and list subfields (data-subfield).
                 const inp = widget.querySelector('input[type="text"][data-field], input[type="text"][data-subfield]');
@@ -1134,7 +1115,7 @@ const i18n = {{ {
         if (!e.target.matches('.upload-file-input')) return;
         const file = e.target.files[0];
         if (!file) return;
-        const result = await uploadFile(file);
+        const result = await uploadFile(file, null, Station0Upload.targetOf(e.target, 'image'));
         if (result) {
             const wrap = e.target.closest('.img-thumb-upload');
             if (wrap) {

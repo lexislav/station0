@@ -208,9 +208,30 @@ site/content/pages/about/
 ```
 
 Filenames are slugified on upload (`Team Photo.JPG` → `team-photo.jpg`) and
-collisions resolve as `team-photo-2.jpg`, `-3`, … Allowed types: jpg, png,
-gif, webp, svg (max 8 MB). Pages do not accept `.txt` uploads, because a
-page's content file is the `.txt` in its folder; use `.md` or `.pdf` instead.
+collisions resolve as `team-photo-2.jpg`, `-3`, … Allowed types: images
+(jpg, png, gif, webp, svg — default max 8 MB) and files (pdf, Office, zip,
+mp3, mp4, webm, mov … — default max 32 MB). Pages do not accept `.txt`
+uploads, because a page's content file is the `.txt` in its folder; use
+`.md` or `.pdf` instead.
+
+**Limits per field** *(0.29)*: an `image` / `file` field can set its own
+maximum and types, and the defaults are configurable:
+
+```yaml
+video: { type: file, label: Video, max_size: 45MB, accept: [mp4, webm] }
+```
+
+```php
+'media' => ['maxImageSize' => '8MB', 'maxSize' => '32MB', 'chunkSize' => '8MB'],
+```
+
+The admin shows the limit under the field and refuses a larger file before
+uploading. Large files (videos, archives — hundreds of MB) are sent in
+chunks, so PHP's `upload_max_filesize` / `post_max_size` no longer cap
+them; the web server must accept one chunk (nginx `client_max_body_size`).
+Uploads show progress and can be cancelled. `/media` streams files and
+answers `Range` requests, so videos seek. Details:
+[docs/media.md](docs/media.md).
 
 SVG uploads are **sanitized**: scripts, `on*` handlers, `<foreignObject>` and
 other embeds, links that are not `#fragment` or a raster `data:image/…`, and
