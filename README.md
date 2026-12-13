@@ -640,6 +640,13 @@ a role is open to the roles above it — `roles: [editor]` on a task or a menu
 group, a plugin page for `editor`, and `admin.roles` (`['admin', 'editor']`
 lets chief editors in too). Code: `Station0\Support\Roles`.
 
+**Users** can also mail an account a one-time link instead of handing out a
+password *(≥ 0.28)*: "send link" in the list (admin accounts: set a new
+password, 6 h; members: sign in on the site), and "Send an invitation
+instead of setting a password" on the new-user form (72 h). A chief editor
+never sends one to an admin. Details:
+[docs/admin-access.md → Sending a user a link](docs/admin-access.md#sending-a-user-a-link--028).
+
 ## Members-only access
 
 Gate the whole public site (or parts of it) behind a sign-in — `site/config.php`:

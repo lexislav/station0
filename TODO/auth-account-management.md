@@ -4,7 +4,7 @@ status: open
 priority: low
 area: auth
 created: 2026-12-11
-related: [src/Controller/Admin/UserController.php, src/Service/UserRepository.php, src/Service/Members.php, src/Service/PassStore.php, src/Service/UserPrefs.php, auth-admin-reset-link.md]
+related: [src/Controller/Admin/UserController.php, src/Service/UserRepository.php, src/Service/Members.php, src/Service/PassStore.php, src/Service/UserPrefs.php]
 ---
 
 ## Problem

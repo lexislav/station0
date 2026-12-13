@@ -75,6 +75,8 @@ return [
     'reset_new_link'      => 'Request a new link',
     'reset_new_password'  => 'New password',
     'reset_submit'        => 'Set password',
+    'reset_invite_title'  => 'Choose your password',
+    'reset_invite_intro'  => 'Welcome! Choose a password for your new account.',
 
     // Dashboard
     'dashboard_title'        => 'Dashboard',
@@ -302,6 +304,15 @@ return [
     'user_field_role'      => 'Role',
     'user_cancel'          => 'Cancel',
     'user_create'          => 'Create',
+    'user_field_invite'    => 'Send an invitation instead of setting a password',
+    'user_invite_hint'     => 'The person gets an e-mail with a link to choose their own password (members: a sign-in link). The link is valid for 72 hours.',
+    'users_send_link'      => 'send link',
+    'users_send_reset_title'   => 'E-mail a link to set a new password (valid for 6 hours)',
+    'users_send_signin_title'  => 'E-mail a one-time sign-in link to the site (valid for 6 hours)',
+    'users_send_reset_confirm' => 'Send a password reset link to %s?',
+    'users_send_signin_confirm' => 'Send a one-time sign-in link to %s?',
+    'users_link_sent'      => 'Link sent to %s.',
+    'users_invite_sent'    => 'Account created. The invitation was sent to %s.',
 
     // Error / status messages (emitted by controllers)
     'err_invalid_credentials'    => 'Invalid login credentials.',
@@ -320,11 +331,22 @@ return [
     'err_delete_last_admin'      => 'Cannot delete the last administrator.',
     'err_role_not_allowed'       => 'You cannot give this role.',
     'err_delete_not_allowed'     => 'Only an administrator can delete this account.',
+    'err_link_not_allowed'       => 'Only an administrator can send this account a link.',
+    'err_link_unavailable'       => 'Members get a sign-in link on the site, but the site has no sign-in page (access.loginPath).',
+    'err_link_mail_failed'       => 'The e-mail to %s could not be sent. Check the mail settings (app.log).',
+    'err_invite_mail_failed'     => 'The account was created, but the invitation to %s could not be sent. Check the mail settings, then use "send link".',
+    'err_user_not_found'         => 'No such account.',
 
     // Password-reset e-mail
     'email_reset_subject' => 'Password reset – Station0',
     'email_reset_intro'   => 'To reset your password, click the link below. The link is valid for 6 hours.',
     'email_reset_ignore'  => 'If you did not request a password reset, please ignore this e-mail.',
+    'email_admin_reset_subject' => 'Set a new password – Station0',
+    'email_admin_reset_intro'   => 'An administrator sent you a link to set a new password for the admin. The link works once and is valid for 6 hours.',
+    'email_admin_reset_ignore'  => 'If you did not expect it, ignore this e-mail; your password stays as it is.',
+    'email_invite_subject' => 'Your account – Station0',
+    'email_invite_intro'   => 'An account was created for you. Click the link below to choose your password. The link works once and is valid for 72 hours.',
+    'email_invite_ignore'  => 'If you did not expect it, ignore this e-mail.',
 
     // Site tasks
     'nav_tasks'           => 'Tasks',
@@ -385,7 +407,11 @@ return [
     // Sign-in link e-mail (%s = site name, %d = minutes)
     'member_link_subject' => 'Sign-in link – %s',
     'member_link_intro'   => 'Click the link below to sign in to %s. It works once and is valid for %d minutes.',
+    'member_link_intro_hours' => 'Click the link below to sign in to %s. It works once and is valid for %d hours.',
     'member_link_ignore'  => 'If you did not ask for it, ignore this e-mail.',
+    'member_invite_subject' => 'Your account – %s',
+    'member_invite_intro'   => 'An account was created for you on %s. Click the link below to sign in; you can then set a password. The link works once and is valid for %d hours.',
+    'member_invite_ignore'  => 'If you did not expect it, ignore this e-mail.',
     // Multilingual content
     'lang_tabs'                       => 'Languages',
     'lang_not_translated'             => '%s — not translated yet',

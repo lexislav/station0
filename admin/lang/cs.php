@@ -107,6 +107,8 @@ return [
     'reset_new_link'     => 'Požádat o nový odkaz',
     'reset_new_password' => 'Nové heslo',
     'reset_submit'       => 'Nastavit heslo',
+    'reset_invite_title' => 'Zvolte si heslo',
+    'reset_invite_intro' => 'Vítejte! Zvolte si heslo k novému účtu.',
 
     // Přehled
     'dashboard_title'        => 'Přehled',
@@ -290,6 +292,15 @@ return [
     'user_field_role'     => 'Role',
     'user_cancel'         => 'Zrušit',
     'user_create'         => 'Vytvořit',
+    'user_field_invite'   => 'Poslat pozvánku místo zadání hesla',
+    'user_invite_hint'    => 'Dotyčný dostane e-mail s odkazem, kde si heslo zvolí sám (člen: přihlašovací odkaz). Odkaz platí 72 hodin.',
+    'users_send_link'     => 'poslat odkaz',
+    'users_send_reset_title'   => 'Poslat e-mailem odkaz pro nastavení nového hesla (platí 6 hodin)',
+    'users_send_signin_title'  => 'Poslat e-mailem jednorázový přihlašovací odkaz na web (platí 6 hodin)',
+    'users_send_reset_confirm' => 'Poslat odkaz pro reset hesla na %s?',
+    'users_send_signin_confirm' => 'Poslat jednorázový přihlašovací odkaz na %s?',
+    'users_link_sent'     => 'Odkaz odeslán na %s.',
+    'users_invite_sent'   => 'Účet vytvořen. Pozvánka odešla na %s.',
 
     // Chybové / stavové zprávy (z controllerů)
     'err_invalid_credentials'   => 'Neplatné přihlašovací údaje.',
@@ -308,11 +319,22 @@ return [
     'err_delete_last_admin'     => 'Nelze smazat posledního administrátora.',
     'err_role_not_allowed'      => 'Tuto roli nemůžete přidělit.',
     'err_delete_not_allowed'    => 'Tento účet může smazat jen administrátor.',
+    'err_link_not_allowed'      => 'Tomuto účtu může poslat odkaz jen administrátor.',
+    'err_link_unavailable'      => 'Členové dostávají přihlašovací odkaz na web, ale web nemá přihlašovací stránku (access.loginPath).',
+    'err_link_mail_failed'      => 'E-mail na %s se nepodařilo odeslat. Zkontrolujte nastavení pošty (app.log).',
+    'err_invite_mail_failed'    => 'Účet byl vytvořen, ale pozvánku na %s se nepodařilo odeslat. Zkontrolujte nastavení pošty a pak použijte „poslat odkaz“.',
+    'err_user_not_found'        => 'Takový účet neexistuje.',
 
     // E-mail pro reset hesla
     'email_reset_subject' => 'Reset hesla – Station0',
     'email_reset_intro'   => 'Pro reset hesla klikněte na odkaz níže. Odkaz je platný 6 hodin.',
     'email_reset_ignore'  => 'Pokud jste reset hesla nepožadovali, tento e-mail ignorujte.',
+    'email_admin_reset_subject' => 'Nastavení nového hesla – Station0',
+    'email_admin_reset_intro'   => 'Administrátor vám poslal odkaz pro nastavení nového hesla do administrace. Odkaz funguje jednou a platí 6 hodin.',
+    'email_admin_reset_ignore'  => 'Pokud jste ho nečekali, e-mail ignorujte; heslo zůstane beze změny.',
+    'email_invite_subject' => 'Váš účet – Station0',
+    'email_invite_intro'   => 'Byl vám založen účet. Kliknutím na odkaz níže si zvolíte heslo. Odkaz funguje jednou a platí 72 hodin.',
+    'email_invite_ignore'  => 'Pokud jste ho nečekali, e-mail ignorujte.',
 
     // Úlohy webu
     'nav_tasks'           => 'Úlohy',
@@ -373,7 +395,11 @@ return [
     // E-mail s přihlašovacím odkazem (%s = název webu, %d = minuty)
     'member_link_subject' => 'Přihlašovací odkaz – %s',
     'member_link_intro'   => 'Kliknutím na odkaz níže se přihlásíš na %s. Funguje jednou a platí %d minut.',
+    'member_link_intro_hours' => 'Kliknutím na odkaz níže se přihlásíš na %s. Funguje jednou a platí %d hodin.',
     'member_link_ignore'  => 'Pokud jsi o něj nežádal, e-mail ignoruj.',
+    'member_invite_subject' => 'Tvůj účet – %s',
+    'member_invite_intro'   => 'Na %s ti byl založen účet. Kliknutím na odkaz níže se přihlásíš a pak si můžeš nastavit heslo. Odkaz funguje jednou a platí %d hodin.',
+    'member_invite_ignore'  => 'Pokud jsi ho nečekal, e-mail ignoruj.',
     // Vícejazyčný obsah
     'lang_tabs'                       => 'Jazyky',
     'lang_not_translated'             => '%s — zatím nepřeloženo',

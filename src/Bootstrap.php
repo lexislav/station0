@@ -723,7 +723,20 @@ final class Bootstrap
         ));
         $container->set(UserPrefs::class, fn ($c) => new UserPrefs($c->get(PDO::class)));
 
-        $container->set(MailerService::class, fn () => new MailerService($config['mail']));
+        // `mail.transport: log` (development): no mail leaves the machine, every
+        // message is appended to writable/logs/mail.log — links included.
+        $container->set(MailerService::class, fn () => new MailerService(
+            $config['mail'],
+            ($config['mail']['transport'] ?? '') === 'log'
+                ? static function (string $to, string $subject, string $body) use ($config): void {
+                    file_put_contents(
+                        $config['paths']['logs'] . '/mail.log',
+                        sprintf("--- %s\nTo: %s\nSubject: %s\n\n%s\n\n", date('c'), $to, $subject, $body),
+                        FILE_APPEND | LOCK_EX,
+                    );
+                }
+                : null,
+        ));
 
         // ── Members-only access ───────────────────────────────────────────────
         $container->set(AccessPolicy::class, fn ($c) => self::accessPolicy($config, $c->get(ContentRepository::class)));
@@ -810,6 +823,24 @@ final class Bootstrap
             $config['adminPath'],
             $c->get('lang'),
         ));
+        $container->set(\Station0\Service\AccountLinks::class, fn ($c) => new \Station0\Service\AccountLinks(
+            $c->get(PDO::class),
+            $c->get(LoginLinks::class),
+            $c->get(MailerService::class),
+            new \Station0\Service\MemberLinkMail(
+                $c->get(MailerService::class),
+                $c->get(Twig::class),
+                $c->get('lang'),
+                $config['name'],
+                $config['paths']['templates'],
+            ),
+            $c->get(Logger::class),
+            $adminRoles,
+            $config['baseUrl'],
+            $config['adminPath'],
+            $c->get(AccessPolicy::class)->loginPath(),
+            $c->get('lang'),
+        ));
         $container->set(AuthController::class, fn ($c) => new AuthController(
             $c->get(Auth::class),
             $c->get(Twig::class),
@@ -820,6 +851,7 @@ final class Bootstrap
             $config['adminPath'],
             $c->get('lang'),
             array_map(fn (string $r) => $roles[$r], $adminRoles),
+            $c->get(PassStore::class),
         ));
 
         $container->set(AuthMiddleware::class, fn ($c) => new AuthMiddleware(
@@ -989,6 +1021,8 @@ final class Bootstrap
             $config['adminPath'],
             $c->get(Auth::class),
             $c->get('lang'),
+            $c->get(\Station0\Service\AccountLinks::class),
+            $c->get(RateLimiter::class),
         ));
 
         $container->set(CollectionRepository::class, fn ($c) => new CollectionRepository(
@@ -1237,6 +1271,7 @@ final class Bootstrap
                     $admin->get('/new', [UserController::class, 'createForm'])->setName('admin.users.new');
                     $admin->post('', [UserController::class, 'store'])->setName('admin.users.store');
                     $admin->post('/{id}/delete', [UserController::class, 'delete'])->setName('admin.users.delete');
+                    $admin->post('/{id}/reset-link', [UserController::class, 'sendLink'])->setName('admin.users.reset-link');
                 })->add($roleMiddleware('chief-editor'));
 
                 $authed->get('/settings', [SettingsController::class, 'index'])
