@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.2] - 2026-12-13
+
+### Fixed
+- **Profile → Change password accepts the current password again.** The
+  check used plain `password_verify()`, while Delight\Auth stores its
+  hashes with a `$pa01` prehash prefix — so it refused the current password
+  of every account created by the setup, **Users → New user**,
+  `console user:create`, a member sign-up or a password reset.
+  `UserRepository::verifyPassword()` now uses `PasswordHash::verify()`
+  (both formats) and `updatePassword()` stores `PasswordHash::from()`.
+
 ## [0.28.1] - 2026-12-13
 
 ### Added
@@ -1579,6 +1590,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.28.2]: https://github.com/lexislav/station0/compare/v0.28.1...v0.28.2
 [0.28.1]: https://github.com/lexislav/station0/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/lexislav/station0/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/lexislav/station0/compare/v0.26.3...v0.27.0

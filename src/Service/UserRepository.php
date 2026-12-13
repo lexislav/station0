@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Service;
 
 use Delight\Auth\Auth;
+use Delight\Auth\PasswordHash;
 use PDO;
 
 final class UserRepository
@@ -74,23 +75,27 @@ final class UserRepository
         return null;
     }
 
-    /** Whether $password is the account's current password. */
+    /**
+     * Whether $password is the account's current password. Delight\Auth
+     * stores `$pa01`-prefixed (HMAC-SHA-512 prehash) bcrypt hashes;
+     * `PasswordHash::verify()` reads those and plain `password_hash()` rows.
+     */
     public function verifyPassword(int $id, string $password): bool
     {
         $stmt = $this->pdo->prepare('SELECT password FROM users WHERE id = ?');
         $stmt->execute([$id]);
         $hash = $stmt->fetchColumn();
-        return is_string($hash) && $hash !== '' && password_verify($password, $hash);
+        return is_string($hash) && $hash !== '' && PasswordHash::verify($password, $hash);
     }
 
     /**
      * Set the account's password (the profile page — the user proved the
-     * old one). Hashed like Delight\Auth does (password_hash, default algo).
+     * old one). Hashed the way Delight\Auth does (`PasswordHash::from()`).
      */
     public function updatePassword(int $id, string $newPassword): void
     {
         $this->pdo->prepare('UPDATE users SET password = ? WHERE id = ?')
-            ->execute([password_hash($newPassword, PASSWORD_DEFAULT), $id]);
+            ->execute([PasswordHash::from($newPassword), $id]);
     }
 
     /** @return string[] */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Station0\Tests\Admin;
 
+use Delight\Auth\PasswordHash;
 use Delight\Auth\Role;
 use PHPUnit\Framework\TestCase;
 use Slim\App;
@@ -14,13 +15,14 @@ final class ProfileAppTest extends TestCase
 {
     use BootsApp;
 
-    private function app(int $role = Role::EDITOR): App
+    /** $plainHash: an older row stored with plain password_hash() (no `$pa01` prefix). */
+    private function app(int $role = Role::EDITOR, bool $plainHash = false): App
     {
         $app = $this->boot([], $role);
         $this->get($app, '/admin/profile'); // creates the database
         $pdo = new \PDO('sqlite:' . $this->site->dir . '/writable/station0.sqlite');
         $pdo->prepare('INSERT INTO users (id, email, password, username, verified, roles_mask, registered) VALUES (1, ?, ?, ?, 1, ?, ?)')
-            ->execute(['ed@example.com', password_hash('old-secret', PASSWORD_DEFAULT), 'ed', $role, 1700000000]);
+            ->execute(['ed@example.com', $plainHash ? password_hash('old-secret', PASSWORD_DEFAULT) : PasswordHash::from('old-secret'), 'ed', $role, 1700000000]);
         return $app;
     }
 
@@ -47,7 +49,7 @@ final class ProfileAppTest extends TestCase
             ['current_password' => 'wrong', 'new_password' => 'brand-new-1', 'new_password_repeat' => 'brand-new-1'], '/admin/profile');
         self::assertSame(422, $res->getStatusCode());
         self::assertStringContainsString('The current password is not correct.', (string) $res->getBody());
-        self::assertTrue(password_verify('old-secret', $this->storedHash()));
+        self::assertTrue(PasswordHash::verify('old-secret', $this->storedHash()));
 
         $res = $this->post($app, '/admin/profile/password',
             ['current_password' => 'old-secret', 'new_password' => 'short', 'new_password_repeat' => 'short'], '/admin/profile');
@@ -62,8 +64,28 @@ final class ProfileAppTest extends TestCase
             ['current_password' => 'old-secret', 'new_password' => 'brand-new-1', 'new_password_repeat' => 'brand-new-1'], '/admin/profile');
         self::assertSame(303, $res->getStatusCode());
         self::assertSame('/admin/profile?saved=1', $res->getHeaderLine('Location'));
-        self::assertTrue(password_verify('brand-new-1', $this->storedHash()));
+        self::assertTrue(PasswordHash::verify('brand-new-1', $this->storedHash()));
+        self::assertFalse(PasswordHash::verify('old-secret', $this->storedHash()));
         self::assertStringContainsString('Your password has been changed.', (string) $this->get($app, '/admin/profile?saved=1')->getBody());
+    }
+
+    public function testStoredHashesAreInDelightFormat(): void
+    {
+        $this->app();
+        self::assertStringStartsWith('$pa01', $this->storedHash(), 'the test user looks like one Delight\\Auth created');
+    }
+
+    public function testAccountWithAPlainHashCanChangeItsPassword(): void
+    {
+        $app = $this->app(Role::EDITOR, true);
+        self::assertStringStartsWith('$2y$', $this->storedHash());
+
+        $res = $this->post($app, '/admin/profile/password',
+            ['current_password' => 'old-secret', 'new_password' => 'brand-new-1', 'new_password_repeat' => 'brand-new-1'], '/admin/profile');
+        self::assertSame(303, $res->getStatusCode());
+        self::assertStringStartsWith('$pa01', $this->storedHash(), 'rewritten in the Delight format');
+        self::assertTrue(PasswordHash::verify('brand-new-1', $this->storedHash()));
+        self::assertFalse(PasswordHash::verify('old-secret', $this->storedHash()));
     }
 
     public function testWrongPasswordsAreThrottled(): void
@@ -75,7 +97,7 @@ final class ProfileAppTest extends TestCase
         $res = $this->post($app, '/admin/profile/password',
             ['current_password' => 'old-secret', 'new_password' => 'brand-new-1', 'new_password_repeat' => 'brand-new-1'], '/admin/profile');
         self::assertSame(429, $res->getStatusCode());
-        self::assertTrue(password_verify('old-secret', $this->storedHash()), 'locked: even the right password waits');
+        self::assertTrue(PasswordHash::verify('old-secret', $this->storedHash()), 'locked: even the right password waits');
     }
 
     public function testAppearanceIsStoredPerUserAndSetsDataTheme(): void
