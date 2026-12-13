@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.27.1] - 2026-12-13
+## [0.28.1] - 2026-12-13
 
 ### Added
 - **Redirects: a page move asks first.** Dropping a page under another
@@ -18,6 +18,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `false` restores the silent rule. `POST {adminPath}/pages/reorder` takes
   `redirect=0|1` with `moved`, and `page.moved` carries `redirect` (bool).
   Slug changes in the page form still add the rule automatically.
+
+## [0.28.0] - 2026-12-13
+
+### Added
+- **Users: send a link.** "send link" in the users list mails an account a
+  one-time link — admin accounts to the reset-password form (6 h), members a
+  sign-in link to `{loginPath}/link`. The new-user form can **send an
+  invitation instead of setting a password**: the account gets a random
+  password and a 72-hour link to choose its own. Admins and chief editors
+  (never for an admin account), 5 links per account and hour, the result
+  (or the mail error) shown in the list, sender and recipient logged
+  without the token. `Service\AccountLinks`; see `docs/admin-access.md` →
+  "Sending a user a link".
+- `mail.transport: log` (development): mail is appended to
+  `writable/logs/mail.log` instead of being sent.
+
+### Changed
+- A password reset also ends the account's visitor passes on the public
+  site (Delight already ended its other sessions and remember cookies).
+- The member sign-in e-mail is built by `Service\MemberLinkMail`, shared
+  with the admin's links; a site `emails/login-link.twig` also gets
+  `invite` (true for an invitation).
 
 ## [0.27.0] - 2026-12-12
 
@@ -1557,7 +1579,8 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
-[0.27.1]: https://github.com/lexislav/station0/compare/v0.27.0...v0.27.1
+[0.28.1]: https://github.com/lexislav/station0/compare/v0.28.0...v0.28.1
+[0.28.0]: https://github.com/lexislav/station0/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/lexislav/station0/compare/v0.26.3...v0.27.0
 [0.26.3]: https://github.com/lexislav/station0/compare/v0.26.2...v0.26.3
 [0.26.2]: https://github.com/lexislav/station0/compare/v0.26.1...v0.26.2

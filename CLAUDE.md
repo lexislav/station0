@@ -206,6 +206,24 @@ closure, every outcome only logged), `RateLimiter` keys
 takes an optional `$transport` closure (tests capture mail). Reference:
 `docs/admin-access.md`. Tests: `tests/Admin/AccountEnumerationAppTest.php`.
 
+**Admin-sent links (0.28):** `UserController::sendLink()` (`POST
+{adminPath}/users/{id}/reset-link`, route role chief-editor, same reach as
+delete: `Roles::assignable()`) and `store()` with `invite=1` (random
+password) → `Service\AccountLinks::send($user, $invite, $by)`: `kindOf()` =
+`admin` (role in expanded `admin.roles`: Delight token written straight to
+`users_resets` — `TokenHash`, 20-char selector — not `forgotPassword()`,
+whose per-IP throttle would lock the office; URL
+`/reset-password?…[&invite=1]`) | `member` (`LoginLinks` →
+`{loginPath}/link`, `Service\MemberLinkMail`, shared with
+`MemberAuthController`) | null (member, no loginPath ⇒ 422). TTL
+`RESET_TTL` 6 h / `INVITE_TTL` 72 h. Sent in the request; mail failure ⇒
+link withdrawn, 502 (invite: account kept, `?invite_failed=`). Limit
+`admin-reset:<id>` `LINK_MAX` 5 / `LINK_WINDOW` h. Notices `?sent=` /
+`?invited=`. `AuthController::resetPassword()` also ends `PassStore`
+passes. `mail.transport: log` ⇒ `writable/logs/mail.log` (Bootstrap).
+Tests: `tests/Admin/AccountLinksAppTest.php` (real Delight `Auth` on the
+site DB).
+
 **First-run setup:** `AuthMiddleware` detects empty `users` table → redirects to `/admin/setup`. `SetupController` creates the first admin account and logs them in. Once any user exists, `/admin/setup` redirects to `/admin/login`.
 
 ## PHP namespace & package
@@ -290,6 +308,8 @@ Route middleware:
 | `RequiredCheck` | `src/Service/RequiredCheck.php` | Required fields of a page (manifest + blocks) or collection item — admin saves and `console fields:check` |
 | `PasswordReset` | `src/Service/PasswordReset.php` | Admin password-reset e-mail after the response; outcomes logged, never shown |
 | `AfterResponse` | `src/Support/AfterResponse.php` | Jobs run after the response is sent (reset / sign-in link mail) |
+| `AccountLinks` | `src/Service/AccountLinks.php` | Reset / sign-in / invitation links an admin sends to another account (Users screen) |
+| `MemberLinkMail` | `src/Service/MemberLinkMail.php` | The member sign-in link e-mail (site `emails/login-link.twig` or lang strings), self-service + admin-sent |
 | `UserRepository` | `src/Service/UserRepository.php` | Wrapper around Delight\Auth |
 | `FileCache` | `src/Service/FileCache.php` | File-based cache (get/set/flush; `flushedAt()`) |
 | `CspNonce` | `src/Support/CspNonce.php` | Admin CSP nonce per request (`SecurityHeadersMiddleware`, Twig `csp_nonce()`) |

@@ -9,6 +9,8 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Csrf\Guard;
 use Slim\Views\Twig;
+use Station0\Service\AccountLinks;
+use Station0\Service\RateLimiter;
 use Station0\Service\UserRepository;
 use Station0\Support\Roles;
 
@@ -16,6 +18,12 @@ use Station0\Support\Roles;
  * Admin accounts. Open to admins and chief editors (route role
  * `chief-editor`); a chief editor gives and removes every role except
  * `admin` (`Roles::assignable()`), so admin accounts are out of their reach.
+ *
+ * Links (`AccountLinks`): "Send link" on a row mails a password-reset link
+ * (admin accounts) or a one-time sign-in link (members); "Send an
+ * invitation" on the new-user form creates the account without a usable
+ * password and mails the link instead. Same reach as delete (a chief editor
+ * never for an admin), `LINK_MAX` links per account and `LINK_WINDOW`.
  */
 final class UserController
 {
@@ -27,7 +35,13 @@ final class UserController
         private readonly string $adminPath,
         private readonly ?Auth $auth = null,
         private readonly array $lang = [],
+        private readonly ?AccountLinks $links = null,
+        private readonly ?RateLimiter $limiter = null,
     ) {}
+
+    /** Links (reset or invitation) per target account and window. */
+    public const LINK_MAX    = 5;
+    public const LINK_WINDOW = 3600;
 
     public function index(Request $request, Response $response): Response
     {
@@ -36,6 +50,7 @@ final class UserController
 
     private function renderList(Request $request, Response $response, ?string $error = null): Response
     {
+        $query = $request->getQueryParams();
         // ?role=member etc. — member accounts can outnumber the editors by far.
         $role  = (string) ($request->getQueryParams()['role'] ?? '');
         $users = $this->users->all();
@@ -47,14 +62,28 @@ final class UserController
         $assignable = $this->assignable();
         foreach ($users as &$u) {
             $u['deletable'] = array_diff($u['roles'], $assignable) === [];
+            $u['linkKind']  = $u['deletable'] ? $this->links?->kindOf($u) : null;
         }
         unset($u);
+
+        // ?sent=<id> | ?invited=<id> | ?invite_failed=<id> after a redirect.
+        $notice = null;
+        foreach (['sent' => 'users_link_sent', 'invited' => 'users_invite_sent'] as $param => $key) {
+            if (isset($query[$param]) && ($target = $this->users->find((int) $query[$param])) !== null) {
+                $notice = sprintf($this->t($key), $target['email']);
+            }
+        }
+        if ($error === null && isset($query['invite_failed']) && ($target = $this->users->find((int) $query['invite_failed'])) !== null) {
+            $error = sprintf($this->t('err_invite_mail_failed'), $target['email']);
+        }
+
         return $this->twig->render($response, '@admin/users/list.twig', [
             'users' => $users,
             'role' => $role,
             'csrf' => $this->csrfFields($request),
             'roles' => array_keys($this->rolesMap),
             'error' => $error,
+            'notice' => $notice,
         ]);
     }
 
@@ -79,6 +108,7 @@ final class UserController
         return $this->twig->render($response, '@admin/users/new.twig', [
             'csrf' => $this->csrfFields($request),
             'roles' => $roles,
+            'canInvite' => $this->links !== null,
             // The lowest admin role by default (roles.php order: highest first).
             'defaultRole' => in_array(Roles::EDITOR, $roles, true) ? Roles::EDITOR : ($roles[0] ?? ''),
             'old' => $old,
@@ -103,7 +133,8 @@ final class UserController
         $email = trim((string) ($data['email'] ?? ''));
         $password = (string) ($data['password'] ?? '');
         $role = (string) ($data['role'] ?? 'editor');
-        $old  = ['username' => $username, 'email' => $email, 'role' => $role];
+        $invite = $this->links !== null && ($data['invite'] ?? '') === '1';
+        $old  = ['username' => $username, 'email' => $email, 'role' => $role, 'invite' => $invite];
 
         if ($username === '') {
             return $this->renderForm($request, $response->withStatus(422), $this->t('err_username_empty'), $old);
@@ -111,14 +142,81 @@ final class UserController
         if (isset($this->rolesMap[$role]) && !in_array($role, $this->assignable(), true)) {
             return $this->renderForm($request, $response->withStatus(403), $this->t('err_role_not_allowed'), $old);
         }
+        if ($invite) {
+            if (!isset($this->rolesMap[$role]) || $this->links->kindOf(['roles' => [$role]]) === null) {
+                return $this->renderForm($request, $response->withStatus(422), $this->t('err_link_unavailable'), $old);
+            }
+            // Nobody knows this one; the account opens with the invitation link.
+            $password = bin2hex(random_bytes(32));
+        }
 
         try {
-            $this->users->create($email, $password, $role, $username);
+            $id = $this->users->create($email, $password, $role, $username);
         } catch (\Throwable $e) {
             return $this->renderForm($request, $response->withStatus(422), $e->getMessage(), $old);
         }
 
+        if ($invite) {
+            $this->limiter?->hit('admin-reset:' . $id, self::LINK_MAX, self::LINK_WINDOW);
+            try {
+                $this->links->send(['id' => $id, 'email' => $email, 'username' => $username, 'roles' => [$role]], true, $this->actor());
+            } catch (\Throwable) {
+                // The account exists; the list says so and offers "Send link" again.
+                return $this->seeOther($response, '/users?invite_failed=' . $id);
+            }
+            return $this->seeOther($response, '/users?invited=' . $id);
+        }
+
         return $response->withStatus(302)->withHeader('Location', $this->adminPath . '/users');
+    }
+
+    /** POST /users/{id}/reset-link — mail the account a reset / sign-in link. */
+    public function sendLink(Request $request, Response $response, array $args): Response
+    {
+        $target = $this->users->find((int) $args['id']);
+        if ($target === null || $this->links === null) {
+            return $this->renderList($request, $response->withStatus(404), $this->t('err_user_not_found'));
+        }
+        // Same reach as delete: a chief editor never for an admin account.
+        if (array_diff($target['roles'], $this->assignable()) !== []) {
+            return $this->renderList($request, $response->withStatus(403), $this->t('err_link_not_allowed'));
+        }
+        if ($this->links->kindOf($target) === null) {
+            return $this->renderList($request, $response->withStatus(422), $this->t('err_link_unavailable'));
+        }
+        if ($this->limiter !== null) {
+            $hit = $this->limiter->hit('admin-reset:' . $target['id'], self::LINK_MAX, self::LINK_WINDOW);
+            if (!$hit['allowed']) {
+                return $this->renderList(
+                    $request,
+                    $response->withStatus(429)->withHeader('Retry-After', (string) $hit['retryAfter']),
+                    $this->t('err_too_many_attempts'),
+                );
+            }
+        }
+        try {
+            $this->links->send($target, false, $this->actor());
+        } catch (\Throwable $e) {
+            return $this->renderList($request, $response->withStatus(502), sprintf($this->t('err_link_mail_failed'), $target['email']));
+        }
+        return $this->seeOther($response, '/users?sent=' . $target['id']);
+    }
+
+    private function seeOther(Response $response, string $path): Response
+    {
+        return $response->withStatus(303)
+            ->withHeader('Location', $this->adminPath . $path)
+            ->withHeader('Cache-Control', 'no-store');
+    }
+
+    /** Who sends a link, for the log. */
+    private function actor(): string
+    {
+        try {
+            return $this->auth !== null ? (string) $this->auth->getEmail() : '';
+        } catch (\Throwable) {
+            return '';
+        }
     }
 
     public function delete(Request $request, Response $response, array $args): Response
