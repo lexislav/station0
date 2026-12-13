@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-13
+
+### Added
+- **Upload limits per field.** `image` / `file` fields take `max_size`
+  (`45MB`, `512KB`, `1.5GB`, bytes) and `accept` (extensions, e.g.
+  `[mp4, webm]`) — in block schemas, page manifests, `_collection.yaml` and
+  list `item:` sub-fields. The upload names its field (`field` =
+  `page.video`, `block.<type>.<field>`, `item.<field>`, `.<sub>`); the
+  server looks the rule up in the schema (`Service\UploadRules`), never
+  trusting the browser. An `image` field now refuses non-images on the
+  server too. The admin shows "Max. 45 MB · .mp4, .webm" under each upload
+  field and refuses a too large / wrong file before sending it.
+- **Site-wide limits** in `site/config.php`: `'media' => ['maxImageSize' =>
+  '8MB', 'maxSize' => '32MB', 'chunkSize' => '8MB']` (defaults = the
+  previous fixed caps).
+- **Chunked uploads for large files** (`admin/assets/upload.js`,
+  `Service\UploadChunks`): files above one chunk go in pieces below PHP's
+  `post_max_size`, assembled in `writable/cache/upload-chunks/`, then
+  checked like any upload. Out-of-order chunks resume from the server's
+  offset (409), dropped requests are retried, access and CSRF are checked
+  on every chunk, abandoned uploads are pruned after 24 h. Every admin
+  upload shows progress in a tray with **Cancel**; a web-server body limit
+  (nginx `client_max_body_size`) is reported as such.
+- **`/media` streams files and answers `Range` requests** (206 / 416,
+  `Accept-Ranges`, `ETag`, `Last-Modified`), so videos seek and large
+  downloads resume; nothing is read into memory any more.
+- Collection forms support `file` fields (upload button, limit).
+- Upload types `m4a`, `m4v`, `mov`. Audio and video are served inline
+  (other documents stay `attachment`).
+- Reference: `docs/media.md`.
+
+### Changed
+- `POST {adminPath}/upload-collection` is handled by `UploadController`
+  (`storeCollection()`); `CollectionController::upload()` was removed.
+- `POST {adminPath}/upload` checks page access before looking at the file
+  (403 instead of 400 for a request without a file to a page you may not
+  change).
+
 ## [0.28.2] - 2026-12-13
 
 ### Fixed
@@ -1590,6 +1628,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.29.0]: https://github.com/lexislav/station0/compare/v0.28.2...v0.29.0
 [0.28.2]: https://github.com/lexislav/station0/compare/v0.28.1...v0.28.2
 [0.28.1]: https://github.com/lexislav/station0/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/lexislav/station0/compare/v0.27.0...v0.28.0
