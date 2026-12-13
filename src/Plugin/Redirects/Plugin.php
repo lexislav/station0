@@ -42,6 +42,7 @@ final class Plugin extends BasePlugin
     {
         return [
             'auto'      => true,                                    // rule on slug change / move
+            'askOnMove' => true,                                    // drag & drop move: ask the editor first
             'log404'    => true,                                    // record misses
             'ignore404' => self::IGNORE404,                         // globs never logged
             'maxAge'    => 3600,                                    // Cache-Control of 301 / 308
@@ -57,6 +58,7 @@ final class Plugin extends BasePlugin
             throw new \InvalidArgumentException('ignore404 must be a list of glob patterns');
         }
         $config['auto']      = (bool) $config['auto'];
+        $config['askOnMove'] = (bool) $config['askOnMove'];
         $config['log404']    = (bool) $config['log404'];
         $config['ignore404'] = array_values(array_map('strval', $config['ignore404']));
         $config['maxAge']    = max(0, (int) $config['maxAge']);
@@ -136,13 +138,21 @@ final class Plugin extends BasePlugin
                 $r->get(Store::class)->recordMove($event['previous_public_path'], $event['public_path'],
                     trim('Slug (' . $event['lang'] . ') renamed in admin' . ($email !== '' ? ' by ' . $email : '')), $event['lang']);
             });
-            $r->on('page.moved', fn (array $event) => $move($event, 'Moved in admin'));
+            // `redirect: false` = the editor declined it in the move dialog.
+            $r->on('page.moved', function (array $event) use ($move): void {
+                if (($event['redirect'] ?? true) !== false) {
+                    $move($event, 'Moved in admin');
+                }
+            });
+            // The Structure tree asks before a move when this is 'ask'.
+            $r->twigGlobal('redirects_on_move', $options['askOnMove'] ? 'ask' : 'auto');
         }
 
         // ── Admin ─────────────────────────────────────────────────────────
         // Settings → Plugins → redirects; a key set in site/config.php wins (read-only).
         $r->settings([
-            'countAll' => ['type' => 'boolean', 'label' => 'redirects_setting_count_all', 'help' => 'redirects_setting_count_all_help', 'default' => true],
+            'countAll'  => ['type' => 'boolean', 'label' => 'redirects_setting_count_all', 'help' => 'redirects_setting_count_all_help', 'default' => true],
+            'askOnMove' => ['type' => 'boolean', 'label' => 'redirects_setting_ask_on_move', 'help' => 'redirects_setting_ask_on_move_help', 'default' => true],
         ], 'admin', 'redirects_settings');
         $r->templates('redirects', __DIR__ . '/templates');
         $r->translations(['en' => require __DIR__ . '/lang/en.php', 'cs' => require __DIR__ . '/lang/cs.php']);

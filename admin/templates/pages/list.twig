@@ -720,6 +720,22 @@ a.badge-group:hover { background: var(--surface-hover); }
 })();
 </script>
 {% endif %}
+{% set askRedirectOnMove = (redirects_on_move ?? '') == 'ask' %}
+{% if askRedirectOnMove %}
+{# Redirects plugin (askOnMove): a page dragged to another parent asks first. #}
+<dialog id="move-redirect-dialog" class="choice-dialog" aria-labelledby="move-redirect-title">
+    <form method="dialog">
+        <h2 id="move-redirect-title">{{ t.redirects_move_title }}</h2>
+        <p data-move-text data-template="{{ t.redirects_move_text }}"></p>
+        <p class="choice-hint">{{ t.redirects_move_hint }}</p>
+        <div class="choice-actions">
+            <button type="submit" value="cancel" class="btn">{{ t.redirects_move_cancel }}</button>
+            <button type="submit" value="without" class="btn">{{ t.redirects_move_without }}</button>
+            <button type="submit" value="with" class="btn primary" autofocus>{{ t.redirects_move_with }}</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
 <script src="{{ app.adminPath }}/assets/vendor/sortable.min.js?v={{ app.assetVersion }}"></script>
 <script nonce="{{ csp_nonce() }}">
 (() => {
@@ -752,6 +768,7 @@ a.badge-group:hover { background: var(--surface-hover); }
         if (payload.moved) {
             body.append('moved[from]', payload.moved.from);
             body.append('moved[slug]', payload.moved.slug);
+            if (payload.redirect !== undefined) body.append('redirect', payload.redirect ? '1' : '0');
         }
         const res = await fetch(adminPath + '/pages/reorder', { method: 'POST', body });
         if (!res.ok) {
@@ -776,7 +793,29 @@ a.badge-group:hover { background: var(--surface-hover); }
 
     // ── Web structure drag-drop ────────────────────────────────────────────
 
-    function onTreeEnd(evt) {
+    // Redirects plugin with askOnMove: 'with' | 'without' | 'cancel' (Esc).
+    const moveDialog = document.getElementById('move-redirect-dialog');
+    function askRedirect(from, to) {
+        if (!moveDialog || typeof moveDialog.showModal !== 'function') return Promise.resolve('default');
+        const text = moveDialog.querySelector('[data-move-text]');
+        text.textContent = '';
+        text.dataset.template.split(/(\{from\}|\{to\})/).forEach(part => {
+            if (part === '{from}' || part === '{to}') {
+                const code = document.createElement('code');
+                code.textContent = part === '{from}' ? from : to;
+                text.append(code);
+            } else {
+                text.append(part);
+            }
+        });
+        moveDialog.returnValue = 'cancel';
+        return new Promise(resolve => {
+            moveDialog.addEventListener('close', () => resolve(moveDialog.returnValue || 'cancel'), { once: true });
+            moveDialog.showModal();
+        });
+    }
+
+    async function onTreeEnd(evt) {
         if (evt.item.hasAttribute('data-root')) { window.location.reload(); return; }
         const toUl   = evt.to;
         const fromUl = evt.from;
@@ -788,6 +827,11 @@ a.badge-group:hover { background: var(--surface-hover); }
             const fromParent = parentUrlOf(fromUl);
             const oldUrl = (fromParent === '/' ? '' : fromParent.replace(/\/$/, '')) + '/' + slug;
             payload.moved = { from: oldUrl, slug };
+            const newUrl = (parent === '/' ? '' : parent.replace(/\/$/, '')) + '/' + slug;
+            const choice = await askRedirect(oldUrl, newUrl);
+            // Cancelled: the tree is rebuilt from the server, as it was.
+            if (choice === 'cancel') { window.location.reload(); return; }
+            if (choice !== 'default') payload.redirect = choice === 'with';
             const custom = ul => (ul.dataset.order || 'custom') === 'custom';
             if (!custom(toUl)) payload.order = [];
             postReorder(payload).then(ok => {

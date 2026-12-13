@@ -1487,7 +1487,13 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   `station0_redirect_hits`). 410 renders `410.twig`/`404.twig`. Permanent
   redirects `Cache-Control: public, max-age={maxAge}`, others `no-store`.
 - **Events:** `page.saved` with `previous_path` and `page.moved` →
-  `recordMove()` (note "Renamed/Moved in admin by {email}") when `auto`.
+  `recordMove()` (note "Renamed/Moved in admin by {email}") when `auto`;
+  `page.moved` with `redirect: false` is skipped. `askOnMove` (default true,
+  admin setting) ⇒ Twig global `redirects_on_move` = `ask` (else `auto`):
+  `pages/list.twig` renders `#move-redirect-dialog` (`.choice-dialog`) and
+  `onTreeEnd()` asks before a cross-parent move (cancel / Esc ⇒ reload),
+  posting `redirect=1|0`; `PageController::reorder()` puts it in the event
+  (absent ⇒ true).
 - **Admin:** `AdminController` under `/admin/redirects` (role editor; editors
   only exact non-force rules — `mayEdit()`); rule list: `listFilter()` (`q`
   over from / to / note / lang / status, `kind` = `KINDS`, `sort` =

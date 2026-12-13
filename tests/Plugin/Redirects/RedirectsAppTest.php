@@ -134,6 +134,33 @@ final class RedirectsAppTest extends TestCase
         self::assertSame(200, $this->get($app, '/blog/about-us')->getStatusCode());
     }
 
+    public function testAMoveTheEditorDeclinedAddsNoRule(): void
+    {
+        $app = $this->app(null);
+
+        $res = $this->post($app, '/admin/pages/reorder', ['parent' => '/blog', 'order' => ['post', 'about'], 'moved' => ['from' => '/about'], 'redirect' => '0'], '/admin/pages');
+        self::assertSame(200, $res->getStatusCode(), (string) $res->getBody());
+        self::assertSame([], $app->getContainer()->get(Store::class)->load()['rules']);
+        self::assertSame(404, $this->get($app, '/about')->getStatusCode());
+        self::assertSame(200, $this->get($app, '/blog/about')->getStatusCode());
+
+        $res = $this->post($app, '/admin/pages/reorder', ['parent' => '/', 'order' => [], 'moved' => ['from' => '/blog/about'], 'redirect' => '1'], '/admin/pages');
+        self::assertSame(200, $res->getStatusCode(), (string) $res->getBody());
+        self::assertSame('/about', $this->get($app, '/blog/about')->getHeaderLine('Location'));
+    }
+
+    public function testTheStructureTreeAsksBeforeAMove(): void
+    {
+        $html = (string) $this->get($this->app(null), '/admin/pages')->getBody();
+        self::assertStringContainsString('id="move-redirect-dialog"', $html);
+        self::assertStringContainsString('Move without redirect', $html);
+
+        foreach ([['askOnMove' => false], ['auto' => false]] as $options) {
+            $html = (string) $this->get($this->app(null, $options), '/admin/pages')->getBody();
+            self::assertStringNotContainsString('id="move-redirect-dialog"', $html);
+        }
+    }
+
     public function testAutoRulesCanBeTurnedOff(): void
     {
         $app = $this->app(null, ['auto' => false]);

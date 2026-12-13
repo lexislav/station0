@@ -3,9 +3,9 @@
 The redirect manager is a plugin bundled with station0 ≥ 0.10.1. It is off
 by default. It does three things:
 
-- It adds a redirect automatically when an editor renames a page's slug or
-  moves it in the Structure tree. The rule covers the page's whole subtree,
-  so old links and search results keep working.
+- It adds a redirect when an editor renames a page's slug, or moves it in
+  the Structure tree and confirms the question it asks then. The rule covers
+  the page's whole subtree, so old links and search results keep working.
 - It answers redirect rules you write: exact paths, patterns, regexes and
   `410 Gone`.
 - It keeps a log of the URLs visitors asked for that don't exist (404s).
@@ -15,6 +15,7 @@ by default. It does three things:
 'plugins' => [
     'redirects' => [
         'auto'      => true,     // add a rule when a page's URL changes
+        'askOnMove' => true,     // a drag & drop move asks first (false: always add the rule)
         'log404'    => true,     // record misses for the admin 404 log
         'ignore404' => ['/wp-*', '*.php', '/.well-known/*', '/favicon.ico', '/apple-touch-icon*',
             '/.env*', '/.git*', '/.aws*', '/.ds_store', '/cgi-bin/*', '/phpmyadmin*', '/xmlrpc*',
@@ -28,7 +29,7 @@ by default. It does three things:
 ```
 
 All options are optional; the values above are the defaults. `'redirects'
-=> []` turns the plugin on with them. An admin can switch `countAll` at
+=> []` turns the plugin on with them. An admin can switch `countAll` and `askOnMove` at
 **Settings → Plugins → redirects** (`/admin/redirects/settings`) unless
 `site/config.php` sets it.
 
@@ -162,7 +163,17 @@ The plugin listens to the admin's `page.saved` event when it carries
 - **Translated slugs** (multilingual sites): changing a page's slug on a
   translation tab adds the same kind of subtree rule with `lang`, between the
   old and new public paths in that language.
-- `'auto' => false` turns this off.
+- **A move asks first** (`askOnMove`, default on): when an editor drops a
+  page under another parent in the Structure tree, a dialog shows the old
+  and the new address and offers *Move and redirect* (the subtree rule
+  above), *Move without redirect* (e.g. a page that was never public, or an
+  old address that should end in 404) and *Cancel the move* (also Esc —
+  nothing changes). The tree posts `redirect=1|0` with the move; the
+  `page.moved` event carries it as `redirect` (bool), and the plugin skips
+  the rule for `false`. A move posted without `redirect` (scripts, older
+  admin pages) adds the rule. With `askOnMove: false` every move adds it
+  without asking. A slug change in the page form always adds it.
+- `'auto' => false` turns this off (no question, no rule).
 
 ## Admin
 

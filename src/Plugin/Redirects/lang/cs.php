@@ -145,4 +145,12 @@ return [
     'redirects_settings'        => 'Přesměrování',
     'redirects_setting_count_all' => 'Ve výchozím stavu počítat přístupy pravidel',
     'redirects_setting_count_all_help' => 'Výchozí stav pro všechna pravidla: každé přesměrování přičte jedničku k počítadlu svého pravidla v databázi webu (vidíte ho ve výpisu pravidel). U jednotlivého pravidla jde počítání zapnout nebo vypnout volbou „Počítat přístupy“ v jeho formuláři.',
+    'redirects_setting_ask_on_move' => 'Ptát se na přesměrování při přesunu stránky',
+    'redirects_setting_ask_on_move_help' => 'Když redaktor přetáhne stránku ve struktuře pod jiného rodiče, zeptá se, zda má stará adresa (i adresy podstránek) přesměrovat na novou. Vypnuto: přesměrování se přidá vždy. Změna slugu ve formuláři stránky ho přidá vždy.',
+    'redirects_move_title'      => 'Přesměrovat starou adresu?',
+    'redirects_move_text'       => 'Stránka se přesouvá z {from} na {to}. Návštěvníky a vyhledávače ze staré adresy (i z adres podstránek) lze přesměrovat (301) na novou.',
+    'redirects_move_hint'       => 'Bez přesměrování, pokud stránka nikdy nebyla veřejná nebo má stará adresa skončit chybou 404.',
+    'redirects_move_with'       => 'Přesunout a přesměrovat',
+    'redirects_move_without'    => 'Přesunout bez přesměrování',
+    'redirects_move_cancel'     => 'Zrušit přesun',
 ];

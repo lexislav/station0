@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Redirects: a page move asks first.** Dropping a page under another
+  parent in the Structure tree opens a dialog (old → new address): *Move
+  and redirect*, *Move without redirect* or *Cancel the move* (Esc). Until
+  now every move added the subtree redirect silently. New plugin option
+  `askOnMove` (default `true`, also at Settings → Plugins → redirects);
+  `false` restores the silent rule. `POST {adminPath}/pages/reorder` takes
+  `redirect=0|1` with `moved`, and `page.moved` carries `redirect` (bool).
+  Slug changes in the page form still add the rule automatically.
+
 ## [0.27.0] - 2026-12-12
 
 ### Security
