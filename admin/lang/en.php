@@ -407,6 +407,7 @@ return [
     // Sign-in link e-mail (%s = site name, %d = minutes)
     'member_link_subject' => 'Sign-in link – %s',
     'member_link_intro'   => 'Click the link below to sign in to %s. It works once and is valid for %d minutes.',
+    'member_link_intro_hours' => 'Click the link below to sign in to %s. It works once and is valid for %d hours.',
     'member_link_ignore'  => 'If you did not ask for it, ignore this e-mail.',
     'member_invite_subject' => 'Your account – %s',
     'member_invite_intro'   => 'An account was created for you on %s. Click the link below to sign in; you can then set a password. The link works once and is valid for %d hours.',

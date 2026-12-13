@@ -395,6 +395,7 @@ return [
     // E-mail s přihlašovacím odkazem (%s = název webu, %d = minuty)
     'member_link_subject' => 'Přihlašovací odkaz – %s',
     'member_link_intro'   => 'Kliknutím na odkaz níže se přihlásíš na %s. Funguje jednou a platí %d minut.',
+    'member_link_intro_hours' => 'Kliknutím na odkaz níže se přihlásíš na %s. Funguje jednou a platí %d hodin.',
     'member_link_ignore'  => 'Pokud jsi o něj nežádal, e-mail ignoruj.',
     'member_invite_subject' => 'Tvůj účet – %s',
     'member_invite_intro'   => 'Na %s ti byl založen účet. Kliknutím na odkaz níže se přihlásíš a pak si můžeš nastavit heslo. Odkaz funguje jednou a platí %d hodin.',

@@ -42,7 +42,11 @@ final class MemberLinkMail
                 . '<p>' . htmlspecialchars($this->t('member_invite_ignore')) . '</p>';
         } else {
             $subject = sprintf($this->t('member_link_subject'), $this->siteName);
-            $body    = '<p>' . htmlspecialchars(sprintf($this->t('member_link_intro'), $this->siteName, $minutes)) . '</p>'
+            // Links an admin sends last hours, not minutes.
+            $intro   = $minutes >= 120 && $minutes % 60 === 0
+                ? sprintf($this->t('member_link_intro_hours'), $this->siteName, intdiv($minutes, 60))
+                : sprintf($this->t('member_link_intro'), $this->siteName, $minutes);
+            $body    = '<p>' . htmlspecialchars($intro) . '</p>'
                 . '<p><a href="' . htmlspecialchars($url) . '">' . htmlspecialchars($url) . '</a></p>'
                 . '<p>' . htmlspecialchars($this->t('member_link_ignore')) . '</p>';
         }

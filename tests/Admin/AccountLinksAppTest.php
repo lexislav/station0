@@ -183,7 +183,7 @@ final class AccountLinksAppTest extends TestCase
 
         self::assertSame(303, $this->sendLink($app, 4)->getStatusCode());
         self::assertSame('reader@example.com', $this->mails[0]['to']);
-        self::assertStringContainsString('valid for 360 minutes', $this->mails[0]['body']);
+        self::assertStringContainsString('valid for 6 hours', $this->mails[0]['body']);
         $link = $this->linkFrom('/login/link');
 
         $this->signIn(null);
