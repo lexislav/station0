@@ -203,7 +203,7 @@
 
 
 {# Hidden file input for image field uploads #}
-<input type="file" id="collection-file-input" accept="image/*" style="display:none;">
+<input type="file" id="collection-file-input" hidden>
 
 <script nonce="{{ csp_nonce() }}">
 (function () {
@@ -321,52 +321,45 @@
     });
 })();
 </script>
+{% include '@admin/_upload_script.twig' %}
 <script nonce="{{ csp_nonce() }}">
 (function () {
-    var adminPath = {{ app.adminPath|json_encode|raw }};
+    // Image / file fields: one hidden input, opened by each field's button;
+    // the button carries the field (item.<name>) and its limit (UploadRules).
     var fileInput = document.getElementById('collection-file-input');
-    var activeTarget = null;
-    var activePreview = null;
-    var activeCollection = null;
-    var activeSlug = null;
+    var active = null;
 
     document.querySelectorAll('.upload-image-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
-            activeTarget     = document.getElementById(btn.dataset.target);
-            activePreview    = document.getElementById(btn.dataset.preview);
-            activeCollection = btn.dataset.collection;
-            activeSlug       = btn.dataset.slug;
+            active = btn;
+            fileInput.accept = btn.dataset.accept || '';
             fileInput.click();
         });
     });
 
-    fileInput.addEventListener('change', function () {
+    fileInput.addEventListener('change', async function () {
         var file = fileInput.files[0];
-        if (!file || !activeTarget) return;
-
-        var fd = new FormData();
-        fd.append('file', file);
-        fd.append('collectionName', activeCollection);
-        fd.append('itemSlug', activeSlug);
-        fd.append({{ csrf.nameKey|json_encode|raw }}, {{ csrf.name|json_encode|raw }});
-        fd.append({{ csrf.valueKey|json_encode|raw }}, {{ csrf.value|json_encode|raw }});
-
-        fetch(adminPath + '/upload-collection', { method: 'POST', body: fd })
-            .then(function (r) { return r.json(); })
-            .then(function (data) {
-                if (data.filename) {
-                    activeTarget.value = data.filename;
-                    if (activePreview) {
-                        activePreview.src = data.thumb || data.url;
-                        activePreview.style.display = 'block';
-                    }
-                } else {
-                    alert('{{ t.js_upload_failed }}' + (data.error || ''));
-                }
-            })
-            .catch(function () { alert('{{ t.js_upload_network }}'); });
-
+        var btn  = active;
         fileInput.value = '';
+        if (!file || !btn) return;
+        var target = Station0Upload.targetOf(btn);
+        var data = await Station0Upload.send(file, {
+            url: {{ (app.adminPath ~ '/upload-collection')|json_encode|raw }},
+            fields: { collectionName: btn.dataset.collection, itemSlug: btn.dataset.slug },
+            field: target.field,
+            rule: target.rule
+        });
+        if (!data) return;
+        var input = document.getElementById(btn.dataset.target);
+        if (input) {
+            input.value = data.filename;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        var preview = btn.dataset.preview ? document.getElementById(btn.dataset.preview) : null;
+        if (preview) {
+            preview.src = data.thumb || data.url;
+            preview.style.display = 'block';
+        }
     });
 })();
 </script>

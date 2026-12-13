@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Service;
 
 use Psr\Http\Message\UploadedFileInterface;
+use Station0\Support\ByteSize;
 use Station0\Support\Slug;
 use Station0\Support\SvgSanitizer;
 
@@ -64,7 +65,10 @@ final class MediaService
         'mp3'  => 'audio/mpeg',
         'wav'  => 'audio/wav',
         'ogg'  => 'audio/ogg',
+        'm4a'  => 'audio/mp4',
         'mp4'  => 'video/mp4',
+        'm4v'  => 'video/mp4',
+        'mov'  => 'video/quicktime',
         'webm' => 'video/webm',
         'json' => 'application/json',
         'xml'  => 'application/xml',
@@ -81,6 +85,9 @@ final class MediaService
         private readonly ContentRepository $content,
         private readonly string $pagesDir,
         private readonly ?string $collectionsDir = null,
+        /** Site-wide caps (`media.maxImageSize` / `media.maxSize`, UploadRules). */
+        private readonly int $maxImage = self::MAX_BYTES,
+        private readonly int $maxFile = self::MAX_BYTES_DOCUMENT,
     ) {}
 
     // ─── Upload ───
@@ -88,12 +95,40 @@ final class MediaService
     /**
      * Store an uploaded file inside the directory of the given page.
      * Accepts both images and documents; the size cap and extension handling
-     * differ between the two categories.
+     * differ between the two categories. $rule = the target field's
+     * (UploadRules: kind, own max, accept), null = site-wide defaults.
      *
+     * @param array{kind: string, max: ?int, accept: ?list<string>}|null $rule
      * @return array{filename: string, url: string}
      * @throws \RuntimeException
      */
-    public function storeForPage(string $pageUrlPath, UploadedFileInterface $file): array
+    public function storeForPage(string $pageUrlPath, UploadedFileInterface $file, ?array $rule = null): array
+    {
+        [$tmpPath, $clientName, $mime, $ext] = $this->checkUpload($file, $rule, true);
+        $targetDir = $this->resolvePageDir($pageUrlPath);
+        // Images: extension forced to the detected MIME (no spoofing);
+        // documents keep the client extension (the allow-list gates it).
+        $name = $this->resolveFilename($targetDir, $clientName, $ext);
+
+        $file->moveTo($targetDir . '/' . $name);
+
+        return [
+            'filename' => $name,
+            'url'      => $this->urlFor($pageUrlPath, $name),
+        ];
+    }
+
+    /**
+     * The checks every upload passes before it is stored: PHP upload error,
+     * type (image by sniffed MIME, document by extension), the field's kind
+     * and `accept`, size (field `max_size`, else the site-wide image /
+     * document cap), `.txt` on pages, SVG sanitizing (rewrites the file).
+     *
+     * @param array{kind: string, max: ?int, accept: ?list<string>}|null $rule
+     * @return array{0: string, 1: string, 2: string, 3: string} tmp path, client name, MIME, stored extension
+     * @throws \RuntimeException
+     */
+    private function checkUpload(UploadedFileInterface $file, ?array $rule, bool $forPage): array
     {
         $err = $file->getError();
         if ($err !== UPLOAD_ERR_OK) {
@@ -107,45 +142,42 @@ final class MediaService
 
         $clientName = (string) $file->getClientFilename();
         $mime       = $this->detectMime($tmpPath, $clientName);
+        $isImage    = isset(self::ALLOWED_MIME[$mime]);
 
-        if (isset(self::ALLOWED_MIME[$mime])) {
-            // ── Image upload ─────────────────────────────────────────────────
-            $maxBytes = self::MAX_BYTES;
-            if ($file->getSize() === null || $file->getSize() > $maxBytes) {
-                throw new \RuntimeException('File too large (max ' . ($maxBytes / 1024 / 1024) . ' MB for images)');
-            }
-            $this->sanitizeSvgUpload($tmpPath, $mime);
-            $targetDir = $this->resolvePageDir($pageUrlPath);
-            // Force extension to match detected MIME — prevents extension spoofing.
-            $name = $this->resolveFilename($targetDir, $clientName, self::ALLOWED_MIME[$mime]);
+        if ($isImage) {
+            $ext = self::ALLOWED_MIME[$mime];
         } elseif ($this->isAllowedDocument($clientName)) {
-            // ── Document upload ──────────────────────────────────────────────
+            $ext = strtolower(pathinfo($clientName, PATHINFO_EXTENSION));
             // A page's content file is the `*.txt` in its directory, so a
             // `.txt` asset there could be taken for it. Collection items keep
             // `.txt` uploads: their source is always `item.txt`.
-            if (strtolower(pathinfo($clientName, PATHINFO_EXTENSION)) === 'txt') {
+            if ($forPage && $ext === 'txt') {
                 throw new \RuntimeException('Text files (.txt) cannot be attached to pages — the name is reserved for page content. Use .md or .pdf instead.');
             }
-            $maxBytes = self::MAX_BYTES_DOCUMENT;
-            if ($file->getSize() === null || $file->getSize() > $maxBytes) {
-                throw new \RuntimeException('File too large (max ' . ($maxBytes / 1024 / 1024) . ' MB for documents)');
-            }
-            $targetDir = $this->resolvePageDir($pageUrlPath);
-            // Keep the client extension for documents — MIME sniffing is
-            // unreliable for Office formats and the allowed-extension list gates
-            // what is accepted.
-            $ext  = strtolower(pathinfo($clientName, PATHINFO_EXTENSION));
-            $name = $this->resolveFilename($targetDir, $clientName, $ext);
         } else {
             throw new \RuntimeException('Unsupported file type: ' . ($mime ?: 'unknown'));
         }
 
-        $file->moveTo($targetDir . '/' . $name);
+        if ($rule !== null) {
+            if ($rule['kind'] === 'image' && !$isImage) {
+                throw new \RuntimeException('Unsupported file type for this field: it takes images (JPEG, PNG, GIF, WebP, SVG)');
+            }
+            $accept = $rule['accept'] ?? null;
+            if ($accept !== null && !in_array(UploadRules::normalizeExt($ext), $accept, true)) {
+                throw new \RuntimeException('Unsupported file type for this field: .' . $ext . ' (allowed: .' . implode(', .', $accept) . ')');
+            }
+        }
 
-        return [
-            'filename' => $name,
-            'url'      => $this->urlFor($pageUrlPath, $name),
-        ];
+        $own      = $rule['max'] ?? null;
+        $maxBytes = $own ?? ($isImage ? $this->maxImage : $this->maxFile);
+        $size     = $file->getSize();
+        if ($size === null || $size > $maxBytes) {
+            throw new \RuntimeException('File too large (max ' . ByteSize::format($maxBytes)
+                . ($own !== null ? ' for this field' : ($isImage ? ' for images' : ' for documents')) . ')');
+        }
+
+        $this->sanitizeSvgUpload($tmpPath, $mime);
+        return [$tmpPath, $clientName, $mime, $ext];
     }
 
     /**
@@ -254,7 +286,7 @@ final class MediaService
      * @return array{filename: string, url: string}
      * @throws \RuntimeException
      */
-    public function storeForCollection(string $collectionName, string $itemSlug, UploadedFileInterface $file): array
+    public function storeForCollection(string $collectionName, string $itemSlug, UploadedFileInterface $file, ?array $rule = null): array
     {
         if ($this->collectionsDir === null) {
             throw new \RuntimeException('CollectionsDir not configured in MediaService.');
@@ -265,48 +297,17 @@ final class MediaService
         $collectionName = $this->safeSegment($collectionName);
         $itemSlug       = $this->safeSegment($itemSlug);
 
-        $err = $file->getError();
-        if ($err !== UPLOAD_ERR_OK) {
-            throw new \RuntimeException(self::uploadErrorMessage($err));
-        }
+        [, $clientName, $mime, $ext] = $this->checkUpload($file, $rule, false);
 
-        $tmpPath = $file->getStream()->getMetadata('uri');
-        if (!is_string($tmpPath)) {
-            throw new \RuntimeException('Cannot read uploaded file');
+        $targetDir = rtrim($this->collectionsDir, '/') . '/' . $collectionName . '/' . $itemSlug;
+        if (!is_dir($targetDir)) {
+            @mkdir($targetDir, 0775, true);
         }
-
-        $clientName = (string) $file->getClientFilename();
-        $mime       = $this->detectMime($tmpPath, $clientName);
-
-        if (isset(self::ALLOWED_MIME[$mime])) {
-            $maxBytes = self::MAX_BYTES;
-            if ($file->getSize() === null || $file->getSize() > $maxBytes) {
-                throw new \RuntimeException('File too large (max ' . ($maxBytes / 1024 / 1024) . ' MB for images)');
-            }
-            $this->sanitizeSvgUpload($tmpPath, $mime);
-            $targetDir = rtrim($this->collectionsDir, '/') . '/' . $collectionName . '/' . $itemSlug;
-            if (!is_dir($targetDir)) {
-                @mkdir($targetDir, 0775, true);
-            }
-            $name = $this->resolveFilename($targetDir, $clientName, self::ALLOWED_MIME[$mime]);
-        } elseif ($this->isAllowedDocument($clientName)) {
-            $maxBytes = self::MAX_BYTES_DOCUMENT;
-            if ($file->getSize() === null || $file->getSize() > $maxBytes) {
-                throw new \RuntimeException('File too large (max ' . ($maxBytes / 1024 / 1024) . ' MB for documents)');
-            }
-            $targetDir = rtrim($this->collectionsDir, '/') . '/' . $collectionName . '/' . $itemSlug;
-            if (!is_dir($targetDir)) {
-                @mkdir($targetDir, 0775, true);
-            }
-            $ext  = strtolower(pathinfo($clientName, PATHINFO_EXTENSION));
-            // Never take the name of the item's source or a translation of it.
-            if (preg_match(self::CONTENT_SOURCE_PATTERN, Slug::filename($clientName))) {
-                $clientName = 'file-' . $clientName;
-            }
-            $name = $this->resolveFilename($targetDir, $clientName, $ext);
-        } else {
-            throw new \RuntimeException('Unsupported file type: ' . ($mime ?: 'unknown'));
+        // Never take the name of the item's source or a translation of it.
+        if (!isset(self::ALLOWED_MIME[$mime]) && preg_match(self::CONTENT_SOURCE_PATTERN, Slug::filename($clientName))) {
+            $clientName = 'file-' . $clientName;
         }
+        $name = $this->resolveFilename($targetDir, $clientName, $ext);
 
         // Defense in depth: ensure the (sanitized) target really sits inside the
         // collections tree before writing.
@@ -408,7 +409,7 @@ final class MediaService
             return [
                 'path'     => $real,
                 'mime'     => $mime,
-                'download' => !isset(self::ALLOWED_EXT[$ext]),
+                'download' => self::isDownload($ext),
             ];
         }
 
@@ -454,11 +455,24 @@ final class MediaService
         return [
             'path'     => $real,
             'mime'     => $mime,
-            'download' => !isset(self::ALLOWED_EXT[$ext]), // true for documents
+            'download' => self::isDownload($ext),
         ];
     }
 
     // ─── Helpers ───
+
+    /**
+     * Documents are downloaded (Content-Disposition: attachment); images,
+     * audio and video play inline (`<video src>`, opening the link).
+     */
+    private static function isDownload(string $ext): bool
+    {
+        if (isset(self::ALLOWED_EXT[$ext])) {
+            return false;
+        }
+        $mime = self::DOCUMENT_EXT[$ext] ?? '';
+        return !str_starts_with($mime, 'audio/') && !str_starts_with($mime, 'video/');
+    }
 
     /**
      * Sanitize a single path segment (collection name or item slug) so it can

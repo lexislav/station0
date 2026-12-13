@@ -10,6 +10,7 @@ use Psr\Log\LoggerInterface;
 use Station0\Plugin\Plugins;
 use Station0\Service\MediaService;
 use Station0\Service\ThumbService;
+use Station0\Support\FileRangeStream;
 
 /**
  * Serves page-local assets stored next to content files, and their thumbnails.
@@ -41,7 +42,7 @@ final class AssetController
                 ->withHeader('Location', $url)
                 ->withHeader('Cache-Control', 'no-store');
         }
-        return $this->send($response, $thumb['path'], $thumb['mime']);
+        return $this->send($request, $response, $thumb['path'], $thumb['mime']);
     }
 
     public function show(Request $request, Response $response, array $args): Response
@@ -53,8 +54,8 @@ final class AssetController
                 ?? $response->withStatus(404);
         }
 
-        $response = $this->send($response, $asset['path'], $asset['mime']);
-        if ($response->getStatusCode() !== 200) {
+        $response = $this->send($request, $response, $asset['path'], $asset['mime']);
+        if ($response->getStatusCode() >= 300) {
             return $response;
         }
 
@@ -80,22 +81,89 @@ final class AssetController
         return $response;
     }
 
-    private function send(Response $response, string $path, string $mime): Response
+    /**
+     * The file as the response body, streamed (never read into memory), with
+     * `Accept-Ranges: bytes`: a single `Range` (`bytes=a-b`, `a-`, `-n`) ⇒
+     * 206 + `Content-Range` (video / audio seeking, resumed downloads),
+     * unsatisfiable ⇒ 416, several ranges or a stale `If-Range` ⇒ the whole
+     * file (200).
+     */
+    private function send(Request $request, Response $response, string $path, string $mime): Response
     {
-        $stream = fopen($path, 'rb');
-        if ($stream === false) {
+        $size = @filesize($path);
+        if ($size === false || !is_readable($path)) {
             return $response->withStatus(500);
         }
-        $body = $response->getBody();
-        while (!feof($stream)) {
-            $body->write((string) fread($stream, 8192));
-        }
-        fclose($stream);
+        $mtime = (int) @filemtime($path);
+        $etag  = '"' . dechex($size) . '-' . dechex($mtime) . '"';
+        $lastModified = gmdate('D, d M Y H:i:s', $mtime) . ' GMT';
 
-        return $response
+        $response = $response
             ->withHeader('Content-Type', $mime)
-            ->withHeader('Content-Length', (string) filesize($path))
+            ->withHeader('Accept-Ranges', 'bytes')
+            ->withHeader('ETag', $etag)
+            ->withHeader('Last-Modified', $lastModified)
             ->withHeader('Cache-Control', 'public, max-age=31536000, immutable')
             ->withHeader('X-Content-Type-Options', 'nosniff');
+
+        $range = null;
+        $header = $request->getHeaderLine('Range');
+        if ($header !== '' && $request->getMethod() === 'GET') {
+            $ifRange = trim($request->getHeaderLine('If-Range'));
+            if ($ifRange === '' || $ifRange === $etag || $ifRange === $lastModified) {
+                $range = self::parseRange($header, $size);
+            }
+        }
+        if ($range === false) {
+            return $response
+                ->withStatus(416)
+                ->withHeader('Content-Range', 'bytes */' . $size)
+                ->withHeader('Content-Length', '0');
+        }
+
+        [$start, $end] = $range ?? [0, $size - 1];
+        $length = $size === 0 ? 0 : $end - $start + 1;
+        try {
+            $response = $response->withBody(new FileRangeStream($path, $start, $length));
+        } catch (\RuntimeException) {
+            return $response->withStatus(500);
+        }
+        $response = $response->withHeader('Content-Length', (string) $length);
+        if ($range !== null) {
+            $response = $response
+                ->withStatus(206)
+                ->withHeader('Content-Range', 'bytes ' . $start . '-' . $end . '/' . $size);
+        }
+        return $response;
+    }
+
+    /**
+     * One byte range of a file of $size bytes: [start, end] (inclusive),
+     * null = serve the whole file (no / malformed / multiple ranges), false =
+     * unsatisfiable (416).
+     *
+     * @return array{0: int, 1: int}|false|null
+     */
+    public static function parseRange(string $header, int $size): array|false|null
+    {
+        if (!preg_match('/^\s*bytes\s*=\s*(\d*)\s*-\s*(\d*)\s*$/i', $header, $m) || ($m[1] === '' && $m[2] === '')) {
+            return null;
+        }
+        if ($size <= 0) {
+            return false;
+        }
+        if ($m[1] === '') {
+            $suffix = (int) $m[2];
+            if ($suffix === 0) {
+                return false;
+            }
+            return [max(0, $size - $suffix), $size - 1];
+        }
+        $start = (int) $m[1];
+        if ($start >= $size) {
+            return false;
+        }
+        $end = $m[2] === '' ? $size - 1 : min((int) $m[2], $size - 1);
+        return $end < $start ? null : [$start, $end];
     }
 }

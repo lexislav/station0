@@ -32,7 +32,7 @@
 
         {# ── Structured block: schema-driven fields ── #}
         {% elseif schema is not null %}
-            {% include '@admin/pages/_fields.twig' with {fields: schema.fields, values: block, lockShared: lockShared ?? false} %}
+            {% include '@admin/pages/_fields.twig' with {fields: schema.fields, values: block, lockShared: lockShared ?? false, uploadScope: 'block.' ~ block.type} %}
         {% endif %}
 
     </div>{# /.block-fields #}

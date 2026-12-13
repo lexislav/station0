@@ -234,6 +234,13 @@ return [
 
     // Block editor — JS alert strings (serialised as JSON into the page)
     'js_save_first'         => 'Save the page first — files are stored in the page folder.',
+    'upload_limit'          => 'Max. {max}',
+    'js_upload_too_large'   => '{name} is {size} — larger than the {max} allowed here.',
+    'js_upload_type'        => '{name}: this field takes {types}.',
+    'js_upload_images'      => 'images (JPEG, PNG, GIF, WebP, SVG)',
+    'js_upload_server_limit'=> 'The web server refused a request of {size} (its request body limit, e.g. nginx client_max_body_size). Ask the site administrator to raise it or to lower media.chunkSize.',
+    'js_upload_cancel'      => 'Cancel',
+    'js_uploading'          => 'Uploading',
     'js_upload_failed'      => 'Upload failed: ',
     'js_upload_network'     => 'Upload failed: network error',
     'js_select_images'      => 'Please select image files.',

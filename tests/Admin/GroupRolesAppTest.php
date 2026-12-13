@@ -107,7 +107,7 @@ final class GroupRolesAppTest extends TestCase
 
         // Media of the page.
         $res = $this->post($app, '/admin/upload', ['pagePath' => '/sections/news'], '/admin/pages/about/edit');
-        self::assertSame(400, $res->getStatusCode(), 'no file: rejected before the check, nothing stored');
+        self::assertSame(403, $res->getStatusCode(), 'access is checked before the file (0.29: every chunk too)');
     }
 
     public function testUploadToAPageOfARestrictedGroupIsRefused(): void

@@ -1,0 +1,153 @@
+# Media: uploads, limits, large files
+
+Reference for page-local assets — what the admin accepts, how big it may
+be, how large files get through, and how `/media` serves them. Thumbnails
+are in the README ("Thumbnails"), SVG sanitizing in CLAUDE.md
+("File uploads & media").
+
+## Where files live
+
+Assets are stored next to the content file they belong to and referenced
+by **bare filename** (`team.jpg`), so a page can move without breaking them:
+
+```
+site/content/pages/about/page.txt
+site/content/pages/about/team.jpg      → /media/about/team.jpg
+site/content/pages/home.txt + logo.svg → /media/~/logo.svg
+site/content/collections/people/ada/portrait.jpg → /media/_collections/people/ada/portrait.jpg
+```
+
+## Types
+
+- **Images:** jpg, png, gif, webp, svg — recognised by their content (the
+  stored extension follows the detected type), SVG sanitized.
+- **Files:** pdf, Office / OpenDocument, csv, txt, rtf, md, json, xml, zip,
+  gz, tar, 7z, rar, mp3, wav, ogg, m4a, **mp4, m4v, mov, webm** — by
+  extension (the extension is kept). Pages refuse `.txt` (the content file
+  is the `.txt` in the folder); collection items accept it.
+
+## Size limits
+
+Site-wide, in `site/config.php` (sizes as `45MB`, `512KB`, `1.5GB` or
+bytes; binary units — 1 MB = 1024 × 1024 bytes):
+
+```php
+'media' => [
+    'maxImageSize' => '8MB',   // images (default 8 MB)
+    'maxSize'      => '32MB',  // other files (default 32 MB)
+    'chunkSize'    => '8MB',   // admin upload chunk (default 8 MB, see below)
+],
+```
+
+These apply to every upload that does not name a field: images dropped or
+pasted into the text editors, the page **Files** card, and fields without
+their own limit.
+
+### Per field: `max_size`, `accept`
+
+An `image` or `file` field may set its own limit and narrow the types — in
+a block `schema.yaml`, a page manifest (`<template>.blocks.yaml` `fields`),
+`_collection.yaml` (`image` / `file` fields), and on list `item:` sub-fields:
+
+```yaml
+fields:
+  video:
+    type: file
+    label: Product video
+    max_size: 45MB          # this field only; may be above or below the site default
+    accept: [mp4, webm]     # or "mp4, webm"; extensions, with or without the dot
+  gallery:
+    type: list
+    item:
+      src: { type: image, label: Photo, max_size: 20MB, accept: [jpg, png] }
+```
+
+- `max_size` replaces the site-wide default for uploads **into that field**.
+  It does not raise the limit anywhere else.
+- `accept` lists extensions the field takes (`jpeg` = `jpg`). Entries that
+  are not an allowed type at all are ignored; an `image` field only takes
+  image types. With no usable entry left the field keeps its type's list.
+- An `image` field refuses non-images on the server, not only in the picker.
+- The admin shows the effective limit under each field ("Max. 45 MB ·
+  .mp4, .webm"), sets the file picker's `accept`, and refuses a file that is
+  too large or of the wrong type **before** uploading it.
+
+The server never trusts a size from the browser. An upload names its field
+(`field` = `page.video`, `page.gallery.src`, `block.<type>.<field>[.<sub>]`,
+`item.<field>`), and `Service\UploadRules` looks the field up in the schema
+of the page's template / the block type / the collection. A field that does
+not resolve — unknown name, a block type the page's template does not allow
+(`allowedBlocks`, `blocks: false`), a plugin field section — gets the
+site-wide defaults, never more.
+
+Content saves do not check file sizes: a filename typed or copied into a
+field is stored as it is. The limits guard what reaches the disk through
+the admin.
+
+## Large files: chunked uploads
+
+PHP refuses a request above `upload_max_filesize` / `post_max_size` (often
+2 MB / 8 MB on shared hosting), and web servers cap request bodies (nginx
+`client_max_body_size`, default **1 MB**). The admin therefore sends a file
+larger than one chunk in pieces:
+
+1. `admin/assets/upload.js` (`Station0Upload`) slices the file into chunks of
+   `chunkSize` — the configured value, but never more than PHP accepts in one
+   request (`UploadRules::chunkSize()` = min(`media.chunkSize`,
+   `upload_max_filesize`, `post_max_size`) minus 64 kB for the other form
+   fields, at least 256 kB).
+2. Each chunk is a normal `POST {adminPath}/upload` (or `/upload-collection`)
+   with the CSRF fields, the target (`pagePath` / `collectionName` +
+   `itemSlug`, `field`) and `upload` (id, empty on the first), `offset`,
+   `total`, `name`, file part `chunk`. Access (menu-group and own roles) is
+   checked on **every** chunk.
+3. The first chunk is refused at once when `total` is above the field's
+   limit (413) or the disk lacks room for it (507). The server appends each
+   chunk to `writable/cache/upload-chunks/<id>/data` (`Service\UploadChunks`);
+   an upload belongs to the admin user and target that started it.
+4. A chunk at the wrong offset gets 409 with the server's `received`; the
+   browser continues from there. A dropped request is retried three times
+   (1 s, 3 s, 9 s).
+5. After the last chunk the assembled file goes through exactly the checks
+   of a single upload (type sniffing, `accept`, size, `.txt`, SVG
+   sanitizing, name collisions) and is moved next to the page. The chunk
+   directory is removed whether it was stored or refused.
+
+Every upload shows in a tray (bottom right) with progress and **Cancel**,
+which aborts the request and removes the partial file on the server.
+Leaving the page while an upload runs asks first. Uploads untouched for 24
+hours are deleted when the next one starts.
+
+A file up to one chunk goes in a single request, as before.
+
+### Web-server settings
+
+Chunks keep every request below PHP's limits, so PHP needs no change. The
+web server must accept one chunk:
+
+- **nginx:** `client_max_body_size` ≥ the chunk size (e.g. `16m`), else the
+  admin reports "The web server refused a request of …". Either raise it or
+  set `media.chunkSize` below it (e.g. `'900KB'` behind the 1 MB default).
+- **Apache:** `LimitRequestBody` (default 1 GB since 2.4.54 — fine).
+- **PHP-FPM / proxies:** timeouts apply per chunk, not per file.
+- **Disk:** the file exists twice for a moment (chunk directory, then its
+  place next to the page — a rename when both are on one file system).
+
+## Serving: `/media`
+
+`AssetController` streams the file (`Support\FileRangeStream`) — nothing is
+read into memory — with `Content-Length`, `ETag`, `Last-Modified`,
+`Cache-Control: public, max-age=31536000, immutable`, `nosniff` and
+`Accept-Ranges: bytes`:
+
+- `Range: bytes=a-b`, `a-` or `-n` ⇒ **206** with `Content-Range` (video and
+  audio seeking, resumed downloads); several ranges or a stale `If-Range`
+  ⇒ the whole file (200); a range past the end ⇒ 416.
+- Images, audio and video are inline (`<video src="{{ fields.video }}">`
+  plays and seeks); other documents are `Content-Disposition: attachment`.
+- Members-only gating is unchanged: `/media` follows the page's access
+  (`AccessPolicy::mediaRequiresMember()`).
+
+For very large or very popular files let the web server send them directly
+(they are plain files in `site/content/`), or put a CDN in front of
+`/media`.

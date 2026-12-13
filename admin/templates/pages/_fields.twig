@@ -22,6 +22,15 @@
                        default's items (no add / remove)
 #}
 {% import '@admin/_icons.twig' as icons %}
+{#- uploadScope: `page` (template fields), `block.<type>` (block fields), none
+    (plugin sections) — prefixes the `field` an upload names (UploadRules). -#}
+{% set _scope = uploadScope ?? '' %}
+{% macro upAttrs(up, id) -%}
+    accept="{{ up.acceptAttr }}"{% if id %} data-upload-field="{{ id }}"{% endif %} data-upload-kind="{{ up.kind }}" data-upload-max="{{ up.max }}"{% if up.own %} data-upload-own="1"{% endif %}{% if up.accept %} data-upload-accept="{{ up.accept|join(',') }}"{% endif %}
+{%- endmacro %}
+{% macro upHint(up, t) -%}
+    <small class="field-limit">{{ t.upload_limit|replace({'{max}': up.maxLabel}) }}{% if up.accept %} · .{{ up.accept|join(', .') }}{% endif %}</small>
+{%- endmacro %}
 {% set _lock = lockShared ?? false %}
 {% set _noReq = ignoreRequired ?? false %}
 {% for field in fields %}
@@ -57,8 +66,10 @@
                        value="{{ _value ?? '' }}"
                        placeholder="filename.jpg"{% if _req %} data-required{% endif %}>
                 <button type="button" class="btn btn-sm upload-trigger">{{ t.block_upload }}</button>
-                <input type="file" class="upload-file-input" hidden accept="image/*,.svg">
+                {% set _up = upload_rule(_scope ? field : {type: 'image'}) %}
+                <input type="file" class="upload-file-input" hidden {{ _self.upAttrs(_up, _scope ? _scope ~ '.' ~ field.name : '') }}>
             </div>
+            {{ _self.upHint(_up, t) }}
         </div>
 
     {% elseif field.type == 'file' %}
@@ -73,8 +84,9 @@
                     <button type="button" class="btn btn-sm file-upload-clear"
                         style="display:{{ _value ?? '' ? 'inline-block' : 'none' }}">{{ t.block_file_clear }}</button>
                 </div>
-                <input type="file" class="file-upload-input" hidden
-                       accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.csv,.txt,.rtf,.zip,.gz,.tar,.7z,.rar,.mp3,.wav,.ogg,.mp4,.webm,.json,.xml,.md">
+                {% set _up = upload_rule(_scope ? field : {type: 'file'}) %}
+                <input type="file" class="file-upload-input" hidden {{ _self.upAttrs(_up, _scope ? _scope ~ '.' ~ field.name : '') }}>
+                {{ _self.upHint(_up, t) }}
                 {% set _fname = _value ?? '' %}
                 {% if _fname %}
                     <p class="file-upload-name" style="margin:.35rem 0 0; font-size:.82rem; color:var(--text-muted);">
@@ -149,7 +161,8 @@
             <label>{{ field.label }}{{ _mark|raw }}</label>
             <div class="list-field{% if hasImage %} list-field--images{% elseif hasFile %} list-field--files{% endif %}{% if _sharedSub %} list-field--shared{% endif %}"
                  data-field="{{ field.name }}"{% if _reqList %} data-min="{{ field.min is defined and field.min > 0 ? field.min : 1 }}"{% endif %}
-                 data-item-fields="{{ field.item_fields|json_encode|e('html_attr') }}">
+                 {% if _scope %}data-upload-field="{{ _scope }}.{{ field.name }}"{% endif %}
+                 data-item-fields="{{ upload_fields(_scope ? field.item_fields|default([]) : (field.item_fields|default([]))|map(sf => sf|merge({max_size: null, accept: null})))|json_encode|e('html_attr') }}">
                 {% for item in _value is iterable ? _value : [] %}
                     <div class="list-item">
                         {% if not _sharedSub %}<button type="button" class="list-item-handle" title="{{ t.list_item_drag }}" aria-label="{{ t.list_item_drag }}">{{ icons.icon('grip', 14) }}</button>{% endif %}
@@ -176,7 +189,7 @@
                                                 <span class="img-thumb-placeholder">{{ t.block_upload_image_ph|nl2br }}</span>
                                             {% endif %}
                                         </label>
-                                        <input type="file" class="upload-file-input" hidden accept="image/*,.svg">
+                                        <input type="file" class="upload-file-input" hidden accept="{{ upload_rule(_scope ? subfield : {type: 'image'}).acceptAttr }}">
                                     </div>
                                 {% elseif subfield.type == 'file' %}
                                     {% set _fname = attribute(item, subfield.name)|default('') %}
@@ -189,8 +202,7 @@
                                             <button type="button" class="btn btn-sm file-upload-clear"
                                                 style="display:{{ _fname ? 'inline-block' : 'none' }}">{{ t.block_file_clear }}</button>
                                         </div>
-                                        <input type="file" class="file-upload-input" hidden
-                                               accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.csv,.txt,.rtf,.zip,.gz,.tar,.7z,.rar,.mp3,.wav,.ogg,.mp4,.webm,.json,.xml,.md">
+                                        <input type="file" class="file-upload-input" hidden accept="{{ upload_rule(_scope ? subfield : {type: 'file'}).acceptAttr }}">
                                         <p class="file-upload-name"
                                            style="margin:.35rem 0 0;font-size:.82rem;color:var(--text-muted);{% if not _fname %}display:none;{% endif %}">
                                             {% if _fname %}📎 {{ _fname }}{% endif %}
@@ -216,16 +228,19 @@
                         </div>
                     </div>
                 {% endfor %}
+                {% set _upSub = (field.item_fields|default([]))|filter(sf => sf.type == (hasImage ? 'image' : 'file'))|first %}
+                {% set _up = upload_rule(_scope and _upSub ? _upSub : {type: hasImage ? 'image' : 'file'}) %}
                 {% if hasImage %}
                     <label class="gallery-uploader" title="{{ t.block_gallery_placeholder }}">
-                        <input type="file" class="gallery-upload-input" hidden multiple accept="image/*,.svg">
+                        <input type="file" class="gallery-upload-input" hidden multiple accept="{{ _up.acceptAttr }}">
                         <span>{{ t.block_gallery_upload }}</span>
+                        {{ _self.upHint(_up, t) }}
                     </label>
                 {% elseif hasFile %}
                     <label class="files-uploader" title="{{ t.block_files_placeholder }}">
-                        <input type="file" class="files-upload-input" hidden multiple
-                               accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.csv,.txt,.rtf,.zip,.gz,.tar,.7z,.rar,.mp3,.wav,.ogg,.mp4,.webm,.json,.xml,.md">
+                        <input type="file" class="files-upload-input" hidden multiple accept="{{ _up.acceptAttr }}">
                         <span>{{ t.block_files_upload }}</span>
+                        {{ _self.upHint(_up, t) }}
                     </label>
                 {% else %}
                     <button type="button" class="btn btn-sm list-item-add">{{ t.block_list_item_add }}</button>
