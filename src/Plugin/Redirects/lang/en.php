@@ -146,4 +146,12 @@ return [
     'redirects_settings'        => 'Redirects',
     'redirects_setting_count_all' => 'Count hits of rules by default',
     'redirects_setting_count_all_help' => 'The default for every rule: each redirect adds one to its rule\'s counter in the site database (shown in the rule list). A rule can still be switched on or off with "Count hits" in its form.',
+    'redirects_setting_ask_on_move' => 'Ask before redirecting a moved page',
+    'redirects_setting_ask_on_move_help' => 'When an editor drags a page to another parent in the page structure, ask whether its old address (and its sub-pages\' addresses) should redirect to the new one. Off: the redirect is always added. A slug change in the page form always adds it.',
+    'redirects_move_title'      => 'Redirect the old address?',
+    'redirects_move_text'       => 'The page moves from {from} to {to}. Visitors and search engines coming to the old address (and its sub-pages\' addresses) can be redirected (301) to the new one.',
+    'redirects_move_hint'       => 'Skip the redirect when the page was never public, or the old address should end in 404.',
+    'redirects_move_with'       => 'Move and redirect',
+    'redirects_move_without'    => 'Move without redirect',
+    'redirects_move_cancel'     => 'Cancel the move',
 ];

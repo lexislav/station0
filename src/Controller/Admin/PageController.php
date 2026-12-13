@@ -417,7 +417,10 @@ final class PageController
                 $previousPath = $movedPage->urlPath;
                 $this->content->move($movedPage, $parentUrl);
                 if ($movedPage->urlPath !== $previousPath) {
-                    $movedEvent = ['path' => $movedPage->urlPath, 'previous_path' => $previousPath];
+                    // `redirect=0`: the editor declined a redirect from the old
+                    // address (the redirects plugin asks on a drag & drop move).
+                    $movedEvent = ['path' => $movedPage->urlPath, 'previous_path' => $previousPath,
+                        'redirect' => (string) ($data['redirect'] ?? '1') !== '0'];
                 }
             }
 

@@ -334,6 +334,19 @@ small { font-size: var(--text-xs); }
 
 /* ── 4. Components ───────────────────────────────────────────────────────── */
 
+/* Confirm dialog with a choice (pages/list.twig: redirect on move) */
+.choice-dialog {
+    width: min(580px, calc(100vw - 2rem)); margin: 15vh auto auto; padding: var(--s-5);
+    border: 1px solid var(--border); border-radius: var(--radius-lg);
+    background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+}
+.choice-dialog::backdrop { background: var(--overlay, rgba(0, 0, 0, .3)); }
+.choice-dialog h2 { margin: 0 0 var(--s-3); font-size: var(--text-lg); }
+.choice-dialog p { margin: 0 0 var(--s-3); }
+.choice-dialog .choice-hint { font-size: var(--text-sm); color: var(--text-muted); }
+.choice-dialog code { font-family: var(--mono); font-size: .92em; overflow-wrap: anywhere; }
+.choice-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); justify-content: flex-end; margin-top: var(--s-4); }
+
 /* Quick search dialog (_quick_search.twig) */
 .qs {
     width: min(640px, calc(100vw - 2rem)); max-height: min(560px, calc(100dvh - 4rem)); margin: 10vh auto auto;

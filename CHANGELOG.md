@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-13
+
+### Added
+- **Redirects: a page move asks first.** Dropping a page under another
+  parent in the Structure tree opens a dialog (old → new address): *Move
+  and redirect*, *Move without redirect* or *Cancel the move* (Esc). Until
+  now every move added the subtree redirect silently. New plugin option
+  `askOnMove` (default `true`, also at Settings → Plugins → redirects);
+  `false` restores the silent rule. `POST {adminPath}/pages/reorder` takes
+  `redirect=0|1` with `moved`, and `page.moved` carries `redirect` (bool).
+  Slug changes in the page form still add the rule automatically.
+
 ## [0.28.0] - 2026-12-13
 
 ### Added
@@ -1567,6 +1579,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.28.1]: https://github.com/lexislav/station0/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/lexislav/station0/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/lexislav/station0/compare/v0.26.3...v0.27.0
 [0.26.3]: https://github.com/lexislav/station0/compare/v0.26.2...v0.26.3
