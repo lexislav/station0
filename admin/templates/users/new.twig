@@ -7,7 +7,11 @@
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
     <div class="field"><label>{{ t.user_field_username }}<input type="text" name="username" value="{{ old.username ?? '' }}" required autocomplete="username"></label></div>
     <div class="field"><label>{{ t.user_field_email }}<input type="email" name="email" value="{{ old.email ?? '' }}" required></label></div>
-    <div class="field"><label>{{ t.user_field_password }}<input type="password" name="password" minlength="8" required></label></div>
+    {% if canInvite ?? false %}
+    <div class="field checkbox"><label><input type="checkbox" name="invite" value="1" id="user-invite"{{ (old.invite ?? false) ? ' checked' }}> {{ t.user_field_invite }}</label>
+        <p class="hint">{{ t.user_invite_hint }}</p></div>
+    {% endif %}
+    <div class="field" id="user-password-field"{{ (old.invite ?? false) ? ' hidden' }}><label>{{ t.user_field_password }}<input type="password" name="password" minlength="8" autocomplete="new-password"{{ (old.invite ?? false) ? ' disabled' : ' required' }}></label></div>
     <div class="field"><label>{{ t.user_field_role }}
         <select name="role">
             {% set _sel = old.role ?? defaultRole ?? '' %}
@@ -19,4 +23,20 @@
         <button type="submit" class="btn primary">{{ t.user_create }}</button>
     </div>
 </form>
+{% if canInvite ?? false %}
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var box = document.getElementById('user-invite');
+    var field = document.getElementById('user-password-field');
+    var input = field.querySelector('input');
+    function sync() {
+        field.hidden = box.checked;
+        input.disabled = box.checked;
+        input.required = !box.checked;
+    }
+    box.addEventListener('change', sync);
+    sync();
+})();
+</script>
+{% endif %}
 {% endblock %}

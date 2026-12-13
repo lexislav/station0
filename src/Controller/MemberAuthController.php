@@ -13,6 +13,7 @@ use Station0\Service\ActionContext;
 use Station0\Service\ActionState;
 use Station0\Service\LoginLinks;
 use Station0\Service\MailerService;
+use Station0\Service\MemberLinkMail;
 use Station0\Service\Members;
 use Station0\Service\RateLimiter;
 use Station0\Service\Visitor;
@@ -209,20 +210,8 @@ final class MemberAuthController
 
     private function sendLink(array $member, string $url): void
     {
-        $vars = ['url' => $url, 'member' => $member, 'minutes' => intdiv(self::LINK_TTL, 60), 'site' => $this->siteName];
-        $custom = rtrim($this->templatesPath, '/') . '/emails/login-link.twig';
-        if (is_file($custom)) {
-            $env     = $this->twig->getEnvironment();
-            $tpl     = $env->load('emails/login-link.twig');
-            $subject = trim($tpl->hasBlock('subject') ? $tpl->renderBlock('subject', $vars) : $this->siteName);
-            $body    = $tpl->hasBlock('body') ? $tpl->renderBlock('body', $vars) : $tpl->render($vars);
-        } else {
-            $subject = sprintf($this->t('member_link_subject'), $this->siteName);
-            $body    = '<p>' . htmlspecialchars(sprintf($this->t('member_link_intro'), $this->siteName, $vars['minutes'])) . '</p>'
-                . '<p><a href="' . htmlspecialchars($url) . '">' . htmlspecialchars($url) . '</a></p>'
-                . '<p>' . htmlspecialchars($this->t('member_link_ignore')) . '</p>';
-        }
-        $this->mailer->send($member['email'], $subject, $body);
+        (new MemberLinkMail($this->mailer, $this->twig, $this->lang, $this->siteName, $this->templatesPath))
+            ->send($member, $url, intdiv(self::LINK_TTL, 60));
     }
 
     private function fail(string $error, array $extra = []): Response

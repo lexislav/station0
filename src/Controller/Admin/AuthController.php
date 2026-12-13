@@ -18,6 +18,7 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Csrf\Guard;
 use Slim\Views\Twig;
+use Station0\Service\PassStore;
 use Station0\Service\PasswordReset;
 use Station0\Service\RateLimiter;
 use Station0\Support\AfterResponse;
@@ -35,6 +36,8 @@ final class AuthController
         private readonly array $lang = [],
         /** Role bitmasks allowed into the admin (config `admin.roles`); [] = any account. */
         private readonly array $adminRoles = [],
+        /** Visitor passes of the account end with a reset (Delight ends its sessions itself). */
+        private readonly ?PassStore $passes = null,
     ) {}
 
     /** Forgot-password limits: per client IP, and per address (any address, known or not). */
@@ -215,6 +218,7 @@ final class AuthController
             'selector' => $selector,
             'token'    => $token,
             'error'    => $error,
+            'invite'   => ($params['invite'] ?? '') === '1',
         ]);
     }
 
@@ -227,7 +231,8 @@ final class AuthController
         $error    = null;
 
         try {
-            $this->auth->resetPassword($selector, $token, $password);
+            $done = $this->auth->resetPassword($selector, $token, $password);
+            $this->passes?->deleteForUser((int) ($done['id'] ?? 0));
             return $response->withStatus(302)->withHeader('Location', $this->adminPath . '/login?reset=1');
         } catch (InvalidSelectorTokenPairException | TokenExpiredException) {
             $error = $this->t('err_reset_link_invalid');
@@ -246,6 +251,7 @@ final class AuthController
             'selector' => $selector,
             'token'    => $token,
             'error'    => $error,
+            'invite'   => ($data['invite'] ?? '') === '1',
         ]);
     }
 

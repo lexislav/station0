@@ -152,6 +152,50 @@ lockout for the rest of the window):
 Addresses are stored hashed (sha1 of the lower-cased address). Delight's own
 per-account reset throttle still applies on top, silently.
 
+## Sending a user a link *(≥ 0.28)*
+
+**Users** (admins and chief editors) can help someone who lost access, and
+create accounts without inventing a password:
+
+- **"send link"** on a row of the users list (`POST
+  {adminPath}/users/{id}/reset-link`, CSRF) mails the account a link:
+  - **admin accounts** (a role in `admin.roles`): a link to the admin's
+    **reset-password** form, the same one the *Forgot password* mail opens.
+    Setting the password there ends the account's other sessions and
+    remember cookies (Delight) and its visitor passes on the public site;
+  - **members**: a one-time **sign-in link** to `{loginPath}/link` (the same
+    e-mail as the self-service link, the site's `emails/login-link.twig` when
+    present); the member can set a password on the site afterwards. Without
+    `access.loginPath` members get no link (no button, 422).
+- **"Send an invitation instead of setting a password"** on the *New user*
+  form creates the account with a random password nobody knows and mails
+  the same link with invitation wording (`email_invite_*`,
+  `member_invite_*`; the reset form then says "Choose your password"). If
+  the mail fails the account still exists — the list says so, and "send
+  link" tries again.
+
+| | Valid for | Works |
+|---|---|---|
+| Reset / sign-in link | 6 hours (`AccountLinks::RESET_TTL`) | once |
+| Invitation | 72 hours (`AccountLinks::INVITE_TTL`) | once |
+
+- **Who for whom:** the same reach as deleting — a chief editor never sends
+  a link to an admin account (no button, 403); editors have no Users screen.
+- **Rate limit:** `admin-reset:<user id>` 5 links per account and hour
+  (`UserController::LINK_MAX` / `LINK_WINDOW`), invitations included ⇒ 429
+  with `Retry-After`. Unlike the self-service form, the admin's IP is not
+  limited, so helping several people does not lock *Forgot password* for
+  the office (the admin token is written to Delight's `users_resets`
+  directly, not through `forgotPassword()`, whose per-IP throttle it would
+  hit).
+- **Feedback:** the mail is sent in the request; the list shows "Link sent
+  to …" or the mail error (502, the link is withdrawn). `app.log` records
+  who sent which kind of link to whom — never the token.
+
+**Trying it without a mail server:** `'mail' => ['transport' => 'log', …]`
+in `site/config.php` writes every message (links included) to
+`writable/logs/mail.log` instead of sending it — for development only.
+
 ## Admin assets and Content-Security-Policy *(≥ 0.26.2)*
 
 The admin loads no JS or CSS from other hosts. Its third-party libraries
@@ -208,6 +252,7 @@ files with fresh downloads.
 ## Tests
 
 `tests/Admin/GroupRolesAppTest.php`, `tests/Admin/AccountEnumerationAppTest.php`,
+`tests/Admin/AccountLinksAppTest.php` (reset / sign-in / invitation links),
 `tests/Admin/VendorAssetsAppTest.php`, `tests/Admin/CspNonceAppTest.php`
 (every inline script of the rendered admin screens carries the response's
 nonce, no `on…=` in templates), `tests/Middleware/SecurityHeadersMiddlewareTest.php`.

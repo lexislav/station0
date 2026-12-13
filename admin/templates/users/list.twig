@@ -6,7 +6,8 @@
     <h1>{{ t.users_title }}</h1>
     <a class="btn primary" href="{{ app.adminPath }}/users/new">{{ icons.icon('plus', 16) }} {{ t.users_new }}</a>
 </div>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if notice %}<p class="notice-ok" role="status">{{ notice }}</p>{% endif %}
 {% if roles|length > 2 %}
 <nav class="filter-pills" aria-label="{{ t.users_th_role }}">
     <a href="{{ app.adminPath }}/users" {{ role == '' ? 'aria-current="true" class="active"' }}>{{ t.users_filter_all }}</a>
@@ -33,6 +34,14 @@
             <td class="muted">{{ u.created_at|date('j. n. Y') }}</td>
             <td class="muted">{{ u.last_login ? u.last_login|date('j. n. Y H:i') : '—' }}</td>
             <td class="text-right">
+                {% if u.linkKind ?? null %}
+                <form method="post" action="{{ app.adminPath }}/users/{{ u.id }}/reset-link"
+                      data-confirm="{{ (u.linkKind == 'member' ? t.users_send_signin_confirm : t.users_send_reset_confirm)|format(u.email) }}" class="inline">
+                    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+                    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+                    <button class="link" title="{{ u.linkKind == 'member' ? t.users_send_signin_title : t.users_send_reset_title }}">{{ t.users_send_link }}</button>
+                </form>
+                {% endif %}
                 {% if u.deletable ?? true %}
                 <form method="post" action="{{ app.adminPath }}/users/{{ u.id }}/delete"
                       data-confirm="{{ ('Delete ' ~ u.email ~ '?') }}" class="inline">
