@@ -102,6 +102,13 @@ final class ContentIndex
     /** Files parsed (front matter / schema) by this instance — diagnostics and tests. */
     private int $parsed = 0;
 
+    /** Bumped on every page write / rebuild through this instance (see pagesGeneration()). */
+    private int $pagesGeneration = 0;
+
+    /** hasPageMeta() answers: "<key>\0<value>" ⇒ bool, for $metaGeneration. */
+    private array $metaFlags = [];
+    private int $metaGeneration = -1;
+
     public function __construct(
         ?string $pagesDir,
         ?string $collectionsDir,
@@ -263,6 +270,45 @@ final class ContentIndex
         return $this->parsed;
     }
 
+    /**
+     * Changes with every page write (pagesChanged()) and rebuild() through
+     * this instance — the key of per-request memos built from page data
+     * (ContentRepository siblings, AccessPolicy settings).
+     */
+    public function pagesGeneration(): int
+    {
+        return $this->pagesGeneration;
+    }
+
+    /**
+     * True when some page's default content file has front-matter $key equal
+     * to $value (trimmed, case-insensitive) — e.g. `Access: members`.
+     * Translation files are not looked at (for shared keys). Computed once
+     * per pagesGeneration().
+     */
+    public function hasPageMeta(string $key, string $value): bool
+    {
+        if ($this->metaGeneration !== $this->pagesGeneration) {
+            $this->metaFlags      = [];
+            $this->metaGeneration = $this->pagesGeneration;
+        }
+        $key   = strtolower($key);
+        $value = strtolower(trim($value));
+        $flag  = $key . "\0" . $value;
+        if (!isset($this->metaFlags[$flag])) {
+            $found = false;
+            foreach ($this->pages() as $entry) {
+                $v = $entry['f'] !== null ? ($entry['m'][$key] ?? null) : null;
+                if (is_scalar($v) && strtolower(trim((string) $v)) === $value) {
+                    $found = true;
+                    break;
+                }
+            }
+            $this->metaFlags[$flag] = $found;
+        }
+        return $this->metaFlags[$flag];
+    }
+
     /** Number of indexed pages (folders with a content file). */
     public function pageCount(): int
     {
@@ -279,6 +325,7 @@ final class ContentIndex
         if ($rel === null) {
             return;
         }
+        $this->pagesGeneration++;
         if ($this->pages !== null) {
             $this->pendingPages[$rel] = true;
         } else {
@@ -421,6 +468,7 @@ final class ContentIndex
     {
         $this->storedLoaded = true;
         $this->stored       = null;
+        $this->pagesGeneration++;
         $this->token        = $this->readToken();
         $oldPages       = $this->pages;
         $oldCollections = $this->collections;

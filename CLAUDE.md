@@ -157,7 +157,20 @@ match any element; `field()` = entity properties then `extra`) → `sort`
 (`Support\SortKey`, shared with FieldOptions `sort_by`; missing last,
 stable) → slice (`limit`, `offset` / 1-based `page`) → `QueryResult`
 (IteratorAggregate + Countable: `items`, `total`, `limit`, `offset`,
-`page`, `pageCount`, `hasNext()`, `hasPrevious()`). Twig `pages()`,
+`page`, `pageCount`, `hasNext()`, `hasPrevious()`, `facets`, `facet()`).
+0.30: `count: true` (total only), `facets` (`facetPass()`: one pass, each
+facet under every `where` field but its own, keys `QueryResult::facetKey()`);
+`where` compiled (`compile()` / `condition()`: eq / in as key sets,
+`equalityKey()`), keys of shared pages in the `keyMemo` WeakMap;
+`pages({parent})` uses `ContentRepository::sharedChildren()` (read-only
+memo) and clones the slice. `ContentRepository::directChildren()` memo
+`childCache` (shared with `in()` views, keyed lang / locale / dir / order,
+dropped when `ContentIndex::pagesGeneration()` changes; filtered lists
+until `nextTransition()`); `children()` / `records()` return copies.
+`AccessPolicy` (3rd arg `ContentIndex`, Bootstrap): `nothingGated()` =
+public mode ∧ no `hasPageMeta('access', 'members')`; else memo per path,
+pages in hand used only with the index. Bench
+`tests/Service/ContentQueryBenchTest.php`. Twig `pages()`,
 `collection(name, opts)` (no opts ⇒ old plain list), `referrers()`.
 `Service\RelationIndex` (`Bootstrap::relationIndex()`, console
 `relations:rebuild`) — plain SQLite `writable/cache/relations.sqlite`:

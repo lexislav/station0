@@ -582,7 +582,7 @@ final class Bootstrap
                 'pages',
                 // Content query over pages: pages({parent, deep, template, where,
                 // sort, limit, offset, page, includeUnlisted, includeGated,
-                // references, via}) ⇒ QueryResult of live pages (ContentQuery).
+                // references, via, count, facets}) ⇒ QueryResult of live pages (ContentQuery).
                 fn (array $options = []) => $c->get(\Station0\Service\ContentQuery::class)->pages(
                     $options,
                     $c->get(Visitor::class)->isAuthenticated(),
@@ -1576,6 +1576,7 @@ final class Bootstrap
             (array) ($config['access'] ?? []),
             // `Access:` is structure (shared by all languages): read in the default one.
             fn (string $urlPath) => $pages->in('')->find($urlPath),
+            $pages->index(),
         );
     }
 

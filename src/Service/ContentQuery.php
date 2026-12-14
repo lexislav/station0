@@ -34,6 +34,13 @@ use Station0\Support\SortKey;
  * - `references`    page / item / `/path` / `collection/slug`: only entities
  *                   that point at it through a select (RelationIndex)
  * - `via`           field name(s) the reference must sit in (with `references`)
+ * - `count`         true: only `total` (and `facets`) — no items, no sorting
+ * - `facets`        field name(s): `result.facets.<field>` = {value: count}
+ *                   over the matches, each facet counted under every `where`
+ *                   condition except those on its own field (so a filter
+ *                   menu shows what each choice would give). List fields
+ *                   count each value; values are keyed like `where` compares
+ *                   them (trimmed, lower-cased); most frequent first.
  *
  * Conditions: a value (equal; a list field matches when any element is
  * equal), a list (any of), or {op: value} with `=` `!=` `<` `<=` `>` `>=`
@@ -55,12 +62,16 @@ final class ContentQuery
         'contains' => 'contains', 'exists' => 'exists',
     ];
 
+    /** @var \WeakMap<object, array<string, array<string, true>>> equality keys of memoized pages per field */
+    private \WeakMap $keyMemo;
+
     public function __construct(
         private readonly ContentRepository $pages,
         private readonly CollectionRepository $collections,
         private readonly ?AccessPolicy $access = null,
         private readonly ?RelationIndex $relations = null,
     ) {
+        $this->keyMemo = new \WeakMap();
     }
 
     /**
@@ -82,8 +93,10 @@ final class ContentQuery
             unset($options['sort']);
         }
 
-        if ($parent !== null && !$deep) {
-            $pages = $this->pages->children($parent, $unlisted, $mode);
+        $shared = $parent !== null && !$deep;
+        if ($shared) {
+            // The memoized instances (read-only): only the returned slice is copied.
+            $pages = $this->pages->sharedChildren($parent, $unlisted, $mode);
             $mode  = null;
         } else {
             $prefix = $parent === null || $parent === '/' ? null : $parent . '/';
@@ -110,10 +123,20 @@ final class ContentQuery
             $from  = $this->referrerSet($options['references'], $options['via'] ?? null);
             $pages = array_values(array_filter($pages, fn (Page $p): bool => isset($from['p' . $p->urlPath])));
         }
-        if ($mode !== null) {
+        if ($mode !== null && empty($options['count'])) {
             $pages = $this->pages->orderPages($pages, $mode);
         }
-        return $this->finish($pages, $options);
+        $result = $this->finish($pages, $options, $shared);
+        if (!$shared || $result->items === []) {
+            return $result;
+        }
+        return new QueryResult(
+            array_map(fn (Page $p): Page => clone $p, $result->items),
+            $result->total,
+            $result->limit,
+            $result->offset,
+            $result->facets,
+        );
     }
 
     /**
@@ -219,11 +242,31 @@ final class ContentQuery
      * @param array<string, mixed> $options
      * @return QueryResult<T>
      */
-    private function finish(array $entities, array $options): QueryResult
+    private function finish(array $entities, array $options, bool $memo = false): QueryResult
     {
-        $where = $options['where'] ?? null;
-        if (is_array($where) && $where !== []) {
-            $entities = array_values(array_filter($entities, fn (object $e): bool => $this->matches($e, $where)));
+        $where  = is_array($options['where'] ?? null) ? $options['where'] : [];
+        $facets = array_values(array_unique(array_map('strtolower', self::stringList($options['facets'] ?? null))));
+        $counts = array_fill_keys($facets, []);
+        if ($facets !== []) {
+            $entities = $this->facetPass($entities, $where, $counts, $memo);
+        } elseif ($where !== []) {
+            $compiled = self::compile($where);
+            $entities = array_values(array_filter($entities, function (object $e) use ($compiled, $memo): bool {
+                foreach ($compiled as $field => $tests) {
+                    if (!$this->passes($e, (string) $field, $tests, $memo)) {
+                        return false;
+                    }
+                }
+                return true;
+            }));
+        }
+        foreach ($counts as &$values) {
+            uksort($values, fn ($a, $b): int => [$values[$b], (string) $a] <=> [$values[$a], (string) $b]);
+        }
+        unset($values);
+
+        if (!empty($options['count'])) {
+            return new QueryResult([], count($entities), null, 0, $counts);
         }
         $sort = self::stringList($options['sort'] ?? null);
         if ($sort !== []) {
@@ -236,26 +279,179 @@ final class ContentQuery
         if ($limit !== null && isset($options['page']) && is_numeric($options['page'])) {
             $offset = (max(1, (int) $options['page']) - 1) * $limit;
         }
-        return new QueryResult(array_slice($entities, $offset, $limit), $total, $limit, $offset);
+        return new QueryResult(array_slice($entities, $offset, $limit), $total, $limit, $offset, $counts);
     }
 
-    /** @param array<mixed> $where */
-    private function matches(object $entity, array $where): bool
+    /**
+     * `where` and the facet counts in one pass: an entity failing no
+     * condition is a match and counts for every facet; one failing only the
+     * conditions on a facet's own field counts for that facet alone.
+     *
+     * @template T of Page|CollectionItem
+     * @param list<T>                            $entities
+     * @param array<mixed>                       $where
+     * @param array<string, array<string, int>>  $counts facet ⇒ value key ⇒ count (filled)
+     * @return list<T> the matches
+     */
+    private function facetPass(array $entities, array $where, array &$counts, bool $memo = false): array
     {
+        $compiled = self::compile($where);
+        $matches  = [];
+        foreach ($entities as $entity) {
+            $failed = null;
+            foreach ($compiled as $field => $tests) {
+                if (!$this->passes($entity, (string) $field, $tests, $memo)) {
+                    if ($failed !== null || !isset($counts[$field])) {
+                        continue 2; // fails two fields, or a non-facet one: counts nowhere
+                    }
+                    $failed = (string) $field;
+                }
+            }
+            if ($failed === null) {
+                $matches[] = $entity;
+            }
+            foreach ($failed === null ? array_keys($counts) : [$failed] as $facet) {
+                foreach (self::facetKeys(self::values(self::field($entity, (string) $facet))) as $key) {
+                    $counts[$facet][$key] = ($counts[$facet][$key] ?? 0) + 1;
+                }
+            }
+        }
+        return $matches;
+    }
+
+    /**
+     * Distinct facet keys of a field's values: trimmed and lower-cased
+     * (`where` compares strings case-insensitively), booleans as 'true' /
+     * 'false'.
+     *
+     * @param list<string|int|float|bool> $values
+     * @return list<string>
+     */
+    private static function facetKeys(array $values): array
+    {
+        $keys = [];
+        foreach ($values as $v) {
+            $keys[QueryResult::facetKey($v)] = true;
+        }
+        unset($keys['']);
+        return array_map('strval', array_keys($keys));
+    }
+
+    /**
+     * `where` as tests per lower-cased field ('Rubrika' and 'rubrika' are
+     * one field), each taking the field's values: equality and `in` / `not
+     * in` against a set of value keys built once per query, the other
+     * operators through test().
+     *
+     * @param array<mixed> $where
+     * @return array<string, list<array>> conditions per field, see condition()
+     */
+    private static function compile(array $where): array
+    {
+        $compiled = [];
         foreach ($where as $field => $condition) {
-            $values = self::values(self::field($entity, (string) $field));
+            $field = strtolower(trim((string) $field));
             if (is_array($condition) && !array_is_list($condition)) {
                 foreach ($condition as $op => $expected) {
                     $op = self::OPS[strtolower(trim((string) $op))] ?? null;
-                    if ($op === null || !self::test($values, $op, $expected)) {
-                        return false;
+                    $compiled[$field][] = $op === null ? ['fn', static fn (): bool => false] : self::condition($op, $expected);
+                }
+            } else {
+                $compiled[$field][] = self::condition(is_array($condition) ? 'in' : 'eq', $condition);
+            }
+        }
+        return $compiled;
+    }
+
+    /**
+     * One condition: ['set', keys, positive] (equality / `in`: any value
+     * key in keys ⇒ positive) or ['fn', test of the values].
+     *
+     * @return array{0: 'set', 1: array<string, true>, 2: bool}|array{0: 'fn', 1: \Closure(list<string|int|float|bool>): bool}
+     */
+    private static function condition(string $op, mixed $expected): array
+    {
+        $expected = self::scalarOf($expected);
+        if (($op === 'eq' || $op === 'ne') && ($expected === null || $expected === '')) {
+            return ['fn', $op === 'eq' ? static fn (array $values): bool => $values === [] : static fn (array $values): bool => $values !== []];
+        }
+        if (in_array($op, ['eq', 'ne', 'in', 'nin'], true)) {
+            $set = [];
+            foreach (in_array($op, ['in', 'nin'], true) && is_array($expected) ? $expected : [$expected] as $e) {
+                $key = self::equalityKey(self::scalarOf($e));
+                if ($key !== null) {
+                    $set[$key] = true;
+                }
+            }
+            return ['set', $set, $op === 'eq' || $op === 'in'];
+        }
+        return ['fn', static fn (array $values): bool => self::test($values, $op, $expected)];
+    }
+
+    /**
+     * A value as any() compares it: SortKey (numbers numerically, strings
+     * case-insensitively), numbers as their shortest text — two values are
+     * equal exactly when their keys are.
+     */
+    private static function equalityKey(mixed $value): ?string
+    {
+        $key = SortKey::of(is_scalar($value) ? $value : null);
+        if ($key === null) {
+            return null;
+        }
+        return is_float($key) ? "\0" . ($key == (int) $key && abs($key) < PHP_INT_MAX ? (string) (int) $key : (string) $key) : $key;
+    }
+
+    /**
+     * @param list<array{0: string, 1: mixed, 2?: bool}> $tests from condition()
+     * @param bool $memo $entity is a memoized (read-only) instance: keep its keys
+     */
+    private function passes(object $entity, string $field, array $tests, bool $memo = false): bool
+    {
+        $values = null;
+        $keys   = null;
+        foreach ($tests as $test) {
+            if ($test[0] === 'set') {
+                if ($keys === null) {
+                    if ($memo) {
+                        $byField = $this->keyMemo[$entity] ?? [];
+                        $keys    = $byField[$field] ??= self::keysOf(self::values(self::field($entity, $field)));
+                        $this->keyMemo[$entity] = $byField;
+                    } else {
+                        $keys = self::keysOf($values ??= self::values(self::field($entity, $field)));
                     }
                 }
-            } elseif (!self::test($values, is_array($condition) ? 'in' : 'eq', $condition)) {
+                $hit = false;
+                foreach ($keys as $key => $_) {
+                    if (isset($test[1][$key])) {
+                        $hit = true;
+                        break;
+                    }
+                }
+                if ($hit !== $test[2]) {
+                    return false;
+                }
+            } elseif (!$test[1]($values ??= self::values(self::field($entity, $field)))) {
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * @param list<string|int|float|bool> $values
+     * @return array<string, true> equality keys
+     */
+    private static function keysOf(array $values): array
+    {
+        $keys = [];
+        foreach ($values as $v) {
+            $key = self::equalityKey($v);
+            if ($key !== null) {
+                $keys[$key] = true;
+            }
+        }
+        return $keys;
     }
 
     /** @param list<string|int|float|bool> $values */

@@ -30,6 +30,10 @@ final class ContentQueryTest extends TestCase
     private string $cache;
     private array $languages = [];
     private array $access = ['mode' => 'public'];
+    /** Wire AccessPolicy to the index (fast path + memo), as Bootstrap does. */
+    private bool $indexedAccess = false;
+    /** findPage() calls of the last query()'s AccessPolicy. */
+    private int $lookups = 0;
 
     protected function setUp(): void
     {
@@ -244,12 +248,143 @@ final class ContentQueryTest extends TestCase
         $this->assertNull(RelationIndex::target('collections', 'nope'));
     }
 
+    // ─── Speed: access fast path, children() memo, counts and facets (0.30) ───
+
+    public function testPublicSiteWithoutMembersPagesNeedsNoAccessLookups(): void
+    {
+        $this->indexedAccess = true;
+        $this->page('/club', 'Club', 'Members', ''); // no `Access: members` anywhere
+        $q = $this->query();
+        $this->assertContains('/club/secret', $this->paths($q->pages(['template' => 'article'])));
+        $this->assertSame(0, $this->lookups);
+    }
+
+    public function testIndexedAccessGivesTheSameAnswersWithFewerLookups(): void
+    {
+        $this->page('/blog/members-only', 'Gated', 'G', "Template: article\nAccess: members\nCategory: news\n", 'article');
+        $this->page('/blog/members-only/sub', 'Gated sub', 'G', "Template: article\nCategory: news\n", 'article');
+        $this->page('/club/open', 'Open', 'O', "Template: article\nAccess: public\nCategory: news\n", 'article');
+        foreach ([['mode' => 'public'], ['mode' => 'members', 'public' => ['/', '/blog/*']], ['mode' => 'members']] as $access) {
+            $this->access = $access;
+            $answers = [];
+            foreach ([false, true] as $indexed) {
+                $this->indexedAccess = $indexed;
+                $q = $this->query();
+                $answers[] = [
+                    $this->paths($q->pages(['deep' => true, 'includeUnlisted' => true])),
+                    $this->paths($q->pages(['parent' => '/blog'])),
+                    $this->paths($q->pages(['template' => 'article', 'includeGated' => true])),
+                    $this->paths($q->pages(['template' => 'article'], true)),
+                ];
+            }
+            $this->assertSame($answers[0], $answers[1], json_encode($access));
+        }
+        // Members mode: each folder resolved once per request (siblings share their parent's answer).
+        $this->indexedAccess = true;
+        $q = $this->query();
+        $q->pages(['parent' => '/blog']);
+        $q->pages(['parent' => '/blog']);
+        $this->assertLessThanOrEqual(1, $this->lookups, 'the children are in hand, only /blog is looked up');
+        $this->assertSame([], $this->paths($q->pages(['parent' => '/blog/members-only'])));
+        $this->assertSame(['/club/open'], $this->paths($q->pages(['parent' => '/club'])));
+    }
+
+    public function testAccessMemoFollowsPageWrites(): void
+    {
+        $this->indexedAccess = true;
+        [$pages, $items, $index] = $this->repos();
+        $access = new AccessPolicy(['mode' => 'public'], fn (string $p) => $pages->in('')->find($p), $index);
+        $q = new ContentQuery($pages, $items, $access);
+        $blog = $pages->find('/blog');
+        $blog->extra['access'] = 'public';
+        $pages->save($blog);
+        $club = $pages->find('/club');
+        $this->assertTrue($access->pageRequiresMember('/club/secret'));
+        $club->extra['access'] = 'public';
+        $pages->save($club);
+        $this->assertFalse($access->pageRequiresMember('/club/secret'), 'no page is gated any more');
+        $this->assertContains('/club/secret', $this->paths($q->pages(['template' => 'article'])));
+        $blog->extra['access'] = 'members';
+        $pages->save($blog);
+        $this->assertTrue($access->pageRequiresMember('/blog/alpha/notes'), 'inherited after the save');
+        $this->assertSame([], $this->paths($q->pages(['parent' => '/blog'])));
+    }
+
+    public function testChildrenAreMemoizedButFollowWritesAndHandOutCopies(): void
+    {
+        [$pages] = $this->repos();
+        $first = $pages->children('/blog');
+        $this->assertSame(['/blog/alpha', '/blog/beta', '/blog/gamma'], $this->paths($first));
+        $first[0]->title = 'Changed by a caller';
+        $first[0]->parent->title = 'Parent changed by a caller';
+        $again = $pages->children('/blog');
+        $this->assertSame('Alpha', $again[0]->title);
+        $this->assertSame('Blog', $again[0]->parent->title);
+        $this->assertNotSame($first[0], $again[0]);
+
+        $pages->save(new \Station0\Service\Page(slug: 'delta', title: 'Delta', body: 'x', sort: 4), $this->pages . '/blog/delta/page.txt');
+        // Custom order: `Sort: 4` before the unsorted pages.
+        $this->assertSame(['/blog/delta', '/blog/alpha', '/blog/beta', '/blog/gamma'], $this->paths($pages->children('/blog')));
+        $pages->move($pages->find('/blog/beta'), '/links');
+        $this->assertSame(['/blog/delta', '/blog/alpha', '/blog/gamma'], $this->paths($pages->children('/blog')));
+        $this->assertSame(['/links/beta'], $this->paths($pages->children('/links')));
+        $gamma = $pages->find('/blog/gamma');
+        $gamma->status = 'draft';
+        $pages->save($gamma);
+        $this->assertSame(['/blog/delta', '/blog/alpha'], $this->paths($pages->children('/blog')));
+        // An order override is memoized apart.
+        $this->assertSame(['/blog/alpha', '/blog/delta'], $this->paths($pages->children('/blog', false, 'title-asc')));
+        $this->assertSame(['/blog/delta', '/blog/alpha'], $this->paths($pages->children('/blog')));
+    }
+
+    public function testCountOnly(): void
+    {
+        $res = $this->query()->pages(['parent' => '/blog', 'template' => 'article', 'where' => ['category' => 'news'], 'count' => true]);
+        $this->assertSame(2, $res->total);
+        $this->assertCount(0, $res);
+        $this->assertSame(2, $this->query()->items('people', ['count' => true])->total);
+    }
+
+    public function testFacetsCountEachFieldUnderTheOtherFilters(): void
+    {
+        $q   = $this->query();
+        $res = $q->pages([
+            'template' => 'article',
+            'where'    => ['category' => 'news', 'tags' => 'php'],
+            'facets'   => ['category', 'Tags', 'author_ref'],
+        ]);
+        $this->assertSame(['/blog/alpha'], $this->paths($res));
+        // category: under tags = php only (alpha: news).
+        $this->assertSame(['news' => 1], $res->facets['category']);
+        // tags: under category = news (alpha php + cms, gamma none) — each list value counts.
+        $this->assertSame(['cms' => 1, 'php' => 1], $res->facets['tags']);
+        // A facet without a condition counts the matches.
+        $this->assertSame(['eva' => 1], $res->facets['author_ref']);
+        $this->assertSame(1, $res->facet('TAGS', ' PHP '));
+        $this->assertSame(0, $res->facet('tags', 'twig'));
+
+        // No filter: every value; "News" and "news" are one value; most frequent first.
+        $all = $q->pages(['template' => 'article', 'facets' => 'category', 'count' => true]);
+        $this->assertSame(['news' => 2, 'guides' => 1], $all->facets['category']);
+        $this->assertSame(3, $all->total);
+        $this->assertSame(['facets', 'items', 'total', 'limit', 'offset', 'page', 'pageCount'], array_keys($all->jsonSerialize()));
+
+        $people = $q->items('people', ['where' => ['role' => 'editor'], 'facets' => ['role']]);
+        $this->assertSame(['editor' => 1, 'writer' => 1], $people->facets['role']);
+        $this->assertSame(['eva'], $this->slugs($people));
+    }
+
     // ─── Helpers ───
 
     private function query(?string $lang = null): ContentQuery
     {
         [$pages, $items, $index] = $this->repos($lang);
-        $access    = $this->access === [] ? null : new AccessPolicy($this->access, fn (string $p) => $pages->in('')->find($p));
+        $this->lookups = 0;
+        $find      = function (string $p) use ($pages) {
+            $this->lookups++;
+            return $pages->in('')->find($p);
+        };
+        $access    = $this->access === [] ? null : new AccessPolicy($this->access, $find, $this->indexedAccess ? $index : null);
         $relations = new RelationIndex($index, $pages, $items, $this->cache . '/' . RelationIndex::FILE, $this->schema(), null, $this->langs($lang));
         return new ContentQuery($pages, $items, $access, $relations);
     }

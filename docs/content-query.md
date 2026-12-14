@@ -47,12 +47,14 @@ visitors.
 | `includeUnlisted` | Also `Listing: unlisted` pages (default false; `nav-hidden` ones are always included, as in `child_pages()`). |
 | `includeGated` | Keep members-only pages for anonymous visitors (teaser lists). |
 | `references`, `via` | Only pages that point at a page / item, see [Relations](#relations). |
+| `count` | `true`: only `total` (and `facets`) — no items are returned, nothing is sorted *(≥ 0.30)*. |
+| `facets` | Field name(s): count the values of each field over the matches, see [Filter with counts](#filter-with-counts) *(≥ 0.30)*. |
 
 ## `collection(name, {...})`
 
 `collection('people')` still returns the plain list of live items (sorted by
 `Sort`, then title). With options it takes `where`, `sort`, `limit`,
-`offset`, `page`, `references` and `via`, and returns the same result object:
+`offset`, `page`, `references`, `via`, `count` and `facets`, and returns the same result object:
 
 ```twig
 {% for person in collection('people', {where: {role: 'editor'}, sort: 'surname'}) %}
@@ -69,6 +71,49 @@ Loop over it directly; `|length` counts the entities on this page.
 | `limit`, `offset` | As used (`limit` null = no limit) |
 | `page`, `pageCount` | Current page (1-based) and number of pages (0 when nothing matched) |
 | `hasNext`, `hasPrevious` | For pager links |
+| `facets` | With the `facets` option: `{field: {value: count}}`, most frequent first *(≥ 0.30)* |
+| `facet(field, value)` | One count from `facets`; the value is keyed the same way (a page / item stands for its path / slug) |
+
+## Filter with counts
+
+A filter menu that shows how many entries each choice gives ("Reviews (382)")
+needs no query per choice: ask for `facets` in the same query as the
+listing, or in one `count: true` query.
+
+```twig
+{% set filter = {} %}
+{% if query.rubrika ?? false %}{% set filter = filter|merge({rubrika: query.rubrika}) %}{% endif %}
+{% if query.zanr ?? false %}{% set filter = filter|merge({zanry: query.zanr}) %}{% endif %}
+
+{% set articles = pages({
+    parent: page, template: 'article',
+    where: filter,
+    facets: ['rubrika', 'zanry'],
+    sort: '-publishedat', limit: 20, page: query.page ?? 1,
+}) %}
+
+{% for r in pages({parent: '/rubriky'}) %}
+  <a href="?rubrika={{ r.urlPath }}">{{ r.title }} ({{ articles.facet('rubrika', r) }})</a>
+{% endfor %}
+{% for zanr, n in articles.facets.zanry %}
+  <a href="?zanr={{ zanr }}">{{ zanr }} ({{ n }})</a>
+{% endfor %}
+```
+
+Each facet is counted under **every `where` condition except those on its
+own field**: with `?rubrika=/rubriky/recenze` the genre counts are those of
+reviews, while the rubrika counts still cover every rubrika (under the
+genre filter, if any) — so each count says what clicking that choice would
+give. The listing itself (`items`, `total`) keeps every condition. With
+no `where`, a facet counts all matches.
+
+- List fields (a `multiple` select, tags) count each value once per entry.
+- Values are keyed as `where` compares them: trimmed and lower-cased
+  (`News` and `news` are one value); booleans as `true` / `false`. Look up
+  with `facet(field, value)`, which keys the value the same way, rather than
+  `facets.field[value]`.
+- Only values that occur are listed; a choice with no entries gives `0` from
+  `facet()`.
 
 ## Conditions (`where`)
 
@@ -171,9 +216,23 @@ rows (`kind`, `path`, `collection`, `slug`, `fields`) without visibility.
 ## Speed
 
 A query builds the page / item objects of its candidates from the index
-(no file reads) and filters them in memory. On a generated site of 2,000
-pages, once the index is loaded (which every listing needs anyway),
-`pages({template, where, sort, limit})` over the whole site takes ≈ 10 ms on
-a laptop; with a `parent` (without `deep`) only that folder's children are
-built — well under 1 ms for 100 of them. Prefer a `parent` where you can. Collections of tens of thousands of items
+(no file reads) and filters them in memory. With a `parent` (without
+`deep`) the candidates are that folder's children, which the repository
+keeps for the rest of the request *(≥ 0.30)*: the second and later queries
+on the same stream build nothing, and the live / listed filter is reused
+until the next page write or the next `PublishAt` / `ExpireAt` among them.
+`where` keys are kept per page, members-only checks need no lookup on a
+public site without `Access: members` (and are memoized per folder
+otherwise). On a laptop, a stream of 1,200 children (bench
+`tests/Service/ContentQueryBenchTest.php`, `--group bench`):
+
+| | 0.29 | 0.30 |
+|---|---|---|
+| first query of the request (builds the children) | ≈ 21 ms | ≈ 8 ms |
+| each further `pages({parent, template, where, limit})` | ≈ 25 ms | ≈ 0.5 ms |
+| 20 such queries (a listing + 19 counts) | ≈ 500 ms | ≈ 18 ms |
+| the same counts as one `facets` query | — | ≈ 2 ms |
+
+Prefer a `parent` where you can: without it every page of the site is
+built (≈ 10 ms for 2,000 pages). Collections of tens of thousands of items
 pay mostly for building item objects — see `TODO/content-query-scale.md`.
