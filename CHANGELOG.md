@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-14
+
 ### Added
 - **Counts and facets in content queries.** `pages({…, count: true})` and
   `collection(name, {…, count: true})` return only `total` — no items, no
@@ -1662,6 +1664,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.30.0]: https://github.com/lexislav/station0/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/lexislav/station0/compare/v0.28.2...v0.29.0
 [0.28.2]: https://github.com/lexislav/station0/compare/v0.28.1...v0.28.2
 [0.28.1]: https://github.com/lexislav/station0/compare/v0.28.0...v0.28.1
