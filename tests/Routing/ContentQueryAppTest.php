@@ -23,7 +23,10 @@ final class ContentQueryAppTest extends TestCase
         . 'P{{ res.page }}/{{ res.pageCount }}T{{ res.total }}{% for p in res %}[{{ p.title }}]{% endfor %}'
         . '{% for i in collection("products", {where: {material: "wood"}}) %}({{ i.title }}){% endfor %}'
         . '{% for i in collection("products") %}<{{ i.title }}>{% endfor %}'
-        . '{% for r in referrers("products/chair") %}<<{{ r.title }}>>{% endfor %}';
+        . '{% for r in referrers("products/chair") %}<<{{ r.title }}>>{% endfor %}'
+        . '{% set f = pages({parent: "/blog", where: {product: "chair"}, facets: ["product"], count: true}) %}'
+        . 'F{{ f.total }}/{{ f|length }}/{{ f.facet("product", "CHAIR") }}/{% for v, n in f.facets.product %}{{ v }}={{ n }};{% endfor %}'
+        . '{% set m = collection("products", {facets: "material", count: true}) %}M{% for v, n in m.facets.material %}{{ v }}={{ n }};{% endfor %}';
 
     private function site(?int $role = null): App
     {
@@ -45,6 +48,8 @@ final class ContentQueryAppTest extends TestCase
         self::assertStringContainsString('(Chair)<Chair><Lamp>', $html);
         self::assertStringContainsString('<<Post>>', $html);
         self::assertStringNotContainsString('<<Draft>>', $html);
+        self::assertStringContainsString('F1/0/1/chair=1;', $html, 'count + facets, the draft left out');
+        self::assertStringContainsString('Mbrass=1;wood=1;', $html);
         self::assertStringContainsString('P2/2T2[Post]', (string) $this->get($this->reboot(null), '/about?p=2')->getBody());
         self::assertFileExists($this->site->dir . '/writable/cache/' . RelationIndex::FILE);
     }

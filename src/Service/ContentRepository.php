@@ -94,6 +94,20 @@ final class ContentRepository
      */
     private array $readPaths = [];
 
+    /**
+     * Children per "<lang>\0<locale>\0<dir>\0<order>": `all` (every state,
+     * ordered) and per filter [kept, valid until], shared with the in()
+     * views; valid while the index's pagesGeneration() equals
+     * $childGeneration[0] — any page write through a repository drops it.
+     * children() / records() hand out clones.
+     *
+     * @var array<string, array<string, mixed>>
+     */
+    private array $childCache = [];
+
+    /** @var array{0: int} boxed, so the in() views share it by reference */
+    private array $childGeneration = [-1];
+
     private ContentIndex $index;
 
     /** Fixed language of this instance (see in()); null = the request's current language. */
@@ -177,6 +191,8 @@ final class ContentRepository
             $view->bodies    = &$this->bodies;
             $view->readPaths = &$this->readPaths;
             $view->slugMaps  = &$this->slugMaps;
+            $view->childCache      = &$this->childCache;
+            $view->childGeneration = &$this->childGeneration;
             $this->languageViews[$key] = $view;
         }
         return $this->languageViews[$key];
@@ -348,12 +364,21 @@ final class ContentRepository
      */
     public function children(string $parentUrl, bool $includeUnlisted = false, ?string $order = null): array
     {
-        return $this->directChildren(
-            $parentUrl,
-            fn (Page $page): bool => !($this->hidesUntranslated() && !$page->translated) && $page->isLive()
-                && ($includeUnlisted || $page->isListed()),
-            $order,
-        );
+        return self::copies(...$this->directChildren($parentUrl, $includeUnlisted ? 'c1' : 'c0', $order));
+    }
+
+    /**
+     * children() without the copies: the memoized instances, shared by
+     * every call until the next page write or scheduled transition.
+     * Read-only — ContentQuery filters these and copies only the slice it
+     * returns.
+     *
+     * @internal
+     * @return list<Page>
+     */
+    public function sharedChildren(string $parentUrl, bool $includeUnlisted = false, ?string $order = null): array
+    {
+        return $this->directChildren($parentUrl, $includeUnlisted ? 'c1' : 'c0', $order)[0];
     }
 
     /**
@@ -365,18 +390,38 @@ final class ContentRepository
      */
     public function records(string $parentUrl, ?string $order = null): array
     {
-        return $this->directChildren(
-            $parentUrl,
-            fn (Page $page): bool => !($this->hidesUntranslated() && !$page->translated),
-            $order,
-        );
+        return self::copies(...$this->directChildren($parentUrl, 'r', $order));
     }
 
     /**
-     * @param \Closure(Page): bool $keep
+     * Copies of memoized pages with this call's parent chain — callers may
+     * change what they get.
+     *
+     * @param list<Page> $pages
      * @return list<Page>
      */
-    private function directChildren(string $parentUrl, \Closure $keep, ?string $order): array
+    private static function copies(array $pages, ?Page $parent): array
+    {
+        $out = [];
+        foreach ($pages as $cached) {
+            $page = clone $cached;
+            $page->parent = $parent;
+            $out[] = $page;
+        }
+        return $out;
+    }
+
+    /**
+     * The children of $parentUrl through a filter — 'c0' / 'c1' live
+     * (listed / with unlisted), 'r' every state — and the parent built for
+     * this call. Both the ordered children (every state) and the filtered
+     * list are memoized: the first until the index's pagesGeneration()
+     * changes (any page write), the second also only until the next
+     * PublishAt / ExpireAt of a child or an ancestor.
+     *
+     * @return array{0: list<Page>, 1: ?Page}
+     */
+    private function directChildren(string $parentUrl, string $filter, ?string $order): array
     {
         $parentUrl = $this->normalizePath($parentUrl);
         if ($parentUrl === '/') {
@@ -387,24 +432,72 @@ final class ContentRepository
             foreach ($segments as $segment) {
                 if ($segment === '.' || $segment === '..' || str_contains($segment, '\\')
                     || preg_match('/[\x00-\x1F]/', $segment)) {
-                    return [];
+                    return [[], null];
                 }
             }
             // The parent itself may be untranslated ('404' mode) — its translated children still count.
             $parent = $this->findBySegments($this->pagesDir, $segments, '');
             if ($parent === null) {
-                return [];
+                return [[], null];
             }
             $dir = dirname($parent->filePath);
         }
         $this->readPaths[$dir] = true;
 
-        $children = array_values(array_filter($this->siblings($dir, $parentUrl === '/' ? '' : $parentUrl, $parent), $keep));
         $order = PageOrder::normalize($order);
-        if ($order !== null && $order !== $this->childOrderOfDir($dir)) {
-            $children = PageOrder::sort($children, $order, $this->collationLocale(), $this->mtimeOf);
+        $generation = $this->index->pagesGeneration();
+        if ($this->childGeneration[0] !== $generation) {
+            $this->childCache         = [];
+            $this->childGeneration[0] = $generation;
         }
-        return $children;
+        $key = $this->language() . "\0" . $this->collationLocale() . "\0" . $dir . "\0" . ($order ?? '');
+        if (!isset($this->childCache[$key])) {
+            $all = $this->siblings($dir, $parentUrl === '/' ? '' : $parentUrl, $parent);
+            if ($order !== null && $order !== $this->childOrderOfDir($dir)) {
+                // A total order (ties: title, then slug), so sorting before
+                // the listing filters gives the same list as after them.
+                $all = PageOrder::sort($all, $order, $this->collationLocale(), $this->mtimeOf);
+            }
+            $this->childCache[$key] = ['all' => $all];
+        }
+
+        $hides = $this->hidesUntranslated();
+        $fkey  = $filter . ($hides ? 'h' : '');
+        $now   = time();
+        $memo  = $this->childCache[$key][$fkey] ?? null;
+        if ($memo === null || $now >= $memo[1]) {
+            $kept  = [];
+            $until = PHP_INT_MAX;
+            foreach ($this->childCache[$key]['all'] as $page) {
+                $page->parent = $parent; // this call's chain for the state checks
+                if ($hides && !$page->translated) {
+                    continue;
+                }
+                if ($filter !== 'r') {
+                    $until = self::nextTransition($page, $now, $until);
+                    if (!$page->isLive($now) || ($filter === 'c0' && !$page->isListed())) {
+                        continue;
+                    }
+                }
+                $kept[] = $page;
+            }
+            for ($a = $parent; $a !== null && $filter !== 'r'; $a = $a->parent) {
+                $until = self::nextTransition($a, $now, $until);
+            }
+            $memo = $this->childCache[$key][$fkey] = [$kept, $until];
+        }
+        return [$memo[0], $parent];
+    }
+
+    /** The earlier of $until and $page's next PublishAt / ExpireAt after $now. */
+    private static function nextTransition(Page $page, int $now, int $until): int
+    {
+        foreach ([$page->publishTime(), $page->expireTime()] as $t) {
+            if ($t !== null && $t > $now && $t < $until) {
+                $until = $t;
+            }
+        }
+        return $until;
     }
 
     /**
@@ -965,6 +1058,9 @@ final class ContentRepository
 
     // ─────────────────── Page builder ───────────────────
 
+    /** @var array<string, int>|null RESERVED_KEYS as keys */
+    private static ?array $reservedFlipped = null;
+
     private function buildPage(string $filePath, string $urlPath, ?Page $parent = null): Page
     {
         $meta = $this->index->pageMeta($filePath);
@@ -1000,7 +1096,7 @@ final class ContentRepository
             publishedAt: isset($meta['publishedat']) && $meta['publishedat'] !== '' ? $meta['publishedat'] : null,
             sort:      isset($meta['sort']) && $meta['sort'] !== '' ? (int) $meta['sort'] : null,
             allowedChildTemplates: $this->parseTemplateList((string) ($meta['allowedchildtemplates'] ?? '')),
-            extra:     array_diff_key($meta, array_flip(self::RESERVED_KEYS)),
+            extra:     array_diff_key($meta, self::$reservedFlipped ??= array_flip(self::RESERVED_KEYS)),
             group:     isset($meta['group']) && is_string($meta['group']) && trim($meta['group']) !== '' ? trim($meta['group']) : null,
             status:    Visibility::statusFromMeta($meta),
             publishAt: Visibility::datetimeFromMeta($meta, 'publishat'),

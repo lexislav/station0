@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-14
+
+### Added
+- **Counts and facets in content queries.** `pages({…, count: true})` and
+  `collection(name, {…, count: true})` return only `total` — no items, no
+  sorting. `facets: ['rubrika', 'zanry']` counts the values of those fields
+  over the matches in the same pass: `result.facets.rubrika` =
+  `{'/rubriky/recenze': 382, …}`, most frequent first, and
+  `result.facet('rubrika', page)` reads one count. Each facet is counted
+  under every `where` condition except those on its own field, so a filter
+  menu shows what each choice would give. List fields count each value;
+  values are keyed like `where` compares them (trimmed, lower-cased).
+  Recipe: "Filter with counts" in `docs/content-query.md`.
+
+### Changed
+- **Content queries are fast on large streams.** A filter listing over a
+  1,200-child stream (a listing + 19 counts) went from ≈ 500 ms to ≈ 18 ms
+  per request; the same counts as one facet query take ≈ 2 ms
+  (`tests/Service/ContentQueryBenchTest.php`, `--group bench`).
+  - `AccessPolicy`: on a public site where no page says `Access: members`
+    every check answers without a lookup (`ContentIndex::hasPageMeta()`,
+    once per index generation); otherwise the resolved setting is memoized
+    per folder until the next page write, and pages in hand use their own
+    front matter and parent chain instead of `find()` per ancestor.
+  - `ContentRepository::children()` / `records()` (and `child_pages()`,
+    `nav_pages()`, `pages({parent})`) keep the ordered children of a folder
+    for the request, and the live / listed selection until the next page
+    write or the next `PublishAt` / `ExpireAt` among the children and their
+    ancestors. Callers get copies; `ContentQuery` works on the shared
+    instances and copies only the slice it returns.
+  - `where` is compiled once per query (equality / `in` as key sets) and the
+    keys of the memoized pages are kept per field; `SortKey::of()` and
+    `Visibility::timestamp()` (absolute dates, per timezone) are memoized.
+- New `ContentIndex::pagesGeneration()` (bumped on every page write and
+  rebuild) keys these memos.
+
 ## [0.29.0] - 2026-12-13
 
 ### Added
@@ -1628,6 +1664,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.30.0]: https://github.com/lexislav/station0/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/lexislav/station0/compare/v0.28.2...v0.29.0
 [0.28.2]: https://github.com/lexislav/station0/compare/v0.28.1...v0.28.2
 [0.28.1]: https://github.com/lexislav/station0/compare/v0.28.0...v0.28.1

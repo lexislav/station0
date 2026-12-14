@@ -25,12 +25,14 @@ final class QueryResult implements \IteratorAggregate, \Countable, \JsonSerializ
      * @param list<T> $items the slice
      * @param int     $total matches before the slice
      * @param ?int    $limit null = no limit
+     * @param array<string, array<string, int>> $facets field ⇒ value key ⇒ count (`facets` option)
      */
     public function __construct(
         public readonly array $items,
         public readonly int $total,
         public readonly ?int $limit = null,
         public readonly int $offset = 0,
+        public readonly array $facets = [],
     ) {
         $this->page      = $limit !== null && $limit > 0 ? intdiv($offset, $limit) + 1 : 1;
         $this->pageCount = $total === 0 ? 0 : ($limit !== null && $limit > 0 ? (int) ceil($total / $limit) : 1);
@@ -48,6 +50,26 @@ final class QueryResult implements \IteratorAggregate, \Countable, \JsonSerializ
         return $this->offset > 0 && $this->total > 0;
     }
 
+    /**
+     * Count of $value in the facet $field (0 when none / not asked for);
+     * $value is keyed as the facets are — `result.facet('rubrika', item)`.
+     */
+    public function facet(string $field, mixed $value): int
+    {
+        $value = match (true) {
+            $value instanceof Page           => $value->urlPath,
+            $value instanceof CollectionItem => $value->slug,
+            default                          => $value,
+        };
+        return is_scalar($value) ? ($this->facets[strtolower(trim($field))][self::facetKey($value)] ?? 0) : 0;
+    }
+
+    /** The key a facet value is counted under: trimmed, lower-cased; booleans 'true' / 'false'. */
+    public static function facetKey(string|int|float|bool $value): string
+    {
+        return is_bool($value) ? ($value ? 'true' : 'false') : mb_strtolower(trim((string) $value));
+    }
+
     /** @return \ArrayIterator<int, T> */
     public function getIterator(): \ArrayIterator
     {
@@ -59,10 +81,10 @@ final class QueryResult implements \IteratorAggregate, \Countable, \JsonSerializ
         return count($this->items);
     }
 
-    /** @return array{items: list<T>, total: int, limit: ?int, offset: int, page: int, pageCount: int} */
+    /** @return array{items: list<T>, total: int, limit: ?int, offset: int, page: int, pageCount: int, facets?: array<string, array<string, int>>} */
     public function jsonSerialize(): array
     {
-        return [
+        return ($this->facets !== [] ? ['facets' => $this->facets] : []) + [
             'items'     => $this->items,
             'total'     => $this->total,
             'limit'     => $this->limit,

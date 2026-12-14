@@ -104,9 +104,28 @@ final class Visibility
         if ($value === null || trim($value) === '') {
             return null;
         }
+        // Absolute dates (`2026-06-01 09:00`) are memoized per timezone —
+        // listings check them for every page on every call. Relative ones
+        // (`tomorrow`) depend on the moment: parsed each time.
+        $absolute = preg_match('/^\s*\d{4}-\d{2}-\d{2}/', $value) === 1;
+        if ($absolute) {
+            $key = date_default_timezone_get() . "\0" . $value;
+            if (array_key_exists($key, self::$timestamps)) {
+                return self::$timestamps[$key];
+            }
+        }
         $ts = strtotime($value);
+        if ($absolute) {
+            if (count(self::$timestamps) >= 20_000) {
+                self::$timestamps = [];
+            }
+            self::$timestamps[$key] = $ts === false ? null : $ts;
+        }
         return $ts === false ? null : $ts;
     }
+
+    /** @var array<string, ?int> timestamp() of absolute dates (null = unparsable) */
+    private static array $timestamps = [];
 
     /**
      * Effective own state: draft | archived | scheduled | expired | live.

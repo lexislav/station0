@@ -102,4 +102,21 @@ final class VisibilityTest extends TestCase
         self::assertSame('visibility_error_expire_before_publish', V::validate(self::FUTURE, self::PAST));
         self::assertSame('visibility_error_expire_before_publish', V::validate(self::PAST, self::PAST));
     }
+
+    public function testTimestampMemoFollowsTheTimezoneAndSkipsRelativeDates(): void
+    {
+        $tz = date_default_timezone_get();
+        try {
+            date_default_timezone_set('UTC');
+            $utc = V::timestamp('2026-06-01 09:00');
+            date_default_timezone_set('Europe/Prague');
+            $this->assertSame($utc - 7200, V::timestamp('2026-06-01 09:00'));
+            $this->assertSame($utc - 7200, V::timestamp('2026-06-01 09:00'));
+            $this->assertNull(V::timestamp('2026-99-99 nonsense'));
+            $this->assertNull(V::timestamp('2026-99-99 nonsense'));
+            $this->assertEqualsWithDelta(strtotime('tomorrow'), V::timestamp('tomorrow'), 1);
+        } finally {
+            date_default_timezone_set($tz);
+        }
+    }
 }
