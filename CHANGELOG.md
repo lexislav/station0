@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Typography per language** (config `typography`, off by default).
+  Rendered Markdown (text blocks, Markdown bodies, collection items, the
+  `|markdown` filter) gets the language's quotes (`„…“`, `« … »`, `“…”`),
+  apostrophes, non-breaking spaces after one-letter words (cs, sk, pl, hu,
+  ru, uk), between a number and its unit, after `§` / `č.` and in dates,
+  spaced dashes, `…` and, in French, spacing before `; : ! ?`. Optional
+  digit grouping (`numbers`). Built-in rules for cs, sk, pl, de, fr, en, es,
+  it, pt, nl, hu, ru, uk, sv, da, fi; each rule can be switched per
+  language. The new `|typo` Twig filter does the same for plain strings
+  (`{{ page.title|typo }}`). Only the output changes — stored content keeps
+  what the editor typed; code, URLs and raw HTML are never touched; rendered
+  pages stay cached. Reference: `docs/typography.md`.
+
 ## [0.31.0] - 2026-12-15
 
 ### Added

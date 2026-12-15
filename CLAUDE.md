@@ -190,6 +190,20 @@ suffix). Admin: `usedBy` closure in `PageController` / `CollectionController`
 (`used_by_delete_warning`). Reference: `docs/content-query.md`. Tests:
 `tests/Service/ContentQueryTest.php`, `tests/Routing/ContentQueryAppTest.php`.
 
+**Typography (0.32):** `Support\Typography` (config `typography`: `true` =
+site languages / `locale`, `'cs'`, list, or code ⇒ options `quotes` `nbsp`
+`words` `dashes` `ellipsis` `numbers` `punctuation`; `fromConfig()` null =
+off; built-in `LANGUAGES`). `document()` walks the parsed CommonMark AST and
+changes only `Text` nodes (skips `Code`, autolinks; previous node's last
+char carried for quotes / one-letter words); `text()` = plain string.
+`PageRenderer::toHtml()` parses with its own `MarkdownParser` /
+`HtmlRenderer` over the shared environment (the shared
+`MarkdownConverter` stays plain — paste, others), language =
+`Languages::current()` closure, cache key `:t<signature>`; Twig `|typo` →
+`PageRenderer::typo()`. Never inserts spaces except fr punctuation.
+Reference: `docs/typography.md`. Tests: `tests/Support/TypographyTest.php`,
+`tests/Routing/TypographyAppTest.php`.
+
 **Sessions & HTTP caching (0.15.5):** `Support\Session` (container) — no
 `session_start()` per request; `configure()` in `createApp()` (name, cookie
 params, `session_cache_limiter('')`), `start()` on use: `SessionMiddleware`
@@ -367,6 +381,7 @@ Route middleware:
 | `Analytics\Collector` / `Store` / `Report` | `src/Plugin/Analytics/` | Cookieless analytics: count page views after the response, `writable/analytics.sqlite`, rollups, Traffic report |
 | `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` (`INCLUDES`): `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |
 | `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins |
+| `Typography` | `src/Support/Typography.php` | Language rules for rendered text (quotes, non-breaking spaces, dashes): Markdown AST + `\|typo` |
 | `PasteMarkdown` | `src/Support/PasteMarkdown.php` | Clipboard HTML (Word, Google Docs, web) → clean Markdown for the admin editors (`POST {adminPath}/paste`, `PasteController`) |
 
 ## Local development

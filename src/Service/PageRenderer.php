@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Station0\Service;
 
 use League\CommonMark\MarkdownConverter;
+use League\CommonMark\Parser\MarkdownParser;
+use League\CommonMark\Renderer\HtmlRenderer;
 use Station0\Support\FieldSchema;
+use Station0\Support\Typography;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
@@ -52,7 +55,23 @@ final class PageRenderer
          * @var (\Closure(): string)|null
          */
         private readonly ?\Closure $variant = null,
+        /** Config `typography` (null = off), applied to Markdown between parsing and rendering. */
+        private readonly ?Typography $typography = null,
+        /**
+         * Language of the current request ('' = monolingual site), for typography.
+         *
+         * @var (\Closure(): string)|null
+         */
+        private readonly ?\Closure $language = null,
     ) {}
+
+    private ?MarkdownParser $parser = null;
+    private ?HtmlRenderer $htmlRenderer = null;
+
+    private function language(): string
+    {
+        return $this->language !== null ? ($this->language)() : '';
+    }
 
     public function render(Page $page, int $sourceMtime): string
     {
@@ -61,7 +80,8 @@ final class PageRenderer
         // $sourceMtime covers the translation file too (ContentRepository::mtime()).
         $key = 'page:' . sha1($page->filePath) . ':' . $sourceMtime
             . ($page->lang !== '' ? ':' . $page->lang : '')
-            . ($this->variant !== null ? ':' . ($this->variant)() : '');
+            . ($this->variant !== null ? ':' . ($this->variant)() : '')
+            . ($this->typography !== null ? ':t' . $this->typography->signature($this->language()) : '');
         $hit = $this->cache->get($key);
         if ($hit !== null) {
             return $hit;
@@ -136,7 +156,28 @@ final class PageRenderer
         if ($pageUrlPath !== null) {
             $markdown = $this->rewriteMarkdownAssets($markdown, $pageUrlPath);
         }
-        return $this->thumbnailImages($this->converter->convert($markdown)->getContent());
+        return $this->thumbnailImages($this->toHtml($markdown));
+    }
+
+    /** CommonMark, with typography on the parsed text nodes when it is on for the language. */
+    private function toHtml(string $markdown): string
+    {
+        if ($this->typography === null || $this->typography->rules($lang = $this->language()) === null) {
+            return $this->converter->convert($markdown)->getContent();
+        }
+        $env = $this->converter->getEnvironment();
+        $this->parser       ??= new MarkdownParser($env);
+        $this->htmlRenderer ??= new HtmlRenderer($env);
+        $document = $this->parser->parse($markdown);
+        $this->typography->document($document, $lang);
+        return $this->htmlRenderer->renderDocument($document)->getContent();
+    }
+
+    /** A plain string with the current language's typography (Twig `|typo`). */
+    public function typo(?string $text): string
+    {
+        $text = (string) $text;
+        return $this->typography === null ? $text : $this->typography->text($text, $this->language());
     }
 
     /**
