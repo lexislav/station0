@@ -156,6 +156,7 @@ a.badge-stream:hover { background: var(--accent); color: var(--on-accent); }
 /* Compact view: a stream is one row, its records only as the badge's count */
 html.pages-compact .stream-preview,
 html.pages-compact .stream-see-all { display: none; }
+.toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-left: auto; }
 .toolbar .tree-view { margin: 0; align-items: center; }
 .tree-view kbd {
     font: inherit; font-size: .7rem; line-height: 1;
@@ -340,12 +341,9 @@ a.badge-group:hover { background: var(--surface-hover); }
 {% block body %}
 {% set isGroup = currentView == 'group' %}
 <div class="toolbar">
-    {% if currentView == 'group' %}
-        <h1 id="view-title">{{ group.label }}</h1>
-    {% else %}
-        <h1 id="view-title">{{ t.pages_title }}</h1>
-        {% if currentView != 'streams' %}<a class="btn primary" href="{{ app.adminPath }}/pages/new">{{ icons.icon('plus', 16) }} {{ t.pages_new }}</a>{% endif %}
-    {% endif %}
+    <h1 id="view-title">{{ currentView == 'group' ? group.label : t.pages_title }}</h1>
+    {# Right side: view switch, translation filter, New page (the primary action last) #}
+    <div class="toolbar-actions">
     {% if currentView != 'streams' and tree is not empty %}
         {# Tree view: compact (streams as one row + count) | detailed (first records under each stream).
            This browser remembers it (localStorage s0_pagesView); key V toggles. #}
@@ -364,6 +362,8 @@ a.badge-group:hover { background: var(--surface-hover); }
             {% endfor %}
         </select>
     {% endif %}
+    {% if currentView != 'group' and currentView != 'streams' %}<a class="btn primary" href="{{ app.adminPath }}/pages/new">{{ icons.icon('plus', 16) }} {{ t.pages_new }}</a>{% endif %}
+    </div>
 </div>
 <p class="muted" id="lang-filter-empty" hidden>{{ t.lang_filter_none }}</p>
 

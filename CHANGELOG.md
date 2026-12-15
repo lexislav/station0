@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.1] - 2026-12-15
+
+### Fixed
+- **Pages screen toolbar:** with the new view switch (0.34.0) the *New page*
+  button floated in the middle of the toolbar. The switch, the translation
+  filter and *New page* now sit together on the right, the button last.
+
 ## [0.34.0] - 2026-12-15
 
 ### Added
@@ -1773,6 +1780,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.34.1]: https://github.com/lexislav/station0/compare/v0.34.0...v0.34.1
 [0.34.0]: https://github.com/lexislav/station0/compare/v0.33.4...v0.34.0
 [0.33.4]: https://github.com/lexislav/station0/compare/v0.33.3...v0.33.4
 [0.33.3]: https://github.com/lexislav/station0/compare/v0.33.2...v0.33.3

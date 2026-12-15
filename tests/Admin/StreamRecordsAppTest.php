@@ -154,6 +154,8 @@ final class StreamRecordsAppTest extends TestCase
         self::assertStringContainsString('data-tree-view="detailed" aria-pressed="true" class="active"', $html);
         self::assertStringContainsString("localStorage.getItem('s0_pagesView')==='compact'", $html, 'applied before the body');
         self::assertStringContainsString('html.pages-compact .stream-preview', $html);
+        // One group on the right, the primary action last (it used to float in the middle).
+        self::assertMatchesRegularExpression('#<div class="toolbar-actions">.*data-tree-view="compact".*href="/admin/pages/new"[^<]*>.*</div>#s', $html);
         // Not on the Streams tab.
         $streams = (string) $this->get($this->app(), '/admin/pages?view=streams')->getBody();
         self::assertStringNotContainsString('data-tree-view=', $streams);
