@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.4] - 2026-12-15
+
+### Changed
+- **Typography: Czech and Slovak group digits by default.** With
+  `"typography"` on, `cs` / `sk` text gets `1250000` → `1 250 000`, and the
+  spaces an editor types inside numbers (`1 500 Kč`, `12 345,50`,
+  `777 123 456`) become non-breaking, so a number never wraps. Years,
+  4-digit numbers, dates, versions and times stay as typed, and so does a
+  number after `PSČ`, `IČO`, `IČ`, `DIČ`, `tel.`, `mob.` or `č. ú.`. Turn it
+  off with `"typography" => ["cs" => ["numbers" => false]]`. Other
+  languages keep grouping opt-in; there, too, typed spaces between digit
+  groups are now bound when the separator is a space.
+
 ## [0.33.3] - 2026-12-15
 
 ### Fixed
@@ -1748,6 +1761,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.33.4]: https://github.com/lexislav/station0/compare/v0.33.3...v0.33.4
 [0.33.3]: https://github.com/lexislav/station0/compare/v0.33.2...v0.33.3
 [0.33.2]: https://github.com/lexislav/station0/compare/v0.33.1...v0.33.2
 [0.33.1]: https://github.com/lexislav/station0/compare/v0.33.0...v0.33.1

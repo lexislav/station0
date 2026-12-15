@@ -38,12 +38,13 @@ final class Typography
      * Built-in rules per base language code. `quotes` = 4 characters:
      * double open, double close, single open, single close. `words` =
      * one-letter words bound to the next word. `dash` = the dash a spaced
-     * hyphen becomes. `group` = digit group separator (`numbers`, off by
-     * default everywhere).
+     * hyphen becomes. `group` = digit group separator; `numbers` = grouping
+     * on by default (cs, sk), elsewhere off unless configured; `ids` = words
+     * whose number is never grouped (postcodes, company IDs, phones).
      */
     public const LANGUAGES = [
-        'cs' => ['quotes' => '„“‚‘', 'words' => 'aiksouvz', 'ordinals' => true, 'abbr' => 'č|čl|odst|písm|obr|tab|kap|str|s|r|tel', 'dash' => '–', 'group' => self::NBSP],
-        'sk' => ['quotes' => '„“‚‘', 'words' => 'aiksouvz', 'ordinals' => true, 'abbr' => 'č|čl|ods|písm|obr|tab|kap|str|s|r|tel', 'dash' => '–', 'group' => self::NBSP],
+        'cs' => ['quotes' => '„“‚‘', 'words' => 'aiksouvz', 'ordinals' => true, 'abbr' => 'č|čl|odst|písm|obr|tab|kap|str|s|r|tel', 'dash' => '–', 'group' => self::NBSP, 'numbers' => true, 'ids' => 'PSČ|IČO?|DIČ|IČ DPH|tel|mob|č\. ?ú'],
+        'sk' => ['quotes' => '„“‚‘', 'words' => 'aiksouvz', 'ordinals' => true, 'abbr' => 'č|čl|ods|písm|obr|tab|kap|str|s|r|tel', 'dash' => '–', 'group' => self::NBSP, 'numbers' => true, 'ids' => 'PSČ|IČO?|DIČ|IČ DPH|tel|mob|č\. ?ú'],
         'pl' => ['quotes' => '„”«»', 'words' => 'aiouwz', 'abbr' => 'nr|s|str|ust|pkt|tel|ul|rys|tab', 'dash' => '–', 'group' => self::NBSP],
         'de' => ['quotes' => '„“‚‘', 'ordinals' => true, 'abbr' => 'Nr|S|Abs|Tel|Abb|Tab|Kap', 'dash' => '–', 'group' => self::NNBSP],
         'fr' => ['quotes' => '«»“”', 'abbr' => 'n°|p|art|tél|fig|chap', 'dash' => '–', 'group' => self::NNBSP, 'punctuation' => true],
@@ -133,7 +134,8 @@ final class Typography
             'dashes'      => true,
             'dash'        => $base['dash'],
             'ellipsis'    => true,
-            'numbers'     => false,
+            'numbers'     => $base['numbers'] ?? false,
+            'ids'         => $base['ids'] ?? '',
             'group'       => $base['group'],
             'punctuation' => $base['punctuation'] ?? false,
         ];
@@ -254,9 +256,20 @@ final class Typography
         }
         if ($r['numbers']) {
             $group = $r['group'];
+            if (in_array($group, [' ', self::NBSP, self::NNBSP], true)) {
+                // groups the editor separated with spaces: 1 500, 777 123 456
+                $s = (string) preg_replace_callback(
+                    '/(?<![\p{L}\p{N}.,\/\-+#:_])\d{1,3}(?:[ \x{00A0}\x{202F}]\d{3})+(?![\p{L}\p{N}_]|[.:]\p{N})/u',
+                    fn (array $m): string => (string) preg_replace('/[ \x{00A0}\x{202F}]/u', $group, $m[0]),
+                    $s,
+                );
+            }
+            // a number after an identifier word (PSČ 11000, IČO 12345678) stays as typed
+            $ids = $r['ids'] === '' ? '' : '(?<!\p{L})(?i:' . $r['ids'] . ')\.?:?[ \x{00A0}]*\d+|';
             $s = (string) preg_replace_callback(
-                '/(?<![\p{L}\p{N}.,\/\-+#:_])\d{5,}(?![\p{L}\p{N}_]|[.,:]\p{N})/u',
-                fn (array $m): string => ltrim(strrev(implode(strrev($group), str_split(strrev($m[0]), 3))), $group),
+                '/' . $ids . '(?<![\p{L}\p{N}.,\/\-+#:_])\d{5,}(?![\p{L}\p{N}_]|[.,:]\p{N})/u',
+                fn (array $m): string => !ctype_digit($m[0]) ? $m[0]
+                    : ltrim(strrev(implode(strrev($group), str_split(strrev($m[0]), 3))), $group),
                 $s,
             );
         }

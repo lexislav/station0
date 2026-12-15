@@ -45,9 +45,22 @@ final class TypographyTest extends TestCase
         self::assertSame('Rock’n’roll a⍽‚jednoduché‘', self::show($t->text("Rock'n'roll a 'jednoduché'", '')));
         // Never adds a space the editor did not type.
         self::assertSame('5% a⍽5kg', self::show($t->text('5% a 5kg', '')));
-        // Digit grouping is opt-in.
-        self::assertSame('PSČ 11000', self::show($t->text('PSČ 11000', '')));
-        self::assertSame('Cena 1⍽250⍽000⍽Kč', self::show($this->typo(['cs' => ['numbers' => true]])->text('Cena 1250000 Kč', '')));
+    }
+
+    public function testCzechGroupsNumbersByDefault(): void
+    {
+        $t = $this->typo('cs');
+        self::assertSame('Cena 1⍽250⍽000⍽Kč, 10⍽000 lidí', self::show($t->text('Cena 1250000 Kč, 10000 lidí', '')));
+        // Spaces the editor typed between digit groups become non-breaking.
+        self::assertSame('1⍽500⍽Kč, 12⍽345,50⍽Kč, volejte 777⍽123⍽456', self::show($t->text('1 500 Kč, 12 345,50 Kč, volejte 777 123 456', '')));
+        // Four digits, years, dates, versions, codes and times stay as typed.
+        self::assertSame('Rok 2026, 1.⍽5. 2026, verze 1.2.3, #12345, abc12345, 10:30, PSČ 110 00', self::show($t->text('Rok 2026, 1. 5. 2026, verze 1.2.3, #12345, abc12345, 10:30, PSČ 110 00', '')));
+        // Numbers after identifier words are never grouped.
+        self::assertSame('PSČ 11000, IČO: 12345678, DIČ CZ12345678, tel.⍽777123456, č. ú. 1234567890', self::show($t->text('PSČ 11000, IČO: 12345678, DIČ CZ12345678, tel. 777123456, č. ú. 1234567890', '')));
+        // Opt-out, and other languages stay opt-in.
+        self::assertSame('Cena 1250000⍽Kč', self::show($this->typo(['cs' => ['numbers' => false]])->text('Cena 1250000 Kč', '')));
+        self::assertSame('1250000 and 1 500', self::show($this->typo('en')->text('1250000 and 1 500', '')));
+        self::assertSame('1,250,000', self::show($this->typo(['en' => ['numbers' => true]])->text('1250000', '')));
     }
 
     public function testMarkdownLeavesCodeAndUrlsAlone(): void

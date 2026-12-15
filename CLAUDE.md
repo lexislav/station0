@@ -193,7 +193,8 @@ suffix). Admin: `usedBy` closure in `PageController` / `CollectionController`
 **Typography (0.32):** `Support\Typography` (config `typography`: `true` =
 site languages / `locale`, `'cs'`, list, or code ⇒ options `quotes` `nbsp`
 `words` `dashes` `ellipsis` `numbers` `punctuation`; `fromConfig()` null =
-off; built-in `LANGUAGES`). `document()` walks the parsed CommonMark AST and
+off; built-in `LANGUAGES`; `numbers` default on for cs / sk (0.33.4:
+5+ digits grouped, typed group spaces bound, `ids` words skipped)). `document()` walks the parsed CommonMark AST and
 changes only `Text` nodes (skips `Code`, autolinks; previous node's last
 char carried for quotes / one-letter words); `text()` = plain string.
 `PageRenderer::toHtml()` parses with its own `MarkdownParser` /
