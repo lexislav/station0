@@ -154,6 +154,9 @@ final class StreamRecordsAppTest extends TestCase
         self::assertStringContainsString('data-tree-view="detailed" aria-pressed="true" class="active"', $html);
         self::assertStringContainsString("localStorage.getItem('s0_pagesView')==='compact'", $html, 'applied before the body');
         self::assertStringContainsString('html.pages-compact .stream-preview', $html);
+        // Empty child lists take no height (even rows); Sortable still finds them.
+        self::assertStringContainsString('.page-children:not(:has(> li)) { border-left-color: transparent; min-height: 0; }', $html);
+        self::assertStringContainsString('emptyInsertThreshold: 12', $html);
         // Switch in the middle, New page alone at the right end.
         self::assertMatchesRegularExpression('#<div class="toolbar-center">\s*<span class="filter-pills tree-view"#', $html);
         self::assertMatchesRegularExpression('#<div class="toolbar-actions">\s*<a class="btn primary" href="/admin/pages/new">#', $html);

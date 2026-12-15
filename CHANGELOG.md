@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.3] - 2026-12-15
+
+### Fixed
+- **Pages tree: even row spacing.** A page without sub-pages kept an empty,
+  half-line-high drop list under its row, so rows were spaced unevenly
+  (most visible in the Compact view). The empty list now takes no height
+  and stays a drop target (Sortable `emptyInsertThreshold`), so a page can
+  still be dragged under a page that has no children yet.
+
 ## [0.34.2] - 2026-12-15
 
 ### Changed
@@ -1787,6 +1796,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.34.3]: https://github.com/lexislav/station0/compare/v0.34.2...v0.34.3
 [0.34.2]: https://github.com/lexislav/station0/compare/v0.34.1...v0.34.2
 [0.34.1]: https://github.com/lexislav/station0/compare/v0.34.0...v0.34.1
 [0.34.0]: https://github.com/lexislav/station0/compare/v0.33.4...v0.34.0
