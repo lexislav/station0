@@ -58,6 +58,8 @@ final class TypographyTest extends TestCase
             $this->md($t, '"*Zvýrazněno*" a v *Praze* i `kód "x" v Praze` a <https://x.cz/a...b>', ''),
         );
         self::assertSame("<pre><code>&quot;a&quot; v Praze...\n</code></pre>", $this->md($t, "```\n\"a\" v Praze...\n```", ''));
+        // A node ending in a one-letter word's letter is not that word.
+        self::assertSame('<p>Pole <code>s</code> in a⍽<em>v</em> nich</p>', $this->md($t, 'Pole `s` in a *v* nich', ''));
         self::assertSame('<p><a href="https://x.cz">Odkaz „sem“</a></p>', $this->md($t, '[Odkaz "sem"](https://x.cz)', ''));
     }
 
