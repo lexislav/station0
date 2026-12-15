@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Template lists in the admin** (page form, Settings) no longer offer
+  companion files such as `product.markdown.twig` (the SEO plugin's
+  Markdown version of a template) as page templates. Only plain names
+  (letters, digits, `-`, `_`) count, the same rule the page save already
+  applied — picking such an entry used to fall back to `page` silently.
+
 ## [0.33.2] - 2026-12-15
 
 ### Changed

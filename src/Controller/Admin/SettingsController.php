@@ -11,6 +11,8 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Views\Twig;
 use Station0\Plugin\Plugins;
 use Station0\Plugin\PluginSettings;
+use Station0\Support\PageTemplates;
+
 
 final class SettingsController
 {
@@ -27,15 +29,7 @@ final class SettingsController
 
     public function index(Request $request, Response $response): Response
     {
-        $pageTemplates = [];
-        if (is_dir($this->templatesDir)) {
-            foreach (glob($this->templatesDir . '/*.twig') ?: [] as $f) {
-                $name = basename($f, '.twig');
-                if ($name === 'layout') continue; // base layout, not a content template
-                $pageTemplates[] = $name;
-            }
-            sort($pageTemplates);
-        }
+        $pageTemplates = PageTemplates::in($this->templatesDir);
 
         $blockTypes = [];
         $blocksDir = $this->templatesDir . '/blocks';
