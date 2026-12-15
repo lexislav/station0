@@ -156,7 +156,15 @@ a.badge-stream:hover { background: var(--accent); color: var(--on-accent); }
 /* Compact view: a stream is one row, its records only as the badge's count */
 html.pages-compact .stream-preview,
 html.pages-compact .stream-see-all { display: none; }
-.toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-left: auto; }
+.pages-toolbar { display: grid; grid-template-columns: 1fr auto 1fr; }
+.pages-toolbar .toolbar-center { display: flex; justify-content: center; }
+.toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-3); }
+@media (max-width: 760px) {
+    .pages-toolbar { display: flex; }
+    .pages-toolbar .toolbar-center { order: 3; flex-basis: 100%; justify-content: flex-start; }
+    .pages-toolbar .toolbar-center:empty { display: none; }
+    .toolbar-actions { margin-left: auto; }
+}
 .toolbar .tree-view { margin: 0; align-items: center; }
 .tree-view kbd {
     font: inherit; font-size: .7rem; line-height: 1;
@@ -340,11 +348,12 @@ a.badge-group:hover { background: var(--surface-hover); }
 
 {% block body %}
 {% set isGroup = currentView == 'group' %}
-<div class="toolbar">
+<div class="toolbar pages-toolbar">
     <h1 id="view-title">{{ currentView == 'group' ? group.label : t.pages_title }}</h1>
-    {# Right side: view switch, translation filter, New page (the primary action last) #}
-    <div class="toolbar-actions">
-    {% if currentView != 'streams' and tree is not empty %}
+    {# Middle: the tree view switch. Right: translation filter, then New page —
+       the primary action always in the same place, at the right end. #}
+    <div class="toolbar-center">
+    {%- if currentView != 'streams' and tree is not empty %}
         {# Tree view: compact (streams as one row + count) | detailed (first records under each stream).
            This browser remembers it (localStorage s0_pagesView); key V toggles. #}
         <span class="filter-pills tree-view" role="group" aria-label="{{ t.pages_view_label }}" title="{{ t.pages_view_hint }}">
@@ -352,7 +361,9 @@ a.badge-group:hover { background: var(--surface-hover); }
             <button type="button" data-tree-view="detailed" aria-pressed="true" class="active">{{ t.pages_view_detailed }}</button>
             <kbd aria-hidden="true">V</kbd>
         </span>
-    {% endif %}
+    {% endif -%}
+    </div>
+    <div class="toolbar-actions">
     {% if (languages ?? [])|length > 1 %}
         {# Translation filter (client-side): pages missing a language, with their ancestors as context. #}
         <select id="lang-filter" aria-label="{{ t.lang_filter }}">

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.2] - 2026-12-15
+
+### Changed
+- **Pages screen toolbar:** the Compact / Detailed switch sits in the middle;
+  *New page* stays alone at the right end (after the translation filter on
+  multilingual sites), the same place as the other screens' add buttons.
+
 ## [0.34.1] - 2026-12-15
 
 ### Fixed
@@ -1780,6 +1787,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.34.2]: https://github.com/lexislav/station0/compare/v0.34.1...v0.34.2
 [0.34.1]: https://github.com/lexislav/station0/compare/v0.34.0...v0.34.1
 [0.34.0]: https://github.com/lexislav/station0/compare/v0.33.4...v0.34.0
 [0.33.4]: https://github.com/lexislav/station0/compare/v0.33.3...v0.33.4
