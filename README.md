@@ -431,6 +431,37 @@ The page form's right column also lists the page's files (images and
 documents next to the content file): open, copy the file name (what fields
 and Markdown store), or upload more.
 
+## Rich-text fields (`type: markdown`)
+
+*(≥ 0.33)* A field that is edited like a `text` block of the page builder —
+the same editor (WYSIWYG / Markdown, toolbar, images dropped or pasted into
+the text, clean paste from Word and Google Docs) — but is a single field of
+its own: a perex, a product story, the text of a block next to its other
+fields. Works in page fields (`<template>.blocks.yaml`), block schemas and
+`_collection.yaml`.
+
+```yaml
+fields:
+  intro: { type: markdown, label: Intro, required: true }
+```
+
+- **Stored** as Markdown in the front matter (a YAML block), the same as a
+  `textarea` — switching a `textarea` to `markdown` keeps the content.
+  Images in the text are bare filenames next to the page / item.
+- **In templates** the value is rendered HTML (page-local images resolved,
+  thumbnails, raw HTML escaped — like text blocks): `{{ fields.intro }}`,
+  `{{ block.intro }}`, `{{ page_fields(child).intro }}`. The Markdown is
+  `{{ fields.intro.markdown }}` (and `page.extra.intro`). An empty field is
+  `''`, so `{% if fields.intro %}` works. `{{ fields.intro|markdown }}` (the
+  textarea way) still works: the filter returns rendered values unchanged.
+- **Collections:** item fields stay raw in `item.extra` — print them with
+  `{{ item.extra.story|markdown(item) }}`.
+- **List rows** (`item:` sub-fields) get a plain multi-line textarea, no
+  editor; the value is rendered all the same. `textarea` sub-fields are
+  multi-line too (until 0.32 they were one-line inputs).
+- **Search** indexes the text without Markdown syntax; `required: true`
+  counts an empty or whitespace-only text as missing.
+
 ## Required fields
 
 *(≥ 0.19)* `required: true` makes a field mandatory — in page fields

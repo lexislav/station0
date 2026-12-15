@@ -234,6 +234,7 @@ return [
 
     // Block editor — JS alert strings (serialised as JSON into the page)
     'js_save_first'         => 'Save the page first — files are stored in the page folder.',
+    'js_save_item_first'    => 'Save the item first — files are stored in the item folder.',
     'upload_limit'          => 'Max. {max}',
     'js_upload_too_large'   => '{name} is {size} — larger than the {max} allowed here.',
     'js_upload_type'        => '{name}: this field takes {types}.',

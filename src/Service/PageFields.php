@@ -16,7 +16,7 @@ use Station0\Support\FieldSchema;
  * go through the lower-cased name. Only declared fields are ever read or
  * written; any other extra front-matter keys are left untouched.
  *
- * Supported types: text, textarea, image, file, number, select (also
+ * Supported types: text, textarea, markdown, image, file, number, select (also
  * `multiple: true` ⇒ a list of values), boolean, color, list (with `item:`
  * sub-fields).
  */
@@ -25,6 +25,8 @@ final class PageFields
     public function __construct(
         private readonly TemplateBlocks $templates,
         private readonly MediaService $media,
+        /** Turns `markdown` fields into RichText in resolved(); null ⇒ raw strings. */
+        private readonly ?PageRenderer $renderer = null,
     ) {}
 
     /** @return list<array<string, mixed>> Field definitions for $template. */
@@ -61,7 +63,8 @@ final class PageFields
 
     /**
      * Field values ready for a public Twig template: typed, with `image` /
-     * `file` references (also inside list items) resolved to /media URLs.
+     * `file` references (also inside list items) resolved to /media URLs and
+     * `markdown` fields rendered (Station0\Support\RichText).
      *
      * @return array<string, mixed>
      */
@@ -71,7 +74,10 @@ final class PageFields
         if ($fields === []) {
             return [];
         }
-        return $this->media->resolveFieldRefs($this->values($page, $fields), $fields, $page->urlPath);
+        $values = $this->values($page, $fields);
+        return $this->renderer !== null
+            ? $this->renderer->resolveFields($values, $fields, $page->urlPath)
+            : $this->media->resolveFieldRefs($values, $fields, $page->urlPath);
     }
 
     /**
@@ -135,7 +141,7 @@ final class PageFields
 
         return match ($type) {
             'number'   => is_numeric(trim($value)) ? trim($value) : '',
-            'textarea' => rtrim($value),
+            'textarea', 'markdown' => rtrim($value),
             // Single-line types: a newline has no business here.
             default    => trim(str_replace("\n", ' ', $value)),
         };

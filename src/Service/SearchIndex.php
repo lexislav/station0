@@ -494,7 +494,7 @@ final class SearchIndex
 
     /**
      * Searchable text of stored field values. Declared fields count by type
-     * (text / textarea / list; `search: false` skips one); undeclared keys
+     * (text / textarea / markdown / list; `search: false` skips one); undeclared keys
      * (plugin fields, free-form front matter) by what the value looks like.
      *
      * @param array<string, mixed> $values
@@ -527,6 +527,9 @@ final class SearchIndex
                     break;
                 case 'textarea':
                     $out[] = is_scalar($value) ? ($markdown ? $this->markdownText((string) $value) : (string) $value) : '';
+                    break;
+                case 'markdown':
+                    $out[] = is_scalar($value) ? $this->markdownText((string) $value) : '';
                     break;
                 case 'list':
                     foreach (is_array($value) ? $value : [] as $row) {

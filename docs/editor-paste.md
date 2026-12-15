@@ -9,7 +9,8 @@ tracking parameters in links. Since 0.22 the admin turns such a paste into
 clean Markdown before it reaches the text.
 
 Where: the ToastUI editor of `text` blocks (both its WYSIWYG and Markdown
-mode) and the body of a collection item. Plain `textarea` fields of blocks
+mode), `type: markdown` fields (≥ 0.33: page, block and collection fields)
+and the body of a collection item. Plain `textarea` fields of blocks
 and templates are left alone — the browser pastes only plain text there.
 
 ## What is kept

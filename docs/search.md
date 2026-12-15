@@ -18,7 +18,8 @@ reads it). A document has four parts, weighted in this order when ranking:
 | fields | `Metatitle:`, page fields, item fields, plugin fields (`Seo_description`), other front-matter text (`Summary:`) |
 | body | Markdown as plain text (link text and image alt text included); block lists: the text of each block's fields |
 
-Field types count by what they hold: `text`, `textarea` and the text inside
+Field types count by what they hold: `text`, `textarea`, `markdown` (as text,
+without the Markdown syntax) and the text inside
 `list` rows are indexed; `select` (a stored slug or path), `image`, `file`,
 `number`, `boolean`, `color` are not. Front-matter keys no schema declares
 are indexed when the value reads as words — not when it looks like a file

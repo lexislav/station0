@@ -322,6 +322,52 @@
 })();
 </script>
 {% include '@admin/_upload_script.twig' %}
+{% if fields|filter(f => (f.type ?? '') == 'markdown')|length > 0 %}
+<link rel="stylesheet" href="{{ app.adminPath }}/assets/vendor/toastui-editor.min.css?v={{ app.assetVersion }}">
+<link rel="stylesheet" href="{{ app.adminPath }}/assets/vendor/toastui-editor-dark.min.css?v={{ app.assetVersion }}">
+<script src="{{ app.adminPath }}/assets/vendor/toastui-editor-all.min.js?v={{ app.assetVersion }}"></script>
+<script src="{{ app.adminPath }}/assets/markdown-field.js?v={{ app.assetVersion }}"></script>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    // `type: markdown` fields: the text-block editor over the posted textarea.
+    if (!window.Station0Markdown || !document.querySelector('.md-field')) return;
+    var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    var dark = function () {
+        var chosen = document.documentElement.dataset.theme;
+        return chosen ? chosen === 'dark' : darkQuery.matches;
+    };
+    var upload = {{ (isNew ? null : {
+        url: app.adminPath ~ '/upload-collection',
+        fields: {collectionName: collectionName, itemSlug: item.slug}
+    })|json_encode|raw }};
+    var csrf = {
+        nameKey: {{ csrf.nameKey|json_encode|raw }}, name: {{ csrf.name|json_encode|raw }},
+        valueKey: {{ csrf.valueKey|json_encode|raw }}, value: {{ csrf.value|json_encode|raw }}
+    };
+    Station0Markdown.init(document, {
+        dark: dark,
+        upload: function (blob) {
+            if (!upload) { alert({{ t.js_save_item_first|json_encode|raw }}); return Promise.resolve(null); }
+            return Station0Upload.send(blob, { url: upload.url, fields: upload.fields });
+        },
+        paste: {
+            adminPath: {{ app.adminPath|json_encode|raw }},
+            csrf: csrf,
+            upload: upload,
+            i18n: {{ {
+                stored: t.paste_stored, failed: t.paste_failed, unsaved: t.paste_unsaved,
+                dropped: t.paste_dropped, remote: t.paste_remote, error: t.paste_error
+            }|json_encode|raw }}
+        }
+    });
+    darkQuery.addEventListener && darkQuery.addEventListener('change', function () {
+        document.querySelectorAll('.toastui-editor-defaultUI').forEach(function (el) {
+            el.classList.toggle('toastui-editor-dark', dark());
+        });
+    });
+})();
+</script>
+{% endif %}
 <script nonce="{{ csp_nonce() }}">
 (function () {
     // Image / file fields: one hidden input, opened by each field's button;

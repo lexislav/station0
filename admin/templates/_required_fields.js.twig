@@ -2,8 +2,8 @@
     `data-required` by the field partials get the HTML `required` attribute
     only while the status is Published — drafts and archived entries save
     incomplete, like the server check (Station0\Support\RequiredFields).
-    What the browser cannot check — hidden (gallery image) and read-only
-    (file) inputs, list row counts (`.list-field[data-min]`), chips of a
+    What the browser cannot check — hidden (gallery image, the textarea of a
+    markdown field) and read-only (file) inputs, list row counts (`.list-field[data-min]`), chips of a
     multiple select (`.chip-select[data-min]`) — is checked on
     submit: the field gets `.req-missing` + a `.req-error` line, its tab /
     block is opened, the save is stopped. Expects `form` in scope. -#}
@@ -16,7 +16,7 @@
         function sync() {
             const on = publishing();
             form.querySelectorAll('[data-required]').forEach(el => {
-                if (el.type === 'hidden' || el.readOnly) return;
+                if (el.type === 'hidden' || el.readOnly || el.hidden) return;
                 el.required = on && !el.closest('[inert]');
             });
         }
@@ -59,7 +59,7 @@
             if (!publishing()) return;
             const bad = [];
             form.querySelectorAll('[data-required]').forEach(el => {
-                if (!(el.type === 'hidden' || el.readOnly) || el.closest('[inert]') || el.value.trim() !== '') return;
+                if (!(el.type === 'hidden' || el.readOnly || el.hidden) || el.closest('[inert]') || el.value.trim() !== '') return;
                 bad.push(mark(el.closest('.img-thumb-upload') || el.closest('.field') || el.parentElement, msgRequired));
             });
             form.querySelectorAll('.chip-select[data-min]').forEach(box => {

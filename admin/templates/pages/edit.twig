@@ -343,6 +343,7 @@
 <script src="{{ app.adminPath }}/assets/vendor/sortable.min.js?v={{ app.assetVersion }}"></script>
 {# Clean paste from Word / Google Docs / web pages (POST /paste) #}
 <script src="{{ app.adminPath }}/assets/paste.js?v={{ app.assetVersion }}"></script>
+<script src="{{ app.adminPath }}/assets/markdown-field.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/chips.js?v={{ app.assetVersion }}"></script>
 {% include '@admin/_upload_script.twig' %}
 <script src="{{ app.adminPath }}/assets/autogrow.js?v={{ app.assetVersion }}"></script>
@@ -481,6 +482,15 @@ const i18n = {{ {
     // Initialise editors for all blocks present on page load
     document.querySelectorAll('.block-item[data-type="text"]').forEach(initTextEditor);
 
+    // `type: markdown` fields (page fields, block fields): the same editor,
+    // writing into a hidden textarea that collectFields() reads.
+    const markdownOpts = {
+        dark: editorDark,
+        upload: blob => uploadFile(blob),
+        paste: pasteOpts
+    };
+    if (window.Station0Markdown) Station0Markdown.init(document, markdownOpts);
+
     // ── Block management ───────────────────────────────────────────────────
 
     function addBlock(type) {
@@ -499,6 +509,7 @@ const i18n = {{ {
         blockList.appendChild(blockEl);
 
         if (type === 'text') initTextEditor(blockEl);
+        if (window.Station0Markdown) Station0Markdown.init(blockEl, markdownOpts);
         initNewBlockCollapse(blockEl);
         initListSortables(blockEl);
         updateBuilder();
@@ -508,6 +519,7 @@ const i18n = {{ {
 
     function removeBlock(blockEl) {
         destroyTextEditor(blockEl);
+        if (window.Station0Markdown) Station0Markdown.destroy(blockEl);
         blockEl.remove();
         updateBuilder();
         if (collapseMode === 'remember') saveCollapseState();
@@ -732,6 +744,9 @@ const i18n = {{ {
             } else if (sf.type === 'select') {
                 html += `<div class="field${widthClass(sf)}"><label>${escHtml(sf.label ?? sf.name)}${reqMark(sf)}</label>`
                       + `<select data-subfield="${escHtml(sf.name)}"${reqAttr(sf)}>${selectOptionsHtml(sf)}</select></div>`;
+            } else if (sf.type === 'textarea' || sf.type === 'markdown') {
+                html += `<div class="field${widthClass(sf)}"><label>${sf.label}${reqMark(sf)}</label>`
+                      + `<textarea data-subfield="${sf.name}" rows="3" data-autogrow${reqAttr(sf)}></textarea></div>`;
             } else {
                 html += `<div class="field${widthClass(sf)}"><label>${sf.label}${reqMark(sf)}</label>`
                       + `<input type="text" data-subfield="${sf.name}" value=""${reqAttr(sf)}></div>`;

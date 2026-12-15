@@ -107,6 +107,17 @@
                       {% if _rows %}rows="{{ _rows }}"{% else %}rows="3" data-autogrow{% endif %}>{{ _value ?? '' }}</textarea>
         </div>
 
+    {% elseif field.type == 'markdown' %}
+        {# Rich text: the text-block editor (admin/assets/markdown-field.js)
+           over a hidden textarea that holds the Markdown. #}
+        <div class="field">
+            <label>{{ field.label }}{{ _mark|raw }}</label>
+            <div class="md-field">
+                <textarea data-field="{{ field.name }}" hidden{% if _req %} data-required{% endif %}>{{ _value ?? '' }}</textarea>
+                <div class="md-editor"></div>
+            </div>
+        </div>
+
     {% elseif field.type == 'select' and field.multiple is defined and field.multiple %}
         {% set _min = _noReq or _shared ? 0 : (field.min is defined and field.min > 0 ? field.min : (_req ? 1 : 0)) %}
         {% set _mark = _min > 0 ? ' <abbr class="req-mark" title="' ~ t.field_required_hint|e('html_attr') ~ '">*</abbr>' : '' %}
@@ -216,6 +227,10 @@
                                             current: attribute(item, subfield.name) ?? ''
                                         } %}
                                     </select>
+                                {% elseif subfield.type in ['textarea', 'markdown'] %}
+                                    {# Several lines; list rows get no rich-text editor (plain Markdown). #}
+                                    <label>{{ subfield.label }}{{ _subMark|raw }}</label>
+                                    <textarea data-subfield="{{ subfield.name }}" rows="3" data-autogrow{% if _subReq %} data-required{% endif %}>{{ attribute(item, subfield.name)|default('') }}</textarea>
                                 {% else %}
                                     <label>{{ subfield.label }}{{ _subMark|raw }}</label>
                                     <input type="text" data-subfield="{{ subfield.name }}"{% if _subReq %} data-required{% endif %}

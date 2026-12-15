@@ -266,6 +266,7 @@ return [
 
     // Editor bloků — JS hlášení
     'js_save_first'     => 'Nejprve uložte stránku — soubory jsou uloženy ve složce stránky.',
+    'js_save_item_first' => 'Nejprve uložte položku — soubory jsou uloženy ve složce položky.',
     'upload_limit'      => 'Max. {max}',
     'js_upload_too_large' => '{name} má {size} — víc než povolených {max}.',
     'js_upload_type'    => '{name}: do tohoto pole patří {types}.',
