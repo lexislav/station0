@@ -8,6 +8,8 @@
  *                                      stops the submit and later listeners
  *   <img data-hide-broken>             hidden when it fails to load
  *   <input data-mirror="other-id">     copies its value into #other-id on input
+ *   <button data-save-shortcut>         Cmd+S (Mac) / Ctrl+S submits its form
+ *                                      (also a button outside it, form=…)
  */
 (function () {
     'use strict';
@@ -40,5 +42,18 @@
         if (!(el instanceof HTMLElement) || !el.hasAttribute('data-mirror')) return;
         var other = document.getElementById(el.getAttribute('data-mirror'));
         if (other) other.value = el.value;
+    });
+
+    // Cmd+S / Ctrl+S: save the form of the page's [data-save-shortcut] button
+    // instead of the browser's "Save page as…". Works while typing (ToastUI
+    // included); a disabled button (nothing changed yet) still saves.
+    document.addEventListener('keydown', function (e) {
+        if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || (e.key !== 's' && e.key !== 'S')) return;
+        var btn = document.querySelector('[data-save-shortcut]');
+        if (!btn || !btn.form) return;
+        e.preventDefault();
+        if (e.repeat) return;
+        var form = btn.form;
+        if (typeof form.requestSubmit === 'function') form.requestSubmit(); else form.submit();
     });
 })();

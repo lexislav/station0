@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-15
+
+### Added
+- **Pages tree: Compact / Detailed view.** A switch above the Structure tree
+  (and a menu group's pages) shows each stream as one row with its record
+  count (*Compact*) or with its first three records under it (*Detailed*,
+  as before). Key `V` toggles it; the browser remembers the choice. The
+  `stream · N` badge now links to the stream's records.
+- **Cmd+S / Ctrl+S saves the collection item form** too, as it already did
+  the page form. The shortcut now lives in `admin.js`: any submit button
+  with `data-save-shortcut` gets it.
+
 ## [0.33.4] - 2026-12-15
 
 ### Changed
@@ -1761,6 +1773,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.34.0]: https://github.com/lexislav/station0/compare/v0.33.4...v0.34.0
 [0.33.4]: https://github.com/lexislav/station0/compare/v0.33.3...v0.33.4
 [0.33.3]: https://github.com/lexislav/station0/compare/v0.33.2...v0.33.3
 [0.33.2]: https://github.com/lexislav/station0/compare/v0.33.1...v0.33.2

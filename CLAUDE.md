@@ -724,7 +724,10 @@ undated last. Ties: title, then slug. Titles via `Collator`
   `s0_streamDirection` reopens a stream in the last direction). Handles +
   Sortable only on `.stream-records-list[data-order=custom]`; tree
   `ul[data-order]` non-custom ⇒ Sortable `sort: false`; `rootOrder` for the
-  top-level list. Lang keys `order_*`, `pages_drag_move`, `records_*`.
+  top-level list. Tree view (0.34): `.tree-view` pills `[data-tree-view]`
+  compact | detailed, `html.pages-compact` (head script, localStorage
+  `s0_pagesView`, key `V` outside inputs / open dialogs) hides
+  `.stream-preview` + `.stream-see-all`; `a.badge-stream` links to the records. Lang keys `order_*`, `pages_drag_move`, `records_*`.
 - **Stream records view** (`Service\StreamRecords`, reference
   `docs/ordering.md` "Stream records view"): `query($stream, $params)` =
   `ContentRepository::records()` (every child, any state, index only) →
@@ -1666,7 +1669,8 @@ pinned sha256; `--check`), then the check list in the README. Reference:
 `docs/admin-access.md`. Tests: `tests/Admin/VendorAssetsAppTest.php`. Next phases: `TODO/admin-ui-redesign.md`.
 
 **Page edit form** (`pages/edit.twig`): `.edit-page` grid = `.edit-head`
-(sticky: breadcrumb, Preview = `url(page, editLang)`, Cancel, `#save-btn`) ·
+(sticky: breadcrumb, Preview = `url(page, editLang)`, Cancel, `#save-btn`
+`data-save-shortcut` — Cmd/Ctrl+S in `admin.js`, also the collection form) ·
 `.edit-main` (notices, language tabs, `#page-title` + state pill, tabs
 `.edit-tab[data-tab]`, panels `[data-tab-panel]` `content` / `seo`) ·
 `.edit-aside` (`_visibility_fields.twig` stacked by CSS, `#page-address`

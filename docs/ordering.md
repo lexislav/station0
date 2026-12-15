@@ -87,6 +87,9 @@ the server (`Service\StreamRecords`). Everything comes from the content
 index — front matter only, no content file is read — so a stream of
 thousands of records is still a page of HTML. The Structure tree shows only a
 glimpse of a stream (count, drafts, the first three records) and links here.
+Its **Compact** view (switch above the tree, or key `V`; remembered by the
+browser) leaves out the three records: a stream is one row, and its
+`stream · N` badge links here.
 
 Parameters, all kept in the URL (pager and filter form carry them):
 
