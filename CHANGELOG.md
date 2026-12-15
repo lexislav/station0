@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.3] - 2026-12-15
+
+### Fixed
+- **Template lists in the admin** (page form, Settings) no longer offer
+  companion files such as `product.markdown.twig` (the SEO plugin's
+  Markdown version of a template) as page templates. Only plain names
+  (letters, digits, `-`, `_`) count, the same rule the page save already
+  applied — picking such an entry used to fall back to `page` silently.
+
 ## [0.33.2] - 2026-12-15
 
 ### Changed
@@ -1739,6 +1748,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.33.3]: https://github.com/lexislav/station0/compare/v0.33.2...v0.33.3
 [0.33.2]: https://github.com/lexislav/station0/compare/v0.33.1...v0.33.2
 [0.33.1]: https://github.com/lexislav/station0/compare/v0.33.0...v0.33.1
 [0.33.0]: https://github.com/lexislav/station0/compare/v0.32.0...v0.33.0

@@ -27,6 +27,7 @@ use Station0\Support\BlockMerge;
 use Station0\Support\FieldSchema;
 use Station0\Support\RequiredFields;
 use Station0\Support\PageOrder;
+use Station0\Support\PageTemplates;
 use Station0\Support\ContentVersion;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
@@ -1425,15 +1426,7 @@ final class PageController
         if ($this->templatesPath === '') {
             return [];
         }
-        $files = glob(rtrim($this->templatesPath, '/') . '/*.twig') ?: [];
-        $names = [];
-        foreach ($files as $file) {
-            $name = basename($file, '.twig');
-            if ($name !== 'layout') {
-                $names[] = $name;
-            }
-        }
-        sort($names);
+        $names = PageTemplates::in($this->templatesPath);
 
         if ($parent !== null) {
             $allowed = $this->content->effectiveAllowedChildTemplates($parent);
@@ -1462,15 +1455,14 @@ final class PageController
      * traversal sequences. Anything that isn't a bare `[A-Za-z0-9_-]` name backed
      * by a real `<name>.twig` file collapses to $fallback ('page' by default).
      * 'layout' is rejected too — it is the base layout, not a page template
-     * (mirrors the exclusion in availablePageTemplates() / SettingsController).
+     * (`PageTemplates::isName()`, the rule of the template lists).
      * A child-only template (hidden from the select) is accepted only under a
      * $parent that lists it; $parent = null is the root page.
      */
     private function safeTemplate(string $template, ?Page $parent, string $fallback = 'page'): string
     {
         $template = trim($template);
-        if ($template === '' || $template === 'layout' || $template !== basename($template)
-            || !preg_match('/^[A-Za-z0-9_-]+$/', $template)) {
+        if (!PageTemplates::isName($template)) {
             return $fallback;
         }
         if ($this->templatesPath !== ''

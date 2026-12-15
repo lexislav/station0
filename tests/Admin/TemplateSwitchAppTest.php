@@ -22,6 +22,7 @@ final class TemplateSwitchAppTest extends TestCase
     {
         return $this->boot([], prepare: function (TestSite $site) {
             $site->write('site/templates/product.twig', '<h1>{{ page.title }}</h1>{{ content|raw }}');
+            $site->write('site/templates/product.markdown.twig', '# {{ page.title }}');
             $site->write('site/templates/product.blocks.yaml', <<<'YAML'
                 fields:
                   price: { type: number, label: Price, required: true }
@@ -47,6 +48,9 @@ final class TemplateSwitchAppTest extends TestCase
         $html = (string) $this->get($this->app(), '/admin/pages/about/edit')->getBody();
 
         self::assertStringContainsString('id="template-switch-dialog"', $html);
+        self::assertStringContainsString('<option value="product"', $html);
+        // `<template>.markdown.twig` (SEO plugin) is not a page template.
+        self::assertStringNotContainsString('product.markdown', $html);
         self::assertStringNotContainsString('id="template-switched"', $html);
     }
 
