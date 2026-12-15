@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.2] - 2026-12-15
+
+### Changed
+- **Page form: switching the template reloads the form.** Picking another
+  template in the page form now asks first (*Switch the template?*); when
+  confirmed, the form comes back with the new template's fields, tabs and
+  block palette and everything typed so far — nothing is saved until
+  *Save*. Required fields don't block the switch. A new page whose blocks
+  are still untouched starts with the new template's default blocks.
+  Cancel (or Esc) keeps the previous template. Before, the form kept the
+  old template's fields until the page was saved and opened again.
+
 ## [0.33.1] - 2026-12-15
 
 ### Fixed
@@ -1727,6 +1739,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.33.2]: https://github.com/lexislav/station0/compare/v0.33.1...v0.33.2
 [0.33.1]: https://github.com/lexislav/station0/compare/v0.33.0...v0.33.1
 [0.33.0]: https://github.com/lexislav/station0/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/lexislav/station0/compare/v0.31.0...v0.32.0

@@ -25,8 +25,6 @@ lands as its own release; design mockup: claude.ai artifact
 ## Proposed fix
 - Changing one's own e-mail on the profile page (needs Delight's
   confirmation flow).
-- Switching the template on a new page does not re-fetch the block palette
-  (as before).
 - Optional: one sidebar entry per stream; ⌘K actions beyond search
   (jump to admin screens, "new page") — the ⌘K search itself is in
   `docs/search.md`.
