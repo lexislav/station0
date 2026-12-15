@@ -54,6 +54,7 @@
         }
         // Capture: runs before the form's own submit handlers (serialization).
         form.addEventListener('submit', e => {
+            if (form.dataset.noRequired) return;   // template switch: nothing is saved
             form.querySelectorAll('.req-error').forEach(p => p.remove());
             form.querySelectorAll('.req-missing').forEach(b => b.classList.remove('req-missing'));
             if (!publishing()) return;

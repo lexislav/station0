@@ -731,7 +731,7 @@ final class PageController
         $template = $this->safeTemplate((string) ($data['template'] ?? 'page'), $parentPage);
         $allowedChildTemplates = $this->parseTemplateList((string) ($data['allowed_child_templates'] ?? ''));
 
-        if ($title === '') {
+        if ($title === '' && !self::switchingTemplate($data)) {
             return $response->withStatus(422);
         }
 
@@ -755,21 +755,28 @@ final class PageController
         );
         $this->applyVisibility($draft, $visibility);
         $this->pageFields->apply($draft, $this->postedFields($data));
-        $missing = $this->requiredMissing($draft, null);
+        $switching = self::switchingTemplate($data);
+        $missing   = $switching ? [] : $this->requiredMissing($draft, null);
 
-        if ($error !== null || $errorKey !== null || $missing !== []) {
+        if ($switching || $error !== null || $errorKey !== null || $missing !== []) {
             $this->pluginFields?->apply($draft, $this->postedFields($data));
-            return $this->twig->render($response->withStatus(422), '@admin/pages/edit.twig', [
+            // An untouched builder (`reseed`) starts over with the new
+            // template's default blocks; edited blocks are kept.
+            $blocks = $switching && !empty($data['reseed'])
+                ? $this->seedBlocks($template)
+                : $this->renderer->parseBlocks($draft->body);
+            $vars = $switching
+                ? ['templateSwitched' => true]
+                : ['error' => $error, 'errorKey' => $errorKey, 'requiredMissing' => $missing];
+            return $this->twig->render($response->withStatus($switching ? 200 : 422), '@admin/pages/edit.twig', [
                 'mode'               => 'new',
                 'page'               => $draft,
                 'parents'            => $this->parentOptions(),
                 'selectedParent'     => $parentUrl,
-                'blocks'             => $this->renderer->parseBlocks($draft->body),
+                'blocks'             => $blocks,
                 ...$this->editorData($draft),
                 'availableTemplates' => $this->availablePageTemplates($parentPage),
-                'error'              => $error,
-                'errorKey'           => $errorKey,
-                'requiredMissing'    => $missing,
+                ...$vars,
                 'csrf'               => $this->csrfFields($request),
                 ...$this->navContext($parentPage),
             ]);
@@ -964,6 +971,15 @@ final class PageController
         return $page->translated ? $page->translationFile : null;
     }
 
+    /**
+     * The form was posted to switch the template (`retemplate`, after the
+     * editor confirmed it in edit.twig): re-render it, store nothing.
+     */
+    private static function switchingTemplate(array $data): bool
+    {
+        return !empty($data['retemplate']);
+    }
+
     /** A re-rendered form keeps the version it was opened with, so a later save still detects a conflict. */
     private static function postedVersion(array $data): array
     {
@@ -1037,6 +1053,13 @@ final class PageController
         // PublishedAt is the display date; PublishAt / ExpireAt schedule.
         $page->publishedAt = Visibility::normalizeInput((string) ($data['published_at'] ?? ''));
         $this->applyVisibility($page, Visibility::fromForm($data, $page->status));
+        if (self::switchingTemplate($data)) {
+            // The editor picked another template: the form again with the
+            // new template's fields and palette, their input kept, nothing saved.
+            return $this->renderEditForm($request, $response, $page, null, [
+                'templateSwitched' => true,
+            ] + self::postedVersion($data));
+        }
         if (ContentVersion::conflicts($data, $page->filePath)) {
             return $this->conflictForm($request, $response, $page, null, $data);
         }

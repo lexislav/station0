@@ -14,8 +14,8 @@
     {% set formAction = app.adminPath ~ '/pages/' ~ editKey ~ '/update' ~ (editLang ? '?lang=' ~ editLang : '') %}
 {% endif %}
 {% set untranslated = editLang and not page.translated %}
-{# A re-render after a refused save (422): the form holds unsaved input, so Save starts enabled. #}
-{% set rerendered = (error ?? false) or (errorKey ?? false) or (requiredMissing ?? []) is not empty %}
+{# A re-render after a refused save (422) or a template switch: the form holds unsaved input, so Save starts enabled. #}
+{% set rerendered = (error ?? false) or (errorKey ?? false) or (requiredMissing ?? []) is not empty or (templateSwitched ?? false) %}
 {% set pluginSections = pluginFieldSections ?? [] %}
 {% set panels = plugin_panels('page', mode == 'edit' ? page : null, csrf) %}
 
@@ -72,6 +72,7 @@
         {% if errorKey is defined and errorKey %}<p class="error" role="alert">{{ attribute(t, errorKey) }}</p>{% endif %}
         {% include '@admin/_required_missing.twig' %}
         {% if structureAligned ?? false %}<p class="notice" role="status">{{ t.lang_block_structure_aligned }}</p>{% endif %}
+        {% if templateSwitched ?? false %}<p class="notice" role="status" id="template-switched">{{ t.template_switched|replace({'{template}': page.template}) }}</p>{% endif %}
 
         {% if mode == 'edit' %}
             {% include '@admin/pages/_language_tabs.twig' with {page: page, editKey: editKey, editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
@@ -312,6 +313,20 @@
         {% endif %}
     </aside>
 </form>
+{% if availableTemplates is not empty %}
+{# Another template in #template-select: ask, then post the form with `retemplate` (PageController re-renders it, nothing saved). #}
+<dialog id="template-switch-dialog" class="choice-dialog" aria-labelledby="template-switch-title">
+    <form method="dialog">
+        <h2 id="template-switch-title">{{ t.template_switch_title }}</h2>
+        <p data-switch-text data-template="{{ t.template_switch_text }}"></p>
+        <p class="choice-hint">{{ t.template_switch_hint }}</p>
+        <div class="choice-actions">
+            <button type="submit" value="cancel" class="btn">{{ t.template_switch_cancel }}</button>
+            <button type="submit" value="switch" class="btn primary" autofocus>{{ t.template_switch_confirm }}</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
 
 {# Plugin panels (outside the form) — shown on the SEO tab #}
 {% if panels is not empty %}
@@ -1314,11 +1329,65 @@ const i18n = {{ {
     {% include '@admin/_edit_tabs.js.twig' %}
     {% include '@admin/_required_fields.js.twig' %}
 
-    // "Fixed fields of the … template" follows the template select.
-    const tplSelect = document.getElementById('template-select');
-    if (tplSelect) tplSelect.addEventListener('change', () => {
-        document.querySelectorAll('.page-fields-template').forEach(el => { el.textContent = tplSelect.value; });
-    });
+    // ── Template switch ───────────────────────────────────────────────────
+    // The fields, tabs and block palette belong to the template the form was
+    // rendered for. Another template in the select asks first; confirmed, the
+    // form is posted with `retemplate` and comes back with the new template's
+    // fields and the editor's input — nothing is saved. Cancel / Esc = back.
+    const tplSelect    = document.getElementById('template-select');
+    const switchDialog = document.getElementById('template-switch-dialog');
+    const initialBlocks = isNew && bodyField ? JSON.stringify(collectBlocks()) : null;
+    function showTemplate(name) {
+        document.querySelectorAll('.page-fields-template').forEach(el => { el.textContent = name; });
+    }
+    function askTemplateSwitch(to) {
+        if (!switchDialog || typeof switchDialog.showModal !== 'function') return Promise.resolve('switch');
+        const text = switchDialog.querySelector('[data-switch-text]');
+        text.textContent = '';
+        text.dataset.template.split(/(\{to\})/).forEach(part => {
+            if (part === '{to}') {
+                const code = document.createElement('code');
+                code.textContent = to;
+                text.append(code);
+            } else {
+                text.append(part);
+            }
+        });
+        switchDialog.returnValue = 'cancel';
+        return new Promise(resolve => {
+            switchDialog.addEventListener('close', () => resolve(switchDialog.returnValue || 'cancel'), { once: true });
+            switchDialog.showModal();
+        });
+    }
+    function hidden(name, value) {
+        const input = document.createElement('input');
+        input.type = 'hidden'; input.name = name; input.value = value;
+        form.append(input);
+    }
+    if (tplSelect && tplSelect.tagName === 'SELECT') {
+        let current = tplSelect.value;
+        tplSelect.addEventListener('change', async () => {
+            const to = tplSelect.value;
+            if (to === current) return;
+            showTemplate(to);
+            const choice = await askTemplateSwitch(to);
+            const canRevert = Array.from(tplSelect.options).some(o => o.value === current);
+            if (choice !== 'switch') {
+                if (canRevert) { tplSelect.value = current; showTemplate(current); }
+                else current = to;      // the parent no longer offers it (new page)
+                return;
+            }
+            hidden('retemplate', '1');
+            // A new page whose builder is untouched gets the new template's default blocks.
+            if (initialBlocks !== null) {
+                syncTextEditors();
+                if (JSON.stringify(collectBlocks()) === initialBlocks) hidden('reseed', '1');
+            }
+            form.dataset.noRequired = '1';
+            form.noValidate = true;
+            form.requestSubmit();
+        });
+    }
 
     // ── Parent → template select sync ─────────────────────────────────────
     // Only active on "new page" form where both selects are present.
@@ -1351,7 +1420,7 @@ const i18n = {{ {
 
             // If the previous selection is no longer available, pick the first option.
             if (!templates.includes(current)) templateSelect.selectedIndex = 0;
-            templateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            if (templateSelect.value !== current) templateSelect.dispatchEvent(new Event('change', { bubbles: true }));
         });
     }
 

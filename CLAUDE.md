@@ -793,8 +793,17 @@ with `allowedBlocks: [text, gallery]` and `defaultBlocks: [gallery]` means: a ne
 gallery page opens with one `gallery` block already inserted (columns/images at
 their schema defaults), and the palette offers only "text" and "gallery".
 
-Note: the palette is server-rendered for the template the form opens with;
-changing the template `<select>` on a new page does not re-fetch the palette.
+Template switch: the fields, tabs and palette are server-rendered for the
+template the form opens with. Another value in `#template-select` opens
+`#template-switch-dialog` (`.choice-dialog`, `pages/edit.twig`); confirmed,
+the form is posted with `retemplate=1` (`novalidate`, `data-no-required`
+skips `_required_fields.js.twig`) and `PageController::update()` / `store()`
+(`switchingTemplate()`) re-render it with the posted input under the new
+template — nothing saved, no required / title check, 200, `templateSwitched`
+(notice `#template-switched`, Save enabled, `baseVersion` kept). A new page
+whose builder is unchanged since load posts `reseed=1` ⇒ the new template's
+`defaultBlocks`. Cancel / Esc restores the previous value. Tests:
+`tests/Admin/TemplateSwitchAppTest.php`.
 
 ## Page fields
 
