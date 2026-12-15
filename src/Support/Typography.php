@@ -306,8 +306,10 @@ final class Typography
     {
         $nb = self::NBSP;
         // The previous node's last character decides whether a leading one-letter word stands alone.
-        $offset = $prev !== '' ? strlen($prev) : 0;
-        $s      = $prev . $s;
+        // A letter there ends a longer word (`code`s, *emphasi*s): never a one-letter word itself.
+        $ctx    = preg_match('/[\p{L}\p{N}]/u', $prev) === 1 ? 'x' . $prev : $prev;
+        $offset = strlen($ctx);
+        $s      = $ctx . $s;
 
         if ($r['words'] !== '') {
             $letters = preg_quote($r['words'], '/');
