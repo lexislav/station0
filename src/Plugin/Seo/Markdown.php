@@ -249,7 +249,8 @@ final class Markdown
         }
         $schema = $this->blocks->schema($type);
         if ($schema !== null) {
-            $block = $this->media->resolveFieldRefs($block, FieldSchema::normalize($schema['fields'] ?? []), $page->urlPath);
+            // `markdown` fields as RichText (`block.x.markdown` = the source in markdown.twig).
+            $block = $this->renderer->resolveFields($block, FieldSchema::normalize($schema['fields'] ?? []), $page->urlPath);
         }
         $template = 'blocks/' . $type . '/markdown.twig';
         if ($this->twig !== null && $this->twig->getLoader()->exists($template)) {

@@ -243,13 +243,15 @@ final class MediaService
     /**
      * Walk schema-described data (a block, or a page's fields) and resolve every
      * `image` / `file` value — including those nested in list items — from a
-     * bare page-local filename to its public /media/... URL.
+     * bare page-local filename to its public /media/... URL. With $markdown
+     * (PageRenderer::richText()), `markdown` values go through it too.
      *
      * @param array<string, mixed>          $data
      * @param list<array<string, mixed>>    $fields
+     * @param (\Closure(mixed, string): mixed)|null $markdown
      * @return array<string, mixed>
      */
-    public function resolveFieldRefs(array $data, array $fields, string $pageUrlPath): array
+    public function resolveFieldRefs(array $data, array $fields, string $pageUrlPath, ?\Closure $markdown = null): array
     {
         foreach ($fields as $field) {
             $name = (string) ($field['name'] ?? '');
@@ -263,6 +265,11 @@ final class MediaService
                 continue;
             }
 
+            if ($type === 'markdown' && $markdown !== null) {
+                $data[$name] = $markdown($data[$name], $pageUrlPath);
+                continue;
+            }
+
             if ($type === 'list' && is_array($data[$name])) {
                 $itemFields = $field['item_fields'] ?? [];
                 if (!is_array($itemFields)) {
@@ -270,7 +277,7 @@ final class MediaService
                 }
                 foreach ($data[$name] as $i => $item) {
                     if (is_array($item)) {
-                        $data[$name][$i] = $this->resolveFieldRefs($item, $itemFields, $pageUrlPath);
+                        $data[$name][$i] = $this->resolveFieldRefs($item, $itemFields, $pageUrlPath, $markdown);
                     }
                 }
             }

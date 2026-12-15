@@ -328,7 +328,8 @@ final class Schema
             case '@url':       return $this->seo->canonical($page);
         }
         if (array_key_exists($source, $fields)) {
-            return $fields[$source];
+            // A `markdown` field: its text, not HTML.
+            return $fields[$source] instanceof \Station0\Support\RichText ? $fields[$source]->text() : $fields[$source];
         }
         $key = strtolower($source);
         if (array_key_exists($key, $page->extra)) {

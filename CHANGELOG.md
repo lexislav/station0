@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-15
+
+### Added
+- **Rich-text fields: `type: markdown`.** A page field, block field or
+  collection field edited like a `text` block — the same ToastUI editor
+  (WYSIWYG / Markdown, images dropped or pasted into the text go next to
+  the page / item, clean paste from Word and Google Docs) — but a single,
+  non-repeatable field. Stored as Markdown in the front matter, like a
+  `textarea`, so switching a field's type keeps its content. In templates
+  the value is rendered HTML (`Station0\Support\RichText`, printed
+  unescaped): `{{ fields.intro }}`, `{{ block.intro }}`,
+  `{{ page_fields(p).intro }}`, page-local images resolved and thumbnailed;
+  the source is `{{ fields.intro.markdown }}`; an empty field is `''`.
+  The `markdown` filter returns rendered values unchanged, so templates
+  written for a `textarea` + `|markdown` keep working. Collection items:
+  `{{ item.extra.x|markdown(item) }}` as before. Search indexes the text
+  without Markdown syntax; `required: true` works as for any field.
+  List row sub-fields of the type get a plain multi-line textarea.
+  New `admin/assets/markdown-field.js` (`Station0Markdown.init()` /
+  `.destroy()`); `PageRenderer::richText()` / `resolveFields()`,
+  `MediaService::resolveFieldRefs()` takes an optional converter.
+  The SEO plugin's JSON-LD mapping reads such a field as plain text.
+
+### Fixed
+- **`textarea` sub-fields of a list are multi-line.** List rows rendered
+  them as one-line inputs, which dropped line breaks.
+
 ## [0.32.0] - 2026-12-15
 
 ### Added
@@ -1693,6 +1720,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.33.0]: https://github.com/lexislav/station0/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/lexislav/station0/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/lexislav/station0/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/lexislav/station0/compare/v0.29.0...v0.30.0

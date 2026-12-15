@@ -514,7 +514,12 @@ final class Bootstrap
             // (block templates) or `page` (page templates); pass a page,
             // collection item or URL path to resolve elsewhere:
             // {{ item.extra.intro|markdown(item) }}. `markdown_to_html` is an alias.
-            $markdown = function (array $context, ?string $markdown, mixed $base = null) use ($c): string {
+            // A `type: markdown` field arrives rendered (RichText): returned as is.
+            $markdown = function (array $context, mixed $markdown, mixed $base = null) use ($c): string {
+                if ($markdown instanceof \Station0\Support\RichText) {
+                    return $markdown->html;
+                }
+                $markdown = is_scalar($markdown) || $markdown instanceof \Stringable ? (string) $markdown : '';
                 $base ??= $context['page_path'] ?? $context['page'] ?? null;
                 $path = match (true) {
                     $base instanceof \Station0\Service\Page           => $base->urlPath ?: null,
@@ -522,8 +527,11 @@ final class Bootstrap
                     is_string($base) && $base !== ''                   => $base,
                     default                                            => null,
                 };
-                return $c->get(PageRenderer::class)->markdown((string) $markdown, $path);
+                return $c->get(PageRenderer::class)->markdown($markdown, $path);
             };
+            // `type: markdown` values print their HTML unescaped: {{ fields.intro }}.
+            $twig->getEnvironment()->getRuntime(\Twig\Runtime\EscaperRuntime::class)
+                ->addSafeClass(\Station0\Support\RichText::class, ['html']);
             foreach (['markdown', 'markdown_to_html'] as $name) {
                 $twig->getEnvironment()->addFilter(new \Twig\TwigFilter(
                     $name,
@@ -709,6 +717,7 @@ final class Bootstrap
         $container->set(PageFields::class, fn ($c) => new PageFields(
             $c->get(TemplateBlocks::class),
             $c->get(MediaService::class),
+            $c->get(PageRenderer::class),
         ));
 
         $container->set(PageRenderer::class, fn ($c) => new PageRenderer(

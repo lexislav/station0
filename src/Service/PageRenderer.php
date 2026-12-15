@@ -8,6 +8,7 @@ use League\CommonMark\MarkdownConverter;
 use League\CommonMark\Parser\MarkdownParser;
 use League\CommonMark\Renderer\HtmlRenderer;
 use Station0\Support\FieldSchema;
+use Station0\Support\RichText;
 use Station0\Support\Typography;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
@@ -181,9 +182,39 @@ final class PageRenderer
     }
 
     /**
+     * The template value of a `type: markdown` field: a RichText (HTML via
+     * markdown(), the source beside it), or '' when the field is empty — so
+     * `{% if fields.intro %}` stays false for an empty field.
+     */
+    public function richText(mixed $markdown, ?string $pageUrlPath = null): RichText|string
+    {
+        if ($markdown instanceof RichText) {
+            return $markdown;
+        }
+        $markdown = is_scalar($markdown) ? (string) $markdown : '';
+        if (trim($markdown) === '') {
+            return '';
+        }
+        return new RichText($markdown, $this->markdown($markdown, $pageUrlPath));
+    }
+
+    /**
+     * Schema-described values (a block, page fields) for a template: `image` /
+     * `file` refs → /media URLs, `markdown` fields → RichText.
+     *
+     * @param array<string, mixed>       $data
+     * @param list<array<string, mixed>> $fields
+     * @return array<string, mixed>
+     */
+    public function resolveFields(array $data, array $fields, string $pageUrlPath): array
+    {
+        return $this->media->resolveFieldRefs($data, $fields, $pageUrlPath, $this->richText(...));
+    }
+
+    /**
      * Walk a block's data using its schema and resolve any value bound to
      * an `image` field (including images nested inside list items) from
-     * a bare filename to a /media/... URL.
+     * a bare filename to a /media/... URL; `markdown` fields become RichText.
      *
      * @param array<string, mixed> $block
      * @return array<string, mixed>
@@ -195,7 +226,7 @@ final class PageRenderer
             return $block;
         }
         $fields = FieldSchema::normalize($schema['fields'] ?? []);
-        return $this->media->resolveFieldRefs($block, $fields, $pageUrlPath);
+        return $this->resolveFields($block, $fields, $pageUrlPath);
     }
 
     /**

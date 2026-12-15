@@ -1,0 +1,166 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Station0\Tests\Admin;
+
+use PHPUnit\Framework\TestCase;
+use Slim\App;
+use Station0\Tests\Plugin\BootsApp;
+use Station0\Tests\Plugin\TestSite;
+
+/**
+ * `type: markdown` fields end to end: the rich-text editor in the page /
+ * block / collection forms, storage as Markdown, rendering to HTML in
+ * templates (images resolved, `|markdown` idempotent, `.markdown` = source),
+ * list sub-fields, the publish check and search text.
+ */
+final class MarkdownFieldAppTest extends TestCase
+{
+    use BootsApp;
+
+    private const TEMPLATE = '<h1>{{ page.title }}</h1>'
+        . '<div id="intro">{{ fields.intro }}</div>'
+        . '<div id="filtered">{{ fields.intro|markdown }}</div>'
+        . '<pre id="source">{{ fields.intro.markdown }}</pre>'
+        . '<p id="empty">{% if fields.note %}set{% else %}empty{% endif %}</p>'
+        . '{% for s in fields.steps %}<li>{{ s.text }}</li>{% endfor %}'
+        . '{{ content|raw }}'
+        . '{% for p in child_pages("/blog") %}<i>{{ page_fields(p).intro }}</i>{% endfor %}'
+        . '{% if query.q is defined %}{% for r in search(query.q).results %}<r>{{ r.snippet|raw }}</r>{% endfor %}{% endif %}';
+
+    private function app(?\Closure $more = null): App
+    {
+        return $this->boot([], \Delight\Auth\Role::ADMIN, self::TEMPLATE, function (TestSite $site) use ($more): void {
+            $site->write('site/templates/page.blocks.yaml', <<<'YAML'
+                fields:
+                  intro: { type: markdown, label: Intro, required: true }
+                  note:  { type: markdown, label: Note }
+                  steps:
+                    type: list
+                    label: Steps
+                    item:
+                      text: { type: markdown, label: Text }
+                YAML);
+            $site->write('site/templates/blocks/callout/schema.yaml', "label: Callout\nfields:\n  body: { type: markdown, label: Body }\n");
+            $site->write('site/templates/blocks/callout/template.twig', '<aside>{{ block.body }}</aside>');
+            $site->write('site/content/pages/about/page.txt', <<<'TXT'
+                Title: About
+                Status: published
+                Intro: |
+                  **Bold** start ![team](team.jpg)
+
+                  Second <b>para</b>
+                Steps:
+                  - text: "*first*"
+                ---
+                - type: callout
+                  body: "## Inside ![x](x.png)"
+                TXT);
+            $site->write('site/content/pages/blog/post/page.txt', "Title: Post\nStatus: published\nIntro: Child _text_\n---\nPost\n");
+            $site->write('site/content/collections/products/_collection.yaml', <<<'YAML'
+                label: Products
+                fields:
+                  story: { type: markdown, label: Story }
+                YAML);
+            $site->write('site/content/collections/products/chair/item.txt', "Title: Chair\nStatus: published\nStory: Old **story**\n---\n");
+            if ($more) {
+                $more($site);
+            }
+        });
+    }
+
+    private function file(string $path): string
+    {
+        return (string) file_get_contents($this->site->dir . '/site/content/' . $path);
+    }
+
+    private static function between(string $html, string $id, string $tag = 'div'): string
+    {
+        self::assertSame(1, preg_match('#<' . $tag . ' id="' . $id . '">(.*?)</' . $tag . '>#s', $html, $m), $id);
+        return $m[1];
+    }
+
+    public function testPageFieldsRenderAsHtml(): void
+    {
+        $html = (string) $this->get($this->app(), '/about')->getBody();
+
+        $intro = self::between($html, 'intro');
+        self::assertStringContainsString('<p><strong>Bold</strong> start <img src="/media/about/team.jpg" alt="team" /></p>', $intro);
+        self::assertStringContainsString('&lt;b&gt;para&lt;/b&gt;', $intro, 'raw HTML escaped, like text blocks');
+        self::assertSame($intro, self::between($html, 'filtered'), '|markdown leaves the rendered value alone');
+        self::assertStringContainsString('**Bold** start ![team](team.jpg)', self::between($html, 'source', 'pre'));
+        self::assertStringContainsString('<p id="empty">empty</p>', $html, 'an empty field is falsy');
+        self::assertStringContainsString('<li><p><em>first</em></p>' . "\n" . '</li>', $html, 'list sub-field');
+        self::assertStringContainsString('<aside><h2>Inside <img src="/media/about/x.png" alt="x" /></h2>', $html, 'block field');
+    }
+
+    public function testPageFieldsOfOtherPages(): void
+    {
+        $html = (string) $this->get($this->app(), '/blog')->getBody();
+        self::assertStringContainsString('<i><p>Child <em>text</em></p>', $html);
+    }
+
+    public function testSearchIndexesTheTextNotTheMarkup(): void
+    {
+        if (!in_array('sqlite', \PDO::getAvailableDrivers(), true)) {
+            self::markTestSkipped('no pdo_sqlite');
+        }
+        $html = (string) $this->get($this->app(), '/blog?q=bold')->getBody();
+        if (!str_contains($html, '<r>')) {
+            self::markTestSkipped('no FTS5');
+        }
+        self::assertStringNotContainsString('**', $html);
+        self::assertMatchesRegularExpression('#<r>[^<]*<mark>Bold</mark> start#', $html);
+    }
+
+    public function testPageFormShowsTheEditor(): void
+    {
+        $html = (string) $this->get($this->app(), '/admin/pages/about/edit')->getBody();
+        self::assertMatchesRegularExpression('#<div class="md-field">\s*<textarea data-field="intro" hidden data-required>\*\*Bold\*\* start#', $html);
+        self::assertMatchesRegularExpression('#<textarea data-field="body" hidden>\#\# Inside#', $html, 'block field');
+        self::assertMatchesRegularExpression('#<textarea data-subfield="text" rows="3" data-autogrow>\*first\*</textarea>#', $html, 'list rows: plain textarea');
+        self::assertStringContainsString('/assets/markdown-field.js?v=', $html);
+        self::assertStringContainsString('Station0Markdown.init(document, markdownOpts)', $html);
+        self::assertStringContainsString('Station0Markdown.init(blockEl, markdownOpts)', $html, 'new blocks');
+    }
+
+    public function testSaveStoresMarkdownAndChecksRequiredWhenPublishing(): void
+    {
+        $app  = $this->app();
+        $form = '/admin/pages/about/edit';
+        $base = ['title' => 'About', 'slug' => 'about', 'template' => 'page', 'body' => 'About'];
+
+        $res = $this->post($app, '/admin/pages/about/update',
+            $base + ['visibility_status' => 'published', 'fields' => json_encode(['intro' => "  \n"])], $form);
+        self::assertSame(422, $res->getStatusCode());
+        self::assertStringContainsString('<strong>Intro</strong>', (string) $res->getBody());
+
+        $res = $this->post($this->reboot(), '/admin/pages/about/update',
+            $base + ['visibility_status' => 'published', 'fields' => json_encode(['intro' => "# Head\r\n\r\n- one\n- two\n\n"])], $form);
+        self::assertSame(302, $res->getStatusCode());
+        self::assertStringContainsString("Intro: |-\n  # Head\n\n  - one\n  - two\n", $this->file('pages/about/page.txt'));
+    }
+
+    public function testCollectionFormLoadsTheEditorOnlyForMarkdownFields(): void
+    {
+        $app  = $this->app();
+        $form = '/admin/collections/products/chair/edit';
+        $html = (string) $this->get($app, $form)->getBody();
+        self::assertMatchesRegularExpression('#<div class="md-field">\s*<textarea id="f-story" name="story" hidden>Old \*\*story\*\*</textarea>#', $html);
+        self::assertStringContainsString('/assets/vendor/toastui-editor-all.min.js', $html);
+        self::assertStringContainsString('/assets/markdown-field.js?v=', $html);
+
+        $res = $this->post($app, '/admin/collections/products/chair/update',
+            ['title' => 'Chair', 'slug' => 'chair', 'visibility_status' => 'published', 'story' => "New\n\n**story**"], $form);
+        self::assertSame(302, $res->getStatusCode());
+        self::assertStringContainsString("Story: |-\n  New\n\n  **story**\n", $this->file('collections/products/chair/item.txt'));
+
+        $plain = $this->app(function (TestSite $site): void {
+            $site->write('site/content/collections/products/_collection.yaml', "label: Products\nfields:\n  story: { type: textarea, label: Story }\n");
+        });
+        $html = (string) $this->get($plain, $form)->getBody();
+        self::assertStringNotContainsString('toastui-editor-all.min.js', $html);
+        self::assertStringNotContainsString('md-field', $html);
+    }
+}

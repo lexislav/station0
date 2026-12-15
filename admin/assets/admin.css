@@ -933,11 +933,25 @@ td.row-links > * + * { margin-left: var(--s-3); }
 }
 
 /* ── ToastUI: no inner wrapper, floating toolbar dock ──────────────────── */
-.block-editor .toastui-editor-defaultUI {
+/* Text blocks (.block-editor) and `type: markdown` fields (.md-editor,
+   admin/assets/markdown-field.js). A field has its own frame. */
+.md-field .md-editor {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+}
+.md-field .md-editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.md-field .md-editor .toastui-editor-toolbar { border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+/* Until the editor is up (or without JS): nothing to type into — show the source. */
+.md-field:not(.is-ready) textarea[hidden] { display: block; width: 100%; min-height: 6rem; }
+.md-field:not(.is-ready) .md-editor { display: none; }
+.field.req-missing .md-editor { border-color: var(--danger); }
+
+:is(.block-editor, .md-editor) .toastui-editor-defaultUI {
     border: none;
     box-shadow: none;
 }
-.block-editor .toastui-editor-toolbar {
+:is(.block-editor, .md-editor) .toastui-editor-toolbar {
     position: sticky;
     top: var(--edit-head-h, 0px);
     z-index: 21;   /* above ToastUI's own z-index: 20 content, so the ⋯ dropdown shows */
@@ -952,19 +966,19 @@ td.row-links > * + * { margin-left: var(--s-3); }
 }
 /* The button row may shrink to the block width, so ToastUI moves what does
    not fit into its "more" (⋯) menu instead of overflowing the block. */
-.block-editor .toastui-editor-defaultUI-toolbar { flex: 1 1 auto; min-width: 0; }
+:is(.block-editor, .md-editor) .toastui-editor-defaultUI-toolbar { flex: 1 1 auto; min-width: 0; }
 /* Markdown mode: no Write / Preview tabs. ToastUI's preview is its own
    renderer (not the site's), the same as the WYSIWYG mode — the mode switch
    is the only choice. The editor stays on the Write tab. ToastUI sets an
    inline `display: block` on the tab bar when the mode switches. */
-.block-editor .toastui-editor-md-tab-container { display: none !important; }
+:is(.block-editor, .md-editor) .toastui-editor-md-tab-container { display: none !important; }
 /* ToastUI dark theme (class toastui-editor-dark, set from the admin scheme in
    pages/edit.twig): its own near-black panels → the admin surface. */
-.block-editor .toastui-editor-dark .toastui-editor-defaultUI-toolbar { background: transparent; border-bottom-color: var(--border-subtle); }
-.block-editor .toastui-editor-dark .toastui-editor-main,
-.block-editor .toastui-editor-dark .toastui-editor-ww-container,
-.block-editor .toastui-editor-dark .toastui-editor-md-container,
-.block-editor .toastui-editor-dark .toastui-editor-contents { background: var(--surface); }
+:is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-defaultUI-toolbar { background: transparent; border-bottom-color: var(--border-subtle); }
+:is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-main,
+:is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-ww-container,
+:is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-md-container,
+:is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-contents { background: var(--surface); }
 /* Mode-switch re-parented into block header: split-button look, sits next to label */
 .block-header .toastui-editor-mode-switch {
     display: flex;

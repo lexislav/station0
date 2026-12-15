@@ -30,6 +30,16 @@
                           {% if _rows %}rows="{{ _rows }}"{% else %}rows="3" data-autogrow{% endif %}>{{ fvalue }}</textarea>
             </div>
 
+        {% elseif ftype == 'markdown' %}
+            {# Rich text: ToastUI over the posted textarea (admin/assets/markdown-field.js). #}
+            <div class="field">
+                <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>
+                <div class="md-field">
+                    <textarea id="f-{{ fname }}" name="{{ fname }}" hidden{% if _req %} data-required{% endif %}>{{ fvalue is iterable ? '' : fvalue }}</textarea>
+                    <div class="md-editor"></div>
+                </div>
+            </div>
+
         {% elseif ftype == 'image' %}
             <div class="field">
                 <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>

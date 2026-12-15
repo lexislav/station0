@@ -421,8 +421,24 @@ fields:
         label: Alt text
 ```
 
-Supported field types: `text`, `textarea`, `image`, `file`, `number`, `select`, `boolean`, `color`, `list`,
-and the display-only `info` (Markdown `text`, never stored). Any field may set
+Supported field types: `text`, `textarea`, `markdown`, `image`, `file`, `number`, `select`, `boolean`, `color`, `list`,
+and the display-only `info` (Markdown `text`, never stored).
+**`markdown` (0.33, rich text):** stored like `textarea` (`PageFields`
+sanitize `rtrim`); admin = ToastUI over a hidden `<textarea>` in
+`.md-field` (`_fields.twig`, `collections/_fields.twig`),
+`admin/assets/markdown-field.js` `Station0Markdown.init(root, {dark,
+upload, paste})` (edit.twig: on load + `addBlock()`, `destroy()` in
+`removeBlock()`; collection form loads ToastUI only when a schema has the
+type), every change → textarea + bubbling `input`; `_required_fields.js.twig`
+treats `[hidden]` like `type=hidden`. Render: `PageRenderer::resolveFields()`
+= `MediaService::resolveFieldRefs(…, $markdown)` with `richText()` ⇒
+`Support\RichText` (`html`, `markdown`, `text()`; '' when empty), used for
+block data, `PageFields::resolved()` (renderer injected), SEO `Markdown`
+blocks; Twig safe class (`EscaperRuntime::addSafeClass`, Bootstrap), the
+`markdown` filter returns `RichText::$html`. Collection items keep raw
+`extra`. List sub-fields (`textarea` / `markdown`) = plain textarea.
+SearchIndex: `markdownText()`. Tests: `tests/Admin/MarkdownFieldAppTest.php`,
+`tests/Support/RichTextTest.php`. Any field may set
 `width: 1/2 | 1/3 | 2/3 | 1/4 | 3/4` (admin form grid).
 `required: true` (any input type; also list `item:` sub-fields) and `min: N`
 on a `list` (rows; `required` on a list = `min: 1`) — `Support\RequiredFields`
