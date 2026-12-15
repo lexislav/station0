@@ -531,6 +531,12 @@ final class Bootstrap
                     ['needs_context' => true, 'is_safe' => ['html']],
                 ));
             }
+            // {{ page.title|typo }} — typography of the current language
+            // (config `typography`) for plain strings; unchanged when off.
+            $twig->getEnvironment()->addFilter(new \Twig\TwigFilter(
+                'typo',
+                fn (?string $text): string => $c->get(PageRenderer::class)->typo($text),
+            ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'has_tasks',
                 // Site tasks (site/tasks/*.php) the current user may run.
@@ -714,6 +720,8 @@ final class Bootstrap
             (int) ($config['thumbs']['markdown'] ?? PageRenderer::MARKDOWN_THUMB_WIDTH),
             $c->get(VisibilityHorizon::class),
             fn (): string => $c->get(Visitor::class)->isAuthenticated() ? 'signed-in' : 'anonymous',
+            \Station0\Support\Typography::fromConfig($config, $c->get(Languages::class)->codes()),
+            fn (): string => $c->get(Languages::class)->current(),
         ));
 
         // Its marker (time of the last scan) sits next to the cache entries but

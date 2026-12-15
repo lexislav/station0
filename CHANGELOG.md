@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-15
+
+### Added
+- **Typography per language** (config `typography`, off by default).
+  Rendered Markdown (text blocks, Markdown bodies, collection items, the
+  `|markdown` filter) gets the language's quotes (`„…“`, `« … »`, `“…”`),
+  apostrophes, non-breaking spaces after one-letter words (cs, sk, pl, hu,
+  ru, uk), between a number and its unit, after `§` / `č.` and in dates,
+  spaced dashes, `…` and, in French, spacing before `; : ! ?`. Optional
+  digit grouping (`numbers`). Built-in rules for cs, sk, pl, de, fr, en, es,
+  it, pt, nl, hu, ru, uk, sv, da, fi; each rule can be switched per
+  language. The new `|typo` Twig filter does the same for plain strings
+  (`{{ page.title|typo }}`). Only the output changes — stored content keeps
+  what the editor typed; code, URLs and raw HTML are never touched; rendered
+  pages stay cached. Reference: `docs/typography.md`.
+
 ## [0.31.0] - 2026-12-15
 
 ### Added
@@ -1677,6 +1693,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.32.0]: https://github.com/lexislav/station0/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/lexislav/station0/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/lexislav/station0/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/lexislav/station0/compare/v0.28.2...v0.29.0
