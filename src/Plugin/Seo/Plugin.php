@@ -319,7 +319,7 @@ final class Plugin extends BasePlugin
             $options['siteName']      ??= (string) ($config['name'] ?? '');
             $options['canonicalBase'] = rtrim((string) ($options['canonicalBase'] ?? $config['baseUrl'] ?? ''), '/');
             $options['indexing']      = $options['indexing'] && !filter_var($env, FILTER_VALIDATE_BOOLEAN);
-            $options['publicDir']     = (string) ($config['paths']['public'] ?? (($config['paths']['projectRoot'] ?? '') . '/public'));
+            $options['publicDir']     = \Station0\Bootstrap::publicDir($config);
             return new Resolver(
                 $options,
                 $c->get(ContentRepository::class),

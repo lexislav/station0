@@ -60,6 +60,8 @@ by}`, delete the old asset. Question-only sessions write nothing. `scripts/`,
 
 **Path resolution:** `Bootstrap::findProjectRoot()` checks if `basename(dirname(dirname($packageRoot))) === 'vendor'` (real Composer install → 3 levels up). For symlinked dev installs and direct clones falls back to `getcwd()`, which resolves to the skeleton root when the server is started from there. `bin/console` mirrors the same logic (walking up from `getcwd()` to the first dir with `vendor/` + `composer.json`), so run it from the skeleton dir.
 
+**Web root:** `Bootstrap::publicDir($config)` = `paths.public` (absolute / relative to projectRoot) → env `PUBLIC_DIR` → first of `PUBLIC_DIRS` (`public`, `www`) with an `index.php` → `public`. `preparePaths()` (createApp + bin/console) sets `paths.public` and creates runtime dirs (`paths.uploads` only when its parent exists). Used by static thumbs, `thumbs:clear`, SEO image sizes. Tests: `tests/Routing/PublicDirTest.php`.
+
 **Config factory:** The skeleton provides `site/config.php` as `fn(string $station0Root, string $siteRoot, string $projectRoot): array`. Called by both Bootstrap and bin/console.
 
 **Content** is stored in `site/content/pages/{slug}/page.txt` with Kirby-style front matter:

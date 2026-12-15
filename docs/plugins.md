@@ -324,7 +324,7 @@ A plugin that answers root files (`/robots.txt`, `/sitemap.xml`,
 refuses rules from these paths (and below), so a force rule cannot hide
 them. A suffix form reserves every path with that file extension:
 `reservePaths('*.md')` (the `seo` plugin's Markdown versions). A **physical file wins** over a plugin route: the web server (and the
-skeleton's `php -S` router) serves `public/robots.txt` before PHP runs, so
+skeleton's `php -S` router) serves `public/robots.txt` (or the web root you use, e.g. `www/`) before PHP runs, so
 remove the static file when a plugin should generate it.
 
 ### Content panels
