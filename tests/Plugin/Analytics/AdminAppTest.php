@@ -51,6 +51,31 @@ final class AdminAppTest extends TestCase
         self::assertStringNotContainsString('Time on page', $html);
     }
 
+    public function testChartMetricSwitch(): void
+    {
+        $app  = $this->seeded();
+        $html = (string) $this->visit($app, '/admin/analytics?period=7d&page=%2Fabout')->getBody();
+        // Pills keep the period and the filters; the default metric adds nothing to the URL.
+        self::assertStringContainsString('href="/admin/analytics?period=7d&amp;page=%2Fabout" aria-current="true" class="active">Visitors</a>', $html);
+        self::assertStringContainsString('href="/admin/analytics?period=7d&amp;page=%2Fabout&amp;metric=bounce" >Bounce rate</a>', $html);
+
+        // 3 visits, 2 of them one page long.
+        $html = (string) $this->visit($app, '/admin/analytics?period=7d&metric=bounce')->getBody();
+        self::assertStringContainsString('aria-label="Bounce rate"', $html);
+        self::assertStringContainsString('bounce rate 67 % (3 visits)', $html);
+        self::assertStringContainsString('<i class="an-key"></i>Bounce rate</span>', $html);
+        // The chosen metric survives a period switch and a filter.
+        self::assertStringContainsString('href="/admin/analytics?period=30d&amp;metric=bounce"', $html);
+        self::assertStringContainsString('<input type="hidden" name="metric" value="bounce">', $html);
+        self::assertStringContainsString('period=7d&amp;metric=bounce&amp;page=%2Fabout', $html);
+
+        $html = (string) $this->visit($app, '/admin/analytics?period=7d&metric=per_visit')->getBody();
+        self::assertStringContainsString('1,3 views per visit (3 visits)', $html);
+        // Unknown metric ⇒ visitors.
+        $html = (string) $this->visit($app, '/admin/analytics?period=7d&metric=nope')->getBody();
+        self::assertStringContainsString('<i class="an-key"></i>Visitors</span>', $html);
+    }
+
     public function testFilteredReport(): void
     {
         $app  = $this->seeded();

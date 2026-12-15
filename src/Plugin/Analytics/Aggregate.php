@@ -83,23 +83,29 @@ final class Aggregate
     }
 
     /**
-     * Page views and visitors per bucket: `day` (Y-m-d) or `hour` (0–23,
-     * site timezone).
+     * Page views, visitors, visits and bounces per bucket: `day` (Y-m-d)
+     * or `hour` (0–23, site timezone).
      *
      * @param list<string> $where
-     * @return array<string, array{pageviews: int, visitors: int}>
+     * @return array<string, array{pageviews: int, visitors: int, visits: int, bounces: int}>
      */
     public function series(array $where, array $params, string $bucket = 'day'): array
     {
         $key = $bucket === 'hour'
-            ? 'CAST(((ts + ' . (int) date('Z') . ') % 86400) / 3600 AS INTEGER)'
-            : 'day';
-        $st = $this->pdo->prepare('SELECT ' . $key . ' AS k, COUNT(*) AS pv, COUNT(DISTINCT day || visitor) AS v
-            FROM hits WHERE ' . $this->cond($where) . ' GROUP BY k');
+            ? 'CAST(((h.ts + ' . (int) date('Z') . ') % 86400) / 3600 AS INTEGER)'
+            : 'h.day';
+        // A visit is counted in each bucket it has a hit in; a bounce (one
+        // hit) lies in exactly one.
+        $st = $this->pdo->prepare('SELECT ' . $key . ' AS k, COUNT(*) AS pv, COUNT(DISTINCT h.day || h.visitor) AS v,
+              COUNT(DISTINCT h.visitor || \'|\' || h.vstart) AS vs,
+              COUNT(DISTINCT CASE WHEN vis.n = 1 THEN h.visitor || \'|\' || h.vstart END) AS b
+            FROM (SELECT ts, day, visitor, vstart FROM hits WHERE ' . $this->cond($where) . ') h
+            LEFT JOIN visits vis ON vis.visitor = h.visitor AND vis.vstart = h.vstart GROUP BY k');
         $st->execute($params);
         $out = [];
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $out[(string) $r['k']] = ['pageviews' => (int) $r['pv'], 'visitors' => (int) $r['v']];
+            $out[(string) $r['k']] = ['pageviews' => (int) $r['pv'], 'visitors' => (int) $r['v'],
+                'visits' => (int) $r['vs'], 'bounces' => (int) $r['b']];
         }
         return $out;
     }

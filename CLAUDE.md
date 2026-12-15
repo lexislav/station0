@@ -1570,12 +1570,16 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
 - **`Aggregate`** (raw SQL over a WHERE of fixed columns: `f` CTE joined to
   `visits`), **`Report`**: `range()` (today / 7d / 30d / 90d / 12m = 12
   months from the 1st / custom; prev = same length before; bucket hour /
-  day / month), `run()` = totals + previous + `delta` + series + dims;
+  day / month), `run()` = totals + previous + `delta` (Δ %, `bounceRate`
+  in percentage points) + series (per bucket visits / bounces +
+  `viewsPerVisit` / `bounceRate`, null without visits, `prev…`) + dims;
   unfiltered = rollups + unrolled raw days, filtered (`FILTERS`) = raw
   only (`coverage` = first raw day when the period is longer).
   Visitors = sum of daily uniques.
 - **Admin:** `AdminController` `{adminPath}/analytics` (editor,
-  `@analytics/traffic.twig`, click-to-filter = `FILTER_OF`, `Charts::bars`),
+  `@analytics/traffic.twig`, click-to-filter = `FILTER_OF`, `Charts::bars`;
+  `?metric=` = `METRICS` visitors | per_visit | bounce, `rateChart()`,
+  kept in `base` / `keep`),
   `/export` (daily totals or `what=tables`, `csvCell()` defuses). Widget
   `traffic` (`Plugin::widget()`), panel `traffic` (30d, `page` filter),
   badge (`badges`, `Report::pageViews()` memoized). Settings (admin).
