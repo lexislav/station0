@@ -58,6 +58,25 @@ Restart: `brew services restart httpd`.
 was not found on this server." page on `/admin` (or any sub-path) means the
 rewrite isn't being applied — check `AllowOverride` and `mod_rewrite`.
 
+## Another web root (`www/` instead of `public/`)
+
+Hosts whose document root has a fixed name (often `www/` on shared hosting)
+can use it instead of `public/` *(≥ 0.31)*: rename the folder
+(`mv public www`) — `index.php` finds `vendor/` and `.env` one level up
+either way. Station0 takes the web root from, in order:
+
+1. `paths.public` in `site/config.php` (absolute, or relative to the project root);
+2. env `PUBLIC_DIR` in `.env` (`PUBLIC_DIR=www`, absolute or relative);
+3. the first of `public/`, `www/` that holds an `index.php`;
+4. `public/`.
+
+It is used for static thumbnails (`thumbs.static`, `thumbs:clear`) and the
+SEO plugin's image sizes; `Bootstrap::publicDir($config)` returns it and the
+loaded config carries it as `paths.public`. The dev server then runs with
+`php -S localhost:8080 -t www www/index.php`. The old `paths.uploads`
+(`public/uploads`) is created only while its parent folder exists, so a
+renamed web root doesn't bring `public/` back.
+
 **One host, HTTPS:** Station0 normalizes the path of a page (see below), but
 choosing `www` or not and `http` → `https` is the web server's job. Rules for
 Apache and nginx: [docs/routing.md → Host and scheme](docs/routing.md#host-and-scheme).

@@ -89,12 +89,7 @@ final class Bootstrap
         $config = $configFactory($station0Root, $siteRoot, $projectRoot);
         $roles = require $station0Root . '/config/roles.php';
         self::applyTimezone($config);
-
-        foreach ([$config['paths']['cache'], $config['paths']['sessions'], $config['paths']['logs'], $config['paths']['uploads']] as $dir) {
-            if (!is_dir($dir)) {
-                @mkdir($dir, 0775, true);
-            }
-        }
+        $config = self::preparePaths($config);
 
         $logger    = self::logger($config);
         $container = self::container($config, $roles, $station0Root, self::plugins($config, $logger), $logger);
@@ -1599,11 +1594,56 @@ final class Bootstrap
         date_default_timezone_set($tz);
     }
 
-    /** Web root used for static thumbnails (also by `thumbs:clear`). */
+    /** Folder names tried, in order, when neither `paths.public` nor `PUBLIC_DIR` says. */
+    public const PUBLIC_DIRS = ['public', 'www'];
+
+    /**
+     * The web root (document root with the front controller `index.php`):
+     * static thumbnails, `thumbs:clear`, SEO image sizes. `paths.public` in
+     * the site config, else env `PUBLIC_DIR` (absolute, or relative to the
+     * project root, e.g. `www`), else the first of `PUBLIC_DIRS` holding an
+     * `index.php`, else `public`.
+     */
     public static function publicDir(array $config): string
     {
-        return $config['paths']['public']
-            ?? rtrim($config['paths']['projectRoot'] ?? dirname($config['paths']['cache'], 2), '/') . '/public';
+        $root = rtrim((string) ($config['paths']['projectRoot'] ?? dirname((string) $config['paths']['cache'], 2)), '/');
+        $set  = trim((string) ($config['paths']['public'] ?? ''));
+        if ($set === '') {
+            $set = trim((string) ($_ENV['PUBLIC_DIR'] ?? getenv('PUBLIC_DIR') ?: ''));
+        }
+        if ($set !== '') {
+            return rtrim(str_starts_with($set, '/') || preg_match('~^[A-Za-z]:[\\\\/]~', $set) === 1
+                ? $set
+                : $root . '/' . $set, '/\\');
+        }
+        foreach (self::PUBLIC_DIRS as $name) {
+            if (is_file($root . '/' . $name . '/index.php')) {
+                return $root . '/' . $name;
+            }
+        }
+        return $root . '/public';
+    }
+
+    /**
+     * Fills `paths.public` (see publicDir()) once after the config is
+     * loaded, so every consumer sees the same web root. Creates the runtime
+     * dirs; the legacy `paths.uploads` only when its parent exists, so a
+     * config still naming `public/uploads` doesn't bring back a `public/`
+     * folder on a site whose web root is `www/`.
+     */
+    public static function preparePaths(array $config): array
+    {
+        $config['paths']['public'] = self::publicDir($config);
+        foreach ([$config['paths']['cache'], $config['paths']['sessions'], $config['paths']['logs']] as $dir) {
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+        }
+        $uploads = (string) ($config['paths']['uploads'] ?? '');
+        if ($uploads !== '' && !is_dir($uploads) && is_dir(dirname($uploads))) {
+            @mkdir($uploads, 0775);
+        }
+        return $config;
     }
 
     private static function findProjectRoot(string $packageRoot): string

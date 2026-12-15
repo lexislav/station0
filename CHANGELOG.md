@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-15
+
+### Added
+- **Another web root than `public/`** (e.g. `www/` on shared hosting).
+  `Bootstrap::publicDir()` takes `paths.public` (absolute or relative to
+  the project root), else env `PUBLIC_DIR`, else the first of `public/`,
+  `www/` holding an `index.php`, else `public/`. New
+  `Bootstrap::preparePaths()` (createApp + `bin/console`) stores it in
+  `paths.public`; the SEO plugin uses it too (it hard-coded `public/`).
+  The legacy `paths.uploads` is created only while its parent exists, so a
+  config naming `public/uploads` no longer brings `public/` back after a
+  rename. README → "Another web root".
+
 ## [0.30.0] - 2026-12-14
 
 ### Added
@@ -1664,6 +1677,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.31.0]: https://github.com/lexislav/station0/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/lexislav/station0/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/lexislav/station0/compare/v0.28.2...v0.29.0
 [0.28.2]: https://github.com/lexislav/station0/compare/v0.28.1...v0.28.2
