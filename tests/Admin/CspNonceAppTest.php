@@ -113,6 +113,17 @@ final class CspNonceAppTest extends TestCase
         self::assertMatchesRegularExpression('#<script src="/admin/assets/admin\.js\?v=[0-9a-f]{10}"></script>#', $form);
     }
 
+    public function testCmdSSavesBothEditForms(): void
+    {
+        $app = $this->boot(self::PLUGINS, Role::ADMIN, null, self::prepare(...));
+        foreach (['/admin/pages/about/edit', '/admin/pages/new', '/admin/collections/news/chair/edit', '/admin/collections/news/new'] as $path) {
+            $html = (string) $this->get($app, $path)->getBody();
+            self::assertSame(1, preg_match_all('#<button[^>]+id="save-btn"[^>]+data-save-shortcut#', $html), $path);
+        }
+        $js = (string) file_get_contents(dirname(__DIR__, 2) . '/admin/assets/admin.js');
+        self::assertStringContainsString("document.querySelector('[data-save-shortcut]')", $js);
+    }
+
     /** A guard over the sources: an inline handler would be silently dead in the admin. */
     public function testTemplatesHaveNoInlineHandlersOrBareScripts(): void
     {

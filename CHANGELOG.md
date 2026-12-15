@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Pages tree: Compact / Detailed view.** A switch above the Structure tree
+  (and a menu group's pages) shows each stream as one row with its record
+  count (*Compact*) or with its first three records under it (*Detailed*,
+  as before). Key `V` toggles it; the browser remembers the choice. The
+  `stream · N` badge now links to the stream's records.
+- **Cmd+S / Ctrl+S saves the collection item form** too, as it already did
+  the page form. The shortcut now lives in `admin.js`: any submit button
+  with `data-save-shortcut` gets it.
+
 ## [0.33.4] - 2026-12-15
 
 ### Changed

@@ -1,6 +1,8 @@
 {% extends '@admin/layout.twig' %}
 {% import '@admin/_icons.twig' as icons %}
 {% block head %}
+{# Tree view (compact | detailed) before the body is drawn, so it never flickers #}
+<script nonce="{{ csp_nonce() }}">try{if(localStorage.getItem('s0_pagesView')==='compact')document.documentElement.classList.add('pages-compact')}catch(e){}</script>
 <style>
 .page-tree, .page-children {
     list-style: none;
@@ -147,6 +149,18 @@
     font-size: .72rem;
     font-weight: 600;
     flex-shrink: 0;
+}
+
+a.badge-stream { text-decoration: none; }
+a.badge-stream:hover { background: var(--accent); color: var(--on-accent); }
+/* Compact view: a stream is one row, its records only as the badge's count */
+html.pages-compact .stream-preview,
+html.pages-compact .stream-see-all { display: none; }
+.toolbar .tree-view { margin: 0; align-items: center; }
+.tree-view kbd {
+    font: inherit; font-size: .7rem; line-height: 1;
+    padding: .15rem .35rem; border-radius: var(--radius-sm);
+    border: 1px solid var(--border); color: var(--text-subtle);
 }
 
 /* ── Stream record preview (tree view) ────────────────────────────────── */
@@ -332,6 +346,15 @@ a.badge-group:hover { background: var(--surface-hover); }
         <h1 id="view-title">{{ t.pages_title }}</h1>
         {% if currentView != 'streams' %}<a class="btn primary" href="{{ app.adminPath }}/pages/new">{{ icons.icon('plus', 16) }} {{ t.pages_new }}</a>{% endif %}
     {% endif %}
+    {% if currentView != 'streams' and tree is not empty %}
+        {# Tree view: compact (streams as one row + count) | detailed (first records under each stream).
+           This browser remembers it (localStorage s0_pagesView); key V toggles. #}
+        <span class="filter-pills tree-view" role="group" aria-label="{{ t.pages_view_label }}" title="{{ t.pages_view_hint }}">
+            <button type="button" data-tree-view="compact" aria-pressed="false">{{ t.pages_view_compact }}</button>
+            <button type="button" data-tree-view="detailed" aria-pressed="true" class="active">{{ t.pages_view_detailed }}</button>
+            <kbd aria-hidden="true">V</kbd>
+        </span>
+    {% endif %}
     {% if (languages ?? [])|length > 1 %}
         {# Translation filter (client-side): pages missing a language, with their ancestors as context. #}
         <select id="lang-filter" aria-label="{{ t.lang_filter }}">
@@ -403,7 +426,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                 {% endif %}
                 {% include '@admin/_plugin_badges.twig' with {entity: p} %}
                 {% if isStream %}
-                    <span class="badge-stream">{{ t.pages_badge_stream }} · {{ item.childCount ?? 0 }}</span>
+                    <a class="badge-stream" href="{{ adminPath }}/pages?view=streams&amp;stream={{ p.urlPath|url_encode }}" title="{{ t.pages_manage_stream|replace({'%title%': p.title, '%count%': item.childCount ?? 0}) }}">{{ t.pages_badge_stream }} · {{ item.childCount ?? 0 }}</a>
                     {% if (item.draftCount ?? 0) > 0 %}
                         <span class="badge-drafts" title="{{ t.pages_badge_drafts_title }}">{{ item.draftCount }}</span>
                     {% endif %}
@@ -928,6 +951,35 @@ a.badge-group:hover { background: var(--surface-hover); }
             if (rev) window.location.replace(rev.href);
         }
     });
+
+    // ── Tree view: compact | detailed ─────────────────────────────────────
+    // A class on <html> (set before the body by the head script); the
+    // choice is this browser's, like the sidebar. Key V toggles it.
+
+    const VIEW_KEY = 's0_pagesView';
+    const viewButtons = document.querySelectorAll('[data-tree-view]');
+    function setTreeView(view, store) {
+        document.documentElement.classList.toggle('pages-compact', view === 'compact');
+        viewButtons.forEach(b => {
+            const on = b.dataset.treeView === view;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        if (store) { try { localStorage.setItem(VIEW_KEY, view); } catch (e) {} }
+    }
+    if (viewButtons.length) {
+        setTreeView(document.documentElement.classList.contains('pages-compact') ? 'compact' : 'detailed', false);
+        viewButtons.forEach(b => b.addEventListener('click', () => setTreeView(b.dataset.treeView, true)));
+        document.addEventListener('keydown', e => {
+            if (e.key !== 'v' && e.key !== 'V') return;
+            if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+            const el = e.target;
+            if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+            if (document.querySelector('dialog[open]')) return;
+            e.preventDefault();
+            setTreeView(document.documentElement.classList.contains('pages-compact') ? 'detailed' : 'compact', true);
+        });
+    }
 
     // ── Row actions dropdown positioning ──────────────────────────────────
 

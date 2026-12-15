@@ -143,6 +143,20 @@ final class StreamRecordsAppTest extends TestCase
         self::assertStringContainsString('href="/admin/pages?view=streams&amp;stream=%2Fmag"', $html);
         self::assertStringContainsString('Manage stream Magazine · 31 records', $html);
         self::assertStringNotContainsString('issue-04', $html);
+        // The stream badge opens the records too (the only link in the compact view).
+        self::assertStringContainsString('<a class="badge-stream" href="/admin/pages?view=streams&amp;stream=%2Fmag"', $html);
+    }
+
+    public function testTreeViewSwitch(): void
+    {
+        $html = (string) $this->get($this->app(), '/admin/pages')->getBody();
+        self::assertStringContainsString('data-tree-view="compact"', $html);
+        self::assertStringContainsString('data-tree-view="detailed" aria-pressed="true" class="active"', $html);
+        self::assertStringContainsString("localStorage.getItem('s0_pagesView')==='compact'", $html, 'applied before the body');
+        self::assertStringContainsString('html.pages-compact .stream-preview', $html);
+        // Not on the Streams tab.
+        $streams = (string) $this->get($this->app(), '/admin/pages?view=streams')->getBody();
+        self::assertStringNotContainsString('data-tree-view=', $streams);
     }
 
     public function testGroupViewPagesTheStreamItWasAskedFor(): void

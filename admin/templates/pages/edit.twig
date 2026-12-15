@@ -53,7 +53,7 @@
                 <a class="btn" href="{{ url(page, editLang) }}" target="_blank" rel="noopener" title="{{ t.page_preview }}"><span class="edit-preview-label">{{ t.page_preview }}</span> {{ icons.icon('external', 14) }}</a>
             {% endif %}
             <a class="btn" href="{{ cancelUrl|default(app.adminPath ~ '/pages') }}">{{ t.page_cancel }}</a>
-            <button type="submit" class="btn primary" id="save-btn" title="{{ t.page_save_shortcut }}" {% if not untranslated and not rerendered and not (structureAligned ?? false) %}disabled{% endif %}>{{ t.page_save }}</button>
+            <button type="submit" class="btn primary" id="save-btn" data-save-shortcut title="{{ t.page_save_shortcut }}" {% if not untranslated and not rerendered and not (structureAligned ?? false) %}disabled{% endif %}>{{ t.page_save }}</button>
         </div>
     </header>
 
@@ -1286,13 +1286,7 @@ const i18n = {{ {
         form.addEventListener('change', enableSave);
     }
 
-    // Cmd+S (Mac) / Ctrl+S (Windows, Linux): save the page.
-    document.addEventListener('keydown', e => {
-        if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 's' || e.key === 'S')) {
-            e.preventDefault();
-            form.requestSubmit();
-        }
-    });
+    // Cmd+S / Ctrl+S: admin.js ([data-save-shortcut] on #save-btn).
 
     // ── Add-block picker ───────────────────────────────────────────────────
     // Two toggles (builder header, end of the list) share one menu, which
