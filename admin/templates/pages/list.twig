@@ -322,8 +322,10 @@ a.badge-group:hover { background: var(--surface-hover); }
 .section-head h2 { font-size: var(--text-lg); margin: 0; overflow-wrap: anywhere; }
 .section-head .section-meta { font-size: var(--text-sm); color: var(--text-subtle); overflow-wrap: anywhere; }
 .section-head .section-actions { margin-left: auto; display: flex; gap: var(--s-2); flex-shrink: 0; }
-/* An empty child list stays a drop target but draws no guide line. */
-.page-children:not(:has(> li)) { border-left-color: transparent; }
+/* An empty child list draws no guide line and takes no height (every row
+   the same height); it stays a drop target through Sortable's
+   emptyInsertThreshold. */
+.page-children:not(:has(> li)) { border-left-color: transparent; min-height: 0; }
 /* Records card: the tree card's column head over the records list. */
 .tree-card > .stream-records-list { background: none; border: 0; border-radius: 0; }
 .tree-card:has(> .stream-records-list.is-auto) > .tree-head { padding-left: 1.2rem; }
@@ -889,6 +891,7 @@ a.badge-group:hover { background: var(--surface-hover); }
             animation: 150,
             fallbackOnBody: true,
             swapThreshold: 0.65,
+            emptyInsertThreshold: 12,   // empty child lists have no height (CSS)
             filter: '[data-root], [data-locked]',
             // Locked rows (pages the user may not open) neither move nor take children.
             onMove: evt => !evt.dragged.hasAttribute('data-root') && !evt.dragged.hasAttribute('data-locked')
