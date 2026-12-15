@@ -33,6 +33,17 @@ commit them directly to `main` as `chore(todo): …` — no branch / PR, no
 version bump, no `CHANGELOG.md` entry, no tag. Only the code fix that resolves
 an item goes through the normal release process.
 
+## PR screenshots (`pr-assets` branch)
+
+Screenshots for a pull request description go on the branch `pr-assets`
+(no history in common with `main`, so never in a tag or the package), in
+a folder `pr-<number>/`, linked as
+`https://raw.githubusercontent.com/lexislav/station0/pr-assets/pr-<number>/<file>`.
+Add a commit on top of the branch (a worktree on `pr-assets`, or
+`git read-tree --prefix` + `commit-tree` on its tip); never rewrite or
+delete it — merged PRs load their images from it. No other `pr-assets/*`
+branches (git can't have both).
+
 ## Work log (required)
 
 Every session that changes something in this repo writes its entry
