@@ -16,7 +16,7 @@ In `site/config.php`:
 'typography' => 'cs',                 // single-language site: Czech rules
 'typography' => ['cs', 'en'],         // only these languages
 'typography' => [
-    'cs' => ['numbers' => true],      // options per language (below)
+    'cs' => ['numbers' => false],     // options per language (below)
     'en' => false,                    // off for English
 ],
 ```
@@ -50,10 +50,10 @@ Rendered HTML is cached; typography costs nothing on a cached page.
 | `words` | per language | One-letter words bound to the next word. `false` = none, a string = your own letters (`'words' => 'ksvzou'`) |
 | `dashes` | on | `--` → `–`, `---` → `—`; a spaced hyphen between words → the language's dash with a non-breaking space before it (`a – b`), so a line never starts with a dash |
 | `ellipsis` | on | `...` → `…` |
-| `numbers` | **off** | Group digits of numbers with 5+ digits (`1250000` → `1 250 000`). Off because it also hits postcodes, phone numbers and IDs. `true` = the language's separator, a string = your own (`'numbers' => ' '`) |
+| `numbers` | on for `cs`, `sk`; else off | Digit groups. A number with 5+ digits is split (`1250000` → `1 250 000`), and spaces the editor typed between groups of three (`1 500`, `12 345,50`, `777 123 456`) become the separator, so the number never wraps. Not touched: 4-digit numbers and years, dates, versions, times, decimals with a dot, numbers glued to letters or `#`, and a number after an identifier word (cs / sk: `PSČ`, `IČO`, `IČ`, `DIČ`, `tel.`, `mob.`, `č. ú.`). Other IDs typed without spaces (order numbers, account numbers on their own) are grouped too — turn it off with `'cs' => ['numbers' => false]`. `true` = the language's separator, a string = your own (`'numbers' => ' '`); typed spaces are only rebound when the separator is a space |
 | `punctuation` | fr only | French spacing: narrow no-break space inside `« »` and before `; ! ?`, no-break space before `:` (not in times like `10:30`). The only rule that adds a space |
 
-Except for French punctuation, the rules never insert a space: `5%` stays
+Except for French punctuation and digit grouping (`numbers`), the rules never insert a space: `5%` stays
 `5%`, `1.1.2026` stays as typed. Only spaces the editor typed become
 non-breaking.
 
