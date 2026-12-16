@@ -24,6 +24,9 @@ use PDO;
  *   was rolled up before 0.37 (no split known). `daily_b` / `daily_dim_b`
  *   (0.38): the same without probable bots (`bot = 0`, Bots) — the
  *   default of the reports in `server` / `beacon` mode.
+ * - `beacon_limit` (0.39): per network hash (today's salt) the beacon
+ *   requests of the current minute and the page views added today; one
+ *   day kept.
  * - `proxy_check`: per day, counted hits and how many came through a proxy
  *   nobody told us about (a forwarding header while the address is the
  *   connecting one) — the admin's "behind a proxy" notice; kept `rawDays`.
@@ -36,7 +39,12 @@ use PDO;
  */
 final class Store
 {
-    public const FORMAT = 4;
+    public const FORMAT = 5;
+
+    /** Beacon requests per network (/24, /48) and minute; more are dropped (beaconAllowed()). */
+    public const BEACON_PER_MINUTE = 120;
+    /** Page views a network may add through the beacon per day (`collect: beacon`). */
+    public const BEACON_VIEWS_PER_DAY = 5000;
     public const VISIT_GAP = 1800;
 
     /** Rollup dimensions ⇒ the `hits` column (or expression) they group by. */
@@ -163,6 +171,9 @@ final class Store
             visitors INTEGER NOT NULL, visits INTEGER NOT NULL, pageviews INTEGER NOT NULL, bounces INTEGER NOT NULL,
             PRIMARY KEY (day, dim, value));
         CREATE INDEX IF NOT EXISTS daily_dim_b_value ON daily_dim_b (dim, value, day);
+        CREATE TABLE IF NOT EXISTS beacon_limit (
+            k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL,
+            day TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS proxy_check (
             day TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 0, forwarded INTEGER NOT NULL DEFAULT 0,
             private INTEGER NOT NULL DEFAULT 0, header TEXT NOT NULL DEFAULT '');
@@ -178,6 +189,9 @@ final class Store
     private function upgrade(int $from): void
     {
         $pdo = $this->pdo();
+        if ($from >= 4) {
+            return;   // 4 → 5: only the new beacon_limit table
+        }
         $pdo->exec('DELETE FROM proxy_check');
         if ($from >= 3) {
             return;
@@ -287,6 +301,38 @@ final class Store
             ->execute([$ms, 4 * 3600 * 1000, $pv, $this->today()]);
     }
 
+    /**
+     * Count one beacon request of a network (`Detect::truncateIp()`; stored
+     * only as a hash with today's salt). Returns 0 = go on, 1 = over the
+     * limit, 2 = over it for the first time in this window (log it once).
+     * `$view`: the request would add a page view (beacon mode) — those are
+     * also capped per day.
+     */
+    public function beaconAllowed(string $network, bool $view = false): int
+    {
+        $pdo = $this->pdo();
+        $day = $this->today();
+        $key = substr(hash('sha256', $this->salt($day) . '|beacon|' . $network), 0, 16);
+        $win = intdiv($this->now(), 60);
+        $pdo->prepare('INSERT INTO beacon_limit (k, win, n, day, views) VALUES (?, ?, 1, ?, ?)
+            ON CONFLICT (k) DO UPDATE SET
+                n = CASE WHEN win = excluded.win THEN n + 1 ELSE 1 END,
+                win = excluded.win,
+                views = CASE WHEN day = excluded.day THEN views + excluded.views ELSE excluded.views END,
+                day = excluded.day')
+            ->execute([$key, $win, $day, $view ? 1 : 0]);
+        $st = $pdo->prepare('SELECT n, views FROM beacon_limit WHERE k = ?');
+        $st->execute([$key]);
+        [$n, $views] = array_map('intval', $st->fetch(PDO::FETCH_NUM) ?: [0, 0]);
+        if ($n > self::BEACON_PER_MINUTE) {
+            return $n === self::BEACON_PER_MINUTE + 1 ? 2 : 1;
+        }
+        if ($view && $views > self::BEACON_VIEWS_PER_DAY) {
+            return $views === self::BEACON_VIEWS_PER_DAY + 1 ? 2 : 1;
+        }
+        return 0;
+    }
+
     /** Today's salt; on the first call of a day, maintenance runs first. */
     private function salt(string $day): string
     {
@@ -326,6 +372,7 @@ final class Store
                 $rolled[] = (string) $day;
             }
             $pdo->prepare('DELETE FROM salt WHERE day < ?')->execute([$today]);
+            $pdo->prepare('DELETE FROM beacon_limit WHERE day < ?')->execute([$today]);
             $rawCut = date('Y-m-d', strtotime($today . ' -' . $this->rawDays . ' days'));
             $del = $pdo->prepare('DELETE FROM hits WHERE day < ?');
             $del->execute([$rawCut]);
@@ -440,7 +487,7 @@ final class Store
     {
         $pdo = $this->pdo();
         $n = 0;
-        foreach (['hits', 'visits', 'daily', 'daily_dim', 'daily_h', 'daily_dim_h', 'daily_b', 'daily_dim_b', 'proxy_check', 'salt'] as $table) {
+        foreach (['hits', 'visits', 'daily', 'daily_dim', 'daily_h', 'daily_dim_h', 'daily_b', 'daily_dim_b', 'proxy_check', 'beacon_limit', 'salt'] as $table) {
             if ($before === null) {
                 $n += (int) $pdo->exec('DELETE FROM ' . $table);
             } else {

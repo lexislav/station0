@@ -95,6 +95,7 @@ hit is dropped rather than waited for. Cost: about 0.1 ms per hit
 | `daily_h`, `daily_dim_h` | the same over confirmed views (*0.37*, see "Confirmed views") | `retentionMonths` |
 | `daily_b`, `daily_dim_b` | the same without probable bots (*0.38*, see "Probable bots") | `retentionMonths` |
 | `proxy_check` | per day: counted views, how many came through an untrusted proxy, the header's name — no addresses (*0.37*) | `rawDays` |
+| `beacon_limit` | per network hash (today's salt): beacon requests this minute, beacon views today (*0.39*, flood guard) | today |
 | `salt` | today's random salt only | one day |
 
 **Never stored:** IP addresses (not even truncated), the user agent, full
@@ -136,6 +137,17 @@ that are not same-origin (`Sec-Fetch-Site`, else `Referer`). `both` uses a
 page view id printed into the script to attach the beacon to the server's
 hit instead of counting twice; `beacon` makes the id in the browser per
 load, so a cached copy of the page still counts each view.
+
+**Flood guard** *(0.39)*: the endpoint is public, so a script could send
+it fake views. Per network (the visitor's address cut to /24, IPv6 /48 —
+kept only as a hash with the day's salt) it takes at most **120 requests
+a minute** and, in `beacon` mode, **5 000 new page views a day**; more are
+dropped without a word (still `204`, one log line per network and
+window). A household or an office stays far below that. The check runs
+after the response, in `analytics.sqlite`, so it costs the visitor
+nothing; `collect: server` never reaches it. Within those limits a flood
+can still add views — the ids can't be signed, since in `beacon` mode the
+HTML (and anything printed into it) may come from a cache.
 
 Use `beacon` when a CDN or proxy cache serves the HTML (the server then
 never sees most views). Use `both` for time on page — and to leave out
