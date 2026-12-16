@@ -822,6 +822,25 @@ block fields marked `translate: false` are shared. Twig gets `lang`,
 `languages`, `url()`, `translations(page)` and `t()`. See
 [docs/multilingual.md](docs/multilingual.md).
 
+## E-mail
+
+The site sends mail for password resets, sign-in links and invitations
+(`mail` in `site/config.php`, `MAIL_*` in the skeleton's `.env`):
+
+- **SMTP** when `mail.host` is not `localhost` or `mail.username` is set.
+- **PHP `mail()`** (the server's sendmail) otherwise — e.g. the skeleton's
+  defaults. There is no fallback: when a configured SMTP server fails, the
+  mail fails (logged), it is not retried with `mail()`.
+- **`transport: log`** (development): nothing is sent, every message goes to
+  `writable/logs/mail.log`.
+
+`mail.from` must be a valid address (`noreply@localhost` is refused, so no
+mail leaves). **Settings → E-mail** (admins) shows which of these is in use
+and sends a test e-mail to any address — the error and the SMTP
+conversation (password hidden) are shown when it fails; at most 10 per hour
+per account. The same from the command line:
+`php vendor/bin/console mail:test <email>` (exit 1 on failure).
+
 ## CLI (via skeleton)
 
 ```bash
@@ -835,6 +854,7 @@ php vendor/bin/console assets:sanitize-svg [--dry-run]   # clean stored SVGs
 php vendor/bin/console thumbs:warm [baseUrl]      # pre-generate thumbnails (server must run)
 php vendor/bin/console thumbs:clear
 php vendor/bin/console collections:retitle [name…] [--dry-run]   # recompute computed titles
+php vendor/bin/console mail:test <email>          # send a test e-mail with the site's mail settings
 php vendor/bin/console task:list                  # site tasks (site/tasks/)
 php vendor/bin/console task:run <name> [--param=value]
 php vendor/bin/console plugins:list               # enabled plugins, their commands and migrations

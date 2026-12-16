@@ -265,6 +265,18 @@ passes. `mail.transport: log` ⇒ `writable/logs/mail.log` (Bootstrap).
 Tests: `tests/Admin/AccountLinksAppTest.php` (real Delight `Auth` on the
 site DB).
 
+**Mail (0.36):** `Service\MailerService` — SMTP when `mail.host` ≠
+`localhost` or `mail.username` set, else PHP `mail()` (no fallback from a
+failing SMTP to `mail()`); `mail.transport: log` = closure writing
+`writable/logs/mail.log` (Bootstrap). `describe()` (method smtp | mail | log
+| custom, host / port / encryption / username, `fromValid` =
+`PHPMailer::validateAddress`), `test()` (never throws; SMTP `TEST_TIMEOUT`
+15 s, `SMTPDebug` transcript, password redacted). Admin: Settings section
+`#mail` (`SettingsController::testMail()`, `POST {adminPath}/settings/test-mail`,
+role admin, `RateLimiter` `admin-mail-test:<id>` `TEST_MAX` 10 / h, renders
+200 / 502 / 422 / 429). Console `mail:test <email>`. Tests:
+`tests/Admin/MailTestAppTest.php`.
+
 **First-run setup:** `AuthMiddleware` detects empty `users` table → redirects to `/admin/setup`. `SetupController` creates the first admin account and logs them in. Once any user exists, `/admin/setup` redirects to `/admin/login`.
 
 ## PHP namespace & package

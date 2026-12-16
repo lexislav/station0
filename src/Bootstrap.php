@@ -1188,6 +1188,9 @@ final class Bootstrap
             $station0Root,
             $plugins,
             $c->get(PluginSettings::class),
+            $c->get(MailerService::class),
+            $c->get(RateLimiter::class),
+            $c->get('lang'),
         ));
 
         // Plugin options editable in the admin (Registrar::settings()).
@@ -1321,6 +1324,9 @@ final class Bootstrap
 
                 $authed->get('/settings', [SettingsController::class, 'index'])
                     ->setName('admin.settings')
+                    ->add($roleMiddleware('admin'));
+                $authed->post('/settings/test-mail', [SettingsController::class, 'testMail'])
+                    ->setName('admin.settings.test-mail')
                     ->add($roleMiddleware('admin'));
 
                 // Plugin settings pages: {adminPath}/{plugin}/settings (Registrar::settings()).

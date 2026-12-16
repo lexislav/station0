@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Settings → E-mail: test e-mail.** The admin Settings page shows how the
+  site sends mail — SMTP server (host, port, encryption, user name, never the
+  password), PHP `mail()` when no SMTP is set, or `writable/logs/mail.log`
+  with `MAIL_TRANSPORT=log` — and the sender, with a warning when it is not a
+  valid address (`noreply@localhost` makes every mail fail). *Send test
+  e-mail* sends one to the admin's address (or another one) in the request
+  and shows the outcome: on failure the error and the SMTP conversation,
+  password hidden. SMTP waits at most 15 s; 10 test e-mails per hour per
+  account.
+- `php vendor/bin/console mail:test <email>` — the same test from the command
+  line (exit 1 on failure).
+- `MailerService::describe()` and `MailerService::test()` (sends and reports
+  instead of throwing).
+
 ## [0.35.0] - 2026-12-16
 
 ### Added
