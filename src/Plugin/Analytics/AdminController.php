@@ -15,6 +15,8 @@ use Station0\Support\Charts;
  *
  * Query: `period` (today | 7d | 30d | 90d | 12m | custom + `from` / `to`)
  * and filters (Report::FILTERS keys). Clicking a table row adds its filter.
+ * With `collect: both` the report counts confirmed views (the script ran)
+ * unless `views=all`; the rest is shown as one line, "probable bots".
  */
 final class AdminController
 {
@@ -46,7 +48,18 @@ final class AdminController
         $q       = $request->getQueryParams();
         $range   = $this->rangeOf($q);
         $filters = Report::cleanFilters($q);
-        $data    = $this->report->run($range, $filters, array_keys(self::TABLES), 10);
+        $split   = ($this->options['collect'] ?? 'server') === 'both';
+        $allViews = $split && ($q['views'] ?? '') === 'all';
+        $report  = $this->report->confirmed($split && !$allViews);
+        $data    = $report->run($range, $filters, array_keys(self::TABLES), 10);
+        $unconfirmed = null;
+        if ($split) {
+            $all  = $allViews ? $data['totals'] : $this->report->totals($range['from'], $range['to'], $filters);
+            $sure = $allViews ? $this->report->confirmed()->totals($range['from'], $range['to'], $filters) : $data['totals'];
+            $n = max(0, $all['pageviews'] - $sure['pageviews']);
+            $unconfirmed = ['pageviews' => $n, 'share' => $all['pageviews'] > 0 ? (int) round(100 * $n / $all['pageviews']) : 0,
+                'since' => $this->report->confirmed()->unsplitBefore($range['prevFrom'], $range['to'])];
+        }
 
         $tables = [];
         foreach (self::TABLES as $dim => $title) {
@@ -65,7 +78,7 @@ final class AdminController
         }
 
         $metric = in_array($q['metric'] ?? null, self::METRICS, true) ? $q['metric'] : self::METRICS[0];
-        $keep   = $metric === self::METRICS[0] ? [] : ['metric' => $metric];
+        $keep   = ($metric === self::METRICS[0] ? [] : ['metric' => $metric]) + ($allViews ? ['views' => 'all'] : []);
         $base   = ['period' => $range['period']] + ($range['period'] === 'custom' ? ['from' => $range['from'], 'to' => $range['to']] : []) + $keep;
         return $this->twig->render($response->withHeader('Cache-Control', 'private, no-store'), '@analytics/traffic.twig', [
             'activeNav' => 'plugin-analytics',
@@ -87,6 +100,10 @@ final class AdminController
             'comparable' => $data['comparable'],
             'now'       => $this->report->realtime(),
             'beacon'    => ($this->options['collect'] ?? 'server') !== 'server',
+            'split'     => $split,
+            'allViews'  => $allViews,
+            'unconfirmed' => $unconfirmed,
+            'proxy'     => $this->report->proxyNotice(),
             'links'     => ($this->links)(),
         ]);
     }
@@ -97,14 +114,15 @@ final class AdminController
         $q       = $request->getQueryParams();
         $range   = $this->rangeOf($q);
         $filters = Report::cleanFilters($q);
+        $report  = $this->report->confirmed(($this->options['collect'] ?? 'server') === 'both' && ($q['views'] ?? '') !== 'all');
         $out     = fopen('php://temp', 'r+');
         if ($filters === [] && ($q['what'] ?? '') !== 'tables') {
             fputcsv($out, ['day', 'visitors', 'visits', 'pageviews', 'bounces', 'engaged_ms_avg'], ',', '"', '');
-            foreach ($this->report->days($range['from'], $range['to']) as $d) {
+            foreach ($report->days($range['from'], $range['to']) as $d) {
                 fputcsv($out, [$d['day'], $d['visitors'], $d['visits'], $d['pageviews'], $d['bounces'], $d['engagedAvg'] ?? ''], ',', '"', '');
             }
         } else {
-            $data = $this->report->run($range, $filters, array_keys(self::TABLES), 1000);
+            $data = $report->run($range, $filters, array_keys(self::TABLES), 1000);
             fputcsv($out, ['table', 'value', 'visitors', 'visits', 'pageviews', 'bounces'], ',', '"', '');
             foreach ($data['dims'] as $dim => $rows) {
                 foreach ($rows as $r) {

@@ -12,6 +12,7 @@ use Psr\Log\LoggerInterface;
 use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
 use Station0\Service\Page;
+use Station0\Support\ClientIp;
 
 /**
  * Counts page views from the request the browser sends anyway — no
@@ -209,10 +210,14 @@ final class Collector implements MiddlewareInterface
         $server = $request->getServerParams();
         $host   = $request->getUri()->getHost() ?: (string) ($request->getHeaderLine('Host'));
         $ua     = $request->getHeaderLine('User-Agent');
-        $ip     = (string) ($server['REMOTE_ADDR'] ?? '');
-        if ($this->options['ipHeader'] !== '') {
-            $forwarded = trim(explode(',', $request->getHeaderLine($this->options['ipHeader']))[0]);
-            $ip = $forwarded !== '' ? $forwarded : $ip;
+        $peer   = (string) ($server['REMOTE_ADDR'] ?? '');
+        // Behind a trusted proxy (core `proxy` config) the attribute holds the client.
+        $ip     = ClientIp::fromRequest($request);
+        $legacy = ($this->options['ipHeader'] ?? '') !== '' && $ip === $peer;
+        if ($legacy) {
+            // Deprecated `ipHeader`: the first value of the header, trusted blindly.
+            $forwarded = ClientIp::normalize(trim(explode(',', $request->getHeaderLine($this->options['ipHeader']))[0]));
+            $ip = $forwarded ?? $ip;
         }
         $country = '';
         if ($this->options['countryHeader'] !== '') {
@@ -238,7 +243,27 @@ final class Collector implements MiddlewareInterface
             'browser'     => Detect::browser($ua),
             'os'          => Detect::os($ua),
             'country'     => $country,
+            'proxy'       => self::proxySignal($request, $peer, $ip),
         ];
+    }
+
+    /**
+     * '' when the address looks like the visitor's own; else the name of the
+     * forwarding header the request carries while its address is still the
+     * connecting one (an unconfigured proxy: every visitor would share the
+     * proxy's address). `!` prefix = the connecting address is private /
+     * loopback, a strong sign.
+     */
+    public static function proxySignal(ServerRequestInterface $request, string $peer, string $ip): string
+    {
+        if ($ip !== $peer) {
+            return '';   // resolved through a trusted proxy (or ipHeader)
+        }
+        $header = ClientIp::forwardHeaderOf($request);
+        if ($header === null) {
+            return '';
+        }
+        return ($peer !== '' && ClientIp::isPrivate($peer) ? '!' : '') . $header;
     }
 
     private function page(string $path, ?string $lang = null): ?Page

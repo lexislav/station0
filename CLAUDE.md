@@ -289,6 +289,14 @@ role admin, `RateLimiter` `admin-mail-test:<id>` `TEST_MAX` 10 / h, renders
 
 Global, outermost first (Slim runs the last-added first):
 
+0. `ClientIp::apply()` closure — only with config `proxy` (0.37): request
+   attributes `station0.clientIp` (right-most untrusted address of
+   `ipHeader` when `REMOTE_ADDR` is a trusted proxy) / `station0.peerIp`,
+   URI scheme https from `protoHeader`. Readers: `ClientIp::fromRequest()`
+   (AuthController forgot limit, MemberAuthController, `ActionContext::ip()`,
+   analytics `Collector`), `fromServer($_SERVER)` (Delight `Auth`, `Visitor`).
+   Reference `docs/routing.md` "Behind a proxy"; tests
+   `tests/Support/ClientIpTest.php`
 1. `SecurityHeadersMiddleware` — admin paths only: `X-Frame-Options: DENY`,
    `Content-Security-Policy: frame-ancestors 'none'; script-src 'self' 'nonce-…'; object-src 'none'; base-uri 'self'`
    (no third-party scripts in the admin; 0.27: inline scripts only with the
@@ -404,6 +412,7 @@ Route middleware:
 | `Redirects\Store` / `Matcher` / `Redirector` | `src/Plugin/Redirects/` | Redirect manager: rules file + compile, lookup, 404/410 + force responses |
 | `Analytics\Collector` / `Store` / `Report` | `src/Plugin/Analytics/` | Cookieless analytics: count page views after the response, `writable/analytics.sqlite`, rollups, Traffic report |
 | `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` (`INCLUDES`): `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |
+| `ClientIp` | `src/Support/ClientIp.php` | Client address / https behind trusted proxies (config `proxy`: `trusted` auto \| `*` \| CIDRs, `ipHeader`, `protoHeader`); `fromRequest()`, `isPrivate()`, `forwardHeaderOf()` |
 | `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins |
 | `Typography` | `src/Support/Typography.php` | Language rules for rendered text (quotes, non-breaking spaces, dashes): Markdown AST + `\|typo` |
 | `PasteMarkdown` | `src/Support/PasteMarkdown.php` | Clipboard HTML (Word, Google Docs, web) → clean Markdown for the admin editors (`POST {adminPath}/paste`, `PasteController`) |
@@ -1562,8 +1571,11 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   404 never), not `Detect::isBot()` / no `Accept-Language` / prefetch /
   GPC-DNT (`respectGpc`) / staff (`Visitor::current()['staff']`,
   `countStaff`) / `excludePaths` globs (folder + `station0.publicPath`).
-  The hit (classes only + `fingerprint` = truncated IP | UA | host) is
-  queued and written after the response (shutdown function +
+  The hit (classes only + `fingerprint` = truncated
+  `ClientIp::fromRequest()` (deprecated `ipHeader` = first header value,
+  only when that did not resolve) | UA | host, `proxy` =
+  `proxySignal()`: forwarding header present while the address is the peer,
+  `!` = private peer) is queued and written after the response (shutdown function +
   `fastcgi_finish_request`, like IndexNow); `flush()` writes it (tests
   call it). Beacon: `GET /_s0/a` (`beacon()`, reserved path, 204, no-store,
   `sameOrigin()`): `t=p` (beacon mode: records with the script's `pv`,
@@ -1576,7 +1588,11 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `vstart` 30-min visits, entry, source / channel / utm of the visit copied
   from its last hit), `visits` (n, last — bounces / exits, written in the
   same transaction), `daily` / `daily_dim` (`DIMS`, top `ROLLUP_LIMIT`),
-  `salt` (today). `salt()` missing ⇒ `maintain()`: rollup finished
+  `salt` (today), `daily_h` / `daily_dim_h` (FORMAT 2, 0.37: the rollup
+  over `human = 1`, a row per rolled day even with zeros — a `daily` day
+  without one = rolled before the split; `upgradeFrom1()` re-rolls days
+  with raw hits), `proxy_check` (per day hits / forwarded / private /
+  header, `proxyCheck()`). `salt()` missing ⇒ `maintain()`: rollup finished
   unrolled days (`Aggregate`), delete past salts, prune `rawDays` /
   `retentionMonths`.
 - **`Aggregate`** (raw SQL over a WHERE of fixed columns: `f` CTE joined to
@@ -1587,6 +1603,12 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `viewsPerVisit` / `bounceRate`, null without visits, `prev…`) + dims;
   unfiltered = rollups + unrolled raw days, filtered (`FILTERS`) = raw
   only (`coverage` = first raw day when the period is longer).
+  `confirmed()` = clone over `daily_h` ∪ unsplit `daily` days + raw
+  `human = 1` (`unsplitBefore()`); used by default with `collect: both`
+  (Traffic unless `?views=all` — in `keep`, export too; widget, panel,
+  badges), unconfirmed share line `#an-bots`. `proxyNotice()` (7 days,
+  ≥ 20 hits, private ≥ 50 % or forwarded ≥ 80 %) ⇒ `#an-proxy` with the
+  config line, widget link.
   Visitors = sum of daily uniques.
 - **Admin:** `AdminController` `{adminPath}/analytics` (editor,
   `@analytics/traffic.twig`, click-to-filter = `FILTER_OF`, `Charts::bars`;
@@ -1596,7 +1618,8 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `traffic` (`Plugin::widget()`), panel `traffic` (30d, `page` filter),
   badge (`badges`, `Report::pageViews()` memoized). Settings (admin).
   Console `analytics:rollup|stats|export|purge`.
-- **Tests:** `tests/Plugin/Analytics/` (`BootsAnalytics` keeps the
+- **Tests:** `tests/Plugin/Analytics/` (`ProxyAndBotsAppTest`: notice,
+  configured proxy, confirmed views, FORMAT upgrade; `BootsAnalytics` keeps the
   container + optional Store clock); bench `WriteBenchTest` (`--group bench`).
 
 ## Redirect manager (bundled plugin `redirects`)

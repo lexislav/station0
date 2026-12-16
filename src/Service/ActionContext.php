@@ -66,7 +66,7 @@ final class ActionContext
 
     public function ip(): string
     {
-        return (string) ($this->request->getServerParams()['REMOTE_ADDR'] ?? '');
+        return \Station0\Support\ClientIp::fromRequest($this->request);
     }
 
     /** Session-backed state of this action (or of another namespace). */

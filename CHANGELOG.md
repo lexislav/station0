@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-16
+
+### Added
+- **Trusted proxies (core).** `'proxy' => ['trusted' => 'auto' | '*' |
+  [CIDRs…], 'ipHeader' => 'X-Forwarded-For', 'protoHeader' =>
+  'X-Forwarded-Proto']` in `site/config.php`: behind a proxy the visitor's
+  address is taken from the header — read from the right, the first
+  address that is not one of your proxies, so a browser can't choose it —
+  and `https` from the proto header. Used by the sign-in and password-reset
+  rate limits, member sign-in links, `ActionContext::ip()` (site actions),
+  Delight Auth, visitor passes and analytics. Off unless configured
+  (`REMOTE_ADDR` as before). `Station0\Support\ClientIp::fromRequest()` for
+  your own code. See `docs/routing.md`, "Behind a proxy".
+- **Analytics: "behind a proxy" notice.** When most page views of the last
+  7 days come with `X-Forwarded-For` (or a similar header) from an address
+  nobody said to trust, Tools → Traffic shows a notice with the config line
+  to add, and the dashboard widget links to it — visitors are otherwise
+  merged into one per browser.
+- **Analytics: confirmed views.** With `collect: both` the Traffic report,
+  dashboard widget, page panel and badges count only views the page's
+  script confirmed; bots posing as browsers (real browser user agent, no
+  script) are one line above the figures with their share and an *Include
+  them* link (`?views=all`). Days summarised before this version count
+  every view, and the report says so.
+
+### Changed
+- Analytics option `ipHeader` is deprecated in favour of the core `proxy`
+  setting (still read when `proxy` does not resolve the address).
+- Analytics database format 2: tables `daily_h`, `daily_dim_h`,
+  `proxy_check`; on upgrade, days whose raw hits are still kept are split
+  into confirmed views.
+
 ## [0.36.0] - 2026-12-16
 
 ### Added
@@ -1830,6 +1862,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.37.0]: https://github.com/lexislav/station0/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/lexislav/station0/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/lexislav/station0/compare/v0.34.3...v0.35.0
 [0.34.3]: https://github.com/lexislav/station0/compare/v0.34.2...v0.34.3

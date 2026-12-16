@@ -75,6 +75,7 @@ use Station0\Service\UserRepository;
 use Station0\Service\VisibilityHorizon;
 use Station0\Service\Visitor;
 use Station0\Support\Events;
+use Station0\Support\ClientIp;
 use Station0\Support\Session;
 use Station0\Service\PageCache;
 
@@ -152,6 +153,12 @@ final class Bootstrap
             $config['adminPath'],
             $container->get(\Station0\Support\CspNonce::class),
         ));
+        // Outermost of all: the client address (and https) behind a trusted
+        // proxy, for everything inside (config `proxy`, ClientIp).
+        $clientIp = $container->get(ClientIp::class);
+        if ($clientIp->configured()) {
+            $app->add(fn ($request, $handler) => $handler->handle($clientIp->apply($request)));
+        }
 
         self::registerRoutes($app);
 
@@ -239,11 +246,12 @@ final class Bootstrap
         });
 
         $container->set(Session::class, fn () => Session::fromConfig($config));
+        $container->set(ClientIp::class, fn () => ClientIp::fromConfig($config));
 
         $container->set(Auth::class, function ($c) {
             // Auth starts the session itself; ours first, with the app's settings.
             $c->get(Session::class)->start();
-            return new Auth($c->get(PDO::class), $_SERVER['REMOTE_ADDR'] ?? null);
+            return new Auth($c->get(PDO::class), $c->get(ClientIp::class)->fromServer($_SERVER) ?: null);
         });
 
         $container->set(Twig::class, function ($c) use ($config, $station0Root, $plugins) {
@@ -813,7 +821,7 @@ final class Bootstrap
                 return null;
             },
             null,
-            $_SERVER['REMOTE_ADDR'] ?? null,
+            $c->get(ClientIp::class)->fromServer($_SERVER) ?: null,
             $_SERVER['HTTP_USER_AGENT'] ?? null,
         ));
         $container->set(VisitorMiddleware::class, fn ($c) => new VisitorMiddleware(

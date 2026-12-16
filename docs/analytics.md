@@ -17,6 +17,30 @@ Off unless listed, like every plugin. Most options can also be changed in
 the admin (**Site Settings → Plugins → analytics**, admins only); a key set
 in `site/config.php` wins there and shows read-only.
 
+### Setup: a site behind a proxy
+
+Visitors are told apart by their address (truncated) and browser. When the
+host puts a proxy in front of PHP — common on shared hosting (Forpsi,
+Wedos) and behind Cloudflare — PHP sees one address for everyone, and all
+visitors with the same browser become one "visitor" with hundreds of page
+views. Tell Station0 which proxy to trust (core setting, also used by rate
+limits; full reference in `docs/routing.md`, "Behind a proxy"):
+
+```php
+// site/config.php — a proxy on the host's private network (Forpsi, Wedos …)
+'proxy' => ['trusted' => 'auto'],
+
+// Cloudflare: its ranges (https://www.cloudflare.com/ips/), the address it sends
+'proxy' => ['trusted' => ['173.245.48.0/20', '103.21.244.0/22', /* … */], 'ipHeader' => 'CF-Connecting-IP'],
+```
+
+You don't need to know in advance: when, over the last 7 days, most
+counted views came with `X-Forwarded-For` (or `X-Real-IP`, `Forwarded`,
+`CF-Connecting-IP`, `True-Client-IP`) from an address nobody said to trust
+— a private one, or nearly every view — **Tools → Traffic** shows a notice
+with the exact line to add, and the dashboard widget links to it. Numbers
+counted before the fix stay merged.
+
 ## Options
 
 | Option | Default | |
@@ -30,7 +54,7 @@ in `site/config.php` wins there and shows read-only.
 | `badges` | `false` | page views (30 days) as a badge in the page tree and stream records |
 | `geoip` | — | path to a local GeoLite2-Country `.mmdb`; needs `composer require maxmind-db/reader`. Never an online lookup |
 | `countryHeader` | — | a trusted proxy header with a country code, e.g. `CF-IPCountry` behind Cloudflare. Set it only when the proxy always sets it |
-| `ipHeader` | — | a trusted proxy header with the client IP (`X-Forwarded-For`, first value) when PHP only sees the proxy's address |
+| `ipHeader` | — | **deprecated** *(0.37)*: use the core `proxy` setting (below). Still read when `proxy` does not resolve the address: the header's first value, trusted blindly (spoofable) |
 | `db` | `writable/analytics.sqlite` | database file |
 
 ## What is counted
@@ -60,6 +84,8 @@ hit is dropped rather than waited for. Cost: about 0.1 ms per hit
 | `hits` | per page view: time, page folder path + language, visitor id, visit start, entry flag, referrer (host; host + path for links within the site; no query), source / channel and `utm_source` / `utm_medium` / `utm_campaign` of the visit, device class, browser and OS family (no versions), country (only from `geoip` / `countryHeader`), beacon fields (page view id, engaged ms) | `rawDays` |
 | `visits` | page views and last hit per visit | `rawDays` |
 | `daily`, `daily_dim` | per day: visitors, visits, page views, bounces, time on page; the same per page, entry / exit page, source, channel, UTM, device, browser, OS, country, language (top 500 each) | `retentionMonths` |
+| `daily_h`, `daily_dim_h` | the same over confirmed views (*0.37*, see "Confirmed views") | `retentionMonths` |
+| `proxy_check` | per day: counted views, how many came through an untrusted proxy, the header's name — no addresses (*0.37*) | `rawDays` |
 | `salt` | today's random salt only | one day |
 
 **Never stored:** IP addresses (not even truncated), the user agent, full
@@ -103,7 +129,27 @@ hit instead of counting twice; `beacon` makes the id in the browser per
 load, so a cached copy of the page still counts each view.
 
 Use `beacon` when a CDN or proxy cache serves the HTML (the server then
-never sees most views). Use `both` for time on page.
+never sees most views). Use `both` for time on page — and to leave out
+bots that pose as browsers (below).
+
+### Confirmed views: bots posing as browsers *(0.37)*
+
+Crawlers that send a real browser's user agent and `Accept-Language` pass
+every server-side check. On a new site they can be most of the "traffic":
+desktop browsers with no referrer, at night, one "visitor" walking hundreds
+of pages a few seconds apart. They rarely run the page's script, so with
+`collect: both` a view the script reports back is **confirmed** (`human`).
+
+With `both`, Tools → Traffic, the dashboard widget, the page panel and the
+badges count **confirmed views only**. One line above the figures says how
+many views were not confirmed ("probably bots", with their share) and links
+to *Include them* (`?views=all`, kept across period and filter links; the
+CSV export follows it). A visitor with scripts blocked isn't confirmed
+either — the toggle shows the difference. Days summarised before 0.37 have
+no split and count every view; the report says from which day the split
+starts. "Now" counts every view (a page just loaded may not be confirmed
+yet). In `server` mode nothing is confirmed (no script), in `beacon` mode
+every view is (counted by the script).
 
 ## The admin
 
@@ -221,12 +267,13 @@ nic neukládá."* Adjust the 30 days / 25 months to your `rawDays` /
   answer views the server never sees: use `collect: beacon`. Browser cache
   revalidations (`304`) are counted.
 - **Bots that pose as browsers** (a real browser UA, `Accept-Language`
-  set) are counted. `both` marks views confirmed by the script (`human`),
-  which a future report may use.
+  set) are counted in `server` mode. `both` leaves them out of the reports
+  (confirmed views, above); `server` mode has no such signal yet.
 - **Visitors are per day**: someone who comes on Monday and Tuesday is two
   visitors in a weekly total. Shared networks (one /24) with identical
   browsers count as one visitor per day.
-- **Behind a proxy** set `ipHeader`, else every visitor has the proxy's
-  address and visitors are told apart only by user agent.
+- **Behind a proxy** set the core `proxy` setting (Setup, above), else
+  every visitor has the proxy's address and visitors are told apart only
+  by user agent. The admin warns when it sees this.
 - **Countries** only with `geoip` or `countryHeader`.
 - Collection items have no URL and are not counted.

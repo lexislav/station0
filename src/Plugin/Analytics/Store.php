@@ -18,7 +18,13 @@ use PDO;
  * - `visits`: page views and last hit per (visitor, vstart) — bounces and
  *   exit pages without a scan; pruned with the hits.
  * - `daily` / `daily_dim`: rollups of finished days (totals; per dimension
- *   value), kept `retentionMonths`.
+ *   value), kept `retentionMonths`. `daily_h` / `daily_dim_h`: the same
+ *   over views a browser confirmed (`human = 1`, beacon) — the Traffic
+ *   report's "confirmed views"; a day in `daily` without a `daily_h` row
+ *   was rolled up before 0.37 (no split known).
+ * - `proxy_check`: per day, counted hits and how many came through a proxy
+ *   nobody told us about (a forwarding header while the address is the
+ *   connecting one) — the admin's "behind a proxy" notice; kept `rawDays`.
  * - `salt`: today's random salt only. The rollup of a day deletes every
  *   older salt, so a past day's hashes can't be recomputed from an IP.
  *
@@ -28,7 +34,7 @@ use PDO;
  */
 final class Store
 {
-    public const FORMAT = 1;
+    public const FORMAT = 2;
     public const VISIT_GAP = 1800;
 
     /** Rollup dimensions ⇒ the `hits` column (or expression) they group by. */
@@ -95,9 +101,14 @@ final class Store
         $pdo->exec('PRAGMA busy_timeout = ' . $this->busyMs);
         $pdo->exec('PRAGMA journal_mode = WAL');
         $pdo->exec('PRAGMA synchronous = NORMAL');
-        if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < self::FORMAT) {
+        $version = (int) $pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($version < self::FORMAT) {
             $pdo->exec(self::SCHEMA);
             $pdo->exec('PRAGMA user_version = ' . self::FORMAT);
+            $this->pdo = $pdo;
+            if ($version === 1) {
+                $this->upgradeFrom1();
+            }
         }
         return $this->pdo = $pdo;
     }
@@ -131,7 +142,36 @@ final class Store
             PRIMARY KEY (visitor, vstart));
         CREATE INDEX IF NOT EXISTS visits_day ON visits (day);
         CREATE TABLE IF NOT EXISTS salt (day TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS daily_h (
+            day TEXT PRIMARY KEY, visitors INTEGER NOT NULL, visits INTEGER NOT NULL,
+            pageviews INTEGER NOT NULL, bounces INTEGER NOT NULL,
+            engaged INTEGER NOT NULL DEFAULT 0, engaged_n INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS daily_dim_h (
+            day TEXT NOT NULL, dim TEXT NOT NULL, value TEXT NOT NULL,
+            visitors INTEGER NOT NULL, visits INTEGER NOT NULL, pageviews INTEGER NOT NULL, bounces INTEGER NOT NULL,
+            PRIMARY KEY (day, dim, value));
+        CREATE INDEX IF NOT EXISTS daily_dim_h_value ON daily_dim_h (dim, value, day);
+        CREATE TABLE IF NOT EXISTS proxy_check (
+            day TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 0, forwarded INTEGER NOT NULL DEFAULT 0,
+            private INTEGER NOT NULL DEFAULT 0, header TEXT NOT NULL DEFAULT '');
         SQL;
+
+    /** 0.36 → 0.37: confirmed rollups for the days whose raw hits are still there. */
+    private function upgradeFrom1(): void
+    {
+        $pdo = $this->pdo();
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $days = $pdo->query('SELECT day FROM daily WHERE day IN (SELECT DISTINCT day FROM hits) ORDER BY day');
+            foreach ($days->fetchAll(PDO::FETCH_COLUMN) as $day) {
+                $this->rollup((string) $day);
+            }
+            $pdo->exec('COMMIT');
+        } catch (\Throwable $e) {
+            $pdo->exec('ROLLBACK');
+            throw $e;
+        }
+    }
 
     // ── Writing ──────────────────────────────────────────────────────────
 
@@ -182,6 +222,15 @@ final class Store
             $pdo->prepare('INSERT INTO visits (visitor, vstart, day, n, last) VALUES (?, ?, ?, 1, ?)
                 ON CONFLICT(visitor, vstart) DO UPDATE SET n = n + 1, last = excluded.last')
                 ->execute([$visitor, $row['vstart'], $day, (int) $pdo->lastInsertId()]);
+            if (array_key_exists('proxy', $hit)) {
+                // Per day: hits through a proxy nobody configured (Collector::proxySignal()).
+                $signal = (string) $hit['proxy'];
+                $pdo->prepare('INSERT INTO proxy_check (day, hits, forwarded, private, header) VALUES (?, 1, ?, ?, ?)
+                    ON CONFLICT(day) DO UPDATE SET hits = hits + 1, forwarded = forwarded + excluded.forwarded,
+                    private = private + excluded.private,
+                    header = CASE WHEN excluded.header <> \'\' THEN excluded.header ELSE header END')
+                    ->execute([$day, $signal !== '' ? 1 : 0, str_starts_with($signal, '!') ? 1 : 0, ltrim($signal, '!')]);
+            }
             $pdo->exec('COMMIT');
         } catch (\Throwable $e) {
             $pdo->exec('ROLLBACK');
@@ -255,10 +304,13 @@ final class Store
             $del = $pdo->prepare('DELETE FROM hits WHERE day < ?');
             $del->execute([$rawCut]);
             $pdo->prepare('DELETE FROM visits WHERE day < ?')->execute([$rawCut]);
+            $pdo->prepare('DELETE FROM proxy_check WHERE day < ?')->execute([$rawCut]);
             $pruned = $del->rowCount();
             $keepCut = date('Y-m-d', strtotime($today . ' -' . $this->retentionMonths . ' months'));
             $pdo->prepare('DELETE FROM daily WHERE day < ?')->execute([$keepCut]);
             $pdo->prepare('DELETE FROM daily_dim WHERE day < ?')->execute([$keepCut]);
+            $pdo->prepare('DELETE FROM daily_h WHERE day < ?')->execute([$keepCut]);
+            $pdo->prepare('DELETE FROM daily_dim_h WHERE day < ?')->execute([$keepCut]);
             $pdo->exec('COMMIT');
         } catch (\Throwable $e) {
             $pdo->exec('ROLLBACK');
@@ -267,18 +319,30 @@ final class Store
         return ['rolled' => $rolled, 'pruned' => $pruned];
     }
 
-    /** (Re)build the rollup of one day from its raw hits. */
+    /**
+     * (Re)build the rollup of one day from its raw hits: every view
+     * (`daily`, `daily_dim`) and the views a browser confirmed (`daily_h`,
+     * `daily_dim_h`; a zero row when there are none, so the day counts as split).
+     */
     public function rollup(string $day): void
+    {
+        $this->rollupInto($day, ['day = ?'], '');
+        $this->rollupInto($day, ['day = ?', 'human = 1'], '_h');
+    }
+
+    private function rollupInto(string $day, array $where, string $suffix): void
     {
         $pdo = $this->pdo();
         $agg = new Aggregate($pdo);
-        $where = ['day = ?'];
         $totals = $agg->totals($where, [$day], $day, $day);
-        $pdo->prepare('DELETE FROM daily WHERE day = ?')->execute([$day]);
-        $pdo->prepare('DELETE FROM daily_dim WHERE day = ?')->execute([$day]);
-        $pdo->prepare('INSERT INTO daily (day, visitors, visits, pageviews, bounces, engaged, engaged_n) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        $pdo->prepare("DELETE FROM daily{$suffix} WHERE day = ?")->execute([$day]);
+        $pdo->prepare("DELETE FROM daily_dim{$suffix} WHERE day = ?")->execute([$day]);
+        $pdo->prepare("INSERT INTO daily{$suffix} (day, visitors, visits, pageviews, bounces, engaged, engaged_n) VALUES (?, ?, ?, ?, ?, ?, ?)")
             ->execute([$day, $totals['visitors'], $totals['visits'], $totals['pageviews'], $totals['bounces'], $totals['engaged'], $totals['engaged_n']]);
-        $ins = $pdo->prepare('INSERT INTO daily_dim (day, dim, value, visitors, visits, pageviews, bounces) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        if ($totals['pageviews'] === 0) {
+            return;
+        }
+        $ins = $pdo->prepare("INSERT INTO daily_dim{$suffix} (day, dim, value, visitors, visits, pageviews, bounces) VALUES (?, ?, ?, ?, ?, ?, ?)");
         foreach (array_keys(self::DIMS) as $dim) {
             foreach ($agg->dimension($dim, $where, [$day], $day, $day, self::ROLLUP_LIMIT) as $row) {
                 $ins->execute([$day, $dim, $row['value'], $row['visitors'], $row['visits'], $row['pageviews'], $row['bounces']]);
@@ -286,12 +350,29 @@ final class Store
         }
     }
 
+    /**
+     * Counted hits of the last $days days and how many of them came through
+     * an unconfigured proxy (Collector::proxySignal()).
+     *
+     * @return array{hits: int, forwarded: int, private: int, header: string}
+     */
+    public function proxyCheck(int $days = 7): array
+    {
+        $from = date('Y-m-d', strtotime($this->today() . ' -' . max(0, $days - 1) . ' days'));
+        $st = $this->pdo()->prepare('SELECT COALESCE(SUM(hits), 0), COALESCE(SUM(forwarded), 0), COALESCE(SUM(private), 0),
+            (SELECT header FROM proxy_check WHERE day >= ? AND header <> \'\' ORDER BY day DESC LIMIT 1)
+            FROM proxy_check WHERE day >= ?');
+        $st->execute([$from, $from]);
+        [$hits, $fwd, $private, $header] = $st->fetch(PDO::FETCH_NUM) ?: [0, 0, 0, ''];
+        return ['hits' => (int) $hits, 'forwarded' => (int) $fwd, 'private' => (int) $private, 'header' => (string) $header];
+    }
+
     /** Delete data: everything, or days before $before (Y-m-d). Returns rows removed. */
     public function purge(?string $before = null): int
     {
         $pdo = $this->pdo();
         $n = 0;
-        foreach (['hits', 'visits', 'daily', 'daily_dim', 'salt'] as $table) {
+        foreach (['hits', 'visits', 'daily', 'daily_dim', 'daily_h', 'daily_dim_h', 'proxy_check', 'salt'] as $table) {
             if ($before === null) {
                 $n += (int) $pdo->exec('DELETE FROM ' . $table);
             } else {

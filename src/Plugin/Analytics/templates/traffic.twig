@@ -20,6 +20,13 @@
     <span class="an-now" title="{{ t.analytics_now_hint }}"><i></i>{{ t.analytics_now|replace({'{n}': now}) }}</span>
 </div>
 <p class="muted an-intro">{{ t.analytics_intro }}</p>
+{% if proxy %}
+<div class="notice an-proxy" id="an-proxy" role="status">
+    <p><strong>{{ t.analytics_proxy_title }}</strong> {{ t.analytics_proxy_text|replace({'{share}': proxy.share, '{header}': proxy.header}) }}</p>
+    <pre><code>'proxy' => ['trusted' => {{ proxy.private ? "'auto'" : "'*'" }}, 'ipHeader' => '{{ proxy.header == 'Forwarded' ? 'Forwarded' : proxy.header }}'],</code></pre>
+    <p class="muted">{{ (proxy.private ? t.analytics_proxy_help_auto : t.analytics_proxy_help_any) }}</p>
+</div>
+{% endif %}
 
 <div class="an-controls">
     <nav class="filter-pills" aria-label="{{ t.analytics_period }}">
@@ -52,7 +59,21 @@
 {% endif %}
 
 <p class="muted an-range">{{ range.from|date('j. n. Y') }}{% if range.to != range.from %} – {{ range.to|date('j. n. Y') }}{% endif %}
-    · {% if comparable %}{{ t.analytics_compared|replace({'{from}': range.prevFrom|date('j. n. Y'), '{to}': range.prevTo|date('j. n. Y')}) }}{% else %}{{ t.analytics_not_comparable }}{% endif %}</p>
+    · {% if comparable %}{{ t.analytics_compared|replace({'{from}': range.prevFrom|date('j. n. Y'), '{to}': range.prevTo|date('j. n. Y')}) }}{% else %}{{ unconfirmed and unconfirmed.since and not allViews and filters is empty ? t.analytics_not_comparable_split : t.analytics_not_comparable }}{% endif %}</p>
+
+{% if unconfirmed %}
+<p class="an-bots" id="an-bots">
+    {%- if allViews -%}{{ t.analytics_bots_all|replace({'{n}': unconfirmed.pageviews|number_format(0, ',', ' '), '{share}': unconfirmed.share}) }}
+        <a href="{{ root }}?{{ state|filter((v, k) => k != 'views')|url_encode }}">{{ t.analytics_bots_hide }}</a>
+    {%- else -%}{{ t.analytics_bots|replace({'{n}': unconfirmed.pageviews|number_format(0, ',', ' '), '{share}': unconfirmed.share}) }}
+        <a href="{{ root }}?{{ state|merge({views: 'all'})|url_encode }}">{{ t.analytics_bots_show }}</a>
+    {%- endif -%}
+    <span class="muted" title="{{ t.analytics_bots_hint }}"> ⓘ</span>
+</p>
+{% if unconfirmed.since and not allViews %}
+    <p class="notice an-coverage">{{ t.analytics_bots_since|replace({'{day}': unconfirmed.since|date('j. n. Y')}) }}</p>
+{% endif %}
+{% endif %}
 
 <section class="an-kpis" aria-label="{{ t.analytics_kpis }}">
     <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_visitors }}</span><strong>{{ totals.visitors|number_format(0, ',', ' ') }}</strong>{{ _self.delta(delta.visitors, false) }}</div>
@@ -135,6 +156,10 @@
 .an-chip { text-decoration: none; }
 .an-chip code { font-size: var(--text-xs); color: var(--text-muted); }
 .an-coverage { margin-bottom: var(--s-3); }
+.an-proxy { margin-bottom: var(--s-4); max-width: 60rem; }
+.an-proxy p { margin: 0 0 var(--s-2); }
+.an-proxy pre { margin: 0 0 var(--s-2); padding: var(--s-2) var(--s-3); background: var(--surface-sunken); border-radius: var(--radius-sm); overflow-x: auto; font-size: var(--text-sm); }
+.an-bots { font-size: var(--text-sm); margin: 0 0 var(--s-3); color: var(--text-muted); }
 .an-range { font-size: var(--text-sm); margin: 0 0 var(--s-3); }
 .an-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--s-3); margin-bottom: var(--s-4); }
 .an-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: .15rem; }
