@@ -133,7 +133,11 @@ return [
     'analytics_bots_show'    => 'Zahrnout je',
     'analytics_bots_hide'    => 'Jen potvrzená',
     'analytics_bots_hint'    => 'Zobrazení je potvrzené, když se ozve malý skript na stránce. Roboti vydávající se za prohlížeč ho obvykle nespouštějí; nepotvrdí ho ani návštěvník se zablokovanými skripty.',
-    'analytics_not_comparable_split' => 'bez srovnání: předchozí období bylo shrnuto dřív, než se zobrazení rozlišovala, a počítá i nepotvrzená',
-    'analytics_bots_since'   => 'Dny před {day} byly shrnuty dřív, než se zobrazení rozlišovala: počítají všechna zobrazení.',
+    'analytics_not_comparable_split' => 'bez srovnání: předchozí období bylo shrnuto dřív, než se roboti rozlišovali, a počítá i je',
+    'analytics_bots_since'   => 'Dny před {day} byly shrnuty dřív, než se roboti rozlišovali: počítají všechna zobrazení.',
     'analytics_widget_confirmed' => 'Potvrzená zobrazení (bez robotů).',
+    'analytics_bots_heur'     => 'Bez pravděpodobných robotů: {n} zobrazení ({share} %) v dlouhých návštěvách s pravidelným, strojovým tempem.',
+    'analytics_bots_all_heur' => 'Všechna započítaná zobrazení včetně {n} zobrazení ({share} %) v návštěvách, které vypadají jako roboti.',
+    'analytics_bots_hint_heur' => 'Návštěva 20+ stránek po pár sekundách v rovnoměrném tempu (nebo 100+ stránek během sekund) se označí jako pravděpodobný robot — tak web procházejí roboti vydávající se za prohlížeč. Nic se nemaže.',
+    'analytics_widget_bots'   => 'Bez pravděpodobných robotů ({n} zobrazení za týden).',
 ];

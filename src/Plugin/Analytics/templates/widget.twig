@@ -14,7 +14,8 @@
     {% else %}
     <p class="muted">{{ t.analytics_widget_none }}</p>
     {% endif %}
-    {% if data.confirmed %}<p class="muted an-widget-note">{{ t.analytics_widget_confirmed }}</p>{% endif %}
+    {% if data.confirmed %}<p class="muted an-widget-note">{{ t.analytics_widget_confirmed }}</p>
+    {% elseif data.bots > 0 %}<p class="muted an-widget-note">{{ t.analytics_widget_bots|replace({'{n}': data.bots}) }}</p>{% endif %}
     <p class="an-widget-link"><span class="muted">{{ t.analytics_now|replace({'{n}': data.now}) }}</span> <a href="{{ pluginUrl }}?period=7d">{{ t.analytics_widget_link }}</a></p>
 </div>
 <style>

@@ -1591,8 +1591,13 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `salt` (today), `daily_h` / `daily_dim_h` (FORMAT 2, 0.37: the rollup
   over `human = 1`, a row per rolled day even with zeros — a `daily` day
   without one = rolled before the split; `upgradeFrom1()` re-rolls days
-  with raw hits), `proxy_check` (per day hits / forwarded / private /
-  header, `proxyCheck()`). `salt()` missing ⇒ `maintain()`: rollup finished
+  with raw hits), `daily_b` / `daily_dim_b` (FORMAT 3, 0.38: over
+  `bot = 0`; `hits.bot` set by `markBots($day)` = `Bots::isSuspect()` per
+  visit with `n ≥ REGULAR_MIN` — regular: CV of gaps ≤ `MAX_CV`, median ≤
+  `REGULAR_MEDIAN`; fast: `FAST_MIN` views, median ≤ `FAST_MEDIAN` —
+  in `rollup()` and `markBotsToday()` (once a minute); `upgrade()` adds the
+  column and re-rolls days with raw hits), `proxy_check` (per day hits /
+  forwarded / private / header, `proxyCheck()`). `salt()` missing ⇒ `maintain()`: rollup finished
   unrolled days (`Aggregate`), delete past salts, prune `rawDays` /
   `retentionMonths`.
 - **`Aggregate`** (raw SQL over a WHERE of fixed columns: `f` CTE joined to
@@ -1603,10 +1608,13 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `viewsPerVisit` / `bounceRate`, null without visits, `prev…`) + dims;
   unfiltered = rollups + unrolled raw days, filtered (`FILTERS`) = raw
   only (`coverage` = first raw day when the period is longer).
-  `confirmed()` = clone over `daily_h` ∪ unsplit `daily` days + raw
-  `human = 1` (`unsplitBefore()`); used by default with `collect: both`
-  (Traffic unless `?views=all` — in `keep`, export too; widget, panel,
-  badges), unconfirmed share line `#an-bots`. `proxyNotice()` (7 days,
+  `scoped()` (`SCOPES`: '' | `h` = `human = 1` | `b` = `bot = 0`;
+  `confirmed()` = `h`) = clone over `daily_{h,b}` ∪ unsplit `daily` days
+  + raw rows with the condition (`unsplitBefore()`; `b` runs
+  `markBotsToday()`); default `Plugin::scopeOf()` = `h` for `both`, else
+  `b` (Traffic unless `?views=all` — in `keep`, export too; widget
+  `bots` note, panel, badges); left-out share line `#an-bots` (`b`: only
+  when > 0), `unsplit` notice + no comparison. `proxyNotice()` (7 days,
   ≥ 20 hits, private ≥ 50 % or forwarded ≥ 80 %) ⇒ `#an-proxy` with the
   config line, widget link.
   Visitors = sum of daily uniques.
@@ -1619,7 +1627,8 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   badge (`badges`, `Report::pageViews()` memoized). Settings (admin).
   Console `analytics:rollup|stats|export|purge`.
 - **Tests:** `tests/Plugin/Analytics/` (`ProxyAndBotsAppTest`: notice,
-  configured proxy, confirmed views, FORMAT upgrade; `BootsAnalytics` keeps the
+  configured proxy, confirmed views, FORMAT upgrade; `BotHeuristicsTest`:
+  rules, rollup, Traffic in server mode; `BootsAnalytics` keeps the
   container + optional Store clock); bench `WriteBenchTest` (`--group bench`).
 
 ## Redirect manager (bundled plugin `redirects`)

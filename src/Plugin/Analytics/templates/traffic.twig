@@ -59,20 +59,21 @@
 {% endif %}
 
 <p class="muted an-range">{{ range.from|date('j. n. Y') }}{% if range.to != range.from %} – {{ range.to|date('j. n. Y') }}{% endif %}
-    · {% if comparable %}{{ t.analytics_compared|replace({'{from}': range.prevFrom|date('j. n. Y'), '{to}': range.prevTo|date('j. n. Y')}) }}{% else %}{{ unconfirmed and unconfirmed.since and not allViews and filters is empty ? t.analytics_not_comparable_split : t.analytics_not_comparable }}{% endif %}</p>
+    · {% if comparable %}{{ t.analytics_compared|replace({'{from}': range.prevFrom|date('j. n. Y'), '{to}': range.prevTo|date('j. n. Y')}) }}{% else %}{{ unsplit and filters is empty ? t.analytics_not_comparable_split : t.analytics_not_comparable }}{% endif %}</p>
 
 {% if unconfirmed %}
 <p class="an-bots" id="an-bots">
-    {%- if allViews -%}{{ t.analytics_bots_all|replace({'{n}': unconfirmed.pageviews|number_format(0, ',', ' '), '{share}': unconfirmed.share}) }}
+    {%- set k = unconfirmed.scope == 'b' ? '_heur' : '' -%}
+    {%- if allViews -%}{{ attribute(t, 'analytics_bots_all' ~ k)|replace({'{n}': unconfirmed.pageviews|number_format(0, ',', ' '), '{share}': unconfirmed.share}) }}
         <a href="{{ root }}?{{ state|filter((v, k) => k != 'views')|url_encode }}">{{ t.analytics_bots_hide }}</a>
-    {%- else -%}{{ t.analytics_bots|replace({'{n}': unconfirmed.pageviews|number_format(0, ',', ' '), '{share}': unconfirmed.share}) }}
+    {%- else -%}{{ attribute(t, 'analytics_bots' ~ k)|replace({'{n}': unconfirmed.pageviews|number_format(0, ',', ' '), '{share}': unconfirmed.share}) }}
         <a href="{{ root }}?{{ state|merge({views: 'all'})|url_encode }}">{{ t.analytics_bots_show }}</a>
     {%- endif -%}
-    <span class="muted" title="{{ t.analytics_bots_hint }}"> ⓘ</span>
+    <span class="muted" title="{{ attribute(t, 'analytics_bots_hint' ~ k) }}"> ⓘ</span>
 </p>
-{% if unconfirmed.since and not allViews %}
-    <p class="notice an-coverage">{{ t.analytics_bots_since|replace({'{day}': unconfirmed.since|date('j. n. Y')}) }}</p>
 {% endif %}
+{% if unsplit %}
+    <p class="notice an-coverage">{{ t.analytics_bots_since|replace({'{day}': unsplit|date('j. n. Y')}) }}</p>
 {% endif %}
 
 <section class="an-kpis" aria-label="{{ t.analytics_kpis }}">

@@ -133,7 +133,11 @@ return [
     'analytics_bots_show'    => 'Include them',
     'analytics_bots_hide'    => 'Confirmed only',
     'analytics_bots_hint'    => 'A view is confirmed when the small script on the page reports back. Crawlers that pose as browsers usually don\'t run it; a visitor with scripts blocked isn\'t confirmed either.',
-    'analytics_not_comparable_split' => 'no comparison: the previous period was summarised before views were split, so it counts unconfirmed views too',
-    'analytics_bots_since'   => 'Days before {day} were summarised before views were split: they count every view.',
+    'analytics_not_comparable_split' => 'no comparison: the previous period was summarised before bots were told apart, so it counts them too',
+    'analytics_bots_since'   => 'Days before {day} were summarised before bots were told apart: they count every view.',
     'analytics_widget_confirmed' => 'Confirmed views (bots left out).',
+    'analytics_bots_heur'     => 'Probable bots left out: {n} page views ({share} %) in long visits at a steady, machine-like pace.',
+    'analytics_bots_all_heur' => 'Every counted view, including {n} page views ({share} %) in visits that look like bots.',
+    'analytics_bots_hint_heur' => 'A visit of 20+ pages a few seconds apart at an even pace (or 100+ pages within seconds) is flagged as a probable bot — crawlers posing as browsers walk a site like that. Nothing is deleted.',
+    'analytics_widget_bots'   => 'Probable bots left out ({n} views this week).',
 ];

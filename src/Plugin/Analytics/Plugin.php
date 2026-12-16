@@ -185,18 +185,18 @@ final class Plugin extends BasePlugin
             $group->get('/export', [AdminController::class, 'export']);
         }, 'editor');
 
-        // `both`: a view the script confirmed is a person's; the rest are
-        // probable bots posing as browsers (docs/analytics.md).
-        $confirmed = $options['collect'] === 'both';
+        // Probable bots left out (docs/analytics.md): `both` counts views the
+        // script confirmed, the other modes leave out Bots' suspect visits.
+        $scope = self::scopeOf($options['collect']);
         $r->dashboardWidget('traffic', 'analytics_widget_title', '@analytics/widget.twig',
-            fn (array $user): array => self::widget($r->get(Report::class)->confirmed($confirmed)), 'editor');
+            fn (array $user): array => self::widget($r->get(Report::class)->scoped($scope)), 'editor');
 
         $r->contentPanel('page', 'traffic', 'analytics_panel', '@analytics/panel.twig',
-            function (?Page $page) use ($r, $confirmed): ?array {
+            function (?Page $page) use ($r, $scope): ?array {
                 if ($page === null) {
                     return null;
                 }
-                $report = $r->get(Report::class)->confirmed($confirmed);
+                $report = $r->get(Report::class)->scoped($scope);
                 $range  = $report->range('30d');
                 $data   = $report->run($range, ['page' => $page->urlPath], ['source', 'channel'], 5);
                 return [
@@ -212,14 +212,20 @@ final class Plugin extends BasePlugin
 
         if ($options['badges']) {
             $views = null;
-            $r->contentBadge('page', function (Page $page) use ($r, $confirmed, &$views): ?array {
-                $views ??= $r->get(Report::class)->confirmed($confirmed)->pageViews(30);
+            $r->contentBadge('page', function (Page $page) use ($r, $scope, &$views): ?array {
+                $views ??= $r->get(Report::class)->scoped($scope)->pageViews(30);
                 $n = $views[$page->urlPath] ?? 0;
                 return $n > 0 ? ['label' => '👁 ' . self::short($n), 'title' => $n . ' views / 30 days'] : null;
             }, 'editor');
         }
 
         Console::register($r);
+    }
+
+    /** The report scope of a collect mode: `both` = confirmed views, else without probable bots (Report::SCOPES). */
+    public static function scopeOf(string $collect): string
+    {
+        return $collect === 'both' ? 'h' : 'b';
     }
 
     /** writable/analytics.sqlite: next to the cache dir, outside it. */
@@ -242,6 +248,9 @@ final class Plugin extends BasePlugin
             'spark'    => Charts::spark(array_column($data['series'], 'visitors'), '', 280, 44, 'an-spark'),
             'pages'    => $data['dims']['page'],
             'confirmed' => $report->isConfirmed(),
+            'bots'     => $report->scope() === 'b'
+                ? max(0, $report->scoped('')->totals($week['from'], $week['to'])['pageviews'] - $data['totals']['pageviews'])
+                : 0,
             'proxy'    => $report->proxyNotice(),
         ];
     }

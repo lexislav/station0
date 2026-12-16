@@ -85,6 +85,7 @@ hit is dropped rather than waited for. Cost: about 0.1 ms per hit
 | `visits` | page views and last hit per visit | `rawDays` |
 | `daily`, `daily_dim` | per day: visitors, visits, page views, bounces, time on page; the same per page, entry / exit page, source, channel, UTM, device, browser, OS, country, language (top 500 each) | `retentionMonths` |
 | `daily_h`, `daily_dim_h` | the same over confirmed views (*0.37*, see "Confirmed views") | `retentionMonths` |
+| `daily_b`, `daily_dim_b` | the same without probable bots (*0.38*, see "Probable bots") | `retentionMonths` |
 | `proxy_check` | per day: counted views, how many came through an untrusted proxy, the header's name — no addresses (*0.37*) | `rawDays` |
 | `salt` | today's random salt only | one day |
 
@@ -149,7 +150,29 @@ either — the toggle shows the difference. Days summarised before 0.37 have
 no split and count every view; the report says from which day the split
 starts. "Now" counts every view (a page just loaded may not be confirmed
 yet). In `server` mode nothing is confirmed (no script), in `beacon` mode
-every view is (counted by the script).
+every view is (counted by the script); those modes use the heuristics below.
+
+### Probable bots without the script *(0.38)*
+
+In `server` and `beacon` mode the reports leave out **probable bots**:
+visits that walk the site at a machine's pace (`Bots`):
+
+- **regular** — 20 or more page views whose gaps are nearly even
+  (coefficient of variation ≤ 0.6) and short (median ≤ 60 s): a crawler at
+  4–8 s a page;
+- **fast and long** — 100 or more page views with a median gap ≤ 20 s,
+  however irregular.
+
+People read, go back and pause, so even a long visit has uneven gaps; a
+slow regular pace (a slideshow at 2 minutes a page) is not flagged.
+Nothing is deleted: the visit's hits get `bot = 1`, set when a finished day
+is summarised (and for today when a report is opened), and the reports,
+widget, page panel and badges use the rollup without them (`daily_b`,
+`daily_dim_b`). The line above the figures says how many views were left
+out and links to *Include them* (`?views=all`) — shown only when there are
+any. Days summarised before 0.38 count every view; the report says from
+which day, and does not compare a period with one of those days. With
+`collect: both` the confirmed views (above) are used instead.
 
 ## The admin
 
@@ -267,8 +290,11 @@ nic neukládá."* Adjust the 30 days / 25 months to your `rawDays` /
   answer views the server never sees: use `collect: beacon`. Browser cache
   revalidations (`304`) are counted.
 - **Bots that pose as browsers** (a real browser UA, `Accept-Language`
-  set) are counted in `server` mode. `both` leaves them out of the reports
-  (confirmed views, above); `server` mode has no such signal yet.
+  set) pass every server-side check. `both` leaves them out (confirmed
+  views); `server` / `beacon` leave out visits at a machine's pace
+  (probable bots, above) — a bot that browses slowly and irregularly is
+  still counted, and a person who clicks through 20+ pages at an even
+  few-second pace is not.
 - **Visitors are per day**: someone who comes on Monday and Tuesday is two
   visitors in a weekly total. Shared networks (one /24) with identical
   browsers count as one visitor per day.
