@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.38.1] - 2026-12-16
+
+### Fixed
+- **Analytics: no "behind a proxy" notice when the forwarding header only
+  repeats the connecting address.** Hosts that already put the visitor in
+  `REMOTE_ADDR` and still pass `X-Real-IP` on (Forpsi) got the notice,
+  and with it the advice to set `'trusted' => '*'`, which would have let
+  clients pick their own address. A header whose nearest address equals
+  `REMOTE_ADDR` is no longer counted. Updating empties the 7-day check
+  (analytics database format 4), so the notice goes away at once.
+  `docs/routing.md` says how to tell the two cases apart.
+
 ## [0.38.0] - 2026-12-16
 
 ### Added
@@ -1880,6 +1892,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.38.1]: https://github.com/lexislav/station0/compare/v0.38.0...v0.38.1
 [0.38.0]: https://github.com/lexislav/station0/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/lexislav/station0/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/lexislav/station0/compare/v0.35.0...v0.36.0

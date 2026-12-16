@@ -127,6 +127,14 @@ send one. Tell it which proxies are yours:
 | `['203.0.113.0/24', '2001:db8::/32', 'auto']` | these addresses / CIDRs (may include `auto`) — e.g. Cloudflare's published ranges |
 | `'*'` | whatever connects is a proxy, one hop — only when the site **cannot** be reached except through the proxy |
 
+**A forwarding header alone does not mean `REMOTE_ADDR` is a proxy.** Some
+hosts rewrite `REMOTE_ADDR` to the visitor themselves (`mod_remoteip`,
+Forpsi) and still pass `X-Real-IP` / `X-Forwarded-For` on. Compare the
+header's value with `REMOTE_ADDR` first: when they are equal, PHP already
+sees the visitor — leave `proxy` unset. Never use `'*'` then: it would make
+the site take the header from whoever connects, so a client could pick its
+own address and slip past the sign-in and password-reset rate limits.
+
 Only when the connecting address is a trusted proxy is the header read,
 **from the right**: the first address that is not one of your proxies is
 the visitor. A client can put anything at the left of `X-Forwarded-For`;

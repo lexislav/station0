@@ -252,18 +252,30 @@ final class Collector implements MiddlewareInterface
      * forwarding header the request carries while its address is still the
      * connecting one (an unconfigured proxy: every visitor would share the
      * proxy's address). `!` prefix = the connecting address is private /
-     * loopback, a strong sign.
+     * loopback, a strong sign. A header whose nearest address equals the
+     * connecting one is not counted (0.38.1).
      */
     public static function proxySignal(ServerRequestInterface $request, string $peer, string $ip): string
     {
         if ($ip !== $peer) {
             return '';   // resolved through a trusted proxy (or ipHeader)
         }
-        $header = ClientIp::forwardHeaderOf($request);
-        if ($header === null) {
-            return '';
+        // A header whose nearest address is the peer itself only repeats
+        // REMOTE_ADDR: the host already put the visitor there (Forpsi's
+        // X-Real-IP, mod_remoteip). Not a proxy, and `'*'` would let a
+        // client pick its address — so no notice.
+        foreach (ClientIp::FORWARD_HEADERS as $name) {
+            $value = trim($request->getHeaderLine($name));
+            if ($value === '') {
+                continue;
+            }
+            $hops = ClientIp::addresses($value, $name === 'Forwarded');
+            if ($hops !== [] && end($hops) !== null && end($hops) === ClientIp::normalize($peer)) {
+                continue;
+            }
+            return ($peer !== '' && ClientIp::isPrivate($peer) ? '!' : '') . $name;
         }
-        return ($peer !== '' && ClientIp::isPrivate($peer) ? '!' : '') . $header;
+        return '';
     }
 
     private function page(string $path, ?string $lang = null): ?Page
