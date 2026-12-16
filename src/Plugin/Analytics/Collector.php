@@ -135,10 +135,11 @@ final class Collector implements MiddlewareInterface
             return;
         }
         $type = (string) ($q['t'] ?? '');
+        $network = Detect::truncateIp(ClientIp::fromRequest($request));
         if ($type === 'e') {
             $ms = (int) ($q['e'] ?? 0);
             if ($ms > 0) {
-                $this->enqueueJob(fn (Store $s) => $s->engage($pv, $ms));
+                $this->enqueueJob(fn (Store $s) => $this->underLimit($s, $network, false) && $s->engage($pv, $ms));
             }
             return;
         }
@@ -147,7 +148,7 @@ final class Collector implements MiddlewareInterface
         }
         if ($this->options['collect'] === 'both') {
             // The server counted this view already (its pv); mark it human.
-            $this->enqueueJob(fn (Store $s) => $s->confirm($pv));
+            $this->enqueueJob(fn (Store $s) => $this->underLimit($s, $network, false) && $s->confirm($pv));
             return;
         }
         $path = '/' . trim((string) ($q['p'] ?? ''), '/');
@@ -167,11 +168,26 @@ final class Collector implements MiddlewareInterface
         if ($device !== null) {
             $hit['device'] = $device;
         }
-        $this->enqueueJob(function (Store $s) use ($hit, $pv): void {
-            if (!$s->hasPv($pv)) {
+        $this->enqueueJob(function (Store $s) use ($hit, $pv, $network): void {
+            if (!$s->hasPv($pv) && $this->underLimit($s, $network, true)) {
                 $s->record($hit);
             }
         });
+    }
+
+    /**
+     * The beacon's flood guard (after the response, in the analytics DB):
+     * Store::beaconAllowed() for the sender's network. Over the limit the
+     * write is dropped — the answer is a 204 either way — and logged once
+     * per network and window.
+     */
+    private function underLimit(Store $s, string $network, bool $view): bool
+    {
+        $state = $s->beaconAllowed($network, $view);
+        if ($state === 2) {
+            $this->logger?->notice('analytics: beacon limit reached for one network, further requests dropped' . ($view ? ' (views per day)' : ''));
+        }
+        return $state === 0;
     }
 
     /** Whether the sender is one we count (bots, prefetch, GPC / DNT, staff, excluded paths). */

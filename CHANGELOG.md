@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-16
+
+### Added
+- **Analytics: flood guard on the beacon `/_s0/a`.** Per network (the
+  address cut to /24, IPv6 /48, kept only as a hash with the day's salt)
+  at most 120 beacon requests a minute and, with `collect: beacon`, 5 000
+  new page views a day; more are dropped silently (still `204`, logged
+  once per network and window). The check runs after the response in
+  `analytics.sqlite`; `collect: server` is untouched.
+
+### Changed
+- Analytics database format 5 (table `beacon_limit`).
+
 ## [0.38.1] - 2026-12-16
 
 ### Fixed
@@ -1892,6 +1905,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.39.0]: https://github.com/lexislav/station0/compare/v0.38.1...v0.39.0
 [0.38.1]: https://github.com/lexislav/station0/compare/v0.38.0...v0.38.1
 [0.38.0]: https://github.com/lexislav/station0/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/lexislav/station0/compare/v0.36.0...v0.37.0

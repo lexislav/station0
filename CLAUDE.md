@@ -1599,7 +1599,12 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   column and re-rolls days with raw hits), `proxy_check` (per day hits /
   forwarded / private / header, `proxyCheck()`; FORMAT 4, 0.38.1:
   emptied on upgrade — `proxySignal()` skips a header whose nearest
-  address equals the peer). `salt()` missing ⇒ `maintain()`: rollup finished
+  address equals the peer), `beacon_limit` (FORMAT 5, 0.39: `k` =
+  hash of salt + `Detect::truncateIp()`, minute window `n` ≤
+  `BEACON_PER_MINUTE`, `views` today ≤ `BEACON_VIEWS_PER_DAY` (beacon
+  mode `t=p`); `beaconAllowed()` 0 / 1 / 2 = first drop, logged once by
+  `Collector::underLimit()` inside the deferred job; pruned with the
+  salts). `salt()` missing ⇒ `maintain()`: rollup finished
   unrolled days (`Aggregate`), delete past salts, prune `rawDays` /
   `retentionMonths`.
 - **`Aggregate`** (raw SQL over a WHERE of fixed columns: `f` CTE joined to
