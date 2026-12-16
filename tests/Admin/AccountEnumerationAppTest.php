@@ -156,6 +156,21 @@ final class AccountEnumerationAppTest extends TestCase
         self::assertSame(303, $this->forgot($app, 'other@example.com', '192.0.2.9')->getStatusCode(), 'another IP is not locked');
     }
 
+    public function testRateLimitPerClientBehindATrustedProxy(): void
+    {
+        $app = $this->app(['proxy' => ['trusted' => 'auto']]);
+        $via = fn (string $email, string $xff) => $this->post($app, '/admin/forgot-password', ['email' => $email],
+            '/admin/forgot-password', ['X-Forwarded-For' => $xff], '10.0.0.1');
+        for ($n = 0; $n < AuthController::FORGOT_IP_MAX; $n++) {
+            self::assertSame(303, $via("user{$n}@example.com", '198.51.100.7')->getStatusCode());
+        }
+        self::assertSame(429, $via('other@example.com', '198.51.100.7')->getStatusCode());
+        // A made-up address prepended by the client changes nothing: the proxy's own entry counts.
+        self::assertSame(429, $via('other@example.com', '1.2.3.4, 198.51.100.7')->getStatusCode());
+        // Another visitor behind the same proxy is not locked out.
+        self::assertSame(303, $via('other@example.com', '192.0.2.9')->getStatusCode());
+    }
+
     // ── Member sign-in link ─────────────────────────────────────────────
 
     private function memberApp(): App

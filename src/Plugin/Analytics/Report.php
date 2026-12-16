@@ -13,6 +13,10 @@ use PDO;
  * `daily_dim`) plus raw hits of days not rolled up yet (today). With a
  * filter (`page=/about`, `source=google.com` …) it is read from raw hits
  * only, which reach back `rawDays`; `coverage` then says from which day.
+ *
+ * `confirmed()` = the same over views a browser confirmed (`human = 1`:
+ * the beacon ran), from `daily_h` / `daily_dim_h`; days rolled up before
+ * that split existed count every view (`unsplitBefore()` says so).
  */
 final class Report
 {
@@ -32,7 +36,60 @@ final class Report
 
     public const PERIODS = ['today', '7d', '30d', '90d', '12m'];
 
+    private bool $human = false;
+
     public function __construct(private readonly Store $store) {}
+
+    /** This report over confirmed views only. */
+    public function confirmed(bool $on = true): self
+    {
+        if ($on === $this->human) {
+            return $this;
+        }
+        $copy = clone $this;
+        $copy->human = $on;
+        return $copy;
+    }
+
+    public function isConfirmed(): bool
+    {
+        return $this->human;
+    }
+
+    /** The daily totals table of this scope (SQL). */
+    private function daily(): string
+    {
+        return $this->human
+            ? '(SELECT * FROM daily_h UNION ALL SELECT * FROM daily WHERE day NOT IN (SELECT day FROM daily_h))'
+            : 'daily';
+    }
+
+    private function dailyDim(): string
+    {
+        return $this->human
+            ? '(SELECT * FROM daily_dim_h UNION ALL SELECT * FROM daily_dim WHERE day NOT IN (SELECT day FROM daily_h))'
+            : 'daily_dim';
+    }
+
+    /**
+     * Confirmed scope: the first day split into confirmed views, when the
+     * range has days rolled up before the split (they count every view);
+     * else null.
+     */
+    public function unsplitBefore(string $from, string $to): ?string
+    {
+        if (!$this->human) {
+            return null;
+        }
+        $pdo = $this->store->pdo();
+        $st = $pdo->prepare('SELECT 1 FROM daily WHERE day BETWEEN ? AND ? AND day NOT IN (SELECT day FROM daily_h) LIMIT 1');
+        $st->execute([$from, $to]);
+        if ($st->fetchColumn() === false) {
+            return null;
+        }
+        $first = $pdo->query('SELECT MIN(day) FROM daily_h')->fetchColumn();
+        return is_string($first) && $first !== '' ? $first : $this->store->today();
+    }
 
     /**
      * A period by name (`today`, `7d`, `30d`, `90d`, `12m`, `custom` with
@@ -96,6 +153,12 @@ final class Report
         foreach ($dims as $dim) {
             $out['dims'][$dim] = $this->dimension($dim, $range['from'], $range['to'], $filters, $limit);
         }
+        // Confirmed views against a period summarised before the split (it
+        // counts every view): no comparison rather than a misleading drop.
+        if ($this->unsplitBefore($range['prevFrom'], $range['prevTo']) !== null
+            && $this->unsplitBefore($range['from'], $range['to']) === null) {
+            $out['comparable'] = false;
+        }
         if ($filters !== []) {
             // Raw hits pruned (rollups exist from before them) don't cover the
             // whole period: say so, and drop a comparison they can't support
@@ -106,12 +169,14 @@ final class Report
             }
             if ($this->rolledBefore($range['prevFrom'], $first)) {
                 $out['comparable'] = false;
-                $out['delta'] = array_map(fn () => null, $out['delta']);
-                foreach ($out['series'] as &$point) {
-                    $point['prevPageviews'] = $point['prevVisitors'] = $point['prevViewsPerVisit'] = $point['prevBounceRate'] = null;
-                }
-                unset($point);
             }
+        }
+        if (!$out['comparable']) {
+            $out['delta'] = array_map(fn () => null, $out['delta']);
+            foreach ($out['series'] as &$point) {
+                $point['prevPageviews'] = $point['prevVisitors'] = $point['prevViewsPerVisit'] = $point['prevBounceRate'] = null;
+            }
+            unset($point);
         }
         return $out;
     }
@@ -129,7 +194,7 @@ final class Report
         }
         $st = $this->store->pdo()->prepare('SELECT COALESCE(SUM(visitors),0) visitors, COALESCE(SUM(visits),0) visits,
             COALESCE(SUM(pageviews),0) pageviews, COALESCE(SUM(bounces),0) bounces,
-            COALESCE(SUM(engaged),0) engaged, COALESCE(SUM(engaged_n),0) engaged_n FROM daily WHERE day BETWEEN ? AND ?');
+            COALESCE(SUM(engaged),0) engaged, COALESCE(SUM(engaged_n),0) engaged_n FROM ' . $this->daily() . ' d WHERE day BETWEEN ? AND ?');
         $st->execute([$from, $to]);
         $sum = array_map('intval', $st->fetch(PDO::FETCH_ASSOC));
         [$where, $params] = $this->unrolled($from, $to);
@@ -148,7 +213,7 @@ final class Report
             return $agg->dimension($dim, $where, $params, $from, $to, $limit);
         }
         $st = $this->store->pdo()->prepare('SELECT value, SUM(visitors) visitors, SUM(visits) visits,
-            SUM(pageviews) pageviews, SUM(bounces) bounces FROM daily_dim
+            SUM(pageviews) pageviews, SUM(bounces) bounces FROM ' . $this->dailyDim() . ' d
             WHERE dim = ? AND day BETWEEN ? AND ? GROUP BY value');
         $st->execute([$dim, $from, $to]);
         $rows = [];
@@ -227,7 +292,7 @@ final class Report
             $out[$d] = self::EMPTY_BUCKET;
         }
         if ($filters === []) {
-            $st = $this->store->pdo()->prepare('SELECT day, pageviews, visitors, visits, bounces FROM daily WHERE day BETWEEN ? AND ?');
+            $st = $this->store->pdo()->prepare('SELECT day, pageviews, visitors, visits, bounces FROM ' . $this->daily() . ' d WHERE day BETWEEN ? AND ?');
             $st->execute([$from, $to]);
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
                 $out[(string) $r['day']] = ['pageviews' => (int) $r['pageviews'], 'visitors' => (int) $r['visitors'],
@@ -266,10 +331,36 @@ final class Report
         return $st->fetchColumn() !== false;
     }
 
-    /** Visitors seen in the last $seconds. */
+    /** Visitors seen in the last $seconds (every view: a page just loaded may not be confirmed yet). */
     public function realtime(int $seconds = 300): int
     {
         return (new Aggregate($this->store->pdo()))->realtime($this->store->now() - $seconds);
+    }
+
+    /**
+     * The "behind a proxy" warning: over the last 7 days, most counted hits
+     * came with a forwarding header while their address was the connecting
+     * one — every visitor then shares the proxy's address. Null when fine
+     * or too few hits to tell.
+     *
+     * @return ?array{header: string, share: int, private: bool, hits: int}
+     */
+    public function proxyNotice(int $days = 7, int $minHits = 20): ?array
+    {
+        $c = $this->store->proxyCheck($days);
+        if ($c['hits'] < $minHits || $c['forwarded'] === 0) {
+            return null;
+        }
+        $share = $c['forwarded'] / $c['hits'];
+        $private = $c['private'] / $c['hits'] >= 0.5;
+        // A private connecting address + a forwarding header is a proxy for
+        // sure; a public one could be visitors' own (corporate) proxies, so
+        // only when nearly every hit has it.
+        if (!($private || $share >= 0.8)) {
+            return null;
+        }
+        return ['header' => $c['header'] !== '' ? $c['header'] : 'X-Forwarded-For',
+            'share' => (int) round(100 * $share), 'private' => $private, 'hits' => $c['hits']];
     }
 
     /**
@@ -283,13 +374,13 @@ final class Report
         $to = $this->store->today();
         $from = self::shift($to, -($days - 1));
         $out = [];
-        $st = $this->store->pdo()->prepare("SELECT value, SUM(pageviews) n FROM daily_dim WHERE dim = 'page' AND day BETWEEN ? AND ? GROUP BY value");
+        $st = $this->store->pdo()->prepare('SELECT value, SUM(pageviews) n FROM ' . $this->dailyDim() . " d WHERE dim = 'page' AND day BETWEEN ? AND ? GROUP BY value");
         $st->execute([$from, $to]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $out[(string) $r['value']] = (int) $r['n'];
         }
         $st = $this->store->pdo()->prepare('SELECT path, COUNT(*) n FROM hits WHERE day BETWEEN ? AND ?
-            AND day NOT IN (SELECT day FROM daily) GROUP BY path');
+            AND day NOT IN (SELECT day FROM daily)' . ($this->human ? ' AND human = 1' : '') . ' GROUP BY path');
         $st->execute([$from, $to]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $out[(string) $r['path']] = ($out[(string) $r['path']] ?? 0) + (int) $r['n'];
@@ -312,6 +403,9 @@ final class Report
     {
         $where = ['day BETWEEN ? AND ?'];
         $params = [$from, $to];
+        if ($this->human) {
+            $where[] = 'human = 1';
+        }
         foreach ($filters as $key => $value) {
             $where[] = self::FILTERS[$key] . ' = ?';
             $params[] = $value;
@@ -322,7 +416,11 @@ final class Report
     /** Raw hits of days in the range that have no rollup yet (today, a missed day). */
     private function unrolled(string $from, string $to): array
     {
-        return [['day BETWEEN ? AND ?', 'day NOT IN (SELECT day FROM daily WHERE day BETWEEN ? AND ?)'], [$from, $to, $from, $to]];
+        $where = ['day BETWEEN ? AND ?', 'day NOT IN (SELECT day FROM daily WHERE day BETWEEN ? AND ?)'];
+        if ($this->human) {
+            $where[] = 'human = 1';
+        }
+        return [$where, [$from, $to, $from, $to]];
     }
 
     /** @return array<string, string> only known keys with a non-empty string value */

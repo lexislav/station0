@@ -240,7 +240,7 @@ final class MemberAuthController
 
     private function ip(Request $request): string
     {
-        return (string) ($request->getServerParams()['REMOTE_ADDR'] ?? '');
+        return \Station0\Support\ClientIp::fromRequest($request);
     }
 
     private function t(string $key): string

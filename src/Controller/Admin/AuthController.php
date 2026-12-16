@@ -168,7 +168,7 @@ final class AuthController
             return $this->forgotError($request, $response, 422, 'err_invalid_email');
         }
 
-        $ip   = (string) ($request->getServerParams()['REMOTE_ADDR'] ?? '');
+        $ip   = \Station0\Support\ClientIp::fromRequest($request);
         $byIp = $this->limiter->hit('admin-forgot:ip:' . $ip, self::FORGOT_IP_MAX, self::FORGOT_IP_WINDOW);
         $byMail = $this->limiter->hit('admin-forgot:mail:' . sha1(mb_strtolower($email)), self::FORGOT_MAIL_MAX, self::FORGOT_MAIL_WINDOW);
         if (!$byIp['allowed'] || !$byMail['allowed']) {

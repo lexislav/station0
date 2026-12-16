@@ -103,6 +103,52 @@ Behind a proxy or load balancer that terminates TLS, test `X-Forwarded-Proto`
 instead of `HTTPS`. Keep `baseUrl` (and the SEO plugin's `canonicalBase`) on
 the same host and scheme.
 
+## Behind a proxy *(0.37)*
+
+Many hosts (Forpsi, Wedos, a Cloudflare / CDN front, a load balancer) pass
+requests through a proxy: PHP then sees the **proxy's** address in
+`REMOTE_ADDR`, and the visitor's in a header such as `X-Forwarded-For`.
+Without being told, Station0 never believes that header — any browser can
+send one. Tell it which proxies are yours:
+
+```php
+// site/config.php
+'proxy' => [
+    'trusted'     => 'auto',              // see below
+    'ipHeader'    => 'X-Forwarded-For',   // default; or X-Real-IP, CF-Connecting-IP, Forwarded
+    'protoHeader' => 'X-Forwarded-Proto', // default; '' = ignore
+],
+```
+
+| `trusted` | Means |
+|---|---|
+| *(absent)* / `[]` | nothing is trusted: the address is `REMOTE_ADDR` (the default) |
+| `'auto'` | private and loopback ranges (`10/8`, `172.16/12`, `192.168/16`, `127/8`, `100.64/10`, `169.254/16`, `::1`, `fc00::/7`, `fe80::/10`) — a proxy on the same machine or network |
+| `['203.0.113.0/24', '2001:db8::/32', 'auto']` | these addresses / CIDRs (may include `auto`) — e.g. Cloudflare's published ranges |
+| `'*'` | whatever connects is a proxy, one hop — only when the site **cannot** be reached except through the proxy |
+
+Only when the connecting address is a trusted proxy is the header read,
+**from the right**: the first address that is not one of your proxies is
+the visitor. A client can put anything at the left of `X-Forwarded-For`;
+only what your proxies appended counts (`1.2.3.4, 198.51.100.7` from your
+proxy ⇒ `198.51.100.7`). An entry that is not an IP stops the walk.
+
+The client address is used by the rate limits of the sign-in and
+password-reset forms, member sign-in links, `ActionContext::ip()` in site
+actions (throttling), Delight Auth, guest / member passes and the
+analytics plugin. Read it in your own code with
+`Station0\Support\ClientIp::fromRequest($request)` (request attribute
+`station0.clientIp`; the connecting address is `station0.peerIp`).
+
+`protoHeader`: when a trusted proxy says `https`, the request URI becomes
+`https://…` for the app (redirects, canonical URLs). The `.htaccess`
+redirect to https above still needs its own `X-Forwarded-Proto` test — it
+runs before PHP.
+
+The analytics plugin warns on **Tools → Traffic** when most page views come
+with a forwarding header from an address PHP was not told to trust, and
+shows the line to add.
+
 # HTTP caching *(0.15.5)*
 
 Station0 no longer starts a PHP session on every request. An anonymous

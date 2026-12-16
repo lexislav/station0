@@ -48,7 +48,7 @@ final class Plugin extends BasePlugin
             'retentionMonths' => 25,         // months of daily rollups
             'geoip'           => '',         // path to a local GeoLite2-Country .mmdb (needs maxmind-db/reader)
             'countryHeader'   => '',         // trusted proxy header with a country code, e.g. CF-IPCountry
-            'ipHeader'        => '',         // trusted proxy header with the client IP, e.g. X-Forwarded-For
+            'ipHeader'        => '',         // deprecated (0.37): core `proxy` config; first value of this header, trusted blindly
             'badges'          => false,      // page views in the page tree / stream records
             'db'              => '',         // database file (default: writable/analytics.sqlite)
         ];
@@ -185,15 +185,18 @@ final class Plugin extends BasePlugin
             $group->get('/export', [AdminController::class, 'export']);
         }, 'editor');
 
+        // `both`: a view the script confirmed is a person's; the rest are
+        // probable bots posing as browsers (docs/analytics.md).
+        $confirmed = $options['collect'] === 'both';
         $r->dashboardWidget('traffic', 'analytics_widget_title', '@analytics/widget.twig',
-            fn (array $user): array => self::widget($r->get(Report::class)), 'editor');
+            fn (array $user): array => self::widget($r->get(Report::class)->confirmed($confirmed)), 'editor');
 
         $r->contentPanel('page', 'traffic', 'analytics_panel', '@analytics/panel.twig',
-            function (?Page $page) use ($r): ?array {
+            function (?Page $page) use ($r, $confirmed): ?array {
                 if ($page === null) {
                     return null;
                 }
-                $report = $r->get(Report::class);
+                $report = $r->get(Report::class)->confirmed($confirmed);
                 $range  = $report->range('30d');
                 $data   = $report->run($range, ['page' => $page->urlPath], ['source', 'channel'], 5);
                 return [
@@ -209,8 +212,8 @@ final class Plugin extends BasePlugin
 
         if ($options['badges']) {
             $views = null;
-            $r->contentBadge('page', function (Page $page) use ($r, &$views): ?array {
-                $views ??= $r->get(Report::class)->pageViews(30);
+            $r->contentBadge('page', function (Page $page) use ($r, $confirmed, &$views): ?array {
+                $views ??= $r->get(Report::class)->confirmed($confirmed)->pageViews(30);
                 $n = $views[$page->urlPath] ?? 0;
                 return $n > 0 ? ['label' => '👁 ' . self::short($n), 'title' => $n . ' views / 30 days'] : null;
             }, 'editor');
@@ -238,6 +241,8 @@ final class Plugin extends BasePlugin
             'now'      => $report->realtime(),
             'spark'    => Charts::spark(array_column($data['series'], 'visitors'), '', 280, 44, 'an-spark'),
             'pages'    => $data['dims']['page'],
+            'confirmed' => $report->isConfirmed(),
+            'proxy'    => $report->proxyNotice(),
         ];
     }
 
