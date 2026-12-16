@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-16
+
 ### Added
 - **Settings → E-mail: test e-mail.** The admin Settings page shows how the
   site sends mail — SMTP server (host, port, encryption, user name, never the
@@ -1828,6 +1830,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.36.0]: https://github.com/lexislav/station0/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/lexislav/station0/compare/v0.34.3...v0.35.0
 [0.34.3]: https://github.com/lexislav/station0/compare/v0.34.2...v0.34.3
 [0.34.2]: https://github.com/lexislav/station0/compare/v0.34.1...v0.34.2
