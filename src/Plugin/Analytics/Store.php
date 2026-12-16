@@ -36,7 +36,7 @@ use PDO;
  */
 final class Store
 {
-    public const FORMAT = 3;
+    public const FORMAT = 4;
     public const VISIT_GAP = 1800;
 
     /** Rollup dimensions ⇒ the `hits` column (or expression) they group by. */
@@ -109,7 +109,7 @@ final class Store
             $pdo->exec('PRAGMA user_version = ' . self::FORMAT);
             $this->pdo = $pdo;
             if ($version >= 1) {
-                $this->upgrade();
+                $this->upgrade($version);
             }
         }
         return $this->pdo = $pdo;
@@ -171,11 +171,17 @@ final class Store
     /**
      * An older database: the `bot` column (0.38), then the split rollups
      * (confirmed 0.37, without bots 0.38) for the days whose raw hits are
-     * still there.
+     * still there. From 3 (0.38.1): `proxy_check` is emptied — it counted a
+     * forwarding header that only repeated `REMOTE_ADDR` as a proxy, so the
+     * notice starts over (Collector::proxySignal()).
      */
-    private function upgrade(): void
+    private function upgrade(int $from): void
     {
         $pdo = $this->pdo();
+        $pdo->exec('DELETE FROM proxy_check');
+        if ($from >= 3) {
+            return;
+        }
         $columns = $pdo->query('PRAGMA table_info(hits)')->fetchAll(PDO::FETCH_COLUMN, 1);
         if (!in_array('bot', $columns, true)) {
             $pdo->exec('ALTER TABLE hits ADD COLUMN bot INTEGER NOT NULL DEFAULT 0');

@@ -6,6 +6,8 @@ namespace Station0\Tests\Plugin\Analytics;
 
 use Delight\Auth\Role;
 use PHPUnit\Framework\TestCase;
+use Slim\Psr7\Factory\ServerRequestFactory;
+use Station0\Plugin\Analytics\Collector;
 use Station0\Plugin\Analytics\Report;
 use Station0\Plugin\Analytics\Store;
 
@@ -60,6 +62,30 @@ final class ProxyAndBotsAppTest extends TestCase
         }
         $this->flush();
         self::assertNull($this->container->get(Report::class)->proxyNotice());
+    }
+
+    /** Forpsi: X-Real-IP repeats a public REMOTE_ADDR (the host rewrote it) — no proxy, no notice. */
+    public function testHeaderThatRepeatsTheConnectingAddressIsNoProxy(): void
+    {
+        $app = $this->boot();
+        for ($i = 1; $i <= 25; $i++) {
+            $ip = '198.51.' . $i . '.7';
+            $this->visit($app, '/about', ['X-Real-IP' => $ip, 'X-Forwarded-For' => '10.0.0.' . $i . ', ' . $ip], $ip);
+        }
+        $this->flush();
+        $report = $this->container->get(Report::class);
+        self::assertSame(['hits' => 25, 'forwarded' => 0], array_intersect_key(
+            $this->container->get(Store::class)->proxyCheck(), ['hits' => 1, 'forwarded' => 1]));
+        self::assertNull($report->proxyNotice());
+        self::assertSame(25, $report->totals(date('Y-m-d'), date('Y-m-d'))['visitors']);
+        $html = (string) $this->visit($this->reboot(Role::EDITOR), '/admin/analytics')->getBody();
+        self::assertStringNotContainsString('id="an-proxy"', $html);
+
+        // A different address behind a public peer is still a proxy.
+        self::assertSame('X-Real-IP', Collector::proxySignal(
+            (new ServerRequestFactory())->createServerRequest('GET', '/')->withHeader('X-Real-IP', '203.0.113.9'), '198.51.100.1', '198.51.100.1'));
+        self::assertSame('', Collector::proxySignal(
+            (new ServerRequestFactory())->createServerRequest('GET', '/')->withHeader('Forwarded', 'for="[2001:DB8::1]:443"'), '2001:db8::1', '2001:db8::1'));
     }
 
     public function testConfiguredProxyTellsVisitorsApart(): void
@@ -126,6 +152,24 @@ final class ProxyAndBotsAppTest extends TestCase
         $html = (string) $this->visit($this->reboot(Role::EDITOR), '/admin/analytics')->getBody();
         self::assertStringNotContainsString('id="an-bots"', $html);
         self::assertStringNotContainsString('id="an-proxy"', $html);
+    }
+
+    /** 0.38 → 0.38.1: the old proxy counts (with false alarms) are dropped; rollups stay. */
+    public function testUpgradeFromFormat3EmptiesTheProxyCheck(): void
+    {
+        $dir = sys_get_temp_dir() . '/s0-an-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        try {
+            $s = new Store($dir . '/a.sqlite', 30, 25, fn () => (int) strtotime('2026-12-09 10:00:00'));
+            $s->record(['path' => '/a', 'fingerprint' => 'p', 'proxy' => 'X-Real-IP']);
+            $s->pdo()->exec("INSERT INTO daily_b (day, visitors, visits, pageviews, bounces) VALUES ('2026-12-01', 3, 3, 9, 1); PRAGMA user_version = 3");
+            $s = new Store($dir . '/a.sqlite', 30, 25, fn () => (int) strtotime('2026-12-09 10:05:00'));
+            self::assertSame(0, $s->proxyCheck()['hits']);
+            self::assertSame(1, (int) $s->pdo()->query('SELECT COUNT(*) FROM daily_b')->fetchColumn());
+            self::assertSame(1, (int) $s->pdo()->query('SELECT COUNT(*) FROM hits')->fetchColumn());
+        } finally {
+            exec('rm -rf ' . escapeshellarg($dir));
+        }
     }
 
     public function testConfirmedRollupAndUpgradeFromFormat1(): void

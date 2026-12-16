@@ -41,6 +41,14 @@ counted views came with `X-Forwarded-For` (or `X-Real-IP`, `Forwarded`,
 with the exact line to add, and the dashboard widget links to it. Numbers
 counted before the fix stay merged.
 
+A header whose (nearest) address is the connecting address itself is not
+a sign of a proxy *(0.38.1)*: the host has already put the visitor in
+`REMOTE_ADDR` and passes the header on (Forpsi's `X-Real-IP`,
+`mod_remoteip`). No notice then, and leave `proxy` unset — see
+`docs/routing.md`. Updating to 0.38.1 empties the 7-day check, so a
+notice shown before goes away and is shown again only if it still
+applies.
+
 ## Options
 
 | Option | Default | |

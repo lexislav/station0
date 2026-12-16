@@ -1597,7 +1597,9 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `REGULAR_MEDIAN`; fast: `FAST_MIN` views, median ≤ `FAST_MEDIAN` —
   in `rollup()` and `markBotsToday()` (once a minute); `upgrade()` adds the
   column and re-rolls days with raw hits), `proxy_check` (per day hits /
-  forwarded / private / header, `proxyCheck()`). `salt()` missing ⇒ `maintain()`: rollup finished
+  forwarded / private / header, `proxyCheck()`; FORMAT 4, 0.38.1:
+  emptied on upgrade — `proxySignal()` skips a header whose nearest
+  address equals the peer). `salt()` missing ⇒ `maintain()`: rollup finished
   unrolled days (`Aggregate`), delete past salts, prune `rawDays` /
   `retentionMonths`.
 - **`Aggregate`** (raw SQL over a WHERE of fixed columns: `f` CTE joined to
