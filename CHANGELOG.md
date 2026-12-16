@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-16
+
+### Added
+- **Analytics: probable bots left out in `server` / `beacon` mode.**
+  Crawlers posing as browsers walk a site in one long visit at a machine's
+  pace; a visit of 20+ page views with nearly even, short gaps (or 100+ a
+  few seconds apart) is flagged as a probable bot. The Traffic report,
+  dashboard widget, page panel and badges leave those views out; one line
+  above the figures says how many and links to *Include them*
+  (`?views=all`). Nothing is deleted. `collect: both` keeps using the
+  views the page's script confirmed. Days summarised before this version
+  count every view, and the report says so.
+
+### Changed
+- Analytics database format 3: column `hits.bot`, tables `daily_b`,
+  `daily_dim_b`; on upgrade, days whose raw hits are still kept are
+  flagged and split.
+
 ## [0.37.0] - 2026-12-16
 
 ### Added
@@ -1862,6 +1880,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.38.0]: https://github.com/lexislav/station0/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/lexislav/station0/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/lexislav/station0/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/lexislav/station0/compare/v0.34.3...v0.35.0

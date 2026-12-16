@@ -15,8 +15,9 @@ use Station0\Support\Charts;
  *
  * Query: `period` (today | 7d | 30d | 90d | 12m | custom + `from` / `to`)
  * and filters (Report::FILTERS keys). Clicking a table row adds its filter.
- * With `collect: both` the report counts confirmed views (the script ran)
- * unless `views=all`; the rest is shown as one line, "probable bots".
+ * The report leaves out probable bots unless `views=all` (Plugin::scopeOf():
+ * `collect: both` = confirmed views, the script ran; else Bots' heuristics);
+ * what it left out is one line above the figures.
  */
 final class AdminController
 {
@@ -48,18 +49,21 @@ final class AdminController
         $q       = $request->getQueryParams();
         $range   = $this->rangeOf($q);
         $filters = Report::cleanFilters($q);
-        $split   = ($this->options['collect'] ?? 'server') === 'both';
-        $allViews = $split && ($q['views'] ?? '') === 'all';
-        $report  = $this->report->confirmed($split && !$allViews);
+        $scope   = Plugin::scopeOf((string) ($this->options['collect'] ?? 'server'));
+        $allViews = ($q['views'] ?? '') === 'all';
+        $scoped  = $this->report->scoped($scope);
+        $report  = $allViews ? $this->report->scoped('') : $scoped;
         $data    = $report->run($range, $filters, array_keys(self::TABLES), 10);
-        $unconfirmed = null;
-        if ($split) {
-            $all  = $allViews ? $data['totals'] : $this->report->totals($range['from'], $range['to'], $filters);
-            $sure = $allViews ? $this->report->confirmed()->totals($range['from'], $range['to'], $filters) : $data['totals'];
-            $n = max(0, $all['pageviews'] - $sure['pageviews']);
-            $unconfirmed = ['pageviews' => $n, 'share' => $all['pageviews'] > 0 ? (int) round(100 * $n / $all['pageviews']) : 0,
-                'since' => $this->report->confirmed()->unsplitBefore($range['prevFrom'], $range['to'])];
-        }
+        $all  = $allViews ? $data['totals'] : $this->report->scoped('')->totals($range['from'], $range['to'], $filters);
+        $kept = $allViews ? $scoped->totals($range['from'], $range['to'], $filters) : $data['totals'];
+        $n = max(0, $all['pageviews'] - $kept['pageviews']);
+        // Shown when something was left out (or to switch back), and always
+        // with the beacon, where "confirmed only" changes what is counted.
+        $unconfirmed = $n > 0 || $allViews || $scope === 'h' ? [
+            'scope' => $scope, 'pageviews' => $n,
+            'share' => $all['pageviews'] > 0 ? (int) round(100 * $n / $all['pageviews']) : 0,
+        ] : null;
+        $unsplit = $allViews ? null : $scoped->unsplitBefore($range['prevFrom'], $range['to']);
 
         $tables = [];
         foreach (self::TABLES as $dim => $title) {
@@ -100,9 +104,10 @@ final class AdminController
             'comparable' => $data['comparable'],
             'now'       => $this->report->realtime(),
             'beacon'    => ($this->options['collect'] ?? 'server') !== 'server',
-            'split'     => $split,
+            'scope'     => $scope,
             'allViews'  => $allViews,
             'unconfirmed' => $unconfirmed,
+            'unsplit'   => $unsplit,
             'proxy'     => $this->report->proxyNotice(),
             'links'     => ($this->links)(),
         ]);
@@ -114,7 +119,7 @@ final class AdminController
         $q       = $request->getQueryParams();
         $range   = $this->rangeOf($q);
         $filters = Report::cleanFilters($q);
-        $report  = $this->report->confirmed(($this->options['collect'] ?? 'server') === 'both' && ($q['views'] ?? '') !== 'all');
+        $report  = $this->report->scoped(($q['views'] ?? '') === 'all' ? '' : Plugin::scopeOf((string) ($this->options['collect'] ?? 'server')));
         $out     = fopen('php://temp', 'r+');
         if ($filters === [] && ($q['what'] ?? '') !== 'tables') {
             fputcsv($out, ['day', 'visitors', 'visits', 'pageviews', 'bounces', 'engaged_ms_avg'], ',', '"', '');

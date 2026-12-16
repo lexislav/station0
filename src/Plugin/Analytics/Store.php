@@ -21,7 +21,9 @@ use PDO;
  *   value), kept `retentionMonths`. `daily_h` / `daily_dim_h`: the same
  *   over views a browser confirmed (`human = 1`, beacon) — the Traffic
  *   report's "confirmed views"; a day in `daily` without a `daily_h` row
- *   was rolled up before 0.37 (no split known).
+ *   was rolled up before 0.37 (no split known). `daily_b` / `daily_dim_b`
+ *   (0.38): the same without probable bots (`bot = 0`, Bots) — the
+ *   default of the reports in `server` / `beacon` mode.
  * - `proxy_check`: per day, counted hits and how many came through a proxy
  *   nobody told us about (a forwarding header while the address is the
  *   connecting one) — the admin's "behind a proxy" notice; kept `rawDays`.
@@ -34,7 +36,7 @@ use PDO;
  */
 final class Store
 {
-    public const FORMAT = 2;
+    public const FORMAT = 3;
     public const VISIT_GAP = 1800;
 
     /** Rollup dimensions ⇒ the `hits` column (or expression) they group by. */
@@ -106,8 +108,8 @@ final class Store
             $pdo->exec(self::SCHEMA);
             $pdo->exec('PRAGMA user_version = ' . self::FORMAT);
             $this->pdo = $pdo;
-            if ($version === 1) {
-                $this->upgradeFrom1();
+            if ($version >= 1) {
+                $this->upgrade();
             }
         }
         return $this->pdo = $pdo;
@@ -122,7 +124,8 @@ final class Store
             utm_source TEXT NOT NULL DEFAULT '', utm_medium TEXT NOT NULL DEFAULT '', utm_campaign TEXT NOT NULL DEFAULT '',
             device TEXT NOT NULL DEFAULT '', browser TEXT NOT NULL DEFAULT '', os TEXT NOT NULL DEFAULT '',
             country TEXT NOT NULL DEFAULT '', pv TEXT NOT NULL DEFAULT '',
-            human INTEGER NOT NULL DEFAULT 0, engaged INTEGER NOT NULL DEFAULT 0, via TEXT NOT NULL DEFAULT 's');
+            human INTEGER NOT NULL DEFAULT 0, engaged INTEGER NOT NULL DEFAULT 0, via TEXT NOT NULL DEFAULT 's',
+            bot INTEGER NOT NULL DEFAULT 0);
         CREATE INDEX IF NOT EXISTS hits_day ON hits (day);
         CREATE INDEX IF NOT EXISTS hits_visitor ON hits (visitor, day);
         CREATE INDEX IF NOT EXISTS hits_pv ON hits (pv);
@@ -151,15 +154,32 @@ final class Store
             visitors INTEGER NOT NULL, visits INTEGER NOT NULL, pageviews INTEGER NOT NULL, bounces INTEGER NOT NULL,
             PRIMARY KEY (day, dim, value));
         CREATE INDEX IF NOT EXISTS daily_dim_h_value ON daily_dim_h (dim, value, day);
+        CREATE TABLE IF NOT EXISTS daily_b (
+            day TEXT PRIMARY KEY, visitors INTEGER NOT NULL, visits INTEGER NOT NULL,
+            pageviews INTEGER NOT NULL, bounces INTEGER NOT NULL,
+            engaged INTEGER NOT NULL DEFAULT 0, engaged_n INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS daily_dim_b (
+            day TEXT NOT NULL, dim TEXT NOT NULL, value TEXT NOT NULL,
+            visitors INTEGER NOT NULL, visits INTEGER NOT NULL, pageviews INTEGER NOT NULL, bounces INTEGER NOT NULL,
+            PRIMARY KEY (day, dim, value));
+        CREATE INDEX IF NOT EXISTS daily_dim_b_value ON daily_dim_b (dim, value, day);
         CREATE TABLE IF NOT EXISTS proxy_check (
             day TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 0, forwarded INTEGER NOT NULL DEFAULT 0,
             private INTEGER NOT NULL DEFAULT 0, header TEXT NOT NULL DEFAULT '');
         SQL;
 
-    /** 0.36 → 0.37: confirmed rollups for the days whose raw hits are still there. */
-    private function upgradeFrom1(): void
+    /**
+     * An older database: the `bot` column (0.38), then the split rollups
+     * (confirmed 0.37, without bots 0.38) for the days whose raw hits are
+     * still there.
+     */
+    private function upgrade(): void
     {
         $pdo = $this->pdo();
+        $columns = $pdo->query('PRAGMA table_info(hits)')->fetchAll(PDO::FETCH_COLUMN, 1);
+        if (!in_array('bot', $columns, true)) {
+            $pdo->exec('ALTER TABLE hits ADD COLUMN bot INTEGER NOT NULL DEFAULT 0');
+        }
         $pdo->exec('BEGIN IMMEDIATE');
         try {
             $days = $pdo->query('SELECT day FROM daily WHERE day IN (SELECT DISTINCT day FROM hits) ORDER BY day');
@@ -311,6 +331,8 @@ final class Store
             $pdo->prepare('DELETE FROM daily_dim WHERE day < ?')->execute([$keepCut]);
             $pdo->prepare('DELETE FROM daily_h WHERE day < ?')->execute([$keepCut]);
             $pdo->prepare('DELETE FROM daily_dim_h WHERE day < ?')->execute([$keepCut]);
+            $pdo->prepare('DELETE FROM daily_b WHERE day < ?')->execute([$keepCut]);
+            $pdo->prepare('DELETE FROM daily_dim_b WHERE day < ?')->execute([$keepCut]);
             $pdo->exec('COMMIT');
         } catch (\Throwable $e) {
             $pdo->exec('ROLLBACK');
@@ -326,8 +348,48 @@ final class Store
      */
     public function rollup(string $day): void
     {
+        $this->markBots($day);
         $this->rollupInto($day, ['day = ?'], '');
         $this->rollupInto($day, ['day = ?', 'human = 1'], '_h');
+        $this->rollupInto($day, ['day = ?', 'bot = 0'], '_b');
+    }
+
+    /**
+     * Flag the hits of a day's probable-bot visits (Bots::isSuspect()),
+     * clearing earlier flags of that day. Returns the visits flagged.
+     */
+    public function markBots(string $day): int
+    {
+        $pdo = $this->pdo();
+        $st = $pdo->prepare('SELECT h.visitor, h.vstart, h.ts FROM hits h
+            JOIN visits v ON v.visitor = h.visitor AND v.vstart = h.vstart
+            WHERE h.day = ? AND v.n >= ? ORDER BY h.visitor, h.vstart, h.ts');
+        $st->execute([$day, Bots::REGULAR_MIN]);
+        $visits = [];
+        foreach ($st->fetchAll(PDO::FETCH_NUM) as [$visitor, $vstart, $ts]) {
+            $visits[$visitor . '|' . $vstart][] = (int) $ts;
+        }
+        $suspect = array_keys(array_filter($visits, Bots::isSuspect(...)));
+        $pdo->prepare('UPDATE hits SET bot = 0 WHERE day = ? AND bot = 1')->execute([$day]);
+        $mark = $pdo->prepare('UPDATE hits SET bot = 1 WHERE day = ? AND visitor = ? AND vstart = ?');
+        foreach ($suspect as $key) {
+            [$visitor, $vstart] = explode('|', $key, 2);
+            $mark->execute([$day, $visitor, (int) $vstart]);
+        }
+        return count($suspect);
+    }
+
+    private ?int $markedAt = null;
+
+    /** markBots() for today, at most once a minute per instance (reports over unrolled hits). */
+    public function markBotsToday(): void
+    {
+        $now = $this->now();
+        if ($this->markedAt !== null && $now - $this->markedAt < 60) {
+            return;
+        }
+        $this->markedAt = $now;
+        $this->markBots($this->today());
     }
 
     private function rollupInto(string $day, array $where, string $suffix): void
@@ -372,7 +434,7 @@ final class Store
     {
         $pdo = $this->pdo();
         $n = 0;
-        foreach (['hits', 'visits', 'daily', 'daily_dim', 'daily_h', 'daily_dim_h', 'proxy_check', 'salt'] as $table) {
+        foreach (['hits', 'visits', 'daily', 'daily_dim', 'daily_h', 'daily_dim_h', 'daily_b', 'daily_dim_b', 'proxy_check', 'salt'] as $table) {
             if ($before === null) {
                 $n += (int) $pdo->exec('DELETE FROM ' . $table);
             } else {

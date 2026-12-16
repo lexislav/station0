@@ -14,9 +14,11 @@ use PDO;
  * filter (`page=/about`, `source=google.com` …) it is read from raw hits
  * only, which reach back `rawDays`; `coverage` then says from which day.
  *
- * `confirmed()` = the same over views a browser confirmed (`human = 1`:
- * the beacon ran), from `daily_h` / `daily_dim_h`; days rolled up before
- * that split existed count every view (`unsplitBefore()` says so).
+ * `scoped('h')` / `confirmed()` = the same over views a browser confirmed
+ * (`human = 1`: the beacon ran), from `daily_h` / `daily_dim_h`;
+ * `scoped('b')` = without probable bots (`bot = 0`, Bots), from `daily_b`
+ * / `daily_dim_b`. Days rolled up before a split existed count every view
+ * (`unsplitBefore()` says so).
  */
 final class Report
 {
@@ -36,58 +38,81 @@ final class Report
 
     public const PERIODS = ['today', '7d', '30d', '90d', '12m'];
 
-    private bool $human = false;
+    /** Report scopes: every view, confirmed views (`human = 1`), views without probable bots (`bot = 0`). */
+    public const SCOPES = ['' => null, 'h' => 'human = 1', 'b' => 'bot = 0'];
+
+    private string $scope = '';
 
     public function __construct(private readonly Store $store) {}
+
+    /** This report over `$scope` ('' every view, 'h' confirmed, 'b' without probable bots). */
+    public function scoped(string $scope): self
+    {
+        $scope = array_key_exists($scope, self::SCOPES) ? $scope : '';
+        if ($scope === $this->scope) {
+            return $this;
+        }
+        $copy = clone $this;
+        $copy->scope = $scope;
+        return $copy;
+    }
 
     /** This report over confirmed views only. */
     public function confirmed(bool $on = true): self
     {
-        if ($on === $this->human) {
-            return $this;
-        }
-        $copy = clone $this;
-        $copy->human = $on;
-        return $copy;
+        return $this->scoped($on ? 'h' : '');
     }
 
     public function isConfirmed(): bool
     {
-        return $this->human;
+        return $this->scope === 'h';
     }
 
-    /** The daily totals table of this scope (SQL). */
+    public function scope(): string
+    {
+        return $this->scope;
+    }
+
+    /** The scope's raw-hit condition, or null for every view. */
+    private function scopeCond(): ?string
+    {
+        if ($this->scope === 'b') {
+            $this->store->markBotsToday();   // today's hits have no rollup to flag them yet
+        }
+        return self::SCOPES[$this->scope];
+    }
+
+    /** The daily totals table of this scope (SQL): its split rollup, unsplit (older) days as they are. */
     private function daily(): string
     {
-        return $this->human
-            ? '(SELECT * FROM daily_h UNION ALL SELECT * FROM daily WHERE day NOT IN (SELECT day FROM daily_h))'
-            : 'daily';
+        return $this->scope === ''
+            ? 'daily'
+            : "(SELECT * FROM daily_{$this->scope} UNION ALL SELECT * FROM daily WHERE day NOT IN (SELECT day FROM daily_{$this->scope}))";
     }
 
     private function dailyDim(): string
     {
-        return $this->human
-            ? '(SELECT * FROM daily_dim_h UNION ALL SELECT * FROM daily_dim WHERE day NOT IN (SELECT day FROM daily_h))'
-            : 'daily_dim';
+        return $this->scope === ''
+            ? 'daily_dim'
+            : "(SELECT * FROM daily_dim_{$this->scope} UNION ALL SELECT * FROM daily_dim WHERE day NOT IN (SELECT day FROM daily_{$this->scope}))";
     }
 
     /**
-     * Confirmed scope: the first day split into confirmed views, when the
-     * range has days rolled up before the split (they count every view);
-     * else null.
+     * Split scopes: the first day split, when the range has days rolled up
+     * before the split (they count every view); else null.
      */
     public function unsplitBefore(string $from, string $to): ?string
     {
-        if (!$this->human) {
+        if ($this->scope === '') {
             return null;
         }
         $pdo = $this->store->pdo();
-        $st = $pdo->prepare('SELECT 1 FROM daily WHERE day BETWEEN ? AND ? AND day NOT IN (SELECT day FROM daily_h) LIMIT 1');
+        $st = $pdo->prepare("SELECT 1 FROM daily WHERE day BETWEEN ? AND ? AND day NOT IN (SELECT day FROM daily_{$this->scope}) LIMIT 1");
         $st->execute([$from, $to]);
         if ($st->fetchColumn() === false) {
             return null;
         }
-        $first = $pdo->query('SELECT MIN(day) FROM daily_h')->fetchColumn();
+        $first = $pdo->query("SELECT MIN(day) FROM daily_{$this->scope}")->fetchColumn();
         return is_string($first) && $first !== '' ? $first : $this->store->today();
     }
 
@@ -380,7 +405,7 @@ final class Report
             $out[(string) $r['value']] = (int) $r['n'];
         }
         $st = $this->store->pdo()->prepare('SELECT path, COUNT(*) n FROM hits WHERE day BETWEEN ? AND ?
-            AND day NOT IN (SELECT day FROM daily)' . ($this->human ? ' AND human = 1' : '') . ' GROUP BY path');
+            AND day NOT IN (SELECT day FROM daily)' . (($c = $this->scopeCond()) !== null ? ' AND ' . $c : '') . ' GROUP BY path');
         $st->execute([$from, $to]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $out[(string) $r['path']] = ($out[(string) $r['path']] ?? 0) + (int) $r['n'];
@@ -403,8 +428,8 @@ final class Report
     {
         $where = ['day BETWEEN ? AND ?'];
         $params = [$from, $to];
-        if ($this->human) {
-            $where[] = 'human = 1';
+        if (($c = $this->scopeCond()) !== null) {
+            $where[] = $c;
         }
         foreach ($filters as $key => $value) {
             $where[] = self::FILTERS[$key] . ' = ?';
@@ -417,8 +442,8 @@ final class Report
     private function unrolled(string $from, string $to): array
     {
         $where = ['day BETWEEN ? AND ?', 'day NOT IN (SELECT day FROM daily WHERE day BETWEEN ? AND ?)'];
-        if ($this->human) {
-            $where[] = 'human = 1';
+        if (($c = $this->scopeCond()) !== null) {
+            $where[] = $c;
         }
         return [$where, [$from, $to, $from, $to]];
     }

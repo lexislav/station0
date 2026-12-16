@@ -155,7 +155,7 @@ final class ProxyAndBotsAppTest extends TestCase
 
             // A database of 0.36: no split tables. The upgrade splits days whose raw hits remain.
             $pdo = $s->pdo();
-            $pdo->exec('DROP TABLE daily_h; DROP TABLE daily_dim_h; DROP TABLE proxy_check; PRAGMA user_version = 1');
+            $pdo->exec('DROP TABLE daily_h; DROP TABLE daily_dim_h; DROP TABLE proxy_check; DROP TABLE daily_b; DROP TABLE daily_dim_b; ALTER TABLE hits DROP COLUMN bot; PRAGMA user_version = 1');
             $pdo->exec("INSERT INTO daily (day, visitors, visits, pageviews, bounces) VALUES ('2026-11-01', 5, 5, 9, 1)");
             unset($s, $r, $pdo);
             $s = $store();
@@ -170,7 +170,8 @@ final class ProxyAndBotsAppTest extends TestCase
             self::assertFalse($run['comparable']);
             self::assertNull($run['delta']['pageviews']);
             self::assertNull($run['series'][0]['prevPageviews']);
-            self::assertSame(2, (int) $s->pdo()->query('PRAGMA user_version')->fetchColumn());
+            self::assertSame(Store::FORMAT, (int) $s->pdo()->query('PRAGMA user_version')->fetchColumn());
+            self::assertContains('bot', $s->pdo()->query('PRAGMA table_info(hits)')->fetchAll(\PDO::FETCH_COLUMN, 1));
         } finally {
             exec('rm -rf ' . escapeshellarg($dir));
         }
