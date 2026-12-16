@@ -432,6 +432,45 @@ switch ($command) {
             : "Hotovo: {$found}× chybí povinná pole (uložit půjde jen jako koncept, dokud se nedoplní).\n";
         exit($found === 0 ? 0 : 1);
 
+    case 'mail:test':
+        // Sends a test e-mail with the site's mail settings and reports the
+        // outcome (SMTP conversation on failure, password hidden). Exit 1 on failure.
+        $to = $args[0] ?? '';
+        if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            fwrite(STDERR, "Usage: bin/console mail:test <email>\n");
+            exit(1);
+        }
+        $container = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
+        $mailer    = $container->get(\Station0\Service\MailerService::class);
+        $info      = $mailer->describe();
+        echo match ($info['method']) {
+            'smtp'  => "Odesílání: SMTP {$info['host']}:{$info['port']}"
+                . ($info['encryption'] ? " ({$info['encryption']})" : '')
+                . ($info['username'] ? ", uživatel {$info['username']}" : '') . "\n",
+            'mail'  => "Odesílání: PHP mail() (SMTP není nastavené)\n",
+            'log'   => "Odesílání: žádné — zápis do writable/logs/mail.log (MAIL_TRANSPORT=log)\n",
+            default => "Odesílání: {$info['method']}\n",
+        };
+        echo "Odesílatel: " . trim($info['fromName'] . ' <' . $info['from'] . '>') . ($info['fromValid'] ? '' : '  ← NEPLATNÁ ADRESA') . "\n";
+        $site   = (string) ($config['name'] ?? 'Station0');
+        $result = $mailer->test(
+            $to,
+            "Testovací e-mail z webu {$site}",
+            '<p>' . htmlspecialchars("Toto je testovací e-mail z webu {$site} (console mail:test). Pokud ho čtete, web umí posílat poštu.") . '</p>'
+                . '<p><small>' . date('Y-m-d H:i:s T') . '</small></p>',
+        );
+        if ($result['ok']) {
+            echo $info['method'] === 'log'
+                ? "Zapsáno do writable/logs/mail.log (nic se neodeslalo).\n"
+                : "Odesláno na {$to}" . ($info['method'] === 'mail' ? ' (mail() zprávu převzal — zkontrolujte schránku i spam)' : '') . ".\n";
+            exit(0);
+        }
+        fwrite(STDERR, "Chyba: {$result['error']}\n");
+        if ($result['transcript'] !== []) {
+            fwrite(STDERR, "Komunikace se SMTP serverem:\n  " . implode("\n  ", $result['transcript']) . "\n");
+        }
+        exit(1);
+
     case 'task:list':
     case 'task:run':
     case 'task:worker':
@@ -552,6 +591,7 @@ switch ($command) {
         echo "  assets:sanitize-svg [--dry-run]  Vyčistí uložená SVG (skripty, on* atributy, externí odkazy)\n";
         echo "  collections:retitle [name…] [--dry-run]  Přepočítá titulky položek podle vzoru title v _collection.yaml\n";
         echo "  fields:check [--template=a,b] [--collection=c]  Vypíše publikované stránky / položky s nevyplněnými povinnými poli\n";
+        echo "  mail:test <email>             Pošle testovací e-mail s nastavením webu (MAIL_*) a vypíše výsledek\n";
         echo "  task:list                     Vypíše úlohy webu (site/tasks/*.php)\n";
         echo "  task:run <name> [--param=value]  Spustí úlohu webu\n";
         echo "  plugins:list                  Vypíše zapnuté pluginy, jejich příkazy a migrace\n";

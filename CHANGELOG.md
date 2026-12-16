@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-16
+
+### Added
+- **Settings → E-mail: test e-mail.** The admin Settings page shows how the
+  site sends mail — SMTP server (host, port, encryption, user name, never the
+  password), PHP `mail()` when no SMTP is set, or `writable/logs/mail.log`
+  with `MAIL_TRANSPORT=log` — and the sender, with a warning when it is not a
+  valid address (`noreply@localhost` makes every mail fail). *Send test
+  e-mail* sends one to the admin's address (or another one) in the request
+  and shows the outcome: on failure the error and the SMTP conversation,
+  password hidden. SMTP waits at most 15 s; 10 test e-mails per hour per
+  account.
+- `php vendor/bin/console mail:test <email>` — the same test from the command
+  line (exit 1 on failure).
+- `MailerService::describe()` and `MailerService::test()` (sends and reports
+  instead of throwing).
+
 ## [0.35.0] - 2026-12-16
 
 ### Added
@@ -1813,6 +1830,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.36.0]: https://github.com/lexislav/station0/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/lexislav/station0/compare/v0.34.3...v0.35.0
 [0.34.3]: https://github.com/lexislav/station0/compare/v0.34.2...v0.34.3
 [0.34.2]: https://github.com/lexislav/station0/compare/v0.34.1...v0.34.2

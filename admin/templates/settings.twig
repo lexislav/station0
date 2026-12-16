@@ -19,6 +19,55 @@
         </table>
     </section>
 
+    {% if mail %}
+    <section class="settings-section settings-mail" id="mail">
+        <h2>{{ t.settings_mail }}</h2>
+        <table>
+            <tbody>
+                <tr><td>{{ t.settings_mail_method }}</td><td>
+                    {%- if mail.method == 'smtp' %}{{ t.settings_mail_smtp }} <code>{{ mail.host }}:{{ mail.port }}</code>
+                    {%- elseif mail.method == 'mail' %}{{ t.settings_mail_php }}
+                    {%- elseif mail.method == 'log' %}{{ t.settings_mail_log }}
+                    {%- else %}{{ t.settings_mail_custom }}{% endif -%}
+                </td></tr>
+                {% if mail.method == 'smtp' %}
+                <tr><td>{{ t.settings_mail_encryption }}</td><td>{% if mail.encryption %}<code>{{ mail.encryption }}</code>{% else %}{{ t.settings_mail_none }}{% endif %}</td></tr>
+                {% if mail.username %}<tr><td>{{ t.settings_mail_user }}</td><td><code>{{ mail.username }}</code></td></tr>{% endif %}
+                {% endif %}
+                <tr><td>{{ t.settings_mail_from }}</td><td>
+                    {% if mail.fromName %}{{ mail.fromName }} {% endif %}<code>{{ mail.from }}</code>
+                    {% if not mail.fromValid %}<div class="settings-mail-warn">{{ t.settings_mail_from_invalid }}</div>{% endif %}
+                </td></tr>
+            </tbody>
+        </table>
+        <p class="settings-mail-hint"><small class="muted">{{ t.settings_mail_hint }}</small></p>
+
+        {% if mailTest.sent ?? false %}
+        <p class="notice-ok" role="status">{{ attribute(t, mail.method == 'mail' ? 'settings_mail_sent_mail' : (mail.method == 'log' ? 'settings_mail_sent_log' : 'settings_mail_sent'))|replace({'{to}': mailTest.to}) }}</p>
+        {% elseif mailTest.error ?? null %}
+        <div class="error" role="alert">
+            {{ attribute(t, mailTest.error) }}
+            {% if mailTest.detail ?? null %}<div><code>{{ mailTest.detail }}</code></div>{% endif %}
+            {% if mailTest.transcript ?? [] %}
+            <details class="settings-mail-transcript"><summary>{{ t.settings_mail_transcript }}</summary><pre>{{ mailTest.transcript|join("\n") }}</pre></details>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <form method="post" action="{{ app.adminPath }}/settings/test-mail#mail" class="settings-mail-form">
+            <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+            <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+            <div class="field">
+                <label for="mail-test-to">{{ t.settings_mail_to }}</label>
+                <input type="email" id="mail-test-to" name="to" value="{{ mailTest.to }}" required>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn" data-mail-test>{{ t.settings_mail_send }}</button>
+            </div>
+        </form>
+    </section>
+    {% endif %}
+
     {% if deps %}
     <section class="settings-section">
         <h2>{{ t.settings_dependencies }}</h2>
