@@ -108,7 +108,7 @@ final class Report
                 $out['comparable'] = false;
                 $out['delta'] = array_map(fn () => null, $out['delta']);
                 foreach ($out['series'] as &$point) {
-                    $point['prevPageviews'] = $point['prevVisitors'] = null;
+                    $point['prevPageviews'] = $point['prevVisitors'] = $point['prevViewsPerVisit'] = $point['prevBounceRate'] = null;
                 }
                 unset($point);
             }
@@ -174,8 +174,11 @@ final class Report
     /**
      * Points of the chart: per hour (one day), per day, or per month (long
      * periods), with the previous period's values aligned by position.
+     * `viewsPerVisit` / `bounceRate` are null for a bucket without visits.
      *
-     * @return list<array{key: string, pageviews: int, visitors: int, prevPageviews: ?int, prevVisitors: ?int}>
+     * @return list<array{key: string, pageviews: int, visitors: int, visits: int, bounces: int,
+     *               viewsPerVisit: ?float, bounceRate: ?float, prevPageviews: ?int, prevVisitors: ?int,
+     *               prevViewsPerVisit: ?float, prevBounceRate: ?float}>
      */
     public function series(array $range, array $filters = []): array
     {
@@ -185,21 +188,34 @@ final class Report
         $out = [];
         $i = 0;
         foreach ($cur as $key => $v) {
-            $p = $prevList[$i++] ?? ['pageviews' => 0, 'visitors' => 0];
-            $out[] = ['key' => (string) $key, 'pageviews' => $v['pageviews'], 'visitors' => $v['visitors'],
-                'prevPageviews' => $p['pageviews'], 'prevVisitors' => $p['visitors']];
+            $p = $prevList[$i++] ?? self::EMPTY_BUCKET;
+            [$perVisit, $bounce] = self::rates($v);
+            [$prevPerVisit, $prevBounce] = self::rates($p);
+            $out[] = ['key' => (string) $key] + $v + ['viewsPerVisit' => $perVisit, 'bounceRate' => $bounce,
+                'prevPageviews' => $p['pageviews'], 'prevVisitors' => $p['visitors'],
+                'prevViewsPerVisit' => $prevPerVisit, 'prevBounceRate' => $prevBounce];
         }
         return $out;
     }
 
-    /** @return array<string, array{pageviews: int, visitors: int}> every bucket of the range, zeros included */
+    private const EMPTY_BUCKET = ['pageviews' => 0, 'visitors' => 0, 'visits' => 0, 'bounces' => 0];
+
+    /** @return array{0: ?float, 1: ?float} views per visit, bounce rate (%) of a bucket; null without visits */
+    private static function rates(array $b): array
+    {
+        return $b['visits'] > 0
+            ? [round($b['pageviews'] / $b['visits'], 2), round(100 * $b['bounces'] / $b['visits'], 1)]
+            : [null, null];
+    }
+
+    /** @return array<string, array{pageviews: int, visitors: int, visits: int, bounces: int}> every bucket of the range, zeros included */
     private function bucketed(string $from, string $to, string $bucket, array $filters): array
     {
         $agg = new Aggregate($this->store->pdo());
         $out = [];
         if ($bucket === 'hour') {
             for ($h = 0; $h < 24; $h++) {
-                $out[(string) $h] = ['pageviews' => 0, 'visitors' => 0];
+                $out[(string) $h] = self::EMPTY_BUCKET;
             }
             [$where, $params] = $this->where($from, $to, $filters);
             foreach ($agg->series($where, $params, 'hour') as $h => $v) {
@@ -208,13 +224,14 @@ final class Report
             return $out;
         }
         for ($d = $from; $d <= $to; $d = self::shift($d, 1)) {
-            $out[$d] = ['pageviews' => 0, 'visitors' => 0];
+            $out[$d] = self::EMPTY_BUCKET;
         }
         if ($filters === []) {
-            $st = $this->store->pdo()->prepare('SELECT day, pageviews, visitors FROM daily WHERE day BETWEEN ? AND ?');
+            $st = $this->store->pdo()->prepare('SELECT day, pageviews, visitors, visits, bounces FROM daily WHERE day BETWEEN ? AND ?');
             $st->execute([$from, $to]);
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-                $out[(string) $r['day']] = ['pageviews' => (int) $r['pageviews'], 'visitors' => (int) $r['visitors']];
+                $out[(string) $r['day']] = ['pageviews' => (int) $r['pageviews'], 'visitors' => (int) $r['visitors'],
+                    'visits' => (int) $r['visits'], 'bounces' => (int) $r['bounces']];
             }
             [$where, $params] = $this->unrolled($from, $to);
         } else {
@@ -222,8 +239,9 @@ final class Report
         }
         foreach ($agg->series($where, $params, 'day') as $d => $v) {
             if (isset($out[$d])) {
-                $out[$d]['pageviews'] += $v['pageviews'];
-                $out[$d]['visitors'] += $v['visitors'];
+                foreach (self::EMPTY_BUCKET as $k => $_) {
+                    $out[$d][$k] += $v[$k];
+                }
             }
         }
         if ($bucket !== 'month') {
@@ -232,9 +250,10 @@ final class Report
         $months = [];
         foreach ($out as $d => $v) {
             $m = substr($d, 0, 7);
-            $months[$m] ??= ['pageviews' => 0, 'visitors' => 0];
-            $months[$m]['pageviews'] += $v['pageviews'];
-            $months[$m]['visitors'] += $v['visitors'];
+            $months[$m] ??= self::EMPTY_BUCKET;
+            foreach (self::EMPTY_BUCKET as $k => $_) {
+                $months[$m][$k] += $v[$k];
+            }
         }
         return $months;
     }
@@ -326,11 +345,19 @@ final class Report
         return $t;
     }
 
-    /** Δ % per KPI; null when the previous value is 0 (no base). */
+    /**
+     * Change per KPI: relative Δ % (null when the previous value is 0, no
+     * base); the bounce rate, itself a percentage, in percentage points
+     * (null when either period has no visits).
+     */
     private static function deltas(array $cur, array $prev): array
     {
         $out = [];
         foreach (['visitors', 'visits', 'pageviews', 'viewsPerVisit', 'bounceRate', 'engagedAvg'] as $k) {
+            if ($k === 'bounceRate') {
+                $out[$k] = $cur[$k] !== null && $prev[$k] !== null ? round($cur[$k] - $prev[$k], 1) : null;
+                continue;
+            }
             $a = (float) ($cur[$k] ?? 0);
             $b = (float) ($prev[$k] ?? 0);
             $out[$k] = $b > 0 ? round(100 * ($a - $b) / $b, 1) : null;

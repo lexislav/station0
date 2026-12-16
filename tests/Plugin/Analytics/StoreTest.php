@@ -118,6 +118,15 @@ final class StoreTest extends TestCase
         self::assertCount(7, $data['series']);
         self::assertSame(2, $data['series'][5]['visitors']);
         self::assertSame(2, $data['series'][4]['prevVisitors']);   // 11-30 is day 5 of the previous week
+        // Rates per bucket: 12-08 = x (2 views, one visit) + y (bounce).
+        self::assertSame([2, 1, 1.5, 50.0], [$data['series'][5]['visits'], $data['series'][5]['bounces'],
+            $data['series'][5]['viewsPerVisit'], $data['series'][5]['bounceRate']]);
+        self::assertSame(100.0, $data['series'][4]['prevBounceRate']);
+        self::assertNull($data['series'][0]['bounceRate']);          // no visits that day
+        self::assertNull($data['series'][0]['prevViewsPerVisit']);
+        // Bounce rate 66.7 % vs 100 %: the change is in percentage points.
+        self::assertSame(66.7, $data['totals']['bounceRate']);
+        self::assertSame(-33.3, $data['delta']['bounceRate']);
 
         $social = $report->run($range, ['source' => 't.co', 'bogus' => 'x']);
         self::assertSame(['source' => 't.co'], $social['filters']);
@@ -143,6 +152,8 @@ final class StoreTest extends TestCase
         self::assertFalse($long['comparable']);
         self::assertNull($long['delta']['visitors']);
         self::assertNull($long['series'][0]['prevVisitors']);
+        self::assertNull($long['series'][0]['prevBounceRate']);
+        self::assertNull($long['delta']['bounceRate']);
         self::assertTrue($social['comparable']);
         self::assertSame('month', $month['bucket']);
         self::assertSame('2026-01-01', $month['from']);

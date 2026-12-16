@@ -1,10 +1,10 @@
 {% extends '@admin/layout.twig' %}
 {% block title %}{{ t.analytics_title }} · {{ app.name }}{% endblock %}
 
-{% macro delta(value, inverse) %}
+{% macro delta(value, inverse, unit = '%', title = '') %}
     {%- if value is not null -%}
         {%- set good = inverse ? value < 0 : value > 0 -%}
-        <span class="an-delta {{ value == 0 ? 'flat' : (good ? 'up' : 'down') }}">{{ value > 0 ? '▲' : (value < 0 ? '▼' : '•') }} {{ value|abs }} %</span>
+        <span class="an-delta {{ value == 0 ? 'flat' : (good ? 'up' : 'down') }}"{% if title %} title="{{ title }}"{% endif %}>{{ value > 0 ? '▲' : (value < 0 ? '▼' : '•') }} {{ value|abs }} {{ unit }}</span>
     {%- else -%}
         <span class="an-delta flat">–</span>
     {%- endif -%}
@@ -24,12 +24,12 @@
 <div class="an-controls">
     <nav class="filter-pills" aria-label="{{ t.analytics_period }}">
         {% for p in periods %}
-            <a href="{{ root }}?{{ filters|merge({period: p})|url_encode }}" {{ range.period == p ? 'aria-current="true" class="active"' }}>{{ attribute(t, 'analytics_period_' ~ p) }}</a>
+            <a href="{{ root }}?{{ filters|merge({period: p})|merge(keep)|url_encode }}" {{ range.period == p ? 'aria-current="true" class="active"' }}>{{ attribute(t, 'analytics_period_' ~ p) }}</a>
         {% endfor %}
     </nav>
     <form method="get" action="{{ root }}" class="an-custom">
         <input type="hidden" name="period" value="custom">
-        {% for k, v in filters %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+        {% for k, v in filters|merge(keep) %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
         <label>{{ t.analytics_from }} <input type="date" name="from" value="{{ range.from }}" max="{{ range.to }}"></label>
         <label>{{ t.analytics_to }} <input type="date" name="to" value="{{ range.to }}"></label>
         <button type="submit" class="btn btn-sm{{ range.period == 'custom' ? ' primary' }}">{{ t.analytics_apply }}</button>
@@ -59,16 +59,23 @@
     <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_visits }}</span><strong>{{ totals.visits|number_format(0, ',', ' ') }}</strong>{{ _self.delta(delta.visits, false) }}</div>
     <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_pageviews }}</span><strong>{{ totals.pageviews|number_format(0, ',', ' ') }}</strong>{{ _self.delta(delta.pageviews, false) }}</div>
     <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_per_visit }}</span><strong>{{ totals.viewsPerVisit|number_format(1, ',', ' ') }}</strong>{{ _self.delta(delta.viewsPerVisit, false) }}</div>
-    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_bounce }}</span><strong>{{ totals.bounceRate is null ? '–' : totals.bounceRate|number_format(0) ~ ' %' }}</strong>{{ _self.delta(delta.bounceRate, true) }}</div>
+    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_bounce }}</span><strong>{{ totals.bounceRate is null ? '–' : totals.bounceRate|number_format(0) ~ ' %' }}</strong>{{ _self.delta(delta.bounceRate, true, t.analytics_pp, t.analytics_pp_hint) }}</div>
     {% if beacon %}
     <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_engaged }}</span><strong>{{ _self.duration(totals.engagedAvg) }}</strong>{{ _self.delta(delta.engagedAvg, false) }}</div>
     {% endif %}
 </section>
 
 <section class="card an-chart-box">
+    <nav class="filter-pills an-metrics" aria-label="{{ t.analytics_metric }}">
+        {% for m in metrics %}
+            <a href="{{ root }}?{{ state|filter((v, k) => k != 'metric')|merge(m == metrics|first ? {} : {metric: m})|url_encode }}" {{ metric == m ? 'aria-current="true" class="active"' }}>{{ attribute(t, 'analytics_legend_' ~ m) }}</a>
+        {% endfor %}
+    </nav>
     {% if chart %}
         {{ chart|raw }}
-        <p class="an-legend muted"><span><i class="an-key"></i>{{ t.analytics_legend_visitors }}</span>{% if comparable %}<span><i class="an-key prev"></i>{{ t.analytics_legend_previous }}</span>{% endif %}</p>
+        <p class="an-legend muted"><span><i class="an-key"></i>{{ attribute(t, 'analytics_legend_' ~ metric) }}</span>{% if comparable %}<span><i class="an-key prev"></i>{{ t.analytics_legend_previous }}</span>{% endif %}</p>
+    {% elseif metric == 'bounce' and totals.visits > 0 %}
+        <p class="muted an-empty">{{ t.analytics_no_bounces }}</p>
     {% else %}
         <p class="muted an-empty">{{ t.analytics_empty }}</p>
     {% endif %}
@@ -138,6 +145,7 @@
 .an-delta.down { color: var(--danger); }
 .an-delta.flat { color: var(--text-subtle); }
 .an-chart-box { margin-bottom: var(--s-4); }
+.an-metrics { margin: 0 0 var(--s-3); }
 .an-chart { display: block; }
 .an-chart .ch-bar { fill: var(--accent); }
 .an-chart .ch-hit { fill: transparent; }

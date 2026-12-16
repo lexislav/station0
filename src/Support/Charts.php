@@ -39,12 +39,13 @@ final class Charts
     /**
      * Bars, one per point, with a `<title>` tooltip each and every few
      * labels under the axis; `prev` (same length) is drawn as a line over
-     * them — the comparison period.
+     * them — the comparison period (a null `prev` breaks the line). `$unit`
+     * follows the scale's top value (`%`).
      *
      * @param list<array{label: string, value: int|float, tip?: string, prev?: int|float|null}> $points
      * @return string '' when every value is 0
      */
-    public static function bars(array $points, string $aria = '', int $width = 760, int $height = 160, string $class = 's0-bars'): string
+    public static function bars(array $points, string $aria = '', int $width = 760, int $height = 160, string $class = 's0-bars', string $unit = ''): string
     {
         $n = count($points);
         $values = array_map(fn (array $p) => (float) $p['value'], $points);
@@ -62,7 +63,7 @@ final class Charts
         $out = sprintf('<svg class="%s" viewBox="0 0 %d %d" width="100%%" height="%d" role="img" preserveAspectRatio="none" aria-label="%s">',
             self::e($class), $width, $height, $height, self::e($aria));
         $out .= sprintf('<line x1="0" y1="%d" x2="%d" y2="%d" class="ch-axis"/>', $base, $width, $base);
-        $out .= sprintf('<text x="0" y="10" class="ch-max">%s</text>', self::e(self::number($max)));
+        $out .= sprintf('<text x="0" y="10" class="ch-max">%s</text>', self::e(self::number($max) . $unit));
         foreach ($points as $i => $p) {
             $h = $plot * $values[$i] / $max;
             $x = $i * $step + ($step - $bar) / 2;
@@ -76,12 +77,19 @@ final class Charts
                 $out .= sprintf('<text x="%.2f" y="%d" class="ch-label">%s</text>', $x, $height - 4, self::e($p['label']));
             }
         }
-        if (array_filter($prev, fn ($v) => $v !== null) !== []) {
-            $pts = [];
-            foreach ($prev as $i => $v) {
-                $pts[] = sprintf('%.1f,%.1f', $i * $step + $step / 2, $base - $plot * (float) $v / $max);
+        // The comparison line breaks where a point has no previous value.
+        $runs = [[]];
+        foreach ($prev as $i => $v) {
+            if ($v === null) {
+                $runs[] = [];
+                continue;
             }
-            $out .= '<polyline class="ch-prev" points="' . implode(' ', $pts) . '"/>';
+            $runs[count($runs) - 1][] = sprintf('%.1f,%.1f', $i * $step + $step / 2, $base - $plot * $v / $max);
+        }
+        foreach ($runs as $pts) {
+            if (count($pts) > 1) {
+                $out .= '<polyline class="ch-prev" points="' . implode(' ', $pts) . '"/>';
+            }
         }
         return $out . '</svg>';
     }

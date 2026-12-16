@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-16
+
+### Added
+- **Analytics: views per visit and bounce rate in the chart.** The Traffic
+  chart has a switch above it — *Visitors* (as before), *Views / visit*,
+  *Bounce rate* — each with the previous period as the dashed line and a
+  tooltip per hour / day / month. The choice is in the URL (`?metric=`) and
+  stays when you change the period or a filter.
+
+### Changed
+- **Analytics: bounce rate change in percentage points.** The bounce rate
+  KPI compares with the previous period as a difference (40 % → 44 % =
+  ▲ 4 p. b. / pp), not as a relative change (it showed ▲ 10 %). The other
+  KPIs keep Δ %.
+- `Support\Charts::bars()` takes a unit for the scale label, and a null
+  `prev` value breaks the comparison line instead of drawing it to zero.
+
 ## [0.34.3] - 2026-12-15
 
 ### Fixed
@@ -1796,6 +1813,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.35.0]: https://github.com/lexislav/station0/compare/v0.34.3...v0.35.0
 [0.34.3]: https://github.com/lexislav/station0/compare/v0.34.2...v0.34.3
 [0.34.2]: https://github.com/lexislav/station0/compare/v0.34.1...v0.34.2
 [0.34.1]: https://github.com/lexislav/station0/compare/v0.34.0...v0.34.1

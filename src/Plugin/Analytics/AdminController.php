@@ -64,7 +64,9 @@ final class AdminController
             ];
         }
 
-        $base   = ['period' => $range['period']] + ($range['period'] === 'custom' ? ['from' => $range['from'], 'to' => $range['to']] : []);
+        $metric = in_array($q['metric'] ?? null, self::METRICS, true) ? $q['metric'] : self::METRICS[0];
+        $keep   = $metric === self::METRICS[0] ? [] : ['metric' => $metric];
+        $base   = ['period' => $range['period']] + ($range['period'] === 'custom' ? ['from' => $range['from'], 'to' => $range['to']] : []) + $keep;
         return $this->twig->render($response->withHeader('Cache-Control', 'private, no-store'), '@analytics/traffic.twig', [
             'activeNav' => 'plugin-analytics',
             'range'     => $range,
@@ -76,7 +78,10 @@ final class AdminController
             'totals'    => $data['totals'],
             'previous'  => $data['previous'],
             'delta'     => $data['delta'],
-            'chart'     => $this->chart($data['series'], $range),
+            'chart'     => $this->chart($data['series'], $range, $metric),
+            'metric'    => $metric,
+            'metrics'   => self::METRICS,
+            'keep'      => $keep,
             'tables'    => $tables,
             'coverage'  => $data['coverage'],
             'comparable' => $data['comparable'],
@@ -130,16 +135,18 @@ final class AdminController
         );
     }
 
-    private function chart(array $series, array $range): string
+    /** Chart metrics (`?metric=`), the first is the default. */
+    public const METRICS = ['visitors', 'per_visit', 'bounce'];
+
+    private function chart(array $series, array $range, string $metric = 'visitors'): string
     {
         $t = $this->t;
+        if ($metric !== 'visitors') {
+            return $this->rateChart($series, $range, $metric);
+        }
         $points = [];
         foreach ($series as $p) {
-            $label = match ($range['bucket']) {
-                'hour'  => $p['key'] . ':00',
-                'month' => date('n/Y', (int) strtotime($p['key'] . '-01')),
-                default => date('j. n.', (int) strtotime($p['key'])),
-            };
+            $label = self::bucketLabel($p['key'], $range['bucket']);
             $points[] = [
                 'label' => $label,
                 'value' => $p['visitors'],
@@ -151,6 +158,41 @@ final class AdminController
             ];
         }
         return Charts::bars($points, $t('analytics_chart_aria'), 760, 170, 'an-chart');
+    }
+
+    /** Views per visit or bounce rate per bucket; a bucket without visits has no bar. */
+    private function rateChart(array $series, array $range, string $metric): string
+    {
+        $t = $this->t;
+        [$key, $prevKey, $unit, $decimals] = $metric === 'bounce'
+            ? ['bounceRate', 'prevBounceRate', ' %', 0]
+            : ['viewsPerVisit', 'prevViewsPerVisit', '', 1];
+        $fmt = fn (?float $v): string => $v === null ? '–' : number_format($v, $decimals, ',', ' ') . $unit;
+        $points = [];
+        foreach ($series as $p) {
+            $label = self::bucketLabel($p['key'], $range['bucket']);
+            $tip = $p[$key] === null ? $t('analytics_tip_no_visits')
+                : $t('analytics_tip_' . $metric, ['{value}' => $fmt($p[$key]), '{visits}' => (string) $p['visits']]);
+            if ($p['prevVisitors'] !== null) {
+                $tip .= ' ' . $t('analytics_tip_prev', ['{prev}' => $fmt($p[$prevKey])]);
+            }
+            $points[] = [
+                'label' => $label,
+                'value' => $p[$key] ?? 0,
+                'prev'  => $p[$prevKey],
+                'tip'   => $label . ' — ' . $tip,
+            ];
+        }
+        return Charts::bars($points, $t('analytics_chart_aria_' . $metric), 760, 170, 'an-chart', $unit === '' ? '' : '%');
+    }
+
+    private static function bucketLabel(string $key, string $bucket): string
+    {
+        return match ($bucket) {
+            'hour'  => $key . ':00',
+            'month' => date('n/Y', (int) strtotime($key . '-01')),
+            default => date('j. n.', (int) strtotime($key)),
+        };
     }
 
     private function label(string $dim, string $value): string

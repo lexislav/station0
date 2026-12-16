@@ -110,9 +110,14 @@ never sees most views). Use `both` for time on page.
 - **Tools → Traffic** (`{adminPath}/analytics`, role editor): period
   (today, 7 / 30 / 90 days, 12 months, custom) compared with the previous
   period of the same length; KPIs (visitors, visits, page views, views per
-  visit, bounce rate, time on page with the beacon) with Δ %; a chart of
-  visitors per hour / day / month with the previous period as a dashed
-  line; tables of pages, entry and exit pages, channels (direct, search,
+  visit, bounce rate, time on page with the beacon) with Δ % — the bounce
+  rate, itself a percentage, changes in percentage points (p. b. / pp); a
+  chart per hour / day / month with the previous period as a dashed line,
+  switched between visitors, views per visit and bounce rate (`?metric=`
+  `per_visit` / `bounce`, kept across period and filter links; a bucket
+  without visits has no bar and breaks the line). A visit spanning two
+  buckets counts in each, so a bucket's rates can differ slightly from the
+  KPI over the whole period; tables of pages, entry and exit pages, channels (direct, search,
   social, other websites, internal), sources, campaigns, UTM source /
   medium, devices, browsers, OS, countries, languages. Clicking a row
   filters the whole report (query string; chips remove filters). Filters
