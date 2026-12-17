@@ -8,6 +8,7 @@ use League\CommonMark\GithubFlavoredMarkdownConverter;
 use PDO;
 use Psr\Log\LoggerInterface;
 use Station0\Support\FieldSchema;
+use Station0\Support\Sqlite;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
@@ -77,6 +78,8 @@ final class SearchIndex
         private readonly ?string $templatesDir = null,
         private readonly ?Languages $languages = null,
         private readonly ?LoggerInterface $logger = null,
+        /** Sqlite::options() of the site config (journal mode, lock wait). */
+        private readonly array $sqlite = [],
     ) {
     }
 
@@ -171,7 +174,7 @@ final class SearchIndex
             $stmt->execute($params);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (\PDOException $e) {
-            $this->logger?->warning('Search query failed: ' . $e->getMessage());
+            $this->damaged($e);
             return [];
         }
         $out = [];
@@ -240,8 +243,7 @@ final class SearchIndex
                 return $result;
             }
 
-            $db->exec('BEGIN IMMEDIATE');
-            try {
+            Sqlite::transaction($db, function (PDO $db) use ($fresh, $gone, $todo, $fingerprint, &$stored, &$result): void {
                 if (!$fresh) {
                     $db->exec('DELETE FROM docs');
                     $db->exec('DELETE FROM fts');
@@ -278,14 +280,14 @@ final class SearchIndex
                     $result['indexed']++;
                 }
                 $db->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['fingerprint', $fingerprint]);
-                $db->exec('COMMIT');
-            } catch (\Throwable $e) {
-                $db->exec('ROLLBACK');
-                throw $e;
-            }
+            });
         } catch (\PDOException $e) {
-            // Another process holds the write lock: answer from what is stored.
+            // Another process holds the write lock (or the storage failed for
+            // a moment): answer from what is stored.
             $this->logger?->notice('Search index not updated: ' . $e->getMessage());
+            if (Sqlite::isCorrupt($e)) {
+                $this->damaged($e);
+            }
         }
         return $result;
     }
@@ -309,7 +311,12 @@ final class SearchIndex
     public function count(): int
     {
         $db = $this->db();
-        return $db === null ? 0 : (int) $db->query('SELECT COUNT(*) FROM docs')->fetchColumn();
+        try {
+            return $db === null ? 0 : (int) $db->query('SELECT COUNT(*) FROM docs')->fetchColumn();
+        } catch (\PDOException $e) {
+            $this->damaged($e);
+            return 0;
+        }
     }
 
     // ─────────────────── Storage ───────────────────
@@ -327,14 +334,17 @@ final class SearchIndex
         try {
             $this->db = $this->open();
         } catch (\Throwable $e) {
-            if ($this->file === null) {
-                $this->warn('Search index failed: ' . $e->getMessage());
+            // Busy, locked, I/O: answer without the index this time; the file
+            // stays (other requests may have it open). Only a damaged file is
+            // replaced — it is disposable.
+            if ($this->file === null || !Sqlite::isCorrupt($e)) {
+                $this->warn('Search index unavailable: ' . $e->getMessage());
                 return null;
             }
-            // Broken file: it is disposable — start over once.
-            $this->logger?->warning('Search index unreadable, rebuilding: ' . $e->getMessage());
-            foreach (['', '-wal', '-shm'] as $suffix) {
-                @unlink($this->file . $suffix);
+            $this->logger?->warning('Search index damaged, replacing: ' . $e->getMessage());
+            if (!Sqlite::replace($this->file, fn () => $this->open())) {
+                $this->warn('Search index not replaced (being rebuilt by another request, or not writable)');
+                return null;
             }
             try {
                 $this->db = $this->open();
@@ -346,17 +356,25 @@ final class SearchIndex
         return $this->db;
     }
 
+    /**
+     * A statement failed: log once per instance and stop using the store for
+     * this request. A damaged file is replaced for the next one.
+     */
+    private function damaged(\Throwable $e): void
+    {
+        $this->warn('Search index failed: ' . $e->getMessage());
+        if ($this->file === null || !Sqlite::isCorrupt($e)) {
+            return;
+        }
+        $this->db = null;
+        if (Sqlite::replace($this->file, fn () => $this->open())) {
+            $this->logger?->warning('Search index damaged, replaced: ' . $e->getMessage());
+        }
+    }
+
     private function open(): PDO
     {
-        if ($this->file !== null && !is_dir(dirname($this->file))) {
-            @mkdir(dirname($this->file), 0775, true);
-        }
-        $db = new PDO('sqlite:' . ($this->file ?? ':memory:'), null, null, [PDO::ATTR_TIMEOUT => 5]);
-        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        if ($this->file !== null) {
-            $db->exec('PRAGMA journal_mode = WAL');
-            $db->exec('PRAGMA synchronous = NORMAL');
-        }
+        $db = Sqlite::open($this->file, $this->sqlite, 5000);
         $db->exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
         $db->exec('CREATE TABLE IF NOT EXISTS docs (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,'
             . ' lang TEXT NOT NULL, path TEXT NOT NULL, collection TEXT NOT NULL, slug TEXT NOT NULL,'

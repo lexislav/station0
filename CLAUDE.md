@@ -277,6 +277,23 @@ role admin, `RateLimiter` `admin-mail-test:<id>` `TEST_MAX` 10 / h, renders
 200 / 502 / 422 / 429). Console `mail:test <email>`. Tests:
 `tests/Admin/MailTestAppTest.php`.
 
+**SQLite stores (0.40):** `Support\Sqlite` — `options($config)` (config
+`sqlite`: `journal` wal | delete | truncate | persist, default wal;
+`busyMs`, null = each store's default), `open($file, $opts, $defaultBusyMs)`
+(mkdir, exceptions, timeout + `busy_timeout`, journal, synchronous NORMAL;
+null = memory), `transaction($pdo, fn)` (BEGIN IMMEDIATE, ROLLBACK only if
+`inTransaction()`, original exception rethrown), `rollBack()`, `code()`
+(errorInfo or the constructor's message), `isCorrupt()` = NOTADB 26 /
+CORRUPT 11, `replace($file, $probe)` (non-blocking `flock` on `<file>.lock`,
+probe again under it, empty tmp renamed over the file, `-wal` / `-shm` /
+`-journal` removed). Used by `RelationIndex` / `SearchIndex` (last ctor arg
+`$sqlite`; open failure: corrupt ⇒ replace + reopen, else warn once + no
+index this request; statement failures ⇒ `damaged()`: warn once, corrupt ⇒
+replace; `referrers()` / `search()` / `count()` never throw PDOException),
+`SearchLog` (`sqlite:`), Analytics `Store` (`sqlite:`, via `Plugin`), main
+PDO (`busyMs` only). Tests: `tests/Support/SqliteTest.php`,
+`tests/Routing/SqliteFailureAppTest.php`.
+
 **First-run setup:** `AuthMiddleware` detects empty `users` table → redirects to `/admin/setup`. `SetupController` creates the first admin account and logs them in. Once any user exists, `/admin/setup` redirects to `/admin/login`.
 
 ## PHP namespace & package

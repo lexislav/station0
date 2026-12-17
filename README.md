@@ -91,6 +91,36 @@ want in the vhost (e.g. `Header always set X-Content-Type-Options "nosniff"`
 with `mod_headers`), because only you know whether the site is meant to be
 framed or embedded elsewhere.
 
+## Shared hosting / network storage (`sqlite`)
+
+Besides the main `writable/db.sqlite` (accounts), Station0 keeps a few
+disposable SQLite files: `writable/cache/relations.sqlite`,
+`writable/cache/search.sqlite`, `writable/search-log.sqlite` and the
+analytics plugin's `writable/analytics.sqlite`. They use WAL journaling by
+default, which needs shared memory between every process that opens the
+file. On network storage (NFS, a web root shared between several web
+nodes — common on cheap shared hosting) that does not hold, and bursts of
+parallel requests (a crawler) end in `disk I/O error`, `database is locked`
+or `file is not a database` in `writable/logs/app.log`.
+
+```php
+// site/config.php
+'sqlite' => [
+    'journal' => 'delete',   // wal (default) | delete | truncate | persist
+    'busyMs'  => 2000,       // wait for a lock (default: each store's own; also the main db)
+],
+```
+
+*(≥ 0.40)* Whatever the journal mode, such errors no longer reach visitors:
+a relation or search lookup that hits a busy or failing file answers empty
+for that request (one warning in the log, never a 500), and the file is left
+alone. Only a damaged file (`file is not a database`, `malformed`) is
+replaced — under a lock, by renaming an empty file over it, so requests
+that still have it open are not disturbed. If you see those log lines, ask
+the host whether the web root is on network storage and set
+`journal: delete`. Switching an existing file out of WAL needs a moment
+without other readers; it happens on the next quiet request.
+
 ## This package
 
 `lexislav/station0` is the **core library** — it contains the PHP classes, admin templates, and CLI binary. It is installed into `vendor/` by the skeleton project.

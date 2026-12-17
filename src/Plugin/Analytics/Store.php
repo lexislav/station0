@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Plugin\Analytics;
 
 use PDO;
+use Station0\Support\Sqlite;
 
 /**
  * `writable/analytics.sqlite` — its own file, outside `cache/`, so
@@ -78,6 +79,8 @@ final class Store
         private readonly int $retentionMonths = 25,
         ?\Closure $clock = null,
         private readonly int $busyMs = 250,
+        /** Sqlite::options() of the site config (journal mode, lock wait). */
+        private readonly array $sqlite = [],
     ) {
         $this->clock = $clock ?? static fn (): int => time();
     }
@@ -102,15 +105,7 @@ final class Store
         if ($this->pdo !== null) {
             return $this->pdo;
         }
-        $dir = dirname($this->file);
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0775, true);
-        }
-        $pdo = new PDO('sqlite:' . $this->file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $pdo->setAttribute(PDO::ATTR_TIMEOUT, max(1, (int) ceil($this->busyMs / 1000)));
-        $pdo->exec('PRAGMA busy_timeout = ' . $this->busyMs);
-        $pdo->exec('PRAGMA journal_mode = WAL');
-        $pdo->exec('PRAGMA synchronous = NORMAL');
+        $pdo = Sqlite::open($this->file, $this->sqlite, $this->busyMs);
         $version = (int) $pdo->query('PRAGMA user_version')->fetchColumn();
         if ($version < self::FORMAT) {
             $pdo->exec(self::SCHEMA);
@@ -208,7 +203,7 @@ final class Store
             }
             $pdo->exec('COMMIT');
         } catch (\Throwable $e) {
-            $pdo->exec('ROLLBACK');
+            Sqlite::rollBack($pdo);
             throw $e;
         }
     }
@@ -273,7 +268,7 @@ final class Store
             }
             $pdo->exec('COMMIT');
         } catch (\Throwable $e) {
-            $pdo->exec('ROLLBACK');
+            Sqlite::rollBack($pdo);
             throw $e;
         }
     }
@@ -388,7 +383,7 @@ final class Store
             $pdo->prepare('DELETE FROM daily_dim_b WHERE day < ?')->execute([$keepCut]);
             $pdo->exec('COMMIT');
         } catch (\Throwable $e) {
-            $pdo->exec('ROLLBACK');
+            Sqlite::rollBack($pdo);
             throw $e;
         }
         return ['rolled' => $rolled, 'pruned' => $pruned];

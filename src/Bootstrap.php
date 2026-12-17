@@ -233,6 +233,12 @@ final class Bootstrap
             $fresh = !file_exists($dbPath) || filesize($dbPath) === 0;
             $pdo = new PDO('sqlite:' . $dbPath);
             $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            // `sqlite.busyMs`: how long to wait for a lock (PDO's own default otherwise).
+            $busy = \Station0\Support\Sqlite::options($config)['busyMs'];
+            if ($busy !== null) {
+                $pdo->setAttribute(PDO::ATTR_TIMEOUT, max(1, (int) ceil($busy / 1000)));
+                $pdo->exec('PRAGMA busy_timeout = ' . $busy);
+            }
             if ($fresh) {
                 $schema = file_get_contents($config['paths']['projectRoot'] . '/vendor/delight-im/auth/Database/SQLite.sql');
                 $pdo->exec($schema);
@@ -964,6 +970,7 @@ final class Bootstrap
             max(1, (int) ($config['search']['logDays'] ?? 365)),
             legacy: fn () => $c->get(PDO::class),
             logger: $c->get(Logger::class),
+            sqlite: \Station0\Support\Sqlite::options($config),
         ));
         $container->set(\Station0\Controller\Admin\SearchLogController::class, fn ($c) => new \Station0\Controller\Admin\SearchLogController(
             $c->get(\Station0\Service\SearchLog::class),
@@ -1555,6 +1562,7 @@ final class Bootstrap
             $config['paths']['templates'],
             $c->get(Languages::class),
             $c->get(Logger::class),
+            \Station0\Support\Sqlite::options($config),
         );
     }
 
@@ -1577,6 +1585,7 @@ final class Bootstrap
             $config['paths']['templates'],
             $c->get(Languages::class),
             $c->get(Logger::class),
+            \Station0\Support\Sqlite::options($config),
         );
     }
 

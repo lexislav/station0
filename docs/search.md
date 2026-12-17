@@ -131,7 +131,7 @@ find — shows what content is missing. Turn the log on in
 
 Every `search()` on the site then counts its query in the table
 `station0_search_log` of its own database `writable/search-log.sqlite`
-(WAL; up to 0.23.0 it was a table of the main `writable/db.sqlite`, moved
+(WAL unless `sqlite.journal` says otherwise; up to 0.23.0 it was a table of the main `writable/db.sqlite`, moved
 over automatically when the new file is created): one row
 per query, language and day, with the number of searches and what the
 latest one found. The query is stored normalized — lower-case, whitespace
@@ -191,7 +191,14 @@ what is stored and catches up next time.
 - **No FTS5 in PHP's SQLite**: search returns nothing, the admin dialog says
   so, `app.log` notes `Search unavailable`. Every mainstream PHP build has
   FTS5.
-- **Broken or foreign `search.sqlite`**: deleted and rebuilt (it is
-  disposable, like everything in `writable/cache/`).
+- **Damaged `search.sqlite`** (`file is not a database`, `malformed`):
+  replaced by an empty file under a lock and rebuilt (it is disposable,
+  like everything in `writable/cache/`). A foreign or old file is emptied by
+  the fingerprint check.
+- **Busy, locked or failing file** (`database is locked`, `disk I/O
+  error`; bursts on shared hosting): `search()` finds nothing for that
+  request (one warning in `app.log`), the file is kept *(≥ 0.40)*. On
+  network storage set `'sqlite' => ['journal' => 'delete']` — README →
+  "Shared hosting / network storage".
 - **A document that cannot be read** (broken YAML body…): logged as
   `Search: cannot index …` and skipped.

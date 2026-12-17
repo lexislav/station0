@@ -190,6 +190,13 @@ included). A change of a template manifest or block schema re-reads
 everything. `php vendor/bin/console relations:rebuild` reads everything in
 one go (deploys of large sites); the file can be deleted at any time.
 
+**When the store fails** *(≥ 0.40)*: a busy, locked or failing
+`relations.sqlite` (bursts on shared / network storage) never makes a page
+fail — `referrers()` and `references` answer empty for that request and
+`app.log` gets one warning; the file is kept. A damaged file is replaced
+and rebuilt. On network storage set `'sqlite' => ['journal' => 'delete']`
+(README → "Shared hosting / network storage").
+
 ### Admin
 
 The page and item edit forms show a **Used by** card in the side column:

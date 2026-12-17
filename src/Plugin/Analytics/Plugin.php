@@ -121,7 +121,8 @@ final class Plugin extends BasePlugin
         // ── Services ──────────────────────────────────────────────────────
         $r->service(Store::class, function (ContainerInterface $c) use ($options) {
             $file = $options['db'] !== '' ? $options['db'] : self::defaultDb($c->get('config'));
-            return new Store($file, $options['rawDays'], $options['retentionMonths']);
+            return new Store($file, $options['rawDays'], $options['retentionMonths'],
+                sqlite: \Station0\Support\Sqlite::options($c->get('config')));
         });
         $r->service(Report::class, fn (ContainerInterface $c) => new Report($c->get(Store::class)));
         $r->service(Collector::class, fn (ContainerInterface $c) => new Collector(
