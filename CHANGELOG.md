@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.41.1] - 2026-12-17
+
+### Fixed
+- **Analytics: switching Traffic views no longer stalls the site.** The
+  report without probable bots re-checked today's visits for bots on every
+  page load (the "once a minute" limit only held within one request) and
+  wrote every flagged visit as its own transaction — on shared hosting, on a
+  day with a crawler, hundreds of slow writes fighting the page-view
+  counter for the lock. The check now runs only when new views came in and
+  the last run is a minute old (remembered in the database), writes only
+  visits whose flag changes, in one transaction, and a busy database shows
+  the last flags instead of waiting.
+
+### Changed
+- Analytics database format 6 (table `marks`).
+
 ## [0.41.0] - 2026-12-17
 
 ### Added
@@ -1962,6 +1978,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.41.1]: https://github.com/lexislav/station0/compare/v0.41.0...v0.41.1
 [0.41.0]: https://github.com/lexislav/station0/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/lexislav/station0/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/lexislav/station0/compare/v0.38.1...v0.39.0

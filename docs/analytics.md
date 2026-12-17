@@ -98,6 +98,7 @@ WAL journal unless the core `sqlite.journal` option says otherwise — set
 | `daily_b`, `daily_dim_b` | the same without probable bots (*0.38*, see "Probable bots") | `retentionMonths` |
 | `proxy_check` | per day: counted views, how many came through an untrusted proxy, the header's name — no addresses (*0.37*) | `rawDays` |
 | `beacon_limit` | per network hash (today's salt): beacon requests this minute, beacon views today (*0.39*, flood guard) | today |
+| `marks` | when today's hits were last checked for probable bots (time, last hit id) (*0.41.1*) | one day |
 | `salt` | today's random salt only | one day |
 
 **Never stored:** IP addresses (not even truncated), the user agent, full

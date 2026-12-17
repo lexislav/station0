@@ -105,6 +105,40 @@ final class BotHeuristicsTest extends TestCase
         self::assertSame(1, $r->scoped('b')->pageViews(7)['/p21'] ?? 0);
     }
 
+    public function testTodaysMarkingIsSharedAcrossRequestsAndWritesOnlyChanges(): void
+    {
+        $this->walk($this->store(), 'bot', self::crawler(40), '2026-12-09 03:10:00');
+
+        // First report request: flags the crawler.
+        self::assertTrue($this->store()->markBotsToday());
+        $flagged = fn (): int => (int) $this->store()->pdo()->query('SELECT COUNT(*) FROM hits WHERE bot = 1')->fetchColumn();
+        self::assertSame(40, $flagged());
+
+        // Next requests (switching report views): no new views ⇒ nothing to do,
+        // even after a minute.
+        self::assertFalse($this->store()->markBotsToday());
+        $this->clock += 3600;
+        self::assertFalse($this->store()->markBotsToday());
+
+        // A new view: marked again, but not within a minute of the last run.
+        $s = $this->store();
+        $s->record(['path' => '/', 'fingerprint' => 'person']);
+        self::assertTrue($this->store()->markBotsToday());
+        $s->record(['path' => '/x', 'fingerprint' => 'person']);
+        $this->clock += 10;
+        self::assertFalse($this->store()->markBotsToday(), 'within MARK_EVERY');
+        $this->clock += Store::MARK_EVERY;
+        $s2 = $this->store();
+        self::assertSame(1, $s2->markBots('2026-12-09'));
+        self::assertSame(0, (int) $s2->pdo()->query('SELECT total_changes()')->fetchColumn(), 'unchanged flags: no writes');
+        self::assertSame(40, $flagged());
+
+        // A visit that stops looking like a bot is cleared.
+        $this->store()->pdo()->exec("UPDATE visits SET n = 1 WHERE n >= 20");
+        self::assertSame(0, $this->store()->markBots('2026-12-09'));
+        self::assertSame(0, $flagged());
+    }
+
     public function testTrafficPageLeavesOutProbableBotsInServerMode(): void
     {
         $app = $this->boot();

@@ -1641,7 +1641,7 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `bot = 0`; `hits.bot` set by `markBots($day)` = `Bots::isSuspect()` per
   visit with `n ≥ REGULAR_MIN` — regular: CV of gaps ≤ `MAX_CV`, median ≤
   `REGULAR_MEDIAN`; fast: `FAST_MIN` views, median ≤ `FAST_MEDIAN` —
-  in `rollup()` and `markBotsToday()` (once a minute); `upgrade()` adds the
+  in `rollup()` and `markBotsToday()` (0.41.1: marker `bots:<day>` = `at|max hit id` in table `marks` (FORMAT 6), skipped when no new hit or younger than `MARK_EVERY` 60 s; `markBots()` writes only changed visits, one transaction); `upgrade()` adds the
   column and re-rolls days with raw hits), `proxy_check` (per day hits /
   forwarded / private / header, `proxyCheck()`; FORMAT 4, 0.38.1:
   emptied on upgrade — `proxySignal()` skips a header whose nearest
