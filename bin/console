@@ -135,7 +135,9 @@ switch ($command) {
             fwrite(STDERR, $rows === [] ? "Uživatel {$who} neexistuje.\n" : "Víc účtů odpovídá {$who} — použijte e-mail nebo id.\n");
             exit(1);
         }
-        $twoFactor = new \Station0\Service\TwoFactor($pdo, fn () => $auth, $logger);
+        // From the container: the same key and the owner's e-mail notice as on the web.
+        $twoFactor = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger)
+            ->get(\Station0\Service\TwoFactor::class);
         $was = $twoFactor->disable((int) $rows[0]['id'], 'console', 'console');
         echo $was
             ? "Dvoufázové přihlášení vypnuto pro {$rows[0]['email']} (id={$rows[0]['id']}).\n"

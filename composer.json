@@ -22,7 +22,8 @@
     },
     "suggest": {
         "ext-gd": "Image thumbnails (|thumb Twig filter); without it originals are served",
-        "ext-exif": "Correct orientation of rotated phone photos in thumbnails"
+        "ext-exif": "Correct orientation of rotated phone photos in thumbnails",
+        "ext-sodium": "Encrypted two-factor secrets (bundled with most PHP builds); without it they are stored as plain text"
     },
     "require-dev": {
         "phpunit/phpunit": "^10.5"

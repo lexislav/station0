@@ -265,32 +265,47 @@ passes. `mail.transport: log` ⇒ `writable/logs/mail.log` (Bootstrap).
 Tests: `tests/Admin/AccountLinksAppTest.php` (real Delight `Auth` on the
 site DB).
 
-**Two-factor sign-in (0.41):** `Service\TwoFactor` (container) wraps
-Delight\Auth's TOTP 2FA (tables `users_2fa` seed / `expires_at` NULL = on,
-`users_otps` recovery codes + used-code denylist; pending sign-in in the
-session `UserManager::SESSION_FIELD_AWAITING_2FA_*`). Adds: `codeMatches()`
-±1 step (`WINDOW_STEPS`; Delight ±2) via `precheck()`, `completeSignIn()`
-(Delight 9.0.0 nulls the remember duration in `onLoginSuccessful()` ⇒ the
-cookie is created through its private `createRememberDirective()` when
-Delight did not), `verify()` (signed-in user: TOTP + denylist or recovery
-code, spent), `disable()` (also `users_otps`; logged), `confirm()`
-(recovery codes of an earlier setup dropped, `logOutEverywhereElse()`),
-`required()` = config `admin.require2fa` (`Bootstrap::require2fa()`: bool |
-role names, `Roles::allows()`). `AuthController::login()` catches
+**Two-factor sign-in (0.41, 0.42):** `Service\TwoFactor` (container) on
+Delight\Auth's 2FA tables (`users_2fa` seed / `expires_at` NULL = on, a time
+= setup pending; `users_otps` recovery codes + used-code denylist
+`DENY_TTL` 900 s). Delight keeps only the password step (a `users_2fa` row ⇒
+`SecondFactorRequiredException`, pending sign-in in the session
+`UserManager::SESSION_FIELD_AWAITING_2FA_*`); the rest is here because the
+seed is sealed (`Support\SecretBox`: sodium secretbox, `s0e1:` prefix, key
+hashed with a context; `Bootstrap::twoFactorBox()` = config
+`admin.twoFactorKey` → env `TWO_FACTOR_KEY` → `writable/2fa.key` via
+`ThumbService::loadOrCreateKey()`; no libsodium ⇒ null = plain). `start($id)`
+(own secret, `SETUP_TTL` 1800), `confirm()` (±1 step, earlier codes
+dropped, `RECOVERY_CODES` 6 = Delight's format / selector,
+`logOutEverywhereElse()`), `renewRecoveryCodes()`, `verify()` (TOTP ±1
+`WINDOW_STEPS` + denylist or recovery code, spent), `completeSignIn()`
+(`verify()` of the pending account, then Delight's protected
+`onLoginSuccessful()` + private `createRememberDirective()` through bound
+closures — no public Delight API; duration read before it is cleared),
+`disable()` (also `users_otps`), `sealStored()` (plain 0.41 seeds; run by
+the container factory, also on read), `required()` = config
+`admin.require2fa` (`Bootstrap::require2fa()`, `Roles::allows()`). Changes
+logged without secrets; `$notify` ⇒ `Service\TwoFactorNotice::send()`
+(events on / off / codes, lang `email_2fa_*`, never throws; web via
+`AfterResponse`, CLI at once). `AuthController::login()` catches
 `SecondFactorRequiredException` ⇒ 303 `{adminPath}/login/2fa`
 (`showSecondFactor()` / `secondFactor()`, `@admin/login-2fa.twig`,
 RateLimiter `admin-2fa:<id>` `CODE_MAX` 5 / `CODE_WINDOW` 900; recovery
 code ⇒ `/profile?saved=recovery`). Profile `#two-factor`: `POST
-/profile/2fa/start|confirm|cancel|disable` (QR `Support\QrSvg`,
-bacon/bacon-qr-code inline SVG; codes shown once in the confirm response;
-disable = password + code, `admin-2fa-off:<id>`, refused under the policy).
+/profile/2fa/start|confirm|cancel|disable|recovery` (QR `Support\QrSvg`;
+codes shown once in the response; `admin-2fa-start:` 5 / h,
+`admin-2fa-setup:` wrong confirm codes; disable / recovery =
+`reconfirm()` password + code, `admin-2fa-off:` / `admin-2fa-codes:`;
+disable refused under the policy; `RECOVERY_LOW` 2 ⇒ `#recovery-low`).
+Profile password change ⇒ `UserRepository::endOtherSessions()`.
 `AuthMiddleware` (policy, 2FA off) ⇒ 303 `/profile?2fa=required` except
 `/profile*` and `/logout`. `UserController::resetTwoFactor()` (`POST
 /users/{id}/2fa-reset`, reach = `Roles::assignable()`, not self); console
-`user:2fa-reset`. `MemberAuthController` refuses 2FA accounts (`two_factor`,
-no link mailed, old link refused). Password reset keeps 2FA. Reference:
+`user:2fa-reset` (container service). `MemberAuthController` refuses 2FA
+accounts (`two_factor`). Password reset keeps 2FA. Reference:
 `docs/admin-access.md`. Tests: `tests/Admin/TwoFactorAppTest.php` (real
-Delight Auth), `tests/Service/TwoFactorTest.php` (RFC 6238 vectors).
+Delight Auth, mail captured), `tests/Service/TwoFactorTest.php` (RFC 6238
+vectors), `tests/Support/SecretBoxTest.php`.
 
 **Mail (0.36):** `Service\MailerService` — SMTP when `mail.host` ≠
 `localhost` or `mail.username` set, else PHP `mail()` (no fallback from a
@@ -418,7 +433,9 @@ Route middleware:
 | `RequiredCheck` | `src/Service/RequiredCheck.php` | Required fields of a page (manifest + blocks) or collection item — admin saves and `console fields:check` |
 | `PasswordReset` | `src/Service/PasswordReset.php` | Admin password-reset e-mail after the response; outcomes logged, never shown |
 | `AfterResponse` | `src/Support/AfterResponse.php` | Jobs run after the response is sent (reset / sign-in link mail) |
-| `TwoFactor` | `src/Service/TwoFactor.php` | Admin two-factor sign-in (TOTP) on Delight's 2FA tables: ±1 window, verify / disable / policy `admin.require2fa`, remember cookie after the code |
+| `TwoFactor` | `src/Service/TwoFactor.php` | Admin two-factor sign-in (TOTP) on Delight's 2FA tables: encrypted seed, setup, code check ±1, sign-in end, recovery codes, disable, policy `admin.require2fa` |
+| `TwoFactorNotice` | `src/Service/TwoFactorNotice.php` | E-mail to the owner when 2FA is turned on / off or recovery codes are renewed |
+| `SecretBox` | `src/Support/SecretBox.php` | libsodium secretbox for small stored secrets (`s0e1:` values) |
 | `QrSvg` | `src/Support/QrSvg.php` | Inline SVG QR code (bacon/bacon-qr-code) for the 2FA setup |
 | `AccountLinks` | `src/Service/AccountLinks.php` | Reset / sign-in / invitation links an admin sends to another account (Users screen) |
 | `MemberLinkMail` | `src/Service/MemberLinkMail.php` | The member sign-in link e-mail (site `emails/login-link.twig` or lang strings), self-service + admin-sent |

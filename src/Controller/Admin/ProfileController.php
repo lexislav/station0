@@ -10,7 +10,6 @@ use Slim\Csrf\Guard;
 use Slim\Views\Twig;
 use Station0\Service\Members;
 use Delight\Auth\InvalidOneTimePasswordException;
-use Delight\Auth\TooManyRequestsException;
 use Delight\Auth\TwoFactorMechanismAlreadyEnabledException;
 use Delight\Auth\TwoFactorMechanismNotInitializedException;
 use Station0\Service\RateLimiter;
@@ -27,13 +26,19 @@ use Station0\Support\QrSvg;
  *
  * Two-factor sign-in (`#two-factor`, `TwoFactor`): start → QR code + secret
  * (30 minutes) → confirm with a code → the recovery codes, shown once in
- * that response. Turning it off asks for the password and a code (or a
- * recovery code); not while `admin.require2fa` applies to the account.
+ * that response. Turning it off and new recovery codes ask for the
+ * password and a code (or a recovery code); off not while
+ * `admin.require2fa` applies to the account. A password change ends the
+ * account's other sessions and "remember me" cookies.
  */
 final class ProfileController
 {
     private const MAX_ATTEMPTS = 5;
     private const WINDOW       = 900;
+
+    /** New setups (secrets) per account and window. */
+    public const START_MAX    = 5;
+    public const START_WINDOW = 3600;
 
     /** @param \Closure(): array<string, mixed> $currentUser  The `admin.user` closure. */
     public function __construct(
@@ -76,10 +81,12 @@ final class ProfileController
             return $response->withStatus(404);
         }
         if (!$this->twoFactor->enabled($id) && $this->twoFactor->pending($id, $this->issuer, (string) ($me['email'] ?? '')) === null) {
+            $hit = $this->throttle->hit('admin-2fa-start:' . $id, self::START_MAX, self::START_WINDOW);
+            if (!$hit['allowed']) {
+                return $this->render($request, $response->withStatus(429)->withHeader('Retry-After', (string) $hit['retryAfter']), null, null, null, ['error' => 'err_too_many_attempts']);
+            }
             try {
-                $this->twoFactor->start($this->issuer);
-            } catch (TooManyRequestsException) {
-                return $this->render($request, $response->withStatus(429), null, null, null, ['error' => 'err_too_many_attempts']);
+                $this->twoFactor->start($id);
             } catch (TwoFactorMechanismAlreadyEnabledException) {
             }
         }
@@ -94,17 +101,21 @@ final class ProfileController
             return $response->withStatus(404);
         }
         $code = (string) (((array) $request->getParsedBody())['code'] ?? '');
+        $key  = 'admin-2fa-setup:' . $id;
+        if ($this->throttle->blocked($key) > 0) {
+            return $this->render($request, $response->withStatus(429), null, null, null, ['error' => 'err_too_many_attempts']);
+        }
         try {
             $codes = $this->twoFactor->confirm($id, $code);
         } catch (InvalidOneTimePasswordException) {
+            $this->throttle->hit($key, TwoFactor::CODE_MAX, TwoFactor::CODE_WINDOW);
             return $this->render($request, $response->withStatus(422), null, null, null, ['error' => 'profile_2fa_err_code']);
         } catch (TwoFactorMechanismNotInitializedException) {
             return $this->render($request, $response->withStatus(422), null, null, null, ['error' => 'profile_2fa_err_expired']);
         } catch (TwoFactorMechanismAlreadyEnabledException) {
             return $this->toTwoFactor($response, '');
-        } catch (TooManyRequestsException) {
-            return $this->render($request, $response->withStatus(429), null, null, null, ['error' => 'err_too_many_attempts']);
         }
+        $this->throttle->reset($key);
         return $this->render($request, $response, null, null, null, [
             'notice' => 'profile_2fa_on_done',
             'codes'  => array_map([TwoFactor::class, 'format'], $codes),
@@ -116,6 +127,48 @@ final class ProfileController
     {
         $this->twoFactor?->cancel((int) ((($this->currentUser)())['id'] ?? 0));
         return $this->toTwoFactor($response, '');
+    }
+
+    /**
+     * POST /profile/2fa/recovery — new recovery codes (the old ones stop
+     * working), shown once. The current password and a code (or a recovery
+     * code), like turning 2FA off; same limit.
+     */
+    public function renewRecoveryCodes(Request $request, Response $response): Response
+    {
+        $me = ($this->currentUser)();
+        $id = (int) ($me['id'] ?? 0);
+        if ($this->twoFactor === null || !$this->twoFactor->enabled($id)) {
+            return $this->toTwoFactor($response, '');
+        }
+        $error = $this->reconfirm($id, (array) $request->getParsedBody(), 'admin-2fa-codes:' . $id);
+        if ($error !== null) {
+            return $this->render($request, $response->withStatus($error === 'err_too_many_attempts' ? 429 : 422), null, null, null, ['error' => $error, 'open' => 'codes']);
+        }
+        $codes = $this->twoFactor->renewRecoveryCodes($id, (string) ($me['email'] ?? ''));
+        return $this->render($request, $response, null, null, null, [
+            'notice' => 'profile_2fa_codes_renewed',
+            'codes'  => array_map([TwoFactor::class, 'format'], $codes),
+        ]);
+    }
+
+    /**
+     * Password + code check before a 2FA change of the signed-in account:
+     * null = passed (the code is spent), else the error key. Failures count
+     * against `$key` (`MAX_ATTEMPTS` per `WINDOW`).
+     */
+    private function reconfirm(int $id, array $data, string $key): ?string
+    {
+        if ($this->throttle->blocked($key) > 0) {
+            return 'err_too_many_attempts';
+        }
+        $passwordOk = $this->users->verifyPassword($id, (string) ($data['current_password'] ?? ''));
+        if (!$passwordOk || !$this->twoFactor?->verify($id, (string) ($data['code'] ?? ''))) {
+            $this->throttle->hit($key, self::MAX_ATTEMPTS, self::WINDOW);
+            return $passwordOk ? 'profile_2fa_err_code' : 'profile_err_current';
+        }
+        $this->throttle->reset($key);
+        return null;
     }
 
     /** POST /profile/2fa/disable — the current password and a code (or a recovery code). */
@@ -131,17 +184,10 @@ final class ProfileController
         if ($this->twoFactor->required((array) ($me['roles'] ?? []))) {
             return $this->render($request, $response->withStatus(422), null, null, null, ['error' => 'profile_2fa_err_required']);
         }
-        if ($this->throttle->blocked($key) > 0) {
-            return $this->render($request, $response->withStatus(429), null, null, null, ['error' => 'err_too_many_attempts']);
+        $error = $this->reconfirm($id, $data, $key);
+        if ($error !== null) {
+            return $this->render($request, $response->withStatus($error === 'err_too_many_attempts' ? 429 : 422), null, null, null, ['error' => $error, 'open' => 'off']);
         }
-        $passwordOk = $this->users->verifyPassword($id, (string) ($data['current_password'] ?? ''));
-        if (!$passwordOk || !$this->twoFactor->verify($id, (string) ($data['code'] ?? ''))) {
-            $this->throttle->hit($key, self::MAX_ATTEMPTS, self::WINDOW);
-            return $this->render($request, $response->withStatus(422), null, null, null, [
-                'error' => $passwordOk ? 'profile_2fa_err_code' : 'profile_err_current',
-            ]);
-        }
-        $this->throttle->reset($key);
         $this->twoFactor->disable($id, (string) ($me['email'] ?? ''), 'profile');
         return $this->toTwoFactor($response, '?saved=2fa-off');
     }
@@ -190,11 +236,13 @@ final class ProfileController
         }
 
         $this->users->updatePassword($id, $new);
+        // Other sessions and "remember me" cookies of the account end; this one stays.
+        $this->users->endOtherSessions($id);
         $this->throttle->reset($key);
         return $response->withStatus(303)->withHeader('Location', $this->adminPath . '/profile?saved=1');
     }
 
-    /** @param array{error?: ?string, notice?: ?string, codes?: list<string>} $tf */
+    /** @param array{error?: ?string, notice?: ?string, codes?: list<string>, open?: string} $tf */
     private function render(Request $request, Response $response, ?string $errorKey, ?string $noticeKey = null, ?string $themeErrorKey = null, array $tf = []): Response
     {
         $me = ($this->currentUser)();
@@ -203,8 +251,10 @@ final class ProfileController
         if ($this->twoFactor !== null) {
             $pending = $this->twoFactor->pending($id, $this->issuer, (string) ($me['email'] ?? ''));
             $twoFactor = [
-                'enabled'      => $this->twoFactor->enabled($id),
-                'recoveryLeft' => $this->twoFactor->recoveryLeft($id),
+                'enabled'      => $enabled = $this->twoFactor->enabled($id),
+                'recoveryLeft' => $left = $this->twoFactor->recoveryLeft($id),
+                'recoveryLow'  => $enabled && $left <= TwoFactor::RECOVERY_LOW && ($tf['codes'] ?? []) === [],
+                'open'         => $tf['open'] ?? null,
                 'required'     => $this->twoFactor->required((array) ($me['roles'] ?? [])),
                 'pending'      => $pending === null ? null : [
                     'secret' => implode(' ', str_split($pending['secret'], 4)),

@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-17
+
+### Added
+- **New recovery codes for two-factor sign-in.** *Your profile* →
+  *New recovery codes* (current password + a code or a recovery code; 5
+  wrong tries per 15 minutes): six new codes, shown once, the old ones stop
+  working. With two or fewer left the profile warns and opens the form.
+- **E-mail to the account owner** when two-factor sign-in is turned on,
+  turned off (by the owner, by a named administrator, from the console) or
+  new recovery codes are made — "if this was not you…", never a code.
+  Sent after the response; a mail failure is only logged.
+
+### Changed
+- **Two-factor secrets are stored encrypted** (libsodium secretbox, `s0e1:`
+  prefix in `users_2fa.seed`). Key: `admin.twoFactorKey` in the config, else
+  env `TWO_FACTOR_KEY`, else `writable/2fa.key` (generated, 0600). Secrets
+  from 0.41 are encrypted on the first admin request; nobody sets 2FA up
+  again. **Keep the key with the site** — without it the app codes stop
+  working and only recovery codes sign in (then turn 2FA off and on, or
+  reset it). PHP without libsodium keeps plain secrets as before.
+- The code step, the setup and the recovery codes are handled by station0
+  instead of Delight\Auth (which cannot read an encrypted secret); the
+  sign-in still ends through Delight's own bookkeeping and "remember me"
+  cookie. Setups are limited to 5 per hour, wrong setup codes to 5 per
+  15 minutes; used codes leave the denylist after 15 minutes.
+- **Changing the password on the profile signs the account out on its other
+  devices** (other sessions and "remember me" cookies end; this one stays).
+
 ## [0.41.2] - 2026-12-17
 
 ### Added
@@ -1989,6 +2017,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.42.0]: https://github.com/lexislav/station0/compare/v0.41.2...v0.42.0
 [0.41.2]: https://github.com/lexislav/station0/compare/v0.41.1...v0.41.2
 [0.41.1]: https://github.com/lexislav/station0/compare/v0.41.0...v0.41.1
 [0.41.0]: https://github.com/lexislav/station0/compare/v0.40.0...v0.41.0
