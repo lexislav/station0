@@ -6,6 +6,7 @@
     "require": {
         "php": "^8.4.1",
         "ext-pdo_sqlite": "*",
+        "bacon/bacon-qr-code": "^3.1",
         "delight-im/auth": "^9.0",
         "league/commonmark": "^2.10.4",
         "monolog/monolog": "^3.5",

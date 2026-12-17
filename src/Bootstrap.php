@@ -849,6 +849,7 @@ final class Bootstrap
             $config['paths']['templates'],
             $_SESSION,
             $c->get(\Station0\Support\AfterResponse::class),
+            fn (int $id): bool => $c->get(\Station0\Service\TwoFactor::class)->enabled($id),
         ));
         $container->set(ActionRegistry::class, fn ($c) => new ActionRegistry(
             $config['paths']['actions'] ?? dirname($config['paths']['templates']) . '/actions',
@@ -895,6 +896,16 @@ final class Bootstrap
             $c->get('lang'),
             array_map(fn (string $r) => $roles[$r], $adminRoles),
             $c->get(PassStore::class),
+            $c->get(\Station0\Service\TwoFactor::class),
+        ));
+
+        // Two-factor sign-in (Delight's TOTP 2FA + station0 rules), `admin.require2fa` policy.
+        $container->set(\Station0\Service\TwoFactor::class, fn ($c) => new \Station0\Service\TwoFactor(
+            $c->get(PDO::class),
+            fn () => $c->get(Auth::class),
+            $c->get(Logger::class),
+            self::require2fa($config),
+            $roles,
         ));
 
         $container->set(AuthMiddleware::class, fn ($c) => new AuthMiddleware(
@@ -904,6 +915,7 @@ final class Bootstrap
             $c->get(Twig::class),
             $roles,
             $adminRoles,
+            $c->get(\Station0\Service\TwoFactor::class),
         ));
 
         $container->set(SetupController::class, fn ($c) => new SetupController(
@@ -991,6 +1003,8 @@ final class Bootstrap
             $c->get('admin.user'),
             $config['adminPath'],
             $c->get(UserPrefs::class),
+            $c->get(\Station0\Service\TwoFactor::class),
+            self::twoFactorIssuer($config),
         ));
 
         $container->set(DashboardController::class, fn ($c) => new DashboardController(
@@ -1067,6 +1081,7 @@ final class Bootstrap
             $c->get('lang'),
             $c->get(\Station0\Service\AccountLinks::class),
             $c->get(RateLimiter::class),
+            $c->get(\Station0\Service\TwoFactor::class),
         ));
 
         $container->set(CollectionRepository::class, fn ($c) => new CollectionRepository(
@@ -1279,6 +1294,8 @@ final class Bootstrap
             $group->post('/setup', [SetupController::class, 'setup']);
             $group->get('/login', [AuthController::class, 'showLogin'])->setName('admin.login');
             $group->post('/login', [AuthController::class, 'login']);
+            $group->get('/login/2fa', [AuthController::class, 'showSecondFactor'])->setName('admin.login.2fa');
+            $group->post('/login/2fa', [AuthController::class, 'secondFactor']);
             $group->get('/forgot-password', [AuthController::class, 'showForgotPassword'])->setName('admin.forgot-password');
             $group->post('/forgot-password', [AuthController::class, 'forgotPassword']);
             $group->get('/reset-password', [AuthController::class, 'showResetPassword'])->setName('admin.reset-password');
@@ -1328,6 +1345,10 @@ final class Bootstrap
                 $authed->get('/profile', [\Station0\Controller\Admin\ProfileController::class, 'show'])->setName('admin.profile');
                 $authed->post('/profile/password', [\Station0\Controller\Admin\ProfileController::class, 'updatePassword'])->setName('admin.profile.password');
                 $authed->post('/profile/appearance', [\Station0\Controller\Admin\ProfileController::class, 'updateAppearance'])->setName('admin.profile.appearance');
+                $authed->post('/profile/2fa/start', [\Station0\Controller\Admin\ProfileController::class, 'startTwoFactor'])->setName('admin.profile.2fa.start');
+                $authed->post('/profile/2fa/confirm', [\Station0\Controller\Admin\ProfileController::class, 'confirmTwoFactor'])->setName('admin.profile.2fa.confirm');
+                $authed->post('/profile/2fa/cancel', [\Station0\Controller\Admin\ProfileController::class, 'cancelTwoFactor'])->setName('admin.profile.2fa.cancel');
+                $authed->post('/profile/2fa/disable', [\Station0\Controller\Admin\ProfileController::class, 'disableTwoFactor'])->setName('admin.profile.2fa.disable');
 
                 $authed->group('/users', function ($admin) {
                     $admin->get('', [UserController::class, 'index'])->setName('admin.users.index');
@@ -1335,6 +1356,7 @@ final class Bootstrap
                     $admin->post('', [UserController::class, 'store'])->setName('admin.users.store');
                     $admin->post('/{id}/delete', [UserController::class, 'delete'])->setName('admin.users.delete');
                     $admin->post('/{id}/reset-link', [UserController::class, 'sendLink'])->setName('admin.users.reset-link');
+                    $admin->post('/{id}/2fa-reset', [UserController::class, 'resetTwoFactor'])->setName('admin.users.2fa-reset');
                 })->add($roleMiddleware('chief-editor'));
 
                 $authed->get('/settings', [SettingsController::class, 'index'])
@@ -1473,6 +1495,32 @@ final class Bootstrap
      * Cache-buster of the admin assets (`?v=`): package version + the newest
      * mtime under admin/assets/ (vendored libraries included).
      */
+    /**
+     * Config `admin.require2fa`: false (default) | true (every admin account)
+     * | role names (that role and the roles above it), also as a comma list.
+     *
+     * @return list<string>|bool
+     */
+    public static function require2fa(array $config): array|bool
+    {
+        $value = $config['admin']['require2fa'] ?? false;
+        if (is_bool($value)) {
+            return $value;
+        }
+        $list = is_array($value) ? $value : explode(',', (string) $value);
+        return array_values(array_filter(array_map(fn ($r) => trim((string) $r), $list), fn ($r) => $r !== ''));
+    }
+
+    /** Issuer in the authenticator app: the site name, else the host of `baseUrl`. */
+    public static function twoFactorIssuer(array $config): string
+    {
+        $name = trim((string) ($config['name'] ?? ''));
+        if ($name !== '') {
+            return $name;
+        }
+        return (string) (parse_url((string) ($config['baseUrl'] ?? ''), PHP_URL_HOST) ?: 'station0');
+    }
+
     public static function assetVersion(string $station0Root): string
     {
         static $memo = [];

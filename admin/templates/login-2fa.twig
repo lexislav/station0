@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="{{ t.html_lang }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ t.login_2fa_title }} · {{ app.name }}</title>
+    <link rel="stylesheet" href="{{ app.adminPath }}/assets/admin.css?v={{ app.assetVersion }}">
+</head>
+<body class="admin login-page">
+<form class="login-card" method="post" action="{{ app.adminPath }}/login/2fa">
+    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+    <h1>{{ app.name }}</h1>
+    <p class="setup-intro">{{ t.login_2fa_intro }}</p>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <label>{{ t.login_2fa_code }}<input type="text" name="code" id="code" autofocus required
+        autocomplete="one-time-code" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="24"></label>
+    <p class="setup-intro">{{ t.login_2fa_recovery_hint }}</p>
+    <button type="submit">{{ t.login_2fa_submit }}</button>
+    <a class="link-small" href="{{ app.adminPath }}/login">{{ t.login_2fa_back }}</a>
+</form>
+<p class="login-sig">station0</p>
+</body>
+</html>

@@ -9,15 +9,26 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Csrf\Guard;
 use Slim\Views\Twig;
 use Station0\Service\Members;
+use Delight\Auth\InvalidOneTimePasswordException;
+use Delight\Auth\TooManyRequestsException;
+use Delight\Auth\TwoFactorMechanismAlreadyEnabledException;
+use Delight\Auth\TwoFactorMechanismNotInitializedException;
 use Station0\Service\RateLimiter;
+use Station0\Service\TwoFactor;
 use Station0\Service\UserPrefs;
 use Station0\Service\UserRepository;
+use Station0\Support\QrSvg;
 
 /**
  * The signed-in user's own page (`{adminPath}/profile`): e-mail, user name,
  * role, the admin colour scheme (System | Dark | Light, `UserPrefs`), and a
  * password change that asks for the current password.
  * Wrong current passwords are throttled (5 per 15 minutes per account).
+ *
+ * Two-factor sign-in (`#two-factor`, `TwoFactor`): start → QR code + secret
+ * (30 minutes) → confirm with a code → the recovery codes, shown once in
+ * that response. Turning it off asks for the password and a code (or a
+ * recovery code); not while `admin.require2fa` applies to the account.
  */
 final class ProfileController
 {
@@ -33,17 +44,113 @@ final class ProfileController
         private readonly \Closure $currentUser,
         private readonly string $adminPath,
         private readonly UserPrefs $prefs,
+        private readonly ?TwoFactor $twoFactor = null,
+        /** Issuer shown in the authenticator app (site name, else host). */
+        private readonly string $issuer = 'station0',
     ) {}
 
     public function show(Request $request, Response $response): Response
     {
-        $saved  = $request->getQueryParams()['saved'] ?? '';
+        $query  = $request->getQueryParams();
+        $saved  = $query['saved'] ?? '';
         $notice = match ($saved) {
             '1'          => 'profile_password_changed',
             'appearance' => 'profile_appearance_saved',
             default      => null,
         };
-        return $this->render($request, $response, null, $notice);
+        $tfNotice = match (true) {
+            $saved === '2fa-off'                 => 'profile_2fa_off_done',
+            $saved === 'recovery'                => 'profile_2fa_recovery_used',
+            ($query['2fa'] ?? '') === 'required' => 'profile_2fa_required_notice',
+            default                              => null,
+        };
+        return $this->render($request, $response, null, $notice, null, ['notice' => $tfNotice]);
+    }
+
+    /** POST /profile/2fa/start — a new secret (or the one in progress) for the authenticator app. */
+    public function startTwoFactor(Request $request, Response $response): Response
+    {
+        $me = ($this->currentUser)();
+        $id = (int) ($me['id'] ?? 0);
+        if ($this->twoFactor === null) {
+            return $response->withStatus(404);
+        }
+        if (!$this->twoFactor->enabled($id) && $this->twoFactor->pending($id, $this->issuer, (string) ($me['email'] ?? '')) === null) {
+            try {
+                $this->twoFactor->start($this->issuer);
+            } catch (TooManyRequestsException) {
+                return $this->render($request, $response->withStatus(429), null, null, null, ['error' => 'err_too_many_attempts']);
+            } catch (TwoFactorMechanismAlreadyEnabledException) {
+            }
+        }
+        return $this->toTwoFactor($response, '');
+    }
+
+    /** POST /profile/2fa/confirm — the first code from the app turns 2FA on; the recovery codes are shown once. */
+    public function confirmTwoFactor(Request $request, Response $response): Response
+    {
+        $id = (int) ((($this->currentUser)())['id'] ?? 0);
+        if ($this->twoFactor === null) {
+            return $response->withStatus(404);
+        }
+        $code = (string) (((array) $request->getParsedBody())['code'] ?? '');
+        try {
+            $codes = $this->twoFactor->confirm($id, $code);
+        } catch (InvalidOneTimePasswordException) {
+            return $this->render($request, $response->withStatus(422), null, null, null, ['error' => 'profile_2fa_err_code']);
+        } catch (TwoFactorMechanismNotInitializedException) {
+            return $this->render($request, $response->withStatus(422), null, null, null, ['error' => 'profile_2fa_err_expired']);
+        } catch (TwoFactorMechanismAlreadyEnabledException) {
+            return $this->toTwoFactor($response, '');
+        } catch (TooManyRequestsException) {
+            return $this->render($request, $response->withStatus(429), null, null, null, ['error' => 'err_too_many_attempts']);
+        }
+        return $this->render($request, $response, null, null, null, [
+            'notice' => 'profile_2fa_on_done',
+            'codes'  => array_map([TwoFactor::class, 'format'], $codes),
+        ]);
+    }
+
+    /** POST /profile/2fa/cancel — drop the setup in progress. */
+    public function cancelTwoFactor(Request $request, Response $response): Response
+    {
+        $this->twoFactor?->cancel((int) ((($this->currentUser)())['id'] ?? 0));
+        return $this->toTwoFactor($response, '');
+    }
+
+    /** POST /profile/2fa/disable — the current password and a code (or a recovery code). */
+    public function disableTwoFactor(Request $request, Response $response): Response
+    {
+        $me   = ($this->currentUser)();
+        $id   = (int) ($me['id'] ?? 0);
+        $data = (array) $request->getParsedBody();
+        $key  = 'admin-2fa-off:' . $id;
+        if ($this->twoFactor === null || !$this->twoFactor->enabled($id)) {
+            return $this->toTwoFactor($response, '');
+        }
+        if ($this->twoFactor->required((array) ($me['roles'] ?? []))) {
+            return $this->render($request, $response->withStatus(422), null, null, null, ['error' => 'profile_2fa_err_required']);
+        }
+        if ($this->throttle->blocked($key) > 0) {
+            return $this->render($request, $response->withStatus(429), null, null, null, ['error' => 'err_too_many_attempts']);
+        }
+        $passwordOk = $this->users->verifyPassword($id, (string) ($data['current_password'] ?? ''));
+        if (!$passwordOk || !$this->twoFactor->verify($id, (string) ($data['code'] ?? ''))) {
+            $this->throttle->hit($key, self::MAX_ATTEMPTS, self::WINDOW);
+            return $this->render($request, $response->withStatus(422), null, null, null, [
+                'error' => $passwordOk ? 'profile_2fa_err_code' : 'profile_err_current',
+            ]);
+        }
+        $this->throttle->reset($key);
+        $this->twoFactor->disable($id, (string) ($me['email'] ?? ''), 'profile');
+        return $this->toTwoFactor($response, '?saved=2fa-off');
+    }
+
+    private function toTwoFactor(Response $response, string $query): Response
+    {
+        return $response->withStatus(303)
+            ->withHeader('Location', $this->adminPath . '/profile' . $query . '#two-factor')
+            ->withHeader('Cache-Control', 'no-store');
     }
 
     /** Store the admin colour scheme: system (default) | dark | light. */
@@ -87,10 +194,28 @@ final class ProfileController
         return $response->withStatus(303)->withHeader('Location', $this->adminPath . '/profile?saved=1');
     }
 
-    private function render(Request $request, Response $response, ?string $errorKey, ?string $noticeKey = null, ?string $themeErrorKey = null): Response
+    /** @param array{error?: ?string, notice?: ?string, codes?: list<string>} $tf */
+    private function render(Request $request, Response $response, ?string $errorKey, ?string $noticeKey = null, ?string $themeErrorKey = null, array $tf = []): Response
     {
         $me = ($this->currentUser)();
         $id = (int) ($me['id'] ?? 0);
+        $twoFactor = null;
+        if ($this->twoFactor !== null) {
+            $pending = $this->twoFactor->pending($id, $this->issuer, (string) ($me['email'] ?? ''));
+            $twoFactor = [
+                'enabled'      => $this->twoFactor->enabled($id),
+                'recoveryLeft' => $this->twoFactor->recoveryLeft($id),
+                'required'     => $this->twoFactor->required((array) ($me['roles'] ?? [])),
+                'pending'      => $pending === null ? null : [
+                    'secret' => implode(' ', str_split($pending['secret'], 4)),
+                    'uri'    => $pending['uri'],
+                    'qr'     => QrSvg::render($pending['uri'], 200, 'QR'),
+                ],
+                'codes'  => $tf['codes'] ?? [],
+                'error'  => $tf['error'] ?? null,
+                'notice' => $tf['notice'] ?? null,
+            ];
+        }
         return $this->twig->render($response->withHeader('Cache-Control', 'private, no-store'), '@admin/profile.twig', [
             'me'          => $me,
             'account'     => $this->users->find($id),
@@ -102,6 +227,7 @@ final class ProfileController
             'themeNotice' => $noticeKey === 'profile_appearance_saved' ? $noticeKey : null,
             'minPassword' => Members::MIN_PASSWORD,
             'activeNav'   => 'profile',
+            'twoFactor'   => $twoFactor,
             'csrf'        => [
                 'nameKey'  => $this->csrf->getTokenNameKey(),
                 'valueKey' => $this->csrf->getTokenValueKey(),

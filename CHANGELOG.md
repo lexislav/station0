@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-17
+
+### Added
+- **Two-factor sign-in for the admin (TOTP).** *Your profile* → *Two-factor
+  sign-in*: scan the QR code (rendered on the server, no outside service)
+  with an authenticator app, confirm with a code, save six one-time
+  recovery codes. The sign-in then asks for a code after the password
+  (`{adminPath}/login/2fa`): one time step either side, each code once,
+  5 tries per 15 minutes; "remember me" only after the code. Turning it on
+  ends the account's other sessions; turning it off asks for the password
+  and a code. Built on Delight\Auth's own 2FA tables.
+- `'admin' => ['require2fa' => ['admin']]` (`true` = every admin account, or
+  role names incl. the roles above): accounts it applies to reach only their
+  profile until 2FA is on, and cannot turn it off.
+- *reset 2FA* on the users list (admins; chief editors for accounts below
+  admin; never one's own) and `console user:2fa-reset <user|email|id>` for a
+  lost phone. Logged in `app.log`.
+- Users list: a *2FA* column.
+
+### Changed
+- Accounts with two-factor sign-in no longer sign in on the public site
+  through `access.loginPath` (password: error `two_factor`; no sign-in link
+  is mailed, an older one is refused) — they sign in through the admin, which
+  counts on the site as well. Site `login.twig` templates may add a text for
+  `two_factor`.
+- A password reset (self-service or an admin's link) keeps 2FA on.
+- New dependency `bacon/bacon-qr-code` ^3.1 (BSD-2-Clause, with
+  `dasprid/enum`; needs `ext-iconv`).
+
 ## [0.40.0] - 2026-12-17
 
 ### Added
@@ -1933,6 +1962,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.41.0]: https://github.com/lexislav/station0/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/lexislav/station0/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/lexislav/station0/compare/v0.38.1...v0.39.0
 [0.38.1]: https://github.com/lexislav/station0/compare/v0.38.0...v0.38.1

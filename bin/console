@@ -120,6 +120,28 @@ switch ($command) {
         echo "Heslo změněno.\n";
         break;
 
+    case 'user:2fa-reset':
+        // Lock-out recovery: turn two-factor sign-in off for an account
+        // (user name, e-mail or id). The password stays as it is.
+        $who = $args[0] ?? null;
+        if (!$who) {
+            fwrite(STDERR, "Usage: bin/console user:2fa-reset <username|email|id>\n");
+            exit(1);
+        }
+        $stmt = $pdo->prepare('SELECT id, email FROM users WHERE username = :w OR email = :w OR id = :id');
+        $stmt->execute([':w' => $who, ':id' => ctype_digit($who) ? (int) $who : -1]);
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        if (count($rows) !== 1) {
+            fwrite(STDERR, $rows === [] ? "Uživatel {$who} neexistuje.\n" : "Víc účtů odpovídá {$who} — použijte e-mail nebo id.\n");
+            exit(1);
+        }
+        $twoFactor = new \Station0\Service\TwoFactor($pdo, fn () => $auth, $logger);
+        $was = $twoFactor->disable((int) $rows[0]['id'], 'console', 'console');
+        echo $was
+            ? "Dvoufázové přihlášení vypnuto pro {$rows[0]['email']} (id={$rows[0]['id']}).\n"
+            : "Účet {$rows[0]['email']} dvoufázové přihlášení neměl zapnuté.\n";
+        break;
+
     case 'cache:clear':
         $cache = new FileCache($config['paths']['cache']);
         $n = $cache->flush();
@@ -581,6 +603,7 @@ switch ($command) {
         echo "Station0 console\n";
         echo "  user:create <username> <email> [role]    Vytvoří uživatele (role: admin|chief-editor|editor|member)\n";
         echo "  user:reset-password <email>   Resetuje heslo\n";
+        echo "  user:2fa-reset <user|email|id>   Vypne účtu dvoufázové přihlášení (ztracený telefon)\n";
         echo "  cache:clear                   Vyčistí cache obsahu (index obsahu se při dalším požadavku zkontroluje)\n";
         echo "  index:rebuild                 Znovu sestaví index obsahu (writable/cache/content-index.php)\n";
         echo "  search:rebuild                Znovu sestaví index hledání (writable/cache/search.sqlite)\n";

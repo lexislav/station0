@@ -1,7 +1,7 @@
 # Admin access: menu groups, roles, sign-in
 
-Who may open what in the admin (password reset and the admin's own assets:
-see the last sections). Three things decide it, checked together:
+Who may open what in the admin (password reset, two-factor sign-in and the
+admin's own assets: see the last sections). Three things decide it, checked together:
 
 1. the **admin role ladder** — `admin` ⊃ `chief-editor` ⊃ `editor`
    (`Station0\Support\Roles`); a check for a role passes for every role
@@ -196,6 +196,78 @@ create accounts without inventing a password:
 in `site/config.php` writes every message (links included) to
 `writable/logs/mail.log` instead of sending it — for development only.
 
+## Two-factor sign-in *(≥ 0.41)*
+
+Admin accounts can add a second factor to the password: a six-digit code
+from an authenticator app (TOTP, RFC 6238 — Google Authenticator,
+Microsoft Authenticator, 1Password, Aegis …). No SMS, no e-mail codes.
+
+**Turning it on** — *Your profile* → *Two-factor sign-in* → *Set up*: the
+page shows a QR code (rendered on the server as inline SVG by
+`bacon/bacon-qr-code`; the secret is never sent to another service) and the
+key for manual entry. The setup waits 30 minutes for the first code from
+the app; that code turns 2FA on and the page shows **six recovery codes,
+once** (`XXXX-XXXX-XXXX-XXXX`, each signs in once). Turning it on ends the
+account's other sessions and "remember me" cookies.
+
+**Signing in** — after the right password the account is *not* signed in
+yet: `{adminPath}/login/2fa` asks for the code (5 minutes; the admin stays
+closed — `AuthMiddleware` sees no sign-in). A code is accepted one time step
+(30 s) either side of the server's clock and only once; a recovery code
+works too (then the profile says how many are left). "Remember me"
+(14 days) is set only after the code; a device signed in that way is not
+asked again until the cookie ends.
+
+**Turning it off** — on the profile, with the current password and a code
+(or a recovery code). Recovery codes go with it.
+
+**Lost phone** — in this order: a recovery code; an admin (or a chief
+editor, for accounts below admin) clicks *reset 2FA* on the users list
+(not for their own account); on the server
+`php vendor/bin/console user:2fa-reset <user name | e-mail | id>`. The
+account then signs in with the password alone and sets 2FA up again.
+Resets and every turn-off are logged in `writable/logs/app.log` (who, how).
+
+**Password reset does not turn 2FA off.** The *Forgot password* mail and
+an admin's *send link* only set a new password; the next sign-in still asks
+for the code. Someone who lost both the password and the phone needs a
+recovery code, an admin's reset or the console.
+
+**Public site (members-only access).** An account with 2FA on never signs
+in through `access.loginPath` — the password form answers `two_factor`
+(*sign in through the administration*), no sign-in link is mailed and an
+older link is refused — so a password alone never opens a session for it.
+Signed into the admin, the account counts as signed in on the site anyway
+(`visitor.staff`). Site templates: add `two_factor` to the error texts of
+`login.twig`.
+
+**Requiring it** — `site/config.php`:
+
+```php
+'admin' => [
+    'require2fa' => ['admin'],   // false (default) | true (every admin account) | role names
+],
+```
+
+A role name covers that role and the roles above it (`['editor']` = every
+admin account). An account it applies to and without 2FA reaches only its
+profile (and sign-out) until it sets 2FA up; it cannot turn 2FA off.
+
+| Limit | Key | Value |
+|---|---|---|
+| Codes at sign-in | `admin-2fa:<user id>` | 5 / 15 minutes ⇒ 429 + `Retry-After` |
+| Turning off (wrong password or code) | `admin-2fa-off:<user id>` | 5 / 15 minutes |
+| Delight's own throttles | per account / IP | on top (setup, codes) |
+
+**How it is stored.** Delight\Auth's own 2FA tables in the site database:
+`users_2fa` (the secret, Base32 — not encrypted; `expires_at` NULL = on)
+and `users_otps` (recovery codes hashed, used codes for 15 minutes as a
+denylist). `Station0\Service\TwoFactor` adds the ±1 step window (Delight
+alone allows ±2), deletes recovery codes with the secret (Delight keeps
+them), and sets the "remember me" cookie after the code (Delight 9.0.0
+drops it). Anyone who can read `writable/db.sqlite` can read the secrets —
+keep `writable/` out of the web root and backups private.
+
 ## Admin assets and Content-Security-Policy *(≥ 0.26.2)*
 
 The admin loads no JS or CSS from other hosts. Its third-party libraries
@@ -253,6 +325,8 @@ files with fresh downloads.
 
 `tests/Admin/GroupRolesAppTest.php`, `tests/Admin/AccountEnumerationAppTest.php`,
 `tests/Admin/AccountLinksAppTest.php` (reset / sign-in / invitation links),
+`tests/Admin/TwoFactorAppTest.php` + `tests/Service/TwoFactorTest.php`
+(two-factor sign-in, RFC 6238 test vectors),
 `tests/Admin/VendorAssetsAppTest.php`, `tests/Admin/CspNonceAppTest.php`
 (every inline script of the rendered admin screens carries the response's
 nonce, no `on…=` in templates), `tests/Middleware/SecurityHeadersMiddlewareTest.php`.

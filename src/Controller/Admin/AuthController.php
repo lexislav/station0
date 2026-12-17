@@ -8,9 +8,12 @@ use Delight\Auth\AmbiguousUsernameException;
 use Delight\Auth\AttemptCancelledException;
 use Delight\Auth\Auth;
 use Delight\Auth\InvalidEmailException;
+use Delight\Auth\InvalidOneTimePasswordException;
+use Delight\Auth\NotLoggedInException;
 use Delight\Auth\InvalidPasswordException;
 use Delight\Auth\InvalidSelectorTokenPairException;
 use Delight\Auth\ResetDisabledException;
+use Delight\Auth\SecondFactorRequiredException;
 use Delight\Auth\TokenExpiredException;
 use Delight\Auth\TooManyRequestsException;
 use Delight\Auth\UnknownUsernameException;
@@ -21,6 +24,7 @@ use Slim\Views\Twig;
 use Station0\Service\PassStore;
 use Station0\Service\PasswordReset;
 use Station0\Service\RateLimiter;
+use Station0\Service\TwoFactor;
 use Station0\Support\AfterResponse;
 
 final class AuthController
@@ -38,6 +42,8 @@ final class AuthController
         private readonly array $adminRoles = [],
         /** Visitor passes of the account end with a reset (Delight ends its sessions itself). */
         private readonly ?PassStore $passes = null,
+        /** Two-factor sign-in (second step after the password); null = not wired (tests). */
+        private readonly ?TwoFactor $twoFactor = null,
     ) {}
 
     /** Forgot-password limits: per client IP, and per address (any address, known or not). */
@@ -107,11 +113,15 @@ final class AuthController
         } catch (UnknownUsernameException) {
             try {
                 $this->auth->login($username, $password, 60 * 60 * 24 * 14, $gate);
+            } catch (SecondFactorRequiredException) {
+                return $this->toSecondStep($response);
             } catch (AttemptCancelledException) {
                 $error = $this->t('err_no_admin_access');
             } catch (\Throwable) {
                 $error = $this->t('err_invalid_credentials');
             }
+        } catch (SecondFactorRequiredException) {
+            return $this->toSecondStep($response);
         } catch (AttemptCancelledException) {
             $error = $this->t('err_no_admin_access');
         } catch (AmbiguousUsernameException | InvalidPasswordException | InvalidEmailException) {
@@ -129,6 +139,75 @@ final class AuthController
         return $this->twig->render($response->withStatus(401), '@admin/login.twig', [
             'error' => $error,
             'csrf' => $this->csrfFields($request),
+        ]);
+    }
+
+    /**
+     * The password was right and the account uses 2FA: Delight keeps the
+     * sign-in pending in the session (5 minutes, "remember me" included) —
+     * not signed in until the code step (`secondFactor()`).
+     */
+    private function toSecondStep(Response $response): Response
+    {
+        return $response->withStatus(303)
+            ->withHeader('Location', $this->adminPath . '/login/2fa')
+            ->withHeader('Cache-Control', 'no-store');
+    }
+
+    public function showSecondFactor(Request $request, Response $response): Response
+    {
+        if ($this->twoFactor?->pendingUserId() === null) {
+            return $response->withStatus(302)->withHeader('Location', $this->adminPath . '/login');
+        }
+        return $this->renderSecondFactor($request, $response, null);
+    }
+
+    /**
+     * Second step: a code from the authenticator app (±1 time step, each
+     * code once) or a recovery code. `TwoFactor::CODE_MAX` attempts per
+     * account and window here, Delight's own throttle on top.
+     */
+    public function secondFactor(Request $request, Response $response): Response
+    {
+        $userId = $this->twoFactor?->pendingUserId();
+        $data   = (array) $request->getParsedBody();
+        if ($userId === null || ($data['cancel'] ?? '') === '1') {
+            TwoFactor::abandonPending();
+            return $response->withStatus(302)->withHeader('Location', $this->adminPath . '/login');
+        }
+        $code = (string) ($data['code'] ?? '');
+        $key  = 'admin-2fa:' . $userId;
+        $hit  = $this->limiter->hit($key, TwoFactor::CODE_MAX, TwoFactor::CODE_WINDOW);
+        if (!$hit['allowed']) {
+            return $this->renderSecondFactor($request, $response->withStatus(429)->withHeader('Retry-After', (string) $hit['retryAfter']), 'err_too_many_attempts');
+        }
+        if (!$this->twoFactor->precheck($code)) {
+            return $this->renderSecondFactor($request, $response->withStatus(422), 'err_2fa_invalid');
+        }
+        try {
+            $this->twoFactor->completeSignIn($code);
+        } catch (InvalidOneTimePasswordException) {
+            return $this->renderSecondFactor($request, $response->withStatus(422), 'err_2fa_invalid');
+        } catch (NotLoggedInException) {
+            return $response->withStatus(302)->withHeader('Location', $this->adminPath . '/login');
+        } catch (TooManyRequestsException) {
+            return $this->renderSecondFactor($request, $response->withStatus(429), 'err_too_many_attempts');
+        } catch (\Throwable) {
+            return $this->renderSecondFactor($request, $response->withStatus(500), 'err_login_failed');
+        }
+        $this->limiter->reset($key);
+        // A recovery code (not six digits) was spent: the profile says how many are left.
+        $target = preg_match('/^\d{6}$/', TwoFactor::normalize($code)) === 1
+            ? $this->adminPath
+            : $this->adminPath . '/profile?saved=recovery#two-factor';
+        return $response->withStatus(302)->withHeader('Location', $target);
+    }
+
+    private function renderSecondFactor(Request $request, Response $response, ?string $errorKey): Response
+    {
+        return $this->twig->render($response->withHeader('Cache-Control', 'no-store'), '@admin/login-2fa.twig', [
+            'error' => $errorKey !== null ? $this->t($errorKey) : null,
+            'csrf'  => $this->csrfFields($request),
         ]);
     }
 

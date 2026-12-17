@@ -111,7 +111,7 @@ or `file is not a database` in `writable/logs/app.log`.
 ],
 ```
 
-*(≥ 0.40)* Whatever the journal mode, such errors no longer reach visitors:
+*(≥ 0.41)* Whatever the journal mode, such errors no longer reach visitors:
 a relation or search lookup that hits a busy or failing file answers empty
 for that request (one warning in the log, never a 500), and the file is left
 alone. Only a damaged file (`file is not a database`, `malformed`) is
@@ -748,6 +748,15 @@ instead of setting a password" on the new-user form (72 h). A chief editor
 never sends one to an admin. Details:
 [docs/admin-access.md → Sending a user a link](docs/admin-access.md#sending-a-user-a-link--028).
 
+**Two-factor sign-in** *(≥ 0.41)*: every admin account can add a code from
+an authenticator app (TOTP) in *Your profile* — QR code, six one-time
+recovery codes; the sign-in then asks for the code after the password.
+`'admin' => ['require2fa' => ['admin']]` (or `true`, or other roles) makes
+it compulsory. A lost phone: a recovery code, *reset 2FA* on the users list
+(admins; chief editors for accounts below admin) or
+`console user:2fa-reset <user>`. A password reset never turns 2FA off.
+Details: [docs/admin-access.md → Two-factor sign-in](docs/admin-access.md#two-factor-sign-in--041).
+
 ## Members-only access
 
 Gate the whole public site (or parts of it) behind a sign-in — `site/config.php`:
@@ -876,6 +885,7 @@ per account. The same from the command line:
 ```bash
 php vendor/bin/console user:create <username> <email> [role]   # role: admin | chief-editor | editor | member
 php vendor/bin/console user:reset-password <email>
+php vendor/bin/console user:2fa-reset <user|email|id>   # turn two-factor sign-in off (lost phone)
 php vendor/bin/console cache:clear              # also marks content as changed for the content index
 php vendor/bin/console index:rebuild              # re-read every content file into the content index
 php vendor/bin/console relations:rebuild          # re-read every content file into the relation store

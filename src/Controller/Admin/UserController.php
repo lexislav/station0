@@ -11,6 +11,7 @@ use Slim\Csrf\Guard;
 use Slim\Views\Twig;
 use Station0\Service\AccountLinks;
 use Station0\Service\RateLimiter;
+use Station0\Service\TwoFactor;
 use Station0\Service\UserRepository;
 use Station0\Support\Roles;
 
@@ -24,6 +25,9 @@ use Station0\Support\Roles;
  * invitation" on the new-user form creates the account without a usable
  * password and mails the link instead. Same reach as delete (a chief editor
  * never for an admin), `LINK_MAX` links per account and `LINK_WINDOW`.
+ *
+ * "Reset 2FA" turns another account's two-factor sign-in off (lost phone),
+ * same reach; never one's own (the profile asks for a code). Logged.
  */
 final class UserController
 {
@@ -37,6 +41,7 @@ final class UserController
         private readonly array $lang = [],
         private readonly ?AccountLinks $links = null,
         private readonly ?RateLimiter $limiter = null,
+        private readonly ?TwoFactor $twoFactor = null,
     ) {}
 
     /** Links (reset or invitation) per target account and window. */
@@ -60,15 +65,19 @@ final class UserController
             $role = '';
         }
         $assignable = $this->assignable();
+        $withTwoFactor = $this->twoFactor?->enabledIds() ?? [];
+        $self = $this->auth !== null ? (int) $this->auth->getUserId() : 0;
         foreach ($users as &$u) {
             $u['deletable'] = array_diff($u['roles'], $assignable) === [];
             $u['linkKind']  = $u['deletable'] ? $this->links?->kindOf($u) : null;
+            $u['twoFactor'] = isset($withTwoFactor[$u['id']]);
+            $u['twoFactorResettable'] = $u['twoFactor'] && $u['deletable'] && $u['id'] !== $self;
         }
         unset($u);
 
         // ?sent=<id> | ?invited=<id> | ?invite_failed=<id> after a redirect.
         $notice = null;
-        foreach (['sent' => 'users_link_sent', 'invited' => 'users_invite_sent'] as $param => $key) {
+        foreach (['sent' => 'users_link_sent', 'invited' => 'users_invite_sent', 'reset2fa' => 'users_2fa_reset_done'] as $param => $key) {
             if (isset($query[$param]) && ($target = $this->users->find((int) $query[$param])) !== null) {
                 $notice = sprintf($this->t($key), $target['email']);
             }
@@ -200,6 +209,23 @@ final class UserController
             return $this->renderList($request, $response->withStatus(502), sprintf($this->t('err_link_mail_failed'), $target['email']));
         }
         return $this->seeOther($response, '/users?sent=' . $target['id']);
+    }
+
+    /** POST /users/{id}/2fa-reset — turn the account's two-factor sign-in off. */
+    public function resetTwoFactor(Request $request, Response $response, array $args): Response
+    {
+        $target = $this->users->find((int) $args['id']);
+        if ($target === null || $this->twoFactor === null) {
+            return $this->renderList($request, $response->withStatus(404), $this->t('err_user_not_found'));
+        }
+        if ($this->auth !== null && $target['id'] === (int) $this->auth->getUserId()) {
+            return $this->renderList($request, $response->withStatus(422), $this->t('err_2fa_reset_self'));
+        }
+        if (array_diff($target['roles'], $this->assignable()) !== []) {
+            return $this->renderList($request, $response->withStatus(403), $this->t('err_2fa_reset_not_allowed'));
+        }
+        $this->twoFactor->disable($target['id'], $this->actor(), 'users-reset');
+        return $this->seeOther($response, '/users?reset2fa=' . $target['id']);
     }
 
     private function seeOther(Response $response, string $path): Response
