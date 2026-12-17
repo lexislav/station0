@@ -40,7 +40,7 @@ use Station0\Support\Sqlite;
  */
 final class Store
 {
-    public const FORMAT = 5;
+    public const FORMAT = 6;
 
     /** Beacon requests per network (/24, /48) and minute; more are dropped (beaconAllowed()). */
     public const BEACON_PER_MINUTE = 120;
@@ -169,6 +169,8 @@ final class Store
         CREATE TABLE IF NOT EXISTS beacon_limit (
             k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL,
             day TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS marks (
+            k TEXT PRIMARY KEY, v TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS proxy_check (
             day TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 0, forwarded INTEGER NOT NULL DEFAULT 0,
             private INTEGER NOT NULL DEFAULT 0, header TEXT NOT NULL DEFAULT '');
@@ -185,7 +187,7 @@ final class Store
     {
         $pdo = $this->pdo();
         if ($from >= 4) {
-            return;   // 4 → 5: only the new beacon_limit table
+            return;   // 4 → 5: only the new beacon_limit table; 5 → 6: only `marks`
         }
         $pdo->exec('DELETE FROM proxy_check');
         if ($from >= 3) {
@@ -405,6 +407,8 @@ final class Store
     /**
      * Flag the hits of a day's probable-bot visits (Bots::isSuspect()),
      * clearing earlier flags of that day. Returns the visits flagged.
+     * Writes only the visits whose flag changes, in one transaction (or the
+     * caller's): on slow / shared storage every separate write costs a sync.
      */
     public function markBots(string $day): int
     {
@@ -417,27 +421,66 @@ final class Store
         foreach ($st->fetchAll(PDO::FETCH_NUM) as [$visitor, $vstart, $ts]) {
             $visits[$visitor . '|' . $vstart][] = (int) $ts;
         }
-        $suspect = array_keys(array_filter($visits, Bots::isSuspect(...)));
-        $pdo->prepare('UPDATE hits SET bot = 0 WHERE day = ? AND bot = 1')->execute([$day]);
-        $mark = $pdo->prepare('UPDATE hits SET bot = 1 WHERE day = ? AND visitor = ? AND vstart = ?');
-        foreach ($suspect as $key) {
-            [$visitor, $vstart] = explode('|', $key, 2);
-            $mark->execute([$day, $visitor, (int) $vstart]);
+        $suspect = array_fill_keys(array_keys(array_filter($visits, Bots::isSuspect(...))), true);
+
+        $flagged = $pdo->prepare('SELECT DISTINCT visitor, vstart FROM hits WHERE day = ? AND bot = 1');
+        $flagged->execute([$day]);
+        $was = [];
+        foreach ($flagged->fetchAll(PDO::FETCH_NUM) as [$visitor, $vstart]) {
+            $was[$visitor . '|' . $vstart] = true;
+        }
+        $set   = array_keys(array_diff_key($suspect, $was));
+        $clear = array_keys(array_diff_key($was, $suspect));
+        if ($set !== [] || $clear !== []) {
+            $write = function (PDO $pdo) use ($day, $set, $clear): void {
+                $mark = $pdo->prepare('UPDATE hits SET bot = ? WHERE day = ? AND visitor = ? AND vstart = ?');
+                foreach ([1 => $set, 0 => $clear] as $flag => $keys) {
+                    foreach ($keys as $key) {
+                        [$visitor, $vstart] = explode('|', (string) $key, 2);
+                        $mark->execute([$flag, $day, $visitor, (int) $vstart]);
+                    }
+                }
+            };
+            $pdo->inTransaction() ? $write($pdo) : Sqlite::transaction($pdo, $write);
         }
         return count($suspect);
     }
 
-    private ?int $markedAt = null;
+    /** Seconds between two markBotsToday() runs that do work. */
+    public const MARK_EVERY = 60;
 
-    /** markBots() for today, at most once a minute per instance (reports over unrolled hits). */
-    public function markBotsToday(): void
+    /**
+     * markBots() for today (reports over unrolled hits), skipped while the
+     * last run is younger than MARK_EVERY seconds or no view came in since.
+     * The marker lives in the database (`marks`), so it holds across
+     * requests — switching report views does not recount every time.
+     * Returns whether it ran.
+     */
+    public function markBotsToday(): bool
     {
-        $now = $this->now();
-        if ($this->markedAt !== null && $now - $this->markedAt < 60) {
-            return;
+        $pdo   = $this->pdo();
+        $now   = $this->now();
+        $today = $this->today();
+        $st = $pdo->prepare('SELECT MAX(id) FROM hits WHERE day = ?');
+        $st->execute([$today]);
+        $last = (int) $st->fetchColumn();
+
+        $key = 'bots:' . $today;
+        $get = $pdo->prepare('SELECT v FROM marks WHERE k = ?');
+        $get->execute([$key]);
+        [$at, $upTo] = array_map('intval', array_pad(explode('|', (string) $get->fetchColumn()), 2, '0'));
+        if ($last === $upTo || ($at > 0 && $now - $at < self::MARK_EVERY)) {
+            return false;
         }
-        $this->markedAt = $now;
-        $this->markBots($this->today());
+        try {
+            $this->markBots($today);
+            $pdo->prepare('INSERT OR REPLACE INTO marks (k, v) VALUES (?, ?)')->execute([$key, $now . '|' . $last]);
+            $pdo->prepare("DELETE FROM marks WHERE k LIKE 'bots:%' AND k < ?")->execute([$key]);
+        } catch (\PDOException) {
+            // Busy (a page view being written): the report shows the last flags.
+            return false;
+        }
+        return true;
     }
 
     private function rollupInto(string $day, array $where, string $suffix): void
