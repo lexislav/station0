@@ -265,7 +265,7 @@ passes. `mail.transport: log` ⇒ `writable/logs/mail.log` (Bootstrap).
 Tests: `tests/Admin/AccountLinksAppTest.php` (real Delight `Auth` on the
 site DB).
 
-**Two-factor sign-in (0.39):** `Service\TwoFactor` (container) wraps
+**Two-factor sign-in (0.41):** `Service\TwoFactor` (container) wraps
 Delight\Auth's TOTP 2FA (tables `users_2fa` seed / `expires_at` NULL = on,
 `users_otps` recovery codes + used-code denylist; pending sign-in in the
 session `UserManager::SESSION_FIELD_AWAITING_2FA_*`). Adds: `codeMatches()`

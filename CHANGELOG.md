@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-17
+
 ### Added
 - **Two-factor sign-in for the admin (TOTP).** *Your profile* → *Two-factor
   sign-in*: scan the QR code (rendered on the server, no outside service)
@@ -1960,6 +1962,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.41.0]: https://github.com/lexislav/station0/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/lexislav/station0/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/lexislav/station0/compare/v0.38.1...v0.39.0
 [0.38.1]: https://github.com/lexislav/station0/compare/v0.38.0...v0.38.1

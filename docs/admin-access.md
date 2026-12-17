@@ -196,7 +196,7 @@ create accounts without inventing a password:
 in `site/config.php` writes every message (links included) to
 `writable/logs/mail.log` instead of sending it — for development only.
 
-## Two-factor sign-in *(≥ 0.39)*
+## Two-factor sign-in *(≥ 0.41)*
 
 Admin accounts can add a second factor to the password: a six-digit code
 from an authenticator app (TOTP, RFC 6238 — Google Authenticator,

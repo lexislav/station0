@@ -1,5 +1,5 @@
 ---
-title: Two-factor sign-in — follow-ups after 0.39 (secret at rest, new recovery codes, notices)
+title: Two-factor sign-in — follow-ups after 0.41 (secret at rest, new recovery codes, notices)
 status: open
 priority: low
 area: auth
@@ -8,7 +8,7 @@ related: [src/Service/TwoFactor.php, src/Controller/Admin/ProfileController.php,
 ---
 
 ## Problem
-0.39 shipped TOTP two-factor sign-in on top of Delight\Auth's own 2FA
+0.41 shipped TOTP two-factor sign-in on top of Delight\Auth's own 2FA
 (`users_2fa`, `users_otps`). Left out of the first version:
 
 1. **Secret at rest.** Delight stores the TOTP seed as Base32 text in
