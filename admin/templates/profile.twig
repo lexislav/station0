@@ -73,6 +73,7 @@
                 <label for="new-password-repeat">{{ t.profile_new_password_repeat }}</label>
                 <input type="password" id="new-password-repeat" name="new_password_repeat" autocomplete="new-password" minlength="{{ minPassword }}" required>
             </div>
+            <p class="muted">{{ t.profile_password_sessions_hint }}</p>
             <div class="form-actions">
                 <button type="submit" class="btn primary">{{ t.profile_change_password }}</button>
             </div>
@@ -97,10 +98,31 @@
         </div>
         {% elseif tf.enabled %}
         <p class="muted">{{ t.profile_2fa_on_hint|format(tf.recoveryLeft) }}</p>
+        {% if tf.recoveryLow and tf.notice != 'profile_2fa_recovery_used' %}<p class="notice" role="status" id="recovery-low">{{ t.profile_2fa_recovery_low|format(tf.recoveryLeft) }}</p>{% endif %}
+        <details class="two-factor-codes-renew"{% if tf.open == 'codes' or tf.recoveryLow %} open{% endif %}>
+            <summary>{{ t.profile_2fa_codes_renew }}</summary>
+            <form method="post" action="{{ app.adminPath }}/profile/2fa/recovery" class="form-narrow">
+                <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+                <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+                <input type="text" name="username" value="{{ me.email }}" autocomplete="username" hidden>
+                <p class="muted">{{ t.profile_2fa_codes_renew_hint }}</p>
+                <div class="field">
+                    <label for="tf-codes-password">{{ t.profile_current_password }}</label>
+                    <input type="password" id="tf-codes-password" name="current_password" autocomplete="current-password" required>
+                </div>
+                <div class="field">
+                    <label for="tf-codes-code">{{ t.profile_2fa_code_or_recovery }}</label>
+                    <input type="text" id="tf-codes-code" name="code" autocomplete="one-time-code" spellcheck="false" maxlength="24" required>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn">{{ t.profile_2fa_codes_renew }}</button>
+                </div>
+            </form>
+        </details>
         {% if tf.required %}
         <p class="muted">{{ t.profile_2fa_required_hint }}</p>
         {% else %}
-        <details class="two-factor-off"{% if tf.error %} open{% endif %}>
+        <details class="two-factor-off"{% if tf.open == 'off' %} open{% endif %}>
             <summary>{{ t.profile_2fa_disable }}</summary>
             <form method="post" action="{{ app.adminPath }}/profile/2fa/disable" class="form-narrow">
                 <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">

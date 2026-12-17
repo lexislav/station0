@@ -899,14 +899,38 @@ final class Bootstrap
             $c->get(\Station0\Service\TwoFactor::class),
         ));
 
-        // Two-factor sign-in (Delight's TOTP 2FA + station0 rules), `admin.require2fa` policy.
-        $container->set(\Station0\Service\TwoFactor::class, fn ($c) => new \Station0\Service\TwoFactor(
+        // Two-factor sign-in (TOTP on Delight's 2FA tables, seeds encrypted), `admin.require2fa` policy.
+        $container->set(\Station0\Service\TwoFactorNotice::class, fn ($c) => new \Station0\Service\TwoFactorNotice(
             $c->get(PDO::class),
-            fn () => $c->get(Auth::class),
+            $c->get(MailerService::class),
             $c->get(Logger::class),
-            self::require2fa($config),
-            $roles,
+            $c->get('lang'),
+            (string) ($config['name'] ?? ''),
+            rtrim((string) ($config['baseUrl'] ?? ''), '/') . $config['adminPath'] . '/profile',
         ));
+        $container->set(\Station0\Service\TwoFactor::class, function ($c) use ($config, $roles) {
+            $twoFactor = new \Station0\Service\TwoFactor(
+                $c->get(PDO::class),
+                fn () => $c->get(Auth::class),
+                $c->get(Logger::class),
+                self::require2fa($config),
+                $roles,
+                self::twoFactorBox($config, $c->get(Logger::class)),
+                // The owner's e-mail: after the response on the web, at once in the console.
+                function (int $id, string $event, string $by, string $how) use ($c): void {
+                    $send = fn () => $c->get(\Station0\Service\TwoFactorNotice::class)->send($id, $event, $by, $how);
+                    PHP_SAPI === 'cli'
+                        ? $send()
+                        : $c->get(\Station0\Support\AfterResponse::class)->defer($send);
+                },
+            );
+            try {
+                $twoFactor->sealStored();   // seeds stored before 0.42 (plain text)
+            } catch (\Throwable $e) {
+                $c->get(Logger::class)->warning('Two-factor secrets not encrypted: ' . $e->getMessage());
+            }
+            return $twoFactor;
+        });
 
         $container->set(AuthMiddleware::class, fn ($c) => new AuthMiddleware(
             $c->get(Auth::class),
@@ -1349,6 +1373,7 @@ final class Bootstrap
                 $authed->post('/profile/2fa/confirm', [\Station0\Controller\Admin\ProfileController::class, 'confirmTwoFactor'])->setName('admin.profile.2fa.confirm');
                 $authed->post('/profile/2fa/cancel', [\Station0\Controller\Admin\ProfileController::class, 'cancelTwoFactor'])->setName('admin.profile.2fa.cancel');
                 $authed->post('/profile/2fa/disable', [\Station0\Controller\Admin\ProfileController::class, 'disableTwoFactor'])->setName('admin.profile.2fa.disable');
+                $authed->post('/profile/2fa/recovery', [\Station0\Controller\Admin\ProfileController::class, 'renewRecoveryCodes'])->setName('admin.profile.2fa.recovery');
 
                 $authed->group('/users', function ($admin) {
                     $admin->get('', [UserController::class, 'index'])->setName('admin.users.index');
@@ -1509,6 +1534,34 @@ final class Bootstrap
         }
         $list = is_array($value) ? $value : explode(',', (string) $value);
         return array_values(array_filter(array_map(fn ($r) => trim((string) $r), $list), fn ($r) => $r !== ''));
+    }
+
+    /**
+     * Key of the encrypted TOTP seeds: config `admin.twoFactorKey`, else env
+     * `TWO_FACTOR_KEY`, else `writable/2fa.key` (generated once, next to
+     * `thumbs.key`). Null without libsodium (seeds then stay plain text).
+     * A lost / changed key: accounts sign in with a recovery code and set
+     * 2FA up again, or get a 2FA reset.
+     */
+    public static function twoFactorBox(array $config, ?Logger $logger = null): ?\Station0\Support\SecretBox
+    {
+        if (!\Station0\Support\SecretBox::available()) {
+            return null;
+        }
+        try {
+            $key = trim((string) ($config['admin']['twoFactorKey'] ?? ''));
+            if ($key === '') {
+                $env = getenv('TWO_FACTOR_KEY');
+                $key = trim($env !== false && $env !== '' ? $env : (string) ($_ENV['TWO_FACTOR_KEY'] ?? ''));
+            }
+            if ($key === '') {
+                $key = ThumbService::loadOrCreateKey(dirname($config['paths']['cache']) . '/2fa.key');
+            }
+            return new \Station0\Support\SecretBox($key);
+        } catch (\Throwable $e) {
+            $logger?->error('Two-factor key unusable: ' . $e->getMessage());
+            return null;
+        }
     }
 
     /** Issuer in the authenticator app: the site name, else the host of `baseUrl`. */

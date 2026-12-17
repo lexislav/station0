@@ -12,7 +12,10 @@ use Delight\Otp\Otp;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Slim\App;
+use Station0\Bootstrap;
+use Station0\Service\MailerService;
 use Station0\Service\RateLimiter;
+use Station0\Support\SecretBox;
 use Station0\Tests\Plugin\BootsApp;
 
 /**
@@ -25,6 +28,9 @@ final class TwoFactorAppTest extends TestCase
     use BootsApp;
 
     private \PDO $pdo;
+
+    /** @var list<array{to: string, subject: string, body: string}> */
+    private array $mails = [];
 
     protected function tearDown(): void
     {
@@ -46,6 +52,10 @@ final class TwoFactorAppTest extends TestCase
         $this->pdo = $this->container->get(\PDO::class);
         $this->container->set(Auth::class, new Auth($this->pdo, '127.0.0.1', null, false));
         $this->signIn($role);   // Auth's constructor started a fresh session
+        $this->mails = [];
+        $this->container->set(MailerService::class, new MailerService([], function (string $to, string $subject, string $body): void {
+            $this->mails[] = ['to' => $to, 'subject' => $subject, 'body' => $body];
+        }));
 
         $stmt = $this->pdo->prepare('INSERT INTO users (id, email, password, username, verified, roles_mask, registered) VALUES (?, ?, ?, ?, 1, ?, ?)');
         $hash = PasswordHash::from('old-secret-1');
@@ -56,7 +66,18 @@ final class TwoFactorAppTest extends TestCase
         return $app;
     }
 
+    /** The account's TOTP secret, decrypted with the site's key ('' = none). */
     private function seedOf(int $userId, bool $pending = false): string
+    {
+        $stored = $this->storedSeed($userId, $pending);
+        if ($stored === '' || !SecretBox::isSealed($stored)) {
+            return $stored;
+        }
+        return (string) Bootstrap::twoFactorBox($this->site->config())?->open($stored);
+    }
+
+    /** The seed column as stored. */
+    private function storedSeed(int $userId, bool $pending = false): string
     {
         $stmt = $this->pdo->prepare('SELECT seed FROM users_2fa WHERE user_id = ? AND expires_at IS ' . ($pending ? 'NOT ' : '') . 'NULL');
         $stmt->execute([$userId]);
@@ -409,5 +430,189 @@ final class TwoFactorAppTest extends TestCase
         self::assertSame(0, $exit, implode("\n", $out));
         self::assertStringContainsString('writer@example.com', implode("\n", $out));
         self::assertFalse($this->enabled(3));
+    }
+
+    // --- 0.42: secret at rest -------------------------------------------
+
+    public function testSecretIsStoredEncrypted(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $stored = $this->storedSeed(1);
+        self::assertStringStartsWith('s0e1:', $stored);
+        self::assertStringNotContainsString($secret, $stored);
+        $key = $this->site->dir . '/writable/2fa.key';
+        self::assertFileExists($key, 'key generated next to thumbs.key');
+        self::assertSame('0600', substr(sprintf('%o', fileperms($key)), -4));
+
+        // The setup in progress is sealed too.
+        $this->post($app, '/admin/profile/2fa/disable', ['current_password' => 'old-secret-1', 'code' => $this->otherCode($secret)], '/admin/profile');
+        $this->post($app, '/admin/profile/2fa/start', [], '/admin/profile');
+        self::assertStringStartsWith('s0e1:', $this->storedSeed(1, true));
+    }
+
+    public function testPlainSecretsFromBeforeAreSealedAndKeepWorking(): void
+    {
+        $app    = $this->app();
+        $secret = Otp::createSecret();
+        $this->pdo->prepare('INSERT INTO users_2fa (user_id, mechanism, seed, created_at, expires_at) VALUES (1, 1, ?, ?, NULL)')
+            ->execute([$secret, time()]);
+        self::assertSame($secret, $this->storedSeed(1));
+
+        $this->container->get(\Station0\Service\TwoFactor::class);   // built per request: seals what is plain
+        self::assertStringStartsWith('s0e1:', $this->storedSeed(1));
+        self::assertTrue($this->log->hasInfoThatContains('Two-factor secrets encrypted'));
+
+        $this->signedOut();
+        $this->login($app);
+        self::assertSame(302, $this->code($app, Otp::generateTotp($secret))->getStatusCode());
+        self::assertSame(1, $this->signedInUser());
+    }
+
+    public function testEnvKeyWinsAndALostKeyLeavesRecoveryCodes(): void
+    {
+        putenv('TWO_FACTOR_KEY=' . str_repeat('ab', 32));
+        try {
+            $app = $this->app();
+            [$secret, $codes] = $this->enrol($app);
+            self::assertFileDoesNotExist($this->site->dir . '/writable/2fa.key', 'env key used, no file');
+        } finally {
+            putenv('TWO_FACTOR_KEY');
+        }
+        // Without the env key the file key is another key: the seed cannot be opened.
+        $app = $this->reboot(null);
+        $this->pdo = $this->container->get(\PDO::class);
+        $this->container->set(Auth::class, new Auth($this->pdo, '127.0.0.1', null, false));
+        $this->signedOut();
+
+        $this->login($app);
+        self::assertSame(422, $this->code($app, Otp::generateTotp($secret))->getStatusCode());
+        self::assertTrue($this->log->hasErrorThatContains('Two-factor secret cannot be decrypted'));
+        self::assertSame(302, $this->code($app, $codes[0])->getStatusCode(), 'a recovery code still signs in');
+        self::assertSame(1, $this->signedInUser());
+    }
+
+    // --- 0.42: new recovery codes ----------------------------------------
+
+    public function testNewRecoveryCodesNeedPasswordAndCode(): void
+    {
+        $app = $this->app();
+        [$secret, $old] = $this->enrol($app);
+        $this->mails = [];
+        $html = (string) $this->get($app, '/admin/profile')->getBody();
+        self::assertStringContainsString('action="/admin/profile/2fa/recovery"', $html);
+
+        $res = $this->post($app, '/admin/profile/2fa/recovery', ['current_password' => 'nope', 'code' => Otp::generateTotp($secret)], '/admin/profile');
+        self::assertSame(422, $res->getStatusCode());
+        self::assertStringContainsString('The current password is not correct.', (string) $res->getBody());
+        $res = $this->post($app, '/admin/profile/2fa/recovery', ['current_password' => 'old-secret-1', 'code' => '123'], '/admin/profile');
+        self::assertSame(422, $res->getStatusCode());
+
+        $res  = $this->post($app, '/admin/profile/2fa/recovery', ['current_password' => 'old-secret-1', 'code' => Otp::generateTotp($secret)], '/admin/profile');
+        $html = (string) $res->getBody();
+        self::assertSame(200, $res->getStatusCode());
+        self::assertStringContainsString('private, no-store', $res->getHeaderLine('Cache-Control'));
+        self::assertStringContainsString('New recovery codes are ready', $html);
+        preg_match_all('#<li><code>([A-Z2-7]{4}(?:-[A-Z2-7]{4}){3})</code></li>#', $html, $m);
+        self::assertCount(6, $m[1]);
+        self::assertSame([], array_intersect($old, $m[1]));
+        self::assertSame(6, $this->container->get(\Station0\Service\TwoFactor::class)->recoveryLeft(1));
+        self::assertTrue($this->log->hasInfoThatContains('Two-factor recovery codes renewed'));
+        self::assertCount(1, $this->mails);
+        self::assertStringContainsString('New recovery codes', $this->mails[0]['subject']);
+        foreach ($m[1] as $code) {
+            self::assertStringNotContainsString($code, $this->mails[0]['body'], 'no codes in the e-mail');
+        }
+
+        $this->signedOut();
+        $this->login($app);
+        self::assertSame(422, $this->code($app, $old[2])->getStatusCode(), 'old codes stop working');
+        self::assertSame(302, $this->code($app, $m[1][0])->getStatusCode());
+        self::assertSame(1, $this->signedInUser());
+    }
+
+    public function testNewRecoveryCodeAttemptsAreLimited(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        for ($i = 0; $i < 5; $i++) {
+            $this->post($app, '/admin/profile/2fa/recovery', ['current_password' => 'nope', 'code' => '000000'], '/admin/profile');
+        }
+        $res = $this->post($app, '/admin/profile/2fa/recovery', ['current_password' => 'old-secret-1', 'code' => Otp::generateTotp($secret)], '/admin/profile');
+        self::assertSame(429, $res->getStatusCode());
+    }
+
+    public function testFewRecoveryCodesLeftIsAWarning(): void
+    {
+        $app = $this->app();
+        [, $codes] = $this->enrol($app);
+        $tf = $this->container->get(\Station0\Service\TwoFactor::class);
+        self::assertStringNotContainsString('id="recovery-low"', (string) $this->get($app, '/admin/profile')->getBody());
+        foreach (array_slice($codes, 0, 4) as $code) {
+            self::assertTrue($tf->verify(1, $code));
+        }
+        $html = (string) $this->get($app, '/admin/profile')->getBody();
+        self::assertStringContainsString('id="recovery-low"', $html);
+        self::assertStringContainsString('Recovery codes left: only 2.', $html);
+    }
+
+    // --- 0.42: notices to the owner --------------------------------------
+
+    public function testOwnerIsMailedWhenTwoFactorChanges(): void
+    {
+        $app = $this->app();
+        [$secret, $codes] = $this->enrol($app);
+        self::assertCount(1, $this->mails);
+        self::assertSame('ed@example.com', $this->mails[0]['to']);
+        self::assertStringContainsString('Two-factor sign-in turned on', $this->mails[0]['subject']);
+        self::assertStringContainsString('If this was not you', $this->mails[0]['body']);
+        self::assertStringNotContainsString($secret, $this->mails[0]['body']);
+
+        $this->post($app, '/admin/profile/2fa/disable', ['current_password' => 'old-secret-1', 'code' => $codes[0]], '/admin/profile');
+        self::assertCount(2, $this->mails);
+        self::assertStringContainsString('Two-factor sign-in turned off', $this->mails[1]['subject']);
+        self::assertStringContainsString('needs only your password', $this->mails[1]['body']);
+    }
+
+    public function testOwnerIsMailedWhenAnAdminResetsTwoFactor(): void
+    {
+        $app = $this->app();
+        $this->pdo->prepare('INSERT INTO users_2fa (user_id, mechanism, seed, created_at, expires_at) VALUES (3, 1, ?, ?, NULL)')
+            ->execute([Otp::createSecret(), time()]);
+        $this->post($app, '/admin/users/3/2fa-reset', [], '/admin/users');
+        self::assertCount(1, $this->mails);
+        self::assertSame('writer@example.com', $this->mails[0]['to']);
+        self::assertStringContainsString('An administrator (ed@example.com) turned two-factor sign-in off', $this->mails[0]['body']);
+    }
+
+    public function testAMailFailureNeverBreaksTheChange(): void
+    {
+        $app = $this->app();
+        $this->container->set(MailerService::class, new MailerService([], function (): void {
+            throw new \RuntimeException('SMTP down');
+        }));
+        [, $codes] = $this->enrol($app);
+        self::assertTrue($this->enabled(1));
+        self::assertTrue($this->log->hasWarningThatContains('Two-factor notice not sent'));
+        self::assertSame(303, $this->post($app, '/admin/profile/2fa/disable', ['current_password' => 'old-secret-1', 'code' => $codes[0]], '/admin/profile')->getStatusCode());
+        self::assertFalse($this->enabled(1));
+    }
+
+    // --- 0.42: password change ends other sessions -------------------------
+
+    public function testPasswordChangeEndsOtherSessionsAndRememberCookies(): void
+    {
+        $app = $this->app();
+        $this->pdo->prepare('INSERT INTO users_remembered ("user", selector, token, expires) VALUES (1, ?, ?, ?)')
+            ->execute(['otherdevice', password_hash('x', PASSWORD_DEFAULT), time() + 86400]);
+        $res = $this->post($app, '/admin/profile/password', [
+            'current_password' => 'old-secret-1', 'new_password' => 'new-secret-22', 'new_password_repeat' => 'new-secret-22',
+        ], '/admin/profile');
+        self::assertSame(303, $res->getStatusCode());
+        self::assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM users_remembered WHERE selector = 'otherdevice'")->fetchColumn());
+        self::assertSame(1, (int) $this->pdo->query('SELECT force_logout FROM users WHERE id = 1')->fetchColumn());
+        self::assertSame(1, $this->signedInUser(), 'this session stays signed in');
+        self::assertSame(200, $this->get($app, '/admin/profile')->getStatusCode());
+        self::assertStringContainsString('Changing the password signs you out on your other devices.', (string) $this->get($app, '/admin/profile')->getBody());
     }
 }

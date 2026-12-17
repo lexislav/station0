@@ -164,8 +164,9 @@ final class AuthController
 
     /**
      * Second step: a code from the authenticator app (±1 time step, each
-     * code once) or a recovery code. `TwoFactor::CODE_MAX` attempts per
-     * account and window here, Delight's own throttle on top.
+     * code once) or a recovery code, checked by `TwoFactor` (the seed is
+     * encrypted, Delight does not see it). `TwoFactor::CODE_MAX` attempts
+     * per account and window.
      */
     public function secondFactor(Request $request, Response $response): Response
     {
@@ -181,17 +182,12 @@ final class AuthController
         if (!$hit['allowed']) {
             return $this->renderSecondFactor($request, $response->withStatus(429)->withHeader('Retry-After', (string) $hit['retryAfter']), 'err_too_many_attempts');
         }
-        if (!$this->twoFactor->precheck($code)) {
-            return $this->renderSecondFactor($request, $response->withStatus(422), 'err_2fa_invalid');
-        }
         try {
             $this->twoFactor->completeSignIn($code);
         } catch (InvalidOneTimePasswordException) {
             return $this->renderSecondFactor($request, $response->withStatus(422), 'err_2fa_invalid');
         } catch (NotLoggedInException) {
             return $response->withStatus(302)->withHeader('Location', $this->adminPath . '/login');
-        } catch (TooManyRequestsException) {
-            return $this->renderSecondFactor($request, $response->withStatus(429), 'err_too_many_attempts');
         } catch (\Throwable) {
             return $this->renderSecondFactor($request, $response->withStatus(500), 'err_login_failed');
         }

@@ -98,6 +98,26 @@ final class UserRepository
             ->execute([PasswordHash::from($newPassword), $id]);
     }
 
+    /**
+     * End every other session and "remember me" cookie of the signed-in
+     * account $id (after a password change): Delight's
+     * `logOutEverywhereElse()` — the account's `force_logout` counter goes
+     * up, its remember tokens are deleted, this session keeps going with a
+     * new id (and a new cookie when it had one). No-op for another account.
+     */
+    public function endOtherSessions(int $id): bool
+    {
+        try {
+            if ($this->auth->isLoggedIn() && (int) $this->auth->getUserId() === $id) {
+                $this->auth->logOutEverywhereElse();
+                return true;
+            }
+        } catch (\Throwable) {
+            // The password is changed either way; never fail the request here.
+        }
+        return false;
+    }
+
     /** @return string[] */
     private function maskToNames(int $mask): array
     {

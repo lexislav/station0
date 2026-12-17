@@ -196,6 +196,15 @@ create accounts without inventing a password:
 in `site/config.php` writes every message (links included) to
 `writable/logs/mail.log` instead of sending it — for development only.
 
+## Changing your own password *(≥ 0.42)*
+
+*Your profile* → *Password* asks for the current password (5 wrong tries
+per 15 minutes, `admin-password:<user id>`). A change signs the account out
+everywhere else: Delight's `logOutEverywhereElse()` ends its other sessions
+and deletes its "remember me" cookies; the session that made the change
+stays signed in. (A password reset through the mailed link did that
+already.)
+
 ## Two-factor sign-in *(≥ 0.41)*
 
 Admin accounts can add a second factor to the password: a six-digit code
@@ -220,6 +229,19 @@ asked again until the cookie ends.
 
 **Turning it off** — on the profile, with the current password and a code
 (or a recovery code). Recovery codes go with it.
+
+**New recovery codes** *(≥ 0.42)* — *New recovery codes* on the profile,
+with the current password and a code (or one of the old recovery codes):
+six new codes, shown once; the old ones stop working. When two or fewer are
+left, the profile says so and opens that form.
+
+**The owner is told** *(≥ 0.42)* — an e-mail to the account's address when
+2FA is turned on, turned off (by the owner, by an administrator — named —
+or from the console) and when new recovery codes are made: what, when, and
+"if this was not you, change your password". It never carries a code or the
+secret. Sent after the response (in the console at once); a missing or
+failing mail setup is logged (`Two-factor notice not sent`) and changes
+nothing else.
 
 **Lost phone** — in this order: a recovery code; an admin (or a chief
 editor, for accounts below admin) clicks *reset 2FA* on the users list
@@ -256,17 +278,43 @@ profile (and sign-out) until it sets 2FA up; it cannot turn 2FA off.
 | Limit | Key | Value |
 |---|---|---|
 | Codes at sign-in | `admin-2fa:<user id>` | 5 / 15 minutes ⇒ 429 + `Retry-After` |
+| Wrong first code of a setup | `admin-2fa-setup:<user id>` | 5 / 15 minutes *(≥ 0.42)* |
+| New setups (secrets) | `admin-2fa-start:<user id>` | 5 / hour *(≥ 0.42)* |
 | Turning off (wrong password or code) | `admin-2fa-off:<user id>` | 5 / 15 minutes |
-| Delight's own throttles | per account / IP | on top (setup, codes) |
+| New recovery codes (wrong password or code) | `admin-2fa-codes:<user id>` | 5 / 15 minutes *(≥ 0.42)* |
 
-**How it is stored.** Delight\Auth's own 2FA tables in the site database:
-`users_2fa` (the secret, Base32 — not encrypted; `expires_at` NULL = on)
-and `users_otps` (recovery codes hashed, used codes for 15 minutes as a
-denylist). `Station0\Service\TwoFactor` adds the ±1 step window (Delight
-alone allows ±2), deletes recovery codes with the secret (Delight keeps
-them), and sets the "remember me" cookie after the code (Delight 9.0.0
-drops it). Anyone who can read `writable/db.sqlite` can read the secrets —
-keep `writable/` out of the web root and backups private.
+**How it is stored.** Delight\Auth's 2FA tables in the site database:
+`users_2fa` (the secret; `expires_at` NULL = on, a time = setup waiting
+until then) and `users_otps` (recovery codes hashed, used codes for 15
+minutes as a denylist). Delight still runs the password step and keeps the
+sign-in pending; `Station0\Service\TwoFactor` does the rest — setup,
+recovery codes, the code check (±1 step; Delight alone allows ±2) and the
+end of the sign-in through Delight's own sign-in bookkeeping, "remember me"
+cookie included.
+
+**The secret is encrypted** *(≥ 0.42)* — libsodium `secretbox`
+(`Support\SecretBox`, stored as `s0e1:…`), so a copy of
+`writable/db.sqlite` alone no longer gives the secrets. The key, first
+found wins:
+
+1. `'admin' => ['twoFactorKey' => '…']` in `site/config.php`,
+2. the environment variable `TWO_FACTOR_KEY` (`.env`; 32+ characters, e.g.
+   `php -r 'echo bin2hex(random_bytes(32));'`),
+3. `writable/2fa.key`, generated on first use (mode 0600, next to
+   `thumbs.key`).
+
+Secrets stored by 0.41 (plain Base32) are encrypted on the first admin
+request after the update (logged `Two-factor secrets encrypted`); nobody
+has to set 2FA up again. Keep the key **apart from the database backups**
+and **with the site**: moving to another server, take `writable/2fa.key`
+(or the env value) along. A lost or changed key makes the secrets
+unreadable — `app.log` says `Two-factor secret cannot be decrypted`, the
+app codes stop working, recovery codes still sign in (they are hashed, not
+encrypted). Then: turn 2FA off and on again on the profile (password +
+recovery code), or *reset 2FA* / `console user:2fa-reset`. Switching from
+the file to `TWO_FACTOR_KEY` is a key change too — put the file's value in
+the variable. Without libsodium in PHP (rare builds) secrets stay plain
+text as before.
 
 ## Admin assets and Content-Security-Policy *(≥ 0.26.2)*
 

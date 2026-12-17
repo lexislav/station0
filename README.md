@@ -764,6 +764,12 @@ recovery codes; the sign-in then asks for the code after the password.
 it compulsory. A lost phone: a recovery code, *reset 2FA* on the users list
 (admins; chief editors for accounts below admin) or
 `console user:2fa-reset <user>`. A password reset never turns 2FA off.
+*(≥ 0.42)* The secrets are stored encrypted (key: `TWO_FACTOR_KEY` in
+`.env`, else `writable/2fa.key` — keep it with the site, apart from
+database backups; a lost key leaves only the recovery codes), the profile
+makes new recovery codes (password + code), and the account owner gets an
+e-mail whenever 2FA is turned on or off or new codes are made. Changing the
+password on the profile signs the account out on other devices.
 Details: [docs/admin-access.md → Two-factor sign-in](docs/admin-access.md#two-factor-sign-in--041).
 
 ## Members-only access
