@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.42.1] - 2026-12-17
+
+### Security
+- **Turning two-factor sign-in on asks for the current password.** Until
+  now the confirm step took only the code from the app, so someone with a
+  stolen session could put their own app on the account, end the owner's
+  other sessions and lock them out. A wrong password counts against the
+  same limit as a wrong code (5 / 15 minutes).
+
+### Fixed
+- **The code step no longer depends blindly on Delight\Auth internals.**
+  Its sign-in method is checked before the code is spent (missing ⇒ an
+  error, still signed out). When the "remember me" cookie can't be made,
+  the sign-in now finishes without it (logged) instead of showing an error
+  to an account that was already signed in.
+
 ## [0.42.0] - 2026-12-17
 
 ### Added
@@ -2017,6 +2033,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.42.1]: https://github.com/lexislav/station0/compare/v0.42.0...v0.42.1
 [0.42.0]: https://github.com/lexislav/station0/compare/v0.41.2...v0.42.0
 [0.41.2]: https://github.com/lexislav/station0/compare/v0.41.1...v0.41.2
 [0.41.1]: https://github.com/lexislav/station0/compare/v0.41.0...v0.41.1

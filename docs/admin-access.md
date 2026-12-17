@@ -215,7 +215,9 @@ Microsoft Authenticator, 1Password, Aegis …). No SMS, no e-mail codes.
 page shows a QR code (rendered on the server as inline SVG by
 `bacon/bacon-qr-code`; the secret is never sent to another service) and the
 key for manual entry. The setup waits 30 minutes for the first code from
-the app; that code turns 2FA on and the page shows **six recovery codes,
+the app; that code, with the **current password** *(≥ 0.42.1 — a stolen
+session alone can't put someone else's app on the account and lock its
+owner out)*, turns 2FA on and the page shows **six recovery codes,
 once** (`XXXX-XXXX-XXXX-XXXX`, each signs in once). Turning it on ends the
 account's other sessions and "remember me" cookies.
 
@@ -278,7 +280,7 @@ profile (and sign-out) until it sets 2FA up; it cannot turn 2FA off.
 | Limit | Key | Value |
 |---|---|---|
 | Codes at sign-in | `admin-2fa:<user id>` | 5 / 15 minutes ⇒ 429 + `Retry-After` |
-| Wrong first code of a setup | `admin-2fa-setup:<user id>` | 5 / 15 minutes *(≥ 0.42)* |
+| Wrong first code (or password, *≥ 0.42.1*) of a setup | `admin-2fa-setup:<user id>` | 5 / 15 minutes *(≥ 0.42)* |
 | New setups (secrets) | `admin-2fa-start:<user id>` | 5 / hour *(≥ 0.42)* |
 | Turning off (wrong password or code) | `admin-2fa-off:<user id>` | 5 / 15 minutes |
 | New recovery codes (wrong password or code) | `admin-2fa-codes:<user id>` | 5 / 15 minutes *(≥ 0.42)* |
