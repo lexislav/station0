@@ -294,10 +294,15 @@ RateLimiter `admin-2fa:<id>` `CODE_MAX` 5 / `CODE_WINDOW` 900; recovery
 code ⇒ `/profile?saved=recovery`). Profile `#two-factor`: `POST
 /profile/2fa/start|confirm|cancel|disable|recovery` (QR `Support\QrSvg`;
 codes shown once in the response; `admin-2fa-start:` 5 / h,
-`admin-2fa-setup:` wrong confirm codes; disable / recovery =
+`admin-2fa-setup:` wrong confirm codes / passwords — confirm asks for
+`current_password` (0.42.1); disable / recovery =
 `reconfirm()` password + code, `admin-2fa-off:` / `admin-2fa-codes:`;
 disable refused under the policy; `RECOVERY_LOW` 2 ⇒ `#recovery-low`).
 Profile password change ⇒ `UserRepository::endOtherSessions()`.
+`completeSignIn()` checks `method_exists($auth, 'onLoginSuccessful')`
+before spending the code (missing ⇒ RuntimeException, 500, signed out);
+`createRememberDirective()` missing / failing ⇒ signed in without the
+cookie, warning logged (0.42.1).
 `AuthMiddleware` (policy, 2FA off) ⇒ 303 `/profile?2fa=required` except
 `/profile*` and `/logout`. `UserController::resetTwoFactor()` (`POST
 /users/{id}/2fa-reset`, reach = `Roles::assignable()`, not self); console

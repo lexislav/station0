@@ -93,17 +93,27 @@ final class ProfileController
         return $this->toTwoFactor($response, '');
     }
 
-    /** POST /profile/2fa/confirm — the first code from the app turns 2FA on; the recovery codes are shown once. */
+    /**
+     * POST /profile/2fa/confirm — the current password and the first code
+     * from the app turn 2FA on; the recovery codes are shown once. The
+     * password (0.42.1): a stolen session alone must not be able to put the
+     * attacker's app on the account and lock its owner out.
+     */
     public function confirmTwoFactor(Request $request, Response $response): Response
     {
         $id = (int) ((($this->currentUser)())['id'] ?? 0);
         if ($this->twoFactor === null) {
             return $response->withStatus(404);
         }
-        $code = (string) (((array) $request->getParsedBody())['code'] ?? '');
+        $data = (array) $request->getParsedBody();
+        $code = (string) ($data['code'] ?? '');
         $key  = 'admin-2fa-setup:' . $id;
         if ($this->throttle->blocked($key) > 0) {
             return $this->render($request, $response->withStatus(429), null, null, null, ['error' => 'err_too_many_attempts']);
+        }
+        if (!$this->users->verifyPassword($id, (string) ($data['current_password'] ?? ''))) {
+            $this->throttle->hit($key, TwoFactor::CODE_MAX, TwoFactor::CODE_WINDOW);
+            return $this->render($request, $response->withStatus(422), null, null, null, ['error' => 'profile_err_current']);
         }
         try {
             $codes = $this->twoFactor->confirm($id, $code);

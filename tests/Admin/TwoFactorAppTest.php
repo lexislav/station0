@@ -98,7 +98,7 @@ final class TwoFactorAppTest extends TestCase
         $secret = $this->seedOf(1, true);
         self::assertNotSame('', $secret);
 
-        $html = (string) $this->post($app, '/admin/profile/2fa/confirm', ['code' => Otp::generateTotp($secret)], '/admin/profile')->getBody();
+        $html = (string) $this->post($app, '/admin/profile/2fa/confirm', ['current_password' => 'old-secret-1', 'code' => Otp::generateTotp($secret)], '/admin/profile')->getBody();
         preg_match_all('#<li><code>([A-Z2-7]{4}(?:-[A-Z2-7]{4}){3})</code></li>#', $html, $m);
         self::assertCount(6, $m[1], $html);
         return [$secret, $m[1]];
@@ -155,12 +155,22 @@ final class TwoFactorAppTest extends TestCase
         $this->post($app, '/admin/profile/2fa/start', [], '/admin/profile');
         self::assertSame($secret, $this->seedOf(1, true));
 
-        $wrong = $this->post($app, '/admin/profile/2fa/confirm', ['code' => Otp::generateTotp($secret, time() - 120)], '/admin/profile');
+        // A right code is not enough: the password too (a stolen session must not lock the owner out).
+        foreach ([[], ['current_password' => 'wrong-password']] as $password) {
+            $res = $this->post($app, '/admin/profile/2fa/confirm', $password + ['code' => Otp::generateTotp($secret)], '/admin/profile');
+            self::assertSame(422, $res->getStatusCode());
+            self::assertStringContainsString('The current password is not correct.', (string) $res->getBody());
+            self::assertFalse($this->enabled(1));
+        }
+        self::assertSame($secret, $this->seedOf(1, true), 'the setup is still in progress');
+        self::assertStringContainsString('id="tf-confirm-password"', (string) $this->get($app, '/admin/profile')->getBody());
+
+        $wrong = $this->post($app, '/admin/profile/2fa/confirm', ['current_password' => 'old-secret-1', 'code' => Otp::generateTotp($secret, time() - 120)], '/admin/profile');
         self::assertSame(422, $wrong->getStatusCode());
         self::assertStringContainsString('The code is not correct', (string) $wrong->getBody());
         self::assertFalse($this->enabled(1));
 
-        $res  = $this->post($app, '/admin/profile/2fa/confirm', ['code' => Otp::generateTotp($secret)], '/admin/profile');
+        $res  = $this->post($app, '/admin/profile/2fa/confirm', ['current_password' => 'old-secret-1', 'code' => Otp::generateTotp($secret)], '/admin/profile');
         $html = (string) $res->getBody();
         self::assertSame(200, $res->getStatusCode());
         self::assertStringContainsString('private, no-store', $res->getHeaderLine('Cache-Control'));
@@ -295,6 +305,20 @@ final class TwoFactorAppTest extends TestCase
         self::assertSame(302, $res->getStatusCode(), (string) $res->getBody());
         self::assertSame(1, $this->signedInUser());
         self::assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM users_remembered WHERE "user" = 1')->fetchColumn());
+    }
+
+    /** "Remember me" is a convenience: when Delight's cookie can't be made, the sign-in still finishes. */
+    public function testSignInFinishesWhenTheRememberCookieFails(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $this->signedOut();
+        $this->login($app);
+        $this->pdo->exec('DROP TABLE users_remembered');   // createRememberDirective() throws
+        $res = $this->code($app, Otp::generateTotp($secret));
+        self::assertSame(302, $res->getStatusCode(), (string) $res->getBody());
+        self::assertSame(1, $this->signedInUser());
+        self::assertTrue($this->log->hasWarningThatContains('no "remember me" cookie'));
     }
 
     public function testDisableNeedsPasswordAndCode(): void

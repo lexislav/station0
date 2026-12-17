@@ -152,6 +152,10 @@
             <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
             <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
             <div class="field">
+                <label for="tf-confirm-password">{{ t.profile_current_password }}</label>
+                <input type="password" id="tf-confirm-password" name="current_password" autocomplete="current-password" required>
+            </div>
+            <div class="field">
                 <label for="tf-code">{{ t.profile_2fa_step_confirm }}</label>
                 <input type="text" id="tf-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required>
             </div>

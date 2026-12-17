@@ -270,6 +270,13 @@ final class TwoFactor
         if ($userId === null) {
             throw new NotLoggedInException();
         }
+        $auth = ($this->auth)();
+        // Delight's own (non-public) sign-in method, checked before the code
+        // is spent: a Delight update without it fails here, signed out.
+        if (!method_exists($auth, 'onLoginSuccessful')) {
+            $this->logger?->error('Two-factor sign-in: Delight\Auth has no onLoginSuccessful() — check the delight-im/auth version');
+            throw new \RuntimeException('Two-factor sign-in cannot finish with this delight-im/auth version.');
+        }
         // Read before onLoginSuccessful(), which clears it.
         $duration = $_SESSION[UserManager::SESSION_FIELD_AWAITING_2FA_REMEMBER_DURATION] ?? null;
         if (!$this->verify($userId, $code, $now)) {
@@ -282,12 +289,20 @@ final class TwoFactor
             self::abandonPending();
             throw new NotLoggedInException();
         }
-        $auth = ($this->auth)();
         (fn () => $this->onLoginSuccessful(
             $userId, $user['email'], $user['username'], $user['status'], $user['roles_mask'], $user['force_logout'], false,
         ))->call($auth);
         if (is_int($duration) && $duration > 0) {
-            (fn () => $this->createRememberDirective($userId, $duration))->call($auth);
+            // "Remember me" is a convenience: when Delight's private method
+            // is gone or fails, the account stays signed in without the cookie.
+            try {
+                if (!method_exists($auth, 'createRememberDirective')) {
+                    throw new \RuntimeException('no createRememberDirective()');
+                }
+                (fn () => $this->createRememberDirective($userId, $duration))->call($auth);
+            } catch (\Throwable $e) {
+                $this->logger?->warning('Two-factor sign-in: no "remember me" cookie (' . $e->getMessage() . ')', ['user' => $userId]);
+            }
         }
         return $userId;
     }
