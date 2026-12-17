@@ -200,6 +200,49 @@ switch ($command) {
         printf("Index vazeb: %d dokumentů, %d odkazů, %.0f ms\n", $res['documents'], $relations->count(), (hrtime(true) - $start) / 1e6);
         break;
 
+    case 'sqlite:check':
+        // Does SQLite's WAL journal work on this storage? (shared hosting,
+        // network storage — README "Shared hosting / network storage")
+        $days  = 7;
+        foreach ($args as $a) {
+            if (preg_match('/^--days=(\d+)$/', $a, $m)) {
+                $days = (int) $m[1];
+            }
+        }
+        $options = \Station0\Support\Sqlite::options($config);
+        $check   = new \Station0\Support\SqliteCheck(
+            $config['paths']['cache'],
+            $options,
+            $config['paths']['logs'] . '/app.log',
+        );
+        $r = $check->run($days);
+        echo "SQLite: journal {$r['journal']}" . ($r['busyMs'] !== null ? ", busyMs {$r['busyMs']}" : '') . "\n";
+        echo '  WAL test:   ' . ($r['wal']['ok'] ? 'OK' : 'SELHAL') . " — {$r['wal']['detail']}\n";
+        echo '  Úložiště:   ' . ($r['storage']['fs'] === null
+            ? 'neznámé (jen Linux)'
+            : "{$r['storage']['fs']} ({$r['storage']['mount']})" . ($r['storage']['network'] ? ' — síťový / sdílený souborový systém' : '')) . "\n";
+        $kinds = [];
+        foreach ($r['log']['kinds'] as $kind => $n) {
+            $kinds[] = "{$kind} {$n}×";
+        }
+        echo "  app.log od {$r['log']['since']}: " . ($r['log']['total'] === 0
+            ? 'žádné chyby SQLite'
+            : $r['log']['total'] . ' chyb SQLite (' . implode(', ', $kinds) . "), naposledy {$r['log']['last']}") . "\n";
+        if ($r['advice'] === []) {
+            echo "\nNastavení odpovídá úložišti.\n";
+            break;
+        }
+        echo "\nDoporučení:\n";
+        foreach ($r['advice'] as $advice) {
+            echo match ($advice) {
+                'journal-delete' => "  - WAL tu nejspíš nefunguje spolehlivě. Do site/config.php:\n      'sqlite' => ['journal' => 'delete'],\n",
+                'busy-ms'        => "  - Zámky čekají příliš krátce. Do site/config.php např.:\n      'sqlite' => ['journal' => '{$r['journal']}', 'busyMs' => 2000],\n",
+                'ask-host'       => "  - Chyby I/O i bez WAL: zeptejte se hostingu, zda je web na síťovém úložišti (NFS) sdíleném mezi servery.\n",
+                default          => "  - {$advice}\n",
+            };
+        }
+        exit(1);
+
     case 'thumbs:clear':
         // public/thumb/ is only touched in static mode — never delete a web-root
         // directory the site might own for something else.
@@ -608,6 +651,7 @@ switch ($command) {
         echo "  index:rebuild                 Znovu sestaví index obsahu (writable/cache/content-index.php)\n";
         echo "  search:rebuild                Znovu sestaví index hledání (writable/cache/search.sqlite)\n";
         echo "  relations:rebuild             Znovu sestaví index vazeb (writable/cache/relations.sqlite)\n";
+        echo "  sqlite:check [--days=7]       Ověří, zda na úložišti webu funguje WAL, a projde chyby SQLite v app.log\n";
         echo "  thumbs:clear                  Smaže vygenerované náhledy obrázků\n";
         echo "  thumbs:warm [baseUrl]         Předgeneruje náhledy všech publikovaných stránek (běžící server)\n";
         echo "  assets:relink [--dry-run]     Převede absolutní /media/... odkazy na page-local názvy\n";

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.41.2] - 2026-12-17
+
+### Added
+- **`console sqlite:check [--days=7]`**: does SQLite's WAL journal work on
+  the site's storage? A WAL file written and read by two PHP processes in
+  `writable/cache/`, the file system it is on (Linux `/proc/mounts`;
+  network / cluster file systems flagged), SQLite errors in `app.log` of the
+  last days. Prints the `sqlite` setting to use (`journal: delete`, a longer
+  `busyMs`, or a question for the host) and exits with 1 when something
+  should change.
+
 ## [0.41.1] - 2026-12-17
 
 ### Fixed
@@ -1978,6 +1989,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.41.2]: https://github.com/lexislav/station0/compare/v0.41.1...v0.41.2
 [0.41.1]: https://github.com/lexislav/station0/compare/v0.41.0...v0.41.1
 [0.41.0]: https://github.com/lexislav/station0/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/lexislav/station0/compare/v0.39.0...v0.40.0
