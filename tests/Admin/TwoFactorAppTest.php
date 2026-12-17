@@ -1,0 +1,413 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Station0\Tests\Admin;
+
+use Delight\Auth\Auth;
+use Delight\Auth\PasswordHash;
+use Delight\Auth\Role;
+use Delight\Auth\UserManager;
+use Delight\Otp\Otp;
+use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ResponseInterface;
+use Slim\App;
+use Station0\Service\RateLimiter;
+use Station0\Tests\Plugin\BootsApp;
+
+/**
+ * Two-factor sign-in end to end on a real Delight Auth: setup on the
+ * profile, the code step after the password, recovery codes, the policy
+ * `admin.require2fa`, an admin's reset, the public member sign-in.
+ */
+final class TwoFactorAppTest extends TestCase
+{
+    use BootsApp;
+
+    private \PDO $pdo;
+
+    protected function tearDown(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        $this->site?->remove();
+        unset($_SESSION);
+    }
+
+    /**
+     * Signed in as user 1 with $role (null = signed out). Accounts: 1 = ed
+     * ($role), 2 = boss (admin), 3 = writer (editor), 4 = reader (member).
+     * Password of all: old-secret-1.
+     */
+    private function app(?int $role = Role::ADMIN, array $config = []): App
+    {
+        $app = $this->boot([], $role, null, $config === [] ? null : fn ($site) => $site->configure($config));
+        $this->pdo = $this->container->get(\PDO::class);
+        $this->container->set(Auth::class, new Auth($this->pdo, '127.0.0.1', null, false));
+        $this->signIn($role);   // Auth's constructor started a fresh session
+
+        $stmt = $this->pdo->prepare('INSERT INTO users (id, email, password, username, verified, roles_mask, registered) VALUES (?, ?, ?, ?, 1, ?, ?)');
+        $hash = PasswordHash::from('old-secret-1');
+        $stmt->execute([1, 'ed@example.com', $hash, 'ed', $role ?? Role::ADMIN, 1700000000]);
+        $stmt->execute([2, 'boss@example.com', $hash, 'boss', Role::ADMIN, 1700000000]);
+        $stmt->execute([3, 'writer@example.com', $hash, 'writer', Role::EDITOR, 1700000000]);
+        $stmt->execute([4, 'reader@example.com', $hash, 'reader', Role::SUBSCRIBER, 1700000000]);
+        return $app;
+    }
+
+    private function seedOf(int $userId, bool $pending = false): string
+    {
+        $stmt = $this->pdo->prepare('SELECT seed FROM users_2fa WHERE user_id = ? AND expires_at IS ' . ($pending ? 'NOT ' : '') . 'NULL');
+        $stmt->execute([$userId]);
+        return (string) $stmt->fetchColumn();
+    }
+
+    private function enabled(int $userId): bool
+    {
+        return (int) $this->pdo->query("SELECT COUNT(*) FROM users_2fa WHERE user_id = {$userId} AND expires_at IS NULL")->fetchColumn() > 0;
+    }
+
+    /** Set up 2FA for the signed-in user 1 through the profile; returns [secret, recovery codes]. */
+    private function enrol(App $app): array
+    {
+        $res = $this->post($app, '/admin/profile/2fa/start', [], '/admin/profile');
+        self::assertSame(303, $res->getStatusCode());
+        self::assertSame('/admin/profile#two-factor', $res->getHeaderLine('Location'));
+        $secret = $this->seedOf(1, true);
+        self::assertNotSame('', $secret);
+
+        $html = (string) $this->post($app, '/admin/profile/2fa/confirm', ['code' => Otp::generateTotp($secret)], '/admin/profile')->getBody();
+        preg_match_all('#<li><code>([A-Z2-7]{4}(?:-[A-Z2-7]{4}){3})</code></li>#', $html, $m);
+        self::assertCount(6, $m[1], $html);
+        return [$secret, $m[1]];
+    }
+
+    /** A fresh signed-out request cycle: the session holds nothing. */
+    private function signedOut(): void
+    {
+        $_SESSION = [];
+    }
+
+    private function login(App $app, string $user = 'ed', string $password = 'old-secret-1'): ResponseInterface
+    {
+        return $this->post($app, '/admin/login', ['username' => $user, 'password' => $password], '/admin/login');
+    }
+
+    private function code(App $app, string $code): ResponseInterface
+    {
+        return $this->post($app, '/admin/login/2fa', ['code' => $code], '/admin/login/2fa');
+    }
+
+    private function signedInUser(): ?int
+    {
+        return !empty($_SESSION[UserManager::SESSION_FIELD_LOGGED_IN]) ? (int) $_SESSION[UserManager::SESSION_FIELD_USER_ID] : null;
+    }
+
+    /** Move "now" past the codes used so far (Delight's denylist keys on the code, not the step). */
+    private function otherCode(string $secret, string ...$used): string
+    {
+        foreach ([0, -30, 30] as $shift) {
+            $code = Otp::generateTotp($secret, time() + $shift);
+            if (!in_array($code, $used, true)) {
+                return $code;
+            }
+        }
+        self::fail('no unused code in the window');
+    }
+
+    public function testSetupShowsAQrCodeAndConfirmsWithACode(): void
+    {
+        $app  = $this->app();
+        $html = (string) $this->get($app, '/admin/profile')->getBody();
+        self::assertStringContainsString('id="two-factor"', $html);
+        self::assertStringContainsString('action="/admin/profile/2fa/start"', $html);
+
+        $this->post($app, '/admin/profile/2fa/start', [], '/admin/profile');
+        $html   = (string) $this->get($app, '/admin/profile')->getBody();
+        $secret = $this->seedOf(1, true);
+        self::assertStringContainsString('<svg role="img" class="qr-code"', $html, 'QR code rendered inline');
+        self::assertStringContainsString(implode(' ', str_split($secret, 4)), $html, 'secret for manual entry');
+        self::assertStringNotContainsString('otpauth://', $html, 'the key URI is only in the QR code');
+
+        // Starting again keeps the secret in progress (Delight throttles new ones).
+        $this->post($app, '/admin/profile/2fa/start', [], '/admin/profile');
+        self::assertSame($secret, $this->seedOf(1, true));
+
+        $wrong = $this->post($app, '/admin/profile/2fa/confirm', ['code' => Otp::generateTotp($secret, time() - 120)], '/admin/profile');
+        self::assertSame(422, $wrong->getStatusCode());
+        self::assertStringContainsString('The code is not correct', (string) $wrong->getBody());
+        self::assertFalse($this->enabled(1));
+
+        $res  = $this->post($app, '/admin/profile/2fa/confirm', ['code' => Otp::generateTotp($secret)], '/admin/profile');
+        $html = (string) $res->getBody();
+        self::assertSame(200, $res->getStatusCode());
+        self::assertStringContainsString('private, no-store', $res->getHeaderLine('Cache-Control'));
+        self::assertStringContainsString('Save your recovery codes now.', $html);
+        self::assertSame(6, preg_match_all('#<li><code>[A-Z2-7-]{19}</code></li>#', $html));
+        self::assertTrue($this->enabled(1));
+
+        $html = (string) $this->get($app, '/admin/profile')->getBody();
+        self::assertStringContainsString('Recovery codes left: 6.', $html);
+        self::assertStringNotContainsString('<li><code>', $html, 'recovery codes are shown once');
+        self::assertStringContainsString('action="/admin/profile/2fa/disable"', $html);
+    }
+
+    public function testCancelDropsTheSetupInProgress(): void
+    {
+        $app = $this->app();
+        $this->post($app, '/admin/profile/2fa/start', [], '/admin/profile');
+        self::assertNotSame('', $this->seedOf(1, true));
+        $this->post($app, '/admin/profile/2fa/cancel', [], '/admin/profile');
+        self::assertSame('', $this->seedOf(1, true));
+        self::assertStringContainsString('action="/admin/profile/2fa/start"', (string) $this->get($app, '/admin/profile')->getBody());
+    }
+
+    public function testSignInAsksForTheCodeAfterThePassword(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $this->signedOut();
+
+        $res = $this->login($app);
+        self::assertSame(303, $res->getStatusCode());
+        self::assertSame('/admin/login/2fa', $res->getHeaderLine('Location'));
+        self::assertNull($this->signedInUser(), 'not signed in after the password alone');
+
+        // The admin stays closed while the code is pending.
+        self::assertSame('/admin/login', $this->get($app, '/admin/pages')->getHeaderLine('Location'));
+
+        $form = (string) $this->get($app, '/admin/login/2fa')->getBody();
+        self::assertStringContainsString('autocomplete="one-time-code"', $form);
+
+        $wrong = $this->code($app, Otp::generateTotp($secret, time() - 300));
+        self::assertSame(422, $wrong->getStatusCode());
+        self::assertStringContainsString('not correct or was already used', (string) $wrong->getBody());
+        self::assertNull($this->signedInUser());
+
+        $code = Otp::generateTotp($secret);
+        $ok   = $this->code($app, $code);
+        self::assertSame(302, $ok->getStatusCode());
+        self::assertSame('/admin', $ok->getHeaderLine('Location'));
+        self::assertSame(1, $this->signedInUser());
+
+        // The same code does not sign in a second time.
+        $this->signedOut();
+        $this->login($app);
+        self::assertSame(422, $this->code($app, $code)->getStatusCode());
+        self::assertNull($this->signedInUser());
+    }
+
+    public function testCodesTwoStepsOldAreRefused(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $this->signedOut();
+        $this->login($app);
+        self::assertSame(422, $this->code($app, Otp::generateTotp($secret, time() - 60))->getStatusCode(), 'Delight alone would take ±2 steps');
+        self::assertSame(302, $this->code($app, Otp::generateTotp($secret, time() - 30))->getStatusCode(), 'one step back is fine');
+    }
+
+    public function testRecoveryCodeSignsInOnce(): void
+    {
+        $app = $this->app();
+        [, $codes] = $this->enrol($app);
+        $this->signedOut();
+
+        $this->login($app);
+        $ok = $this->code($app, strtolower($codes[0]));
+        self::assertSame(302, $ok->getStatusCode());
+        self::assertSame('/admin/profile?saved=recovery#two-factor', $ok->getHeaderLine('Location'));
+        self::assertSame(1, $this->signedInUser());
+        self::assertStringContainsString('You signed in with a recovery code. Recovery codes left: 5.', (string) $this->get($app, '/admin/profile?saved=recovery')->getBody());
+
+        $this->signedOut();
+        $this->login($app);
+        self::assertSame(422, $this->code($app, $codes[0])->getStatusCode());
+        self::assertNull($this->signedInUser());
+    }
+
+    public function testCodeAttemptsAreLimited(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $this->signedOut();
+        $this->login($app);
+        for ($i = 0; $i < 5; $i++) {
+            self::assertSame(422, $this->code($app, '000000' === Otp::generateTotp($secret) ? '111111' : '000000')->getStatusCode());
+        }
+        $res = $this->code($app, Otp::generateTotp($secret));
+        self::assertSame(429, $res->getStatusCode(), 'even the right code waits');
+        self::assertGreaterThan(0, (int) $res->getHeaderLine('Retry-After'));
+        self::assertNull($this->signedInUser());
+    }
+
+    public function testCodeStepWithoutAPasswordGoesBackToTheLogin(): void
+    {
+        $app = $this->app(null);
+        self::assertSame('/admin/login', $this->get($app, '/admin/login/2fa')->getHeaderLine('Location'));
+        $res = $this->post($app, '/admin/login/2fa', ['code' => '123456'], '/admin/login');
+        self::assertSame('/admin/login', $res->getHeaderLine('Location'));
+    }
+
+    public function testEnablingEndsOtherSessionsAndRememberCookies(): void
+    {
+        $app = $this->app();
+        // A "remember me" sign-in from before 2FA, on another device.
+        $this->pdo->prepare('INSERT INTO users_remembered ("user", selector, token, expires) VALUES (1, ?, ?, ?)')
+            ->execute(['oldselector', password_hash('x', PASSWORD_DEFAULT), time() + 86400]);
+        $this->enrol($app);
+        self::assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM users_remembered WHERE selector = 'oldselector'")->fetchColumn());
+        self::assertSame(1, (int) $this->pdo->query('SELECT force_logout FROM users WHERE id = 1')->fetchColumn());
+    }
+
+    public function testRememberMeIsOnlyIssuedAfterTheCode(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $this->signedOut();
+        $this->pdo->exec('DELETE FROM users_remembered');
+
+        $this->login($app);
+        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM users_remembered')->fetchColumn(), 'no cookie for the password alone');
+        $res = $this->code($app, Otp::generateTotp($secret));
+        self::assertSame(302, $res->getStatusCode(), (string) $res->getBody());
+        self::assertSame(1, $this->signedInUser());
+        self::assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM users_remembered WHERE "user" = 1')->fetchColumn());
+    }
+
+    public function testDisableNeedsPasswordAndCode(): void
+    {
+        $app = $this->app();
+        [$secret, $codes] = $this->enrol($app);
+
+        $res = $this->post($app, '/admin/profile/2fa/disable', ['current_password' => 'nope', 'code' => Otp::generateTotp($secret)], '/admin/profile');
+        self::assertSame(422, $res->getStatusCode());
+        self::assertStringContainsString('The current password is not correct.', (string) $res->getBody());
+
+        $res = $this->post($app, '/admin/profile/2fa/disable', ['current_password' => 'old-secret-1', 'code' => '12'], '/admin/profile');
+        self::assertSame(422, $res->getStatusCode());
+        self::assertTrue($this->enabled(1));
+
+        $res = $this->post($app, '/admin/profile/2fa/disable', ['current_password' => 'old-secret-1', 'code' => $codes[1]], '/admin/profile');
+        self::assertSame(303, $res->getStatusCode());
+        self::assertSame('/admin/profile?saved=2fa-off#two-factor', $res->getHeaderLine('Location'));
+        self::assertFalse($this->enabled(1));
+        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM users_otps WHERE user_id = 1')->fetchColumn(), 'recovery codes are gone too');
+        self::assertTrue($this->log->hasWarningThatContains('Two-factor sign-in turned off'));
+
+        $this->signedOut();
+        self::assertSame(302, $this->login($app)->getStatusCode(), 'password alone again');
+        self::assertSame(1, $this->signedInUser());
+    }
+
+    public function testPasswordResetKeepsTwoFactor(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $this->signedOut();
+
+        $auth = $this->container->get(Auth::class);
+        $link = [];
+        $auth->forgotPassword('ed@example.com', function ($selector, $token) use (&$link) {
+            $link = ['selector' => $selector, 'token' => $token];
+        });
+        $form = '/admin/reset-password?selector=' . $link['selector'] . '&token=' . $link['token'];
+        self::assertSame(302, $this->post($app, '/admin/reset-password', $link + ['password' => 'new-secret-2'], $form)->getStatusCode());
+        self::assertTrue($this->enabled(1));
+
+        self::assertSame('/admin/login/2fa', $this->login($app, 'ed', 'new-secret-2')->getHeaderLine('Location'));
+        self::assertNull($this->signedInUser());
+        $this->code($app, Otp::generateTotp($secret));
+        self::assertSame(1, $this->signedInUser());
+    }
+
+    public function testPolicySendsAccountsToTheSetup(): void
+    {
+        $app = $this->app(Role::ADMIN, ['admin' => ['require2fa' => ['chief-editor']]]);
+        $res = $this->get($app, '/admin/pages');
+        self::assertSame(303, $res->getStatusCode());
+        self::assertSame('/admin/profile?2fa=required#two-factor', $res->getHeaderLine('Location'));
+        $profile = (string) $this->get($app, '/admin/profile?2fa=required')->getBody();
+        self::assertStringContainsString('This site requires two-factor sign-in for your account.', $profile);
+
+        [$secret, $codes] = $this->enrol($app);
+        self::assertSame(200, $this->get($app, '/admin/pages')->getStatusCode());
+
+        $res = $this->post($app, '/admin/profile/2fa/disable', ['current_password' => 'old-secret-1', 'code' => $codes[0]], '/admin/profile');
+        self::assertSame(422, $res->getStatusCode(), 'the policy keeps it on');
+        self::assertTrue($this->enabled(1));
+    }
+
+    public function testPolicyLeavesOtherRolesAlone(): void
+    {
+        $app = $this->app(Role::EDITOR, ['admin' => ['require2fa' => ['admin']]]);
+        self::assertSame(200, $this->get($app, '/admin/pages')->getStatusCode());
+    }
+
+    public function testAdminResetsAnotherAccount(): void
+    {
+        $app = $this->app();
+        $this->pdo->prepare('INSERT INTO users_2fa (user_id, mechanism, seed, created_at, expires_at) VALUES (?, 1, ?, ?, NULL)')
+            ->execute([3, Otp::createSecret(), time()]);
+        $this->pdo->prepare('INSERT INTO users_2fa (user_id, mechanism, seed, created_at, expires_at) VALUES (?, 1, ?, ?, NULL)')
+            ->execute([1, Otp::createSecret(), time()]);
+
+        $list = (string) $this->get($app, '/admin/users')->getBody();
+        self::assertStringContainsString('action="/admin/users/3/2fa-reset"', $list);
+        self::assertStringNotContainsString('action="/admin/users/1/2fa-reset"', $list, 'not for oneself');
+        self::assertStringNotContainsString('action="/admin/users/2/2fa-reset"', $list, 'only accounts with 2FA on');
+
+        $res = $this->post($app, '/admin/users/3/2fa-reset', [], '/admin/users');
+        self::assertSame(303, $res->getStatusCode());
+        self::assertSame('/admin/users?reset2fa=3', $res->getHeaderLine('Location'));
+        self::assertFalse($this->enabled(3));
+        self::assertTrue($this->log->hasWarningThatContains('Two-factor sign-in turned off'));
+        self::assertStringContainsString('Two-factor sign-in turned off for writer@example.com.', (string) $this->get($app, '/admin/users?reset2fa=3')->getBody());
+
+        self::assertSame(422, $this->post($app, '/admin/users/1/2fa-reset', [], '/admin/users')->getStatusCode());
+        self::assertTrue($this->enabled(1));
+    }
+
+    public function testChiefEditorCannotResetAnAdmin(): void
+    {
+        $app = $this->app(Role::SUPER_EDITOR);   // chief-editor in config/roles.php
+        $this->pdo->prepare('INSERT INTO users_2fa (user_id, mechanism, seed, created_at, expires_at) VALUES (2, 1, ?, ?, NULL)')
+            ->execute([Otp::createSecret(), time()]);
+        self::assertSame(403, $this->post($app, '/admin/users/2/2fa-reset', [], '/admin/users')->getStatusCode());
+        self::assertTrue($this->enabled(2));
+        self::assertStringNotContainsString('/admin/users/2/2fa-reset', (string) $this->get($app, '/admin/users')->getBody());
+    }
+
+    public function testStaffWithTwoFactorCannotUseThePublicMemberSignIn(): void
+    {
+        $app = $this->app(Role::ADMIN, ['access' => ['mode' => 'public', 'loginPath' => '/login']]);
+        $this->pdo->prepare('INSERT INTO users_2fa (user_id, mechanism, seed, created_at, expires_at) VALUES (2, 1, ?, ?, NULL)')
+            ->execute([Otp::createSecret(), time()]);
+        $this->signedOut();
+
+        $res = $this->post($app, '/login', ['email' => 'boss@example.com', 'password' => 'old-secret-1'], '/login');
+        self::assertSame(303, $res->getStatusCode());
+        $page = (string) $this->get($app, '/login')->getBody();
+        self::assertStringContainsString('This account uses two-factor sign-in.', $page);
+        self::assertSame([], $this->container->get(\Station0\Service\PassStore::class)->active(), 'no visitor pass');
+
+        // An account without 2FA signs in as before.
+        $this->post($app, '/login', ['email' => 'writer@example.com', 'password' => 'old-secret-1'], '/login');
+        self::assertCount(1, $this->container->get(\Station0\Service\PassStore::class)->active());
+    }
+
+    public function testConsoleResetsTwoFactor(): void
+    {
+        $this->app();
+        $this->pdo->prepare('INSERT INTO users_2fa (user_id, mechanism, seed, created_at, expires_at) VALUES (3, 1, ?, ?, NULL)')
+            ->execute([Otp::createSecret(), time()]);
+        $root = dirname(__DIR__, 2);
+        $cmd  = 'cd ' . escapeshellarg($this->site->dir) . ' && SITE_PATH=' . escapeshellarg($this->site->dir . '/site')
+            . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/bin/console') . ' user:2fa-reset writer 2>&1';
+        exec($cmd, $out, $exit);
+        self::assertSame(0, $exit, implode("\n", $out));
+        self::assertStringContainsString('writer@example.com', implode("\n", $out));
+        self::assertFalse($this->enabled(3));
+    }
+}

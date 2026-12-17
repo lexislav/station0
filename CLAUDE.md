@@ -265,6 +265,33 @@ passes. `mail.transport: log` ⇒ `writable/logs/mail.log` (Bootstrap).
 Tests: `tests/Admin/AccountLinksAppTest.php` (real Delight `Auth` on the
 site DB).
 
+**Two-factor sign-in (0.39):** `Service\TwoFactor` (container) wraps
+Delight\Auth's TOTP 2FA (tables `users_2fa` seed / `expires_at` NULL = on,
+`users_otps` recovery codes + used-code denylist; pending sign-in in the
+session `UserManager::SESSION_FIELD_AWAITING_2FA_*`). Adds: `codeMatches()`
+±1 step (`WINDOW_STEPS`; Delight ±2) via `precheck()`, `completeSignIn()`
+(Delight 9.0.0 nulls the remember duration in `onLoginSuccessful()` ⇒ the
+cookie is created through its private `createRememberDirective()` when
+Delight did not), `verify()` (signed-in user: TOTP + denylist or recovery
+code, spent), `disable()` (also `users_otps`; logged), `confirm()`
+(recovery codes of an earlier setup dropped, `logOutEverywhereElse()`),
+`required()` = config `admin.require2fa` (`Bootstrap::require2fa()`: bool |
+role names, `Roles::allows()`). `AuthController::login()` catches
+`SecondFactorRequiredException` ⇒ 303 `{adminPath}/login/2fa`
+(`showSecondFactor()` / `secondFactor()`, `@admin/login-2fa.twig`,
+RateLimiter `admin-2fa:<id>` `CODE_MAX` 5 / `CODE_WINDOW` 900; recovery
+code ⇒ `/profile?saved=recovery`). Profile `#two-factor`: `POST
+/profile/2fa/start|confirm|cancel|disable` (QR `Support\QrSvg`,
+bacon/bacon-qr-code inline SVG; codes shown once in the confirm response;
+disable = password + code, `admin-2fa-off:<id>`, refused under the policy).
+`AuthMiddleware` (policy, 2FA off) ⇒ 303 `/profile?2fa=required` except
+`/profile*` and `/logout`. `UserController::resetTwoFactor()` (`POST
+/users/{id}/2fa-reset`, reach = `Roles::assignable()`, not self); console
+`user:2fa-reset`. `MemberAuthController` refuses 2FA accounts (`two_factor`,
+no link mailed, old link refused). Password reset keeps 2FA. Reference:
+`docs/admin-access.md`. Tests: `tests/Admin/TwoFactorAppTest.php` (real
+Delight Auth), `tests/Service/TwoFactorTest.php` (RFC 6238 vectors).
+
 **Mail (0.36):** `Service\MailerService` — SMTP when `mail.host` ≠
 `localhost` or `mail.username` set, else PHP `mail()` (no fallback from a
 failing SMTP to `mail()`); `mail.transport: log` = closure writing
@@ -350,7 +377,7 @@ Global, outermost first (Slim runs the last-added first):
 Route middleware:
 
 - `AccessMiddleware` — page routes and `/media` + `/thumb`: members-only access (`access` config)
-- `AuthMiddleware` — admin group: redirects to `/admin/setup` (no users) or `/admin/login` (not logged in); 403 for accounts without an `admin.roles` role (members)
+- `AuthMiddleware` — admin group: redirects to `/admin/setup` (no users) or `/admin/login` (not logged in); 403 for accounts without an `admin.roles` role (members); with `admin.require2fa` an account without 2FA ⇒ its profile
 - `RoleMiddleware` — role check by name; passes for the role and every role
   above it (`Support\Roles::grantingMasks()`: `admin` ⊃ `chief-editor` ⊃ `editor`)
 
@@ -386,6 +413,8 @@ Route middleware:
 | `RequiredCheck` | `src/Service/RequiredCheck.php` | Required fields of a page (manifest + blocks) or collection item — admin saves and `console fields:check` |
 | `PasswordReset` | `src/Service/PasswordReset.php` | Admin password-reset e-mail after the response; outcomes logged, never shown |
 | `AfterResponse` | `src/Support/AfterResponse.php` | Jobs run after the response is sent (reset / sign-in link mail) |
+| `TwoFactor` | `src/Service/TwoFactor.php` | Admin two-factor sign-in (TOTP) on Delight's 2FA tables: ±1 window, verify / disable / policy `admin.require2fa`, remember cookie after the code |
+| `QrSvg` | `src/Support/QrSvg.php` | Inline SVG QR code (bacon/bacon-qr-code) for the 2FA setup |
 | `AccountLinks` | `src/Service/AccountLinks.php` | Reset / sign-in / invitation links an admin sends to another account (Users screen) |
 | `MemberLinkMail` | `src/Service/MemberLinkMail.php` | The member sign-in link e-mail (site `emails/login-link.twig` or lang strings), self-service + admin-sent |
 | `UserRepository` | `src/Service/UserRepository.php` | Wrapper around Delight\Auth |

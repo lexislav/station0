@@ -33,7 +33,12 @@ use Station0\Support\AfterResponse;
  * Outcomes are flashed as codes into the `login` state, which the page gets
  * as `login` (error, notice, email, retryAfter, next) — the template words them.
  *   errors:  invalid, throttled, link_invalid, password_short,
- *            password_mismatch, not_signed_in
+ *            password_mismatch, not_signed_in, two_factor
+ *
+ * Accounts with two-factor sign-in (staff) never sign in here — not with
+ * the password (`two_factor`), not with a link (none is sent, an old one is
+ * refused): a password alone must not open a session for them. Signed into
+ * the admin, they count as signed in on the site anyway (`Visitor` staff).
  *   notices: link_sent, password_set, signed_out
  */
 final class MemberAuthController
@@ -57,7 +62,14 @@ final class MemberAuthController
         private readonly string $templatesPath,
         private array &$session,
         private readonly ?AfterResponse $afterResponse = null,
+        /** @var ?\Closure(int): bool  Whether the account has two-factor sign-in on. */
+        private readonly ?\Closure $hasTwoFactor = null,
     ) {}
+
+    private function usesTwoFactor(int $userId): bool
+    {
+        return $this->hasTwoFactor !== null && ($this->hasTwoFactor)($userId);
+    }
 
     public function show(Request $request, Response $response): Response
     {
@@ -100,6 +112,9 @@ final class MemberAuthController
         }
 
         $this->limiter->reset($mailKey);
+        if ($this->usesTwoFactor($member['id'])) {
+            return $this->fail('two_factor', ['email' => $email, 'next' => $next]);
+        }
         $this->visitor->signInMember($member['id'], $remember);
         return $this->redirect($next ?? $this->policy->redirect());
     }
@@ -141,6 +156,9 @@ final class MemberAuthController
         $member = $userId !== null ? $this->members->findById($userId) : null;
         if ($member === null || !$member['active']) {
             return $this->fail('link_invalid');
+        }
+        if ($this->usesTwoFactor($member['id'])) {
+            return $this->fail('two_factor');
         }
         $this->visitor->signInMember($member['id'], true);
         return $this->redirect($this->policy->redirect());
@@ -194,7 +212,7 @@ final class MemberAuthController
     private function sendLinkTo(string $email): void
     {
         $member = $email !== '' ? $this->members->findByEmail($email) : null;
-        if ($member === null || !$member['active']) {
+        if ($member === null || !$member['active'] || $this->usesTwoFactor($member['id'])) {
             return;
         }
         $link = $this->links->create($member['id'], self::LINK_TTL);
