@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-17
+
 ### Added
 - **New recovery codes for two-factor sign-in.** *Your profile* →
   *New recovery codes* (current password + a code or a recovery code; 5
@@ -2015,6 +2017,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.42.0]: https://github.com/lexislav/station0/compare/v0.41.2...v0.42.0
 [0.41.2]: https://github.com/lexislav/station0/compare/v0.41.1...v0.41.2
 [0.41.1]: https://github.com/lexislav/station0/compare/v0.41.0...v0.41.1
 [0.41.0]: https://github.com/lexislav/station0/compare/v0.40.0...v0.41.0
