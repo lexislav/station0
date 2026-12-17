@@ -7,6 +7,7 @@ namespace Station0\Service;
 use Closure;
 use PDO;
 use Psr\Log\LoggerInterface;
+use Station0\Support\Sqlite;
 use Throwable;
 
 /**
@@ -62,6 +63,8 @@ final class SearchLog
         private readonly int $cap = 20000,
         private readonly ?Closure $legacy = null,
         private readonly ?LoggerInterface $logger = null,
+        /** Sqlite::options() of the site config (journal mode, lock wait). */
+        private readonly array $sqlite = [],
     ) {
         if ($db instanceof PDO) {
             $db->exec(self::SCHEMA);
@@ -77,16 +80,7 @@ final class SearchLog
         }
         $file  = (string) $this->db;
         $fresh = !is_file($file) || filesize($file) === 0;
-        if (!is_dir(dirname($file))) {
-            @mkdir(dirname($file), 0775, true);
-        }
-        $pdo = new PDO('sqlite:' . $file, null, null, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_TIMEOUT => 1,
-        ]);
-        $pdo->exec('PRAGMA busy_timeout = ' . self::BUSY_MS);
-        $pdo->exec('PRAGMA journal_mode = WAL');
-        $pdo->exec('PRAGMA synchronous = NORMAL');
+        $pdo = Sqlite::open($file, $this->sqlite, self::BUSY_MS);
         $pdo->exec(self::SCHEMA);
         $this->pdo = $pdo;
         if ($fresh && $this->legacy !== null) {
@@ -113,9 +107,7 @@ final class SearchLog
             $this->pdo->commit();
             $old->exec('DROP TABLE station0_search_log');
         } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
+            Sqlite::rollBack($this->pdo);
             $this->warn('import', $e);
         }
     }

@@ -85,7 +85,9 @@ hit is dropped rather than waited for. Cost: about 0.1 ms per hit
 
 ## What is stored
 
-`writable/analytics.sqlite` (outside `cache/`, so `cache:clear` keeps it):
+`writable/analytics.sqlite` (outside `cache/`, so `cache:clear` keeps it;
+WAL journal unless the core `sqlite.journal` option says otherwise — set
+`delete` on network storage, README → "Shared hosting / network storage"):
 
 | Table | Holds | Kept |
 |---|---|---|

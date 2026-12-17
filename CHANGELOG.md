@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-17
+
+### Added
+- **`sqlite` config: journal mode and lock wait for the SQLite stores.**
+  `'sqlite' => ['journal' => 'wal' | 'delete' | 'truncate' | 'persist',
+  'busyMs' => …]` in `site/config.php`, used by the relation index, the
+  search index, the search log and the analytics plugin (`busyMs` also by
+  the main database). Default stays WAL; on network / shared storage (a
+  web root shared between nodes) set `delete`. README → "Shared hosting /
+  network storage".
+
+### Fixed
+- **No 500 when the relation index is busy or failing.** `referrers()` and
+  `pages({references: …})` answer empty for that request and log one
+  warning when `relations.sqlite` is locked or the storage reports an I/O
+  error (bursts of parallel requests on shared hosting); the search index
+  likewise.
+- **A passing error no longer wipes the relation / search index.** Only a
+  damaged file (`file is not a database`, `malformed`) is replaced — under
+  a lock, by renaming an empty file over it, so requests that still have
+  it open keep working. Busy, locked, I/O and cannot-open errors leave the
+  file alone (before, any open failure deleted it plus `-wal` / `-shm`
+  while other requests used it, which fed further errors).
+- **The real error is logged, not "cannot rollback".** A failed statement
+  inside a transaction of the relation index, the search index or the
+  analytics store is rolled back only when SQLite still has the
+  transaction open, and the original exception is rethrown.
+
 ## [0.39.0] - 2026-12-16
 
 ### Added
@@ -1905,6 +1933,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.40.0]: https://github.com/lexislav/station0/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/lexislav/station0/compare/v0.38.1...v0.39.0
 [0.38.1]: https://github.com/lexislav/station0/compare/v0.38.0...v0.38.1
 [0.38.0]: https://github.com/lexislav/station0/compare/v0.37.0...v0.38.0
