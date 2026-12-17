@@ -121,6 +121,15 @@ the host whether the web root is on network storage and set
 `journal: delete`. Switching an existing file out of WAL needs a moment
 without other readers; it happens on the next quiet request.
 
+**Check it:** `php vendor/bin/console sqlite:check [--days=7]` *(≥ 0.41.2)*
+writes and reads a WAL test file from two PHP processes in
+`writable/cache/`, names the file system it is on (Linux; NFS, SMB, Ceph…
+are flagged as network storage) and counts SQLite errors in `app.log` of
+the last days (locked, I/O, damaged file). It prints the setting to use and
+exits with 1 when something should change. A passing WAL test on one web
+node does not prove WAL works between several nodes that share the storage
+— the file system line and the log are the better hint there.
+
 ## This package
 
 `lexislav/station0` is the **core library** — it contains the PHP classes, admin templates, and CLI binary. It is installed into `vendor/` by the skeleton project.
@@ -889,6 +898,7 @@ php vendor/bin/console user:2fa-reset <user|email|id>   # turn two-factor sign-i
 php vendor/bin/console cache:clear              # also marks content as changed for the content index
 php vendor/bin/console index:rebuild              # re-read every content file into the content index
 php vendor/bin/console relations:rebuild          # re-read every content file into the relation store
+php vendor/bin/console sqlite:check [--days=7]    # does WAL work on this storage? SQLite errors in app.log
 php vendor/bin/console assets:relink [--dry-run]
 php vendor/bin/console assets:sanitize-svg [--dry-run]   # clean stored SVGs
 php vendor/bin/console thumbs:warm [baseUrl]      # pre-generate thumbnails (server must run)

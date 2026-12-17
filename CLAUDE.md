@@ -319,7 +319,12 @@ index this request; statement failures ⇒ `damaged()`: warn once, corrupt ⇒
 replace; `referrers()` / `search()` / `count()` never throw PDOException),
 `SearchLog` (`sqlite:`), Analytics `Store` (`sqlite:`, via `Plugin`), main
 PDO (`busyMs` only). Tests: `tests/Support/SqliteTest.php`,
-`tests/Routing/SqliteFailureAppTest.php`.
+`tests/Routing/SqliteFailureAppTest.php`. `Support\SqliteCheck` (0.41.2,
+`console sqlite:check [--days=N]`): `wal()` (test file in the cache dir,
+second process `PHP_BINARY -r`, else two connections), `storage()`
+(`/proc/mounts` longest prefix, `NETWORK_FS`), `log()` (`LOG_KINDS` in
+`app.log`, last 8 MB), static `advice()` ⇒ `journal-delete` | `busy-ms` |
+`ask-host`; exit 1 when any. Tests: `tests/Support/SqliteCheckTest.php`.
 
 **First-run setup:** `AuthMiddleware` detects empty `users` table → redirects to `/admin/setup`. `SetupController` creates the first admin account and logs them in. Once any user exists, `/admin/setup` redirects to `/admin/login`.
 
