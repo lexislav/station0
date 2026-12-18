@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-18
+
 ### Added
 - **New image field in the admin.** Every `image` field (page and block
   fields, plugin sections, collection items) is now one widget: an empty
@@ -2233,6 +2235,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.46.0]: https://github.com/lexislav/station0/compare/v0.45.1...v0.46.0
 [0.45.1]: https://github.com/lexislav/station0/compare/v0.45.0...v0.45.1
 [0.45.0]: https://github.com/lexislav/station0/compare/v0.44.3...v0.45.0
 [0.44.3]: https://github.com/lexislav/station0/compare/v0.44.2...v0.44.3
