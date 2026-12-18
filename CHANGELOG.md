@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.43.2] - 2026-12-18
+
 ### Fixed
 - **`console sqlite:check` judges only errors since the current journal
   mode took effect.** Right after switching a site from WAL to
@@ -2104,6 +2106,9 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.43.2]: https://github.com/lexislav/station0/compare/v0.43.1...v0.43.2
+[0.43.1]: https://github.com/lexislav/station0/compare/v0.43.0...v0.43.1
+[0.43.0]: https://github.com/lexislav/station0/compare/v0.42.1...v0.43.0
 [0.42.1]: https://github.com/lexislav/station0/compare/v0.42.0...v0.42.1
 [0.42.0]: https://github.com/lexislav/station0/compare/v0.41.2...v0.42.0
 [0.41.2]: https://github.com/lexislav/station0/compare/v0.41.1...v0.41.2
