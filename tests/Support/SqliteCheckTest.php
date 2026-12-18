@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Tests\Support;
 
 use PHPUnit\Framework\TestCase;
+use Station0\Support\Sqlite;
 use Station0\Support\SqliteCheck;
 use Station0\Tests\Plugin\TestSite;
 
@@ -28,11 +29,16 @@ final class SqliteCheckTest extends TestCase
     {
         $two = (new SqliteCheck($this->dir . '/cache'))->wal();
         self::assertTrue($two['ok'], $two['detail']);
+        self::assertTrue($two['verified']);
         self::assertSame(2, $two['processes']);
 
+        // One process (PHP-FPM without a CLI): passes, but proves nothing.
         $one = (new SqliteCheck($this->dir . '/cache', php: null))->wal();
         self::assertTrue($one['ok'], $one['detail']);
+        self::assertFalse($one['verified']);
         self::assertSame(1, $one['processes']);
+        // A binary that is not a PHP CLI counts the same.
+        self::assertFalse((new SqliteCheck($this->dir . '/cache', php: '/bin/echo'))->wal()['verified']);
 
         self::assertSame([], array_values(array_diff(scandir($this->dir . '/cache'), ['.', '..'])));
     }
@@ -79,6 +85,68 @@ final class SqliteCheckTest extends TestCase
         self::assertSame(['locked' => 1, 'io' => 1, 'damaged' => 1, 'rollback' => 1], $r['kinds']);
         self::assertSame('2026-12-16T09:00:02', $r['last']);
         self::assertSame(0, (new SqliteCheck($this->dir, logFile: $this->dir . '/missing.log'))->log()['total']);
+
+        // From a moment on (the journal switch): earlier errors only counted apart.
+        $r = (new SqliteCheck($this->dir, logFile: $log))->log(7, (int) strtotime('2026-12-17 12:00'), (int) strtotime('2026-12-16T09:00:01+01:00'));
+        self::assertSame(2, $r['total']);
+        self::assertSame(['damaged' => 1, 'rollback' => 1], $r['kinds']);
+        self::assertSame(2, $r['before']);
+    }
+
+    public function testErrorsBeforeTheSwitchSuggestNothing(): void
+    {
+        $cache = $this->dir . '/writable/cache';
+        mkdir($cache, 0775, true);
+        $log = $this->dir . '/app.log';
+        $line = fn (int $t, string $msg): string => '[' . date('Y-m-d\TH:i:s.000000P', $t) . '] station0.WARNING: Relation index unavailable: SQLSTATE[HY000]: General error: ' . $msg . " [] []\n";
+        $now = time();
+        file_put_contents($log, $line($now - 7200, '5 database is locked') . $line($now - 7100, '10 disk I/O error'));
+
+        // Switched to delete an hour ago: the errors were WAL's.
+        file_put_contents($cache . '/' . Sqlite::SWITCH_MARKER, json_encode(['journal' => 'delete', 'from' => 'wal', 'at' => $now - 3600]));
+        $check = new SqliteCheck($cache, ['journal' => 'delete'], $log, php: null);
+        $r = $check->run(7, $now);
+        self::assertSame($now - 3600, $r['switched']['at']);
+        self::assertSame(0, $r['log']['total']);
+        self::assertSame(2, $r['log']['before']);
+        self::assertSame([], $r['advice']);
+
+        // The same errors after the switch still count.
+        file_put_contents($log, $line($now - 60, '5 database is locked') . $line($now - 50, '10 disk I/O error'), FILE_APPEND);
+        $r = $check->run(7, $now);
+        self::assertSame(2, $r['log']['total']);
+        self::assertSame(['busy-ms', 'ask-host'], $r['advice']);
+
+        // --since overrides the note.
+        self::assertSame(4, $check->run(7, $now, $now - 86400)['log']['total']);
+
+        // A note for another mode (switched back to WAL since) is not used.
+        self::assertNull((new SqliteCheck($cache, ['journal' => 'wal'], $log, php: null))->switched());
+    }
+
+    public function testPendingSwitchSuggestsNothing(): void
+    {
+        $cache = $this->dir . '/writable/cache';
+        $pdo = Sqlite::open($cache . '/relations.sqlite', ['journal' => 'wal']);
+        $pdo->exec('CREATE TABLE t (a INTEGER)');
+        Sqlite::open($this->dir . '/writable/analytics.sqlite', ['journal' => 'delete'])->exec('CREATE TABLE t (a INTEGER)');
+        touch($this->dir . '/writable/db.sqlite');
+        $log = $this->dir . '/app.log';
+        file_put_contents($log, '[' . date('Y-m-d\TH:i:s.000000P', time() - 5) . '] station0.WARNING: x: SQLSTATE[HY000]: General error: 10 disk I/O error [] []' . "\n");
+
+        $r = (new SqliteCheck($cache, ['journal' => 'delete'], $log, php: null))->run();
+        self::assertSame(['analytics.sqlite' => 'rollback', 'relations.sqlite' => 'wal'], $r['stores']);
+        self::assertTrue($r['pending']);
+        self::assertSame(1, $r['log']['total']);
+        self::assertSame([], $r['advice']);
+
+        $pdo = null;
+        Sqlite::open($cache . '/relations.sqlite', ['journal' => 'delete']);
+        $r = (new SqliteCheck($cache, ['journal' => 'delete'], $log, php: null))->run();
+        self::assertFalse($r['pending']);
+        self::assertNotNull($r['switched']);
+        self::assertSame(1, $r['log']['before'], 'logged before the switch');
+        self::assertSame([], $r['advice']);
     }
 
     public function testAdvice(): void
@@ -88,9 +156,12 @@ final class SqliteCheckTest extends TestCase
         self::assertSame(['journal-delete'], SqliteCheck::advice(['wal' => ['ok' => false]] + $ok));
         self::assertSame(['journal-delete'], SqliteCheck::advice(['storage' => ['network' => true]] + $ok));
         self::assertSame(['journal-delete'], SqliteCheck::advice(['log' => ['total' => 3, 'kinds' => ['io' => 3]]] + $ok));
+        // A pass of one process is no pass on network storage.
+        self::assertSame(['journal-delete'], SqliteCheck::advice(['wal' => ['ok' => true, 'verified' => false], 'storage' => ['network' => true]] + $ok));
         // Already off WAL.
         self::assertSame([], SqliteCheck::advice(['journal' => 'delete', 'storage' => ['network' => true]] + $ok));
         self::assertSame(['busy-ms', 'ask-host'], SqliteCheck::advice(['journal' => 'delete', 'log' => ['total' => 2, 'kinds' => ['locked' => 1, 'io' => 1]]] + $ok));
+        self::assertSame([], SqliteCheck::advice(['journal' => 'delete', 'pending' => true, 'log' => ['total' => 2, 'kinds' => ['locked' => 1, 'io' => 1]]] + $ok));
     }
 
     public function testConsoleCommand(): void
@@ -115,6 +186,22 @@ final class SqliteCheckTest extends TestCase
             self::assertStringContainsString('SQLite: journal delete', $out);
             self::assertStringContainsString('ask-host', strtr($out, ['zeptejte se hostingu' => 'ask-host']));
             self::assertSame(1, $code);
+
+            // Switched to delete after that error: nothing to judge, the error is reported apart.
+            $at = (int) strtotime(date('Y-m-d') . 'T09:00:01+01:00');
+            file_put_contents($site->dir . '/writable/cache/' . Sqlite::SWITCH_MARKER, json_encode(['journal' => 'delete', 'from' => 'wal', 'at' => $at]));
+            [$code, $out] = $this->console($site, 'sqlite:check', '--days=0');
+            self::assertSame(0, $code, $out);
+            self::assertStringContainsString('Přepnutí:   wal → delete ' . date('Y-m-d H:i', $at), $out);
+            self::assertStringContainsString('(přepnutí na delete): žádné chyby SQLite', $out);
+            self::assertStringContainsString('Před tím:   1 chyb SQLite', $out);
+            self::assertStringContainsString('Nastavení odpovídá úložišti', $out);
+
+            [$code, $out] = $this->console($site, 'sqlite:check', '--since=' . date('Y-m-d'));
+            self::assertSame(1, $code, $out);
+            self::assertStringContainsString('1 chyb SQLite (io 1×)', $out);
+            [$code] = $this->console($site, 'sqlite:check', '--since=nonsense');
+            self::assertSame(2, $code);
         } finally {
             $site->remove();
         }

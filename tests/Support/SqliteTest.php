@@ -48,6 +48,32 @@ final class SqliteTest extends TestCase
         self::assertSame(77, (int) Sqlite::open($this->dir . '/d.sqlite', [], 77)->query('PRAGMA busy_timeout')->fetchColumn());
     }
 
+    public function testOpenNotesARealJournalSwitch(): void
+    {
+        $file = $this->dir . '/s/a.sqlite';
+        Sqlite::open($file, ['journal' => 'wal'])->exec('CREATE TABLE t (a INTEGER)');
+        self::assertNull(Sqlite::switchedAt($this->dir . '/s'), 'a new file is no switch');
+        Sqlite::open($file, ['journal' => 'wal']);
+        self::assertNull(Sqlite::switchedAt($this->dir . '/s'), 'same mode');
+
+        Sqlite::open($file, ['journal' => 'delete']);
+        $s = Sqlite::switchedAt($this->dir . '/s');
+        self::assertSame(['delete', 'wal'], [$s['journal'] ?? null, $s['from'] ?? null]);
+        self::assertEqualsWithDelta(time(), $s['at'], 5);
+
+        // A second store switching later keeps the first switch's time.
+        file_put_contents($this->dir . '/s/' . Sqlite::SWITCH_MARKER, json_encode(['journal' => 'delete', 'from' => 'wal', 'at' => 1000]));
+        $b = $this->dir . '/s/b.sqlite';
+        Sqlite::open($b, ['journal' => 'wal'])->exec('CREATE TABLE t (a INTEGER)');
+        Sqlite::open($b, ['journal' => 'delete']);
+        self::assertSame(1000, Sqlite::switchedAt($this->dir . '/s')['at']);
+
+        // Back to WAL: a new switch.
+        Sqlite::open($file, ['journal' => 'wal']);
+        self::assertSame('wal', Sqlite::switchedAt($this->dir . '/s')['journal']);
+        self::assertNull(Sqlite::switchedAt($this->dir . '/none'));
+    }
+
     public function testStoresHonourJournalMode(): void
     {
         $log = new SearchLog($this->dir . '/log.sqlite', sqlite: ['journal' => 'truncate']);

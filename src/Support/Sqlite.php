@@ -58,6 +58,7 @@ final class Sqlite
         if ($file !== null && !is_dir(dirname($file))) {
             @mkdir(dirname($file), 0775, true);
         }
+        $existed = $file !== null && @filesize($file) > 0;
         $busy = $options['busyMs'] ?? null;
         $busy = $busy === null ? $defaultBusyMs : $busy;
         $pdo = new PDO('sqlite:' . ($file ?? ':memory:'), null, null, [
@@ -67,10 +68,52 @@ final class Sqlite
         $pdo->exec('PRAGMA busy_timeout = ' . $busy);
         if ($file !== null) {
             $journal = $options['journal'] ?? 'wal';
-            $pdo->exec('PRAGMA journal_mode = ' . strtoupper(in_array($journal, self::JOURNALS, true) ? $journal : 'wal'));
+            $journal = in_array($journal, self::JOURNALS, true) ? $journal : 'wal';
+            // A new / empty file starts in `delete`: setting the mode there is no switch.
+            $before = $existed ? strtolower((string) $pdo->query('PRAGMA journal_mode')->fetchColumn()) : $journal;
+            $after  = strtolower((string) $pdo->query('PRAGMA journal_mode = ' . strtoupper($journal))->fetchColumn());
+            if ($before !== $after && $after === $journal) {
+                self::markSwitch(dirname($file), $journal, $before);
+            }
             $pdo->exec('PRAGMA synchronous = NORMAL');
         }
         return $pdo;
+    }
+
+    /** The marker of the last journal-mode switch, in each store's directory. */
+    public const SWITCH_MARKER = '.sqlite-journal';
+
+    /**
+     * Note that a store in $dir really changed its journal mode (for
+     * `console sqlite:check`: errors logged before it belong to the old
+     * mode). The first store to switch sets the time; the others leave it.
+     */
+    private static function markSwitch(string $dir, string $journal, string $from): void
+    {
+        $marker = $dir . '/' . self::SWITCH_MARKER;
+        $old = self::switchedAt($dir);
+        if ($old !== null && $old['journal'] === $journal) {
+            return;
+        }
+        $tmp = $marker . '.tmp-' . bin2hex(random_bytes(4));
+        $data = json_encode(['journal' => $journal, 'from' => $from, 'at' => time()]);
+        if (@file_put_contents($tmp, $data) === false || !@rename($tmp, $marker)) {
+            @unlink($tmp);
+        }
+    }
+
+    /**
+     * The last journal-mode switch noted in $dir, or null.
+     *
+     * @return array{journal: string, from: string, at: int}|null
+     */
+    public static function switchedAt(string $dir): ?array
+    {
+        $data = json_decode((string) @file_get_contents($dir . '/' . self::SWITCH_MARKER), true);
+        if (!is_array($data) || !is_string($data['journal'] ?? null) || !is_int($data['at'] ?? null)) {
+            return null;
+        }
+        return ['journal' => $data['journal'], 'from' => (string) ($data['from'] ?? ''), 'at' => $data['at']];
     }
 
     /**
