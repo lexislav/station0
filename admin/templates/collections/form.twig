@@ -324,10 +324,8 @@
             url: app.adminPath ~ '/upload-collection',
             fields: {collectionName: collectionName, itemSlug: item.slug}
         })|json_encode|raw }},
-        i18n: {{ {
-            stored: t.paste_stored, failed: t.paste_failed, unsaved: t.paste_unsaved,
-            dropped: t.paste_dropped, remote: t.paste_remote, skipped: t.paste_skipped, error: t.paste_error
-        }|json_encode|raw }}
+        import: {{ app.pasteImport ? 'true' : 'false' }},
+        i18n: {{ include('@admin/_paste_i18n.twig')|trim|raw }}
     });
 })();
 </script>
@@ -364,10 +362,8 @@
             adminPath: {{ app.adminPath|json_encode|raw }},
             csrf: csrf,
             upload: upload,
-            i18n: {{ {
-                stored: t.paste_stored, failed: t.paste_failed, unsaved: t.paste_unsaved,
-                dropped: t.paste_dropped, remote: t.paste_remote, skipped: t.paste_skipped, error: t.paste_error
-            }|json_encode|raw }}
+            import: {{ app.pasteImport ? 'true' : 'false' }},
+            i18n: {{ include('@admin/_paste_i18n.twig')|trim|raw }}
         }
     });
     darkQuery.addEventListener && darkQuery.addEventListener('change', function () {

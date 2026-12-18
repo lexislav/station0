@@ -110,4 +110,134 @@ final class PasteAppTest extends TestCase
         self::assertSame(200, $js->getStatusCode());
         self::assertStringContainsString('window.Station0Paste', (string) $js->getBody());
     }
+
+    private static function blocks(TestSite $site): void
+    {
+        self::prepare($site);
+        $site->write('site/templates/blocks/text/schema.yaml', "label: Text\nfields:\n  body: { type: textarea }\n");
+        $site->write('site/templates/blocks/gallery/schema.yaml', "label: Gallery\npaste: images\nfields:\n"
+            . "  columns: { type: number }\n  images:\n    type: list\n    item:\n      src: { type: image }\n"
+            . "      caption: { type: text }\n      alt: { type: text }\n");
+        $site->write('site/templates/blocks/figure/schema.yaml', "label: Figure\npaste: { images: photo, caption: note }\nfields:\n"
+            . "  photo: { type: image }\n  note: { type: text }\n");
+        $site->write('site/templates/blocks/quote/schema.yaml', "label: Quote\nfields:\n  text: { type: text }\n");
+    }
+
+    /** @return list<array<string, mixed>> the `pasteTargets` of an edit form */
+    private static function targets(string $html): array
+    {
+        self::assertMatchesRegularExpression('/const pasteTargets = (\[.*?\]);/', $html);
+        preg_match('/const pasteTargets = (\[.*?\]);/', $html, $m);
+        return json_decode($m[1], true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    public function testPasteTargetsFollowThePalette(): void
+    {
+        $app = $this->boot([], Role::EDITOR, null, self::blocks(...));
+        self::assertSame([
+            ['type' => 'figure', 'list' => null, 'src' => 'photo', 'alt' => null, 'caption' => 'note'],
+            ['type' => 'gallery', 'list' => 'images', 'src' => 'src', 'alt' => 'alt', 'caption' => 'caption'],
+        ], self::targets((string) $this->get($app, '/admin/pages/about/edit')->getBody()));
+
+        $site = $this->site;
+        $site->write('site/templates/page.blocks.yaml', "allowedBlocks: [text, gallery, quote]\n");
+        self::assertSame(['gallery'], array_column(self::targets((string) $this->get($this->reboot(Role::EDITOR), '/admin/pages/about/edit')->getBody()), 'type'),
+            'only allowed blocks');
+
+        $site->write('site/templates/page.blocks.yaml', "allowedBlocks: [gallery, quote]\n");
+        self::assertSame([], self::targets((string) $this->get($this->reboot(Role::EDITOR), '/admin/pages/about/edit')->getBody()),
+            'no text block in the palette, no split');
+    }
+
+    public function testPasteTargetsOffOnALockedTranslation(): void
+    {
+        $app = $this->boot([], Role::EDITOR, null, function (TestSite $site): void {
+            self::blocks($site);
+            $site->configure(['languages' => ['cs' => ['label' => 'Čeština'], 'en' => ['label' => 'English']]]);
+            $site->write('site/templates/blocks/gallery/schema.yaml', "label: Gallery\npaste: images\nfields:\n"
+                . "  images:\n    type: list\n    item:\n      src: { type: image, translate: false }\n      alt: { type: text }\n");
+            $site->write('site/content/pages/about/page.txt', "Title: About\nStatus: published\n---\n- type: gallery\n  images:\n    - src: a.jpg\n      alt: A\n");
+        });
+        self::assertNotSame([], self::targets((string) $this->get($app, '/admin/pages/about/edit')->getBody()));
+        self::assertSame([], self::targets((string) $this->get($app, '/admin/pages/about/edit?lang=en')->getBody()), 'structure locked');
+    }
+
+    public function testSegmentsKeepImagesForATextBlockWithoutImages(): void
+    {
+        $app  = $this->boot([], Role::EDITOR, null, self::prepare(...));
+        $html = '<h2>Title</h2><p>Text <img src="https://cdn.example.com/in.jpg"></p>'
+            . '<p><img src="https://cdn.example.com/a.jpg" alt="A"></p><p>More</p>';
+        $data = json_decode((string) $this->post($app, '/admin/paste', ['html' => $html, 'format' => 'full', 'images' => '0', 'segments' => '1'],
+            '/admin/pages/about/edit')->getBody(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame("## Title\n\nText\n\nMore", $data['markdown']);
+        self::assertSame([
+            ['kind' => 'text', 'markdown' => "## Title\n\nText"],
+            ['kind' => 'images', 'items' => [['src' => 'https://cdn.example.com/a.jpg', 'alt' => 'A', 'caption' => '']]],
+            ['kind' => 'text', 'markdown' => 'More'],
+        ], $data['segments']);
+        self::assertArrayNotHasKey('segments', json_decode((string) $this->post($this->reboot(Role::EDITOR), '/admin/paste', ['html' => $html],
+            '/admin/pages/about/edit')->getBody(), true, flags: JSON_THROW_ON_ERROR));
+    }
+
+    private const PNG = "\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\rIDATx\x9cc\xf8\x0f\0\0\x01\x01\0\x05\x18\xd8N\0\0\0\0IEND\xaeB`\x82";
+
+    /** A fetcher on fake DNS + HTTP for the app's import route. */
+    private function fakeFetcher(): void
+    {
+        $responses = [
+            'https://lh3.googleusercontent.com/docsz/abc' => ['status' => 200, 'headers' => [], 'body' => self::PNG],
+            'https://cdn.example/redirect'                => ['status' => 302, 'headers' => ['location' => 'http://10.0.0.1/x.png'], 'body' => ''],
+            'https://cdn.example/page'                    => ['status' => 200, 'headers' => [], 'body' => '<html>no</html>'],
+        ];
+        $this->container->set('paste.fetcher', \DI\value(fn (int $max): \Station0\Service\RemoteImageFetcher => new \Station0\Service\RemoteImageFetcher(
+            $max,
+            fn (string $host): array => ['lh3.googleusercontent.com' => ['142.250.1.1'], 'cdn.example' => ['93.184.216.34']][$host] ?? [],
+            fn (string $url): array => $responses[$url] ?? ['status' => 404, 'headers' => [], 'body' => ''],
+        )));
+    }
+
+    public function testImportStoresRemoteImagesNextToThePage(): void
+    {
+        $app = $this->boot([], Role::EDITOR, null, self::prepare(...));
+        $this->fakeFetcher();
+        $res = $this->post($app, '/admin/paste/import', ['pagePath' => '/about', 'urls' => [
+            'https://lh3.googleusercontent.com/docsz/abc', 'https://cdn.example/redirect', 'https://cdn.example/page', 'http://127.0.0.1/a.png',
+        ]], '/admin/pages/about/edit');
+        self::assertSame(200, $res->getStatusCode(), (string) $res->getBody());
+        $images = json_decode((string) $res->getBody(), true, flags: JSON_THROW_ON_ERROR)['images'];
+        self::assertSame('pasted-image.png', $images[0]['filename']);
+        self::assertSame('/media/about/pasted-image.png', $images[0]['src']);
+        self::assertFileExists($this->site->config()['paths']['content'] . '/pages/about/pasted-image.png');
+        self::assertStringContainsString('Address not allowed', $images[1]['error'], 'redirect to a private address');
+        self::assertSame('Not an image', $images[2]['error']);
+        self::assertStringContainsString('Address not allowed', $images[3]['error']);
+        self::assertCount(1, glob($this->site->config()['paths']['content'] . '/pages/about/*.png'));
+    }
+
+    public function testImportOfACollectionItemAndRefusals(): void
+    {
+        $app = $this->boot([], Role::EDITOR, null, self::prepare(...));
+        $this->fakeFetcher();
+        $res = $this->post($app, '/admin/paste/import', ['collectionName' => 'news', 'itemSlug' => 'chair',
+            'urls' => ['https://lh3.googleusercontent.com/docsz/abc']], '/admin/collections/news/chair/edit');
+        $images = json_decode((string) $res->getBody(), true, flags: JSON_THROW_ON_ERROR)['images'];
+        self::assertSame('/media/_collections/news/chair/pasted-image.png', $images[0]['src']);
+
+        self::assertSame(422, $this->post($this->reboot(Role::EDITOR), '/admin/paste/import', ['urls' => ['https://a.example/x.png']],
+            '/admin/pages/about/edit')->getStatusCode(), 'no target (unsaved page)');
+        self::assertSame(422, $this->post($this->reboot(Role::EDITOR), '/admin/paste/import', ['pagePath' => '/about'],
+            '/admin/pages/about/edit')->getStatusCode(), 'no URLs');
+    }
+
+    public function testImportCanBeTurnedOff(): void
+    {
+        $app = $this->boot([], Role::EDITOR, null, function (TestSite $site): void {
+            self::prepare($site);
+            $site->configure(['admin' => ['pasteImport' => false]]);
+        });
+        self::assertStringContainsString('import: false', (string) $this->get($app, '/admin/pages/about/edit')->getBody());
+        self::assertSame(404, $this->post($this->reboot(Role::EDITOR), '/admin/paste/import', ['pagePath' => '/about', 'urls' => ['https://a.example/x.png']],
+            '/admin/pages/about/edit')->getStatusCode());
+        self::assertStringContainsString('import: true', (string) $this->get($this->boot([], Role::EDITOR, null, self::prepare(...)), '/admin/pages/about/edit')->getBody());
+    }
 }

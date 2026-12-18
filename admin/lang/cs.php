@@ -364,9 +364,14 @@ return [
     'paste_failed'      => 'Vložené obrázky, které se nepodařilo uložit: {n} — nahrajte je zvlášť.',
     'paste_unsaved'     => 'Aby se vložené obrázky uložily, nejdřív uložte — vynecháno: {n}.',
     'paste_dropped'     => 'Obrázky, které nešlo zkopírovat (např. z Wordu): {n} — nahrajte je zvlášť.',
-    'paste_remote'      => 'Obrázky, které dál vedou na jiný web: {n} — chcete-li je mít tady, stáhněte je a nahrajte.',
+    'paste_remote'      => 'Obrázky, které dál vedou na jiný web: {n} — chcete-li je mít tady, stáhněte je sem (nebo ručně nahrajte).',
     'paste_skipped'     => 'Vynechané obrázky: {n} — do tohoto pole obrázky nepatří.',
     'paste_error'       => 'Vložený obsah se nepodařilo vyčistit, vložil se jako prostý text.',
+    'paste_import'      => 'Stáhnout obrázky sem ({n})',
+    'paste_imported'    => 'Staženo obrázků: {n} — teď jsou uložené tady.',
+    'paste_import_failed' => 'Obrázky, které se nepodařilo stáhnout: {n} — dál vedou na jiný web.',
+    'paste_split'       => 'Rozdělit do bloků (obrázky do obrázkových bloků: {n})',
+    'paste_split_done'  => 'Rozděleno do bloků: {n}.',
 
     // Uživatelé
     'users_title'         => 'Uživatelé',

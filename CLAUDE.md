@@ -512,7 +512,9 @@ Route middleware:
 | `ClientIp` | `src/Support/ClientIp.php` | Client address / https behind trusted proxies (config `proxy`: `trusted` auto \| `*` \| CIDRs, `ipHeader`, `protoHeader`); `fromRequest()`, `isPrivate()`, `forwardHeaderOf()` |
 | `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins |
 | `Typography` | `src/Support/Typography.php` | Language rules for rendered text (quotes, non-breaking spaces, dashes): Markdown AST + `\|typo` |
-| `PasteMarkdown` | `src/Support/PasteMarkdown.php` | Clipboard HTML (Word, Google Docs, web) → clean Markdown for the admin editors (`POST {adminPath}/paste`, `PasteController`) |
+| `PasteMarkdown` | `src/Support/PasteMarkdown.php` | Clipboard HTML (Word, Google Docs, web) → clean Markdown for the admin editors (`POST {adminPath}/paste`, `PasteController`); `segments()` for "paste as blocks" |
+| `PasteTarget` | `src/Support/PasteTarget.php` | Block schema `paste:` hint → the fields that take pasted images (`pasteTargets`) |
+| `RemoteImageFetcher` | `src/Service/RemoteImageFetcher.php` | SSRF-guarded download of a paste's remote images (`POST {adminPath}/paste/import`) |
 
 ## Local development
 
@@ -534,6 +536,7 @@ composer install
 ```yaml
 label: Gallery
 icon: "🖼"        # optional: add-block list icon (inline <svg> or text / emoji)
+paste: images     # optional (0.45): target of "Split into blocks" (Support\PasteTarget)
 fields:
   columns:
     type: number
@@ -1974,12 +1977,52 @@ GFM tables, one-column tables flattened, links without Google redirect /
 (counted), lone nbsp kept). Markdown mode / textarea: inserted at the
 caret, blocks padded with blank lines (`separated()`); WYSIWYG: `html`
 (site CommonMark) dispatched as a synthetic paste with `data-pm-slice="0 0
-[]"`. Notice `.paste-notice` after the editor. Remote images are never
-fetched (`TODO/admin-paste-remote-images.md`); paste as blocks:
-`TODO/admin-paste-as-blocks.md`. Tests:
+[]"`. Notice `.paste-notice` after the editor, action buttons
+`.paste-notice-actions` (`actionsFor()`; the notice then stays).
+**Remote image import (0.45):** "Import N images" (`remoteUrls()` of the
+pasted Markdown; `opts.import` = Twig `app.pasteImport` =
+`Bootstrap::pasteImport()` = config `admin.pasteImport` ≠ false, needs
+`upload`, not with `images: false`) → `POST {adminPath}/paste/import`
+(`PasteController::import()`: `urls[]` ≤ `MAX_IMPORT` 30, `pagePath` |
+`collectionName` + `itemSlug`, `field` ⇒ `UploadRules` rule, kind image;
+canPage / canCollection; off ⇒ 404) → `Service\RemoteImageFetcher`
+(container factory `fn (int $max)`, tests set `paste.fetcher` via
+`\DI\value()`; ctor `$resolve` / `$transport` closures: http(s) only,
+no userinfo, all A + AAAA public (`isPublic()`: NO_PRIV | NO_RES |
+GLOBAL_RANGE, multicast, v4-mapped / NAT64 / 6to4 judged by the v4),
+curl `CURLOPT_RESOLVE` pin, manual redirects ≤ `MAX_REDIRECTS` 3 each
+rechecked, `TIMEOUT` 10, no proxy, body cut at `$maxBytes`, finfo sniff
+jpeg / png / gif / webp / svg (`SvgSanitizer`), name = URL basename with
+an image ext else `pasted-image`) → temp file → Slim `UploadedFile` →
+`MediaService::storeForPage()` / `storeForCollection()`; answer
+`{images: [{url, filename, src, thumb} | {url, error}]}`; JS
+`replaceUrls()` + `setMarkdown()` (ToastUI both modes, textarea).
+**Paste as blocks (0.45):** block `schema.yaml` `paste: images` | `{images,
+src, alt, caption}` → `Support\PasteTarget::of()` (short = first list
+with an image item field, else first image field; alt / caption by name,
+text / textarea) → `blockTypeData()` entry `paste` →
+`editorData()` `pasteTargets` (palette order, non-text types; [] without
+`text` in the palette or with `structureLocked`) → edit.twig `const
+pasteTargets`, `pasteSplit` (`split` opt of text blocks only).
+`PasteMarkdown::convert($html, true)` / `segments()`: `{kind: text,
+markdown}` | `{kind: images, items: [{src, alt, caption}]}` — image-only
+paragraphs (hard breaks allowed) and figures (`figure()` marks the first
+block `FIG<caption>FIG`, caption blocks `CAP`, `plain()` strips them),
+consecutive runs merged, rules trimmed per text run. `PasteController`
+`segments=1` (with `images=0`: text runs restricted, image runs kept).
+JS: restricted + split ⇒ `data:` / `blob:` become `s0-pending:N`
+(uploaded only on split); "Split into blocks" only when the text block
+was empty before the paste; `storeSegmentImages()` (pending upload,
+remote import with `field` `block.<type>[.<list>].<src>`, else URL kept)
+→ `admin/assets/paste-blocks.js` `Station0PasteBlocks.apply(anchor,
+segments, target, api)` (`plan()`: list target = one block per run, else
+one per image; first text run reuses the anchor, others `addBlock()`,
+placed at the anchor; api from edit.twig). Tests:
 `tests/Support/PasteMarkdownTest.php` (fixtures
-`tests/Support/fixtures/paste/`), `tests/Admin/PasteAppTest.php`,
-`tests/js/paste.test.mjs` via `tests/Admin/PasteJsTest.php`.
+`tests/Support/fixtures/paste/`, segments), `PasteTargetTest`,
+`tests/Service/RemoteImageFetcherTest.php`, `tests/Admin/PasteAppTest.php`
+(pasteTargets, import), `tests/js/paste.test.mjs` (also paste-blocks.js)
+via `tests/Admin/PasteJsTest.php`.
 
 ## Common gotchas
 

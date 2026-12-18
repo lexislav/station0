@@ -25,6 +25,7 @@ use Station0\Service\TemplateBlocks;
 use Station0\Support\Events;
 use Station0\Support\BlockMerge;
 use Station0\Support\FieldSchema;
+use Station0\Support\PasteTarget;
 use Station0\Support\RequiredFields;
 use Station0\Support\PageOrder;
 use Station0\Support\PageTemplates;
@@ -1491,6 +1492,7 @@ final class PageController
             'blockTypesMap'   => $blockTypesMap,
             'sharedBlocks'    => $sharedBlocks,
             'structureLocked' => $structureLocked,
+            'pasteTargets'    => self::pasteTargets($blockTypes, $structureLocked),
             'builder'       => $this->templateBlocks->builderEnabled($page->template),
             'textImages'    => $this->templateBlocks->textImages($page->template),
             'pageFields'    => $this->fieldOptions->resolveFields($fields),
@@ -1563,10 +1565,34 @@ final class PageController
                 // Picker icon: inline <svg> or text / emoji (schema `icon:`), else a generic one.
                 'icon'   => is_string($schema['icon'] ?? null) ? trim($schema['icon']) : null,
                 'fields' => $this->fieldOptions->resolveFields(FieldSchema::normalize($schema['fields'] ?? [])),
+                // "Paste as blocks": the fields that take pasted images (schema `paste:`).
+                'paste'  => PasteTarget::of($schema['paste'] ?? null, FieldSchema::normalize($schema['fields'] ?? [])),
             ];
         }
         $map = array_combine(array_column($list, 'type'), $list);
         return [$list, $map];
+    }
+
+    /**
+     * Block types of the palette that take pasted images ("Paste as blocks",
+     * PasteTarget), in palette order. None when the palette has no `text`
+     * block (text segments go there) or the block structure is locked.
+     *
+     * @param list<array<string, mixed>> $blockTypes
+     * @return list<array{type: string, list: ?string, src: string, alt: ?string, caption: ?string}>
+     */
+    private static function pasteTargets(array $blockTypes, bool $structureLocked): array
+    {
+        if ($structureLocked || !in_array('text', array_column($blockTypes, 'type'), true)) {
+            return [];
+        }
+        $out = [];
+        foreach ($blockTypes as $bt) {
+            if ($bt['type'] !== 'text' && is_array($bt['paste'] ?? null)) {
+                $out[] = ['type' => $bt['type']] + $bt['paste'];
+            }
+        }
+        return $out;
     }
 
     /** Body of the page in the default language (translations align to it). */

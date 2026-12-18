@@ -308,9 +308,14 @@ return [
     'paste_failed'          => '{n} pasted image(s) could not be saved — upload them separately.',
     'paste_unsaved'         => 'Save first to keep pasted images — {n} image(s) left out.',
     'paste_dropped'         => '{n} image(s) could not be copied (e.g. from Word) — upload them separately.',
-    'paste_remote'          => '{n} image(s) still point to another website — download and upload them to keep them here.',
+    'paste_remote'          => '{n} image(s) still point to another website — import them (or download and upload them) to keep them here.',
     'paste_skipped'         => '{n} image(s) left out — this field takes no images.',
     'paste_error'           => 'The pasted content could not be cleaned; it was inserted as plain text.',
+    'paste_import'          => 'Import {n} image(s) into the page',
+    'paste_imported'        => '{n} image(s) imported — stored here now.',
+    'paste_import_failed'   => '{n} image(s) could not be imported — they still point to another website.',
+    'paste_split'           => 'Split into blocks ({n} image(s) into image blocks)',
+    'paste_split_done'      => 'Split into {n} block(s).',
 
     // Collections
     'collections_title'          => 'Collections',

@@ -1,0 +1,7 @@
+{#- Notice strings of admin/assets/paste.js, as one JSON object (pages/edit.twig, collections/form.twig). -#}
+{{ {
+    stored: t.paste_stored, failed: t.paste_failed, unsaved: t.paste_unsaved,
+    dropped: t.paste_dropped, remote: t.paste_remote, skipped: t.paste_skipped, error: t.paste_error,
+    import: t.paste_import, imported: t.paste_imported, importFailed: t.paste_import_failed,
+    split: t.paste_split, splitDone: t.paste_split_done
+}|json_encode|raw }}

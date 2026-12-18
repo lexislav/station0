@@ -374,6 +374,7 @@
 <script src="{{ app.adminPath }}/assets/vendor/sortable.min.js?v={{ app.assetVersion }}"></script>
 {# Clean paste from Word / Google Docs / web pages (POST /paste) #}
 <script src="{{ app.adminPath }}/assets/paste.js?v={{ app.assetVersion }}"></script>
+<script src="{{ app.adminPath }}/assets/paste-blocks.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/markdown-field.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/chips.js?v={{ app.assetVersion }}"></script>
 {% include '@admin/_upload_script.twig' %}
@@ -447,11 +448,23 @@ const i18n = {{ {
         adminPath: {{ app.adminPath|json_encode|raw }},
         csrf,
         upload: pagePath ? { url: {{ (app.adminPath ~ '/upload')|json_encode|raw }}, fields: { pagePath } } : null,
-        i18n: {{ {
-            stored: t.paste_stored, failed: t.paste_failed, unsaved: t.paste_unsaved,
-            dropped: t.paste_dropped, remote: t.paste_remote, skipped: t.paste_skipped, error: t.paste_error
-        }|json_encode|raw }}
+        import: {{ app.pasteImport ? 'true' : 'false' }},
+        i18n: {{ include('@admin/_paste_i18n.twig')|trim|raw }}
     };
+
+    // "Split into blocks" (paste-blocks.js): block types that take pasted
+    // images (schema `paste:`), none without a text block or on a locked translation.
+    const pasteTargets = {{ (pasteTargets ?? [])|json_encode|raw }};
+    const pasteSplit = pasteTargets.length && window.Station0PasteBlocks ? {
+        targets: pasteTargets,
+        apply: (anchor, segments, target) => Station0PasteBlocks.apply(anchor, segments, target, {
+            addBlock, removeBlock, createListItem,
+            editorOf: el => editors[el.dataset.blockId] || null,
+            preview: file => /^(https?:)?\/\//.test(file) || !pagePath ? file
+                : '/media/' + (pagePath === '/' ? '~' : pagePath.replace(/^\/+|\/+$/g, '')) + '/' + file,
+            done: () => { updateBuilder(); if (collapseMode === 'remember') saveCollapseState(); markDirty(); enableSave(); }
+        })
+    } : null;
 
     // The text block's image button: off unless the template's manifest
     // (`textBlock: {images: true}`) or the site config turns it on (0.43.1).
@@ -488,8 +501,8 @@ const i18n = {{ {
             }
         });
 
-        if (window.Station0Paste) Station0Paste.editor(editors[id], editorDiv,
-            textImages ? pasteOpts : Object.assign({}, pasteOpts, { format: 'full', images: false }));
+        if (window.Station0Paste) Station0Paste.editor(editors[id], editorDiv, Object.assign({}, pasteOpts,
+            textImages ? {} : { format: 'full', images: false }, { split: pasteSplit }));
 
         // Move the original mode-switch out of the editor and into the block header,
         // alongside other block-level meta-actions (move/delete). Keeps the toolbar
