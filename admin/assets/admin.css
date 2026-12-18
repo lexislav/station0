@@ -566,8 +566,10 @@ td a:hover { text-decoration: underline; }
 td.row-links { white-space: nowrap; }
 /* Content listings with configurable columns (`list:`, _list_cell.twig) */
 .table-scroll { overflow-x: auto; border-radius: var(--radius-lg); }
-.list-table td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.list-table td time { white-space: nowrap; }
+.list-table th, .list-table td:not(:first-child) { white-space: nowrap; }
+.list-table td:first-child { min-width: 12rem; }
+.list-table td.num { font-variant-numeric: tabular-nums; }
+.list-table td:has(.cell-text) { white-space: normal; min-width: 14rem; }
 .list-table th:first-child, .list-table td:first-child { position: sticky; left: 0; z-index: 1; }
 .list-table td:first-child { background: var(--surface); }
 .list-table tbody tr:hover td:first-child { background: var(--row-hover); }
