@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.1] - 2026-12-18
+
+### Fixed
+- **Deleting a page, an item or a translation no longer takes someone
+  else's newer changes with it.** The *Delete* buttons of the page and
+  collection-item edit forms send the version the form opened; when the
+  file changed since (another editor, a task, a deploy), nothing is
+  deleted and the form opens again with the current content and a notice.
+  The delete buttons in the page tree and item lists are not checked (they
+  have no opened version), nor are scripts.
+- **Drag & drop in the page tree and stream records checks for changes
+  made meanwhile.** Each row carries its page's version; when a page the
+  drop would move or re-sort changed since the list was loaded — or was
+  already moved away — nothing is changed and the list reloads with a
+  notice.
+- **Saving a page that was moved or renamed while you edited it** no
+  longer ends in a blank *Not found*: the form comes back at the page's new
+  address with your input and a "moved from … to …" notice, so *Save*
+  stores it there (with the conflict notice too when the file itself
+  changed). Admin moves and renames — also of a parent — are remembered
+  for 30 days in `writable/page-moves.json`.
+
 ## [0.44.0] - 2026-12-18
 
 ### Added
@@ -2123,6 +2145,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.44.1]: https://github.com/lexislav/station0/compare/v0.44.0...v0.44.1
 [0.44.0]: https://github.com/lexislav/station0/compare/v0.43.2...v0.44.0
 [0.43.2]: https://github.com/lexislav/station0/compare/v0.43.1...v0.43.2
 [0.43.1]: https://github.com/lexislav/station0/compare/v0.43.0...v0.43.1

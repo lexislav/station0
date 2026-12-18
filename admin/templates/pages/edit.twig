@@ -15,7 +15,7 @@
 {% endif %}
 {% set untranslated = editLang and not page.translated %}
 {# A re-render after a refused save (422) or a template switch: the form holds unsaved input, so Save starts enabled. #}
-{% set rerendered = (error ?? false) or (errorKey ?? false) or (requiredMissing ?? []) is not empty or (templateSwitched ?? false) %}
+{% set rerendered = (error ?? false) or (errorKey ?? false) or (requiredMissing ?? []) is not empty or (templateSwitched ?? false) or (movedFrom ?? false) %}
 {% set pluginSections = pluginFieldSections ?? [] %}
 {% set panels = plugin_panels('page', mode == 'edit' ? page : null, csrf) %}
 
@@ -68,6 +68,13 @@
                 </p>
             </div>
         {% endif %}
+        {% if movedFrom ?? false %}
+            <div class="error edit-moved" role="alert">
+                <p>{{ t.edit_moved|replace({'{from}': movedFrom, '{to}': page.urlPath}) }}</p>
+                <p><a class="btn" href="{{ movedUrl }}">{{ t.edit_moved_open }}</a></p>
+            </div>
+        {% endif %}
+        {% if deleteConflict ?? false %}<p class="error delete-conflict" role="alert">{{ t.delete_conflict }}</p>{% endif %}
         {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
         {% if errorKey is defined and errorKey %}<p class="error" role="alert">{{ attribute(t, errorKey) }}</p>{% endif %}
         {% include '@admin/_required_missing.twig' %}
@@ -340,6 +347,7 @@
 <form method="post" id="delete-translation-form" hidden
       action="{{ app.adminPath }}/pages/{{ editKey }}/delete?lang={{ editLang }}"
       data-confirm="{{ t.lang_delete_translation_confirm }}">
+    <input type="hidden" name="base_version" value="{{ baseVersion }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>
@@ -347,6 +355,7 @@
 <form method="post" id="delete-page-form" hidden
       action="{{ app.adminPath }}/pages/{{ editKey }}/delete"
       data-confirm="{{ (t.page_delete_confirm|format(page.urlPath) ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : '')) }}">
+    <input type="hidden" name="base_version" value="{{ baseVersion }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>

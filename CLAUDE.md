@@ -454,6 +454,7 @@ Route middleware:
 | `Visibility` | `src/Support/Visibility.php` | Status / PublishAt / ExpireAt / Listing rules shared by pages and collection items: state, next transition, 404 vs 410, admin form input |
 | `VisibilityHorizon` | `src/Service/VisibilityHorizon.php` | Stores the next scheduled transition as a cache entry; flushes `FileCache` when it passes (checked once per request in `PageRenderer::render()`); each scan dispatches `visibility.changed` for what passed since the previous scan (marker `cache/.visibility-scanned`, survives flushes) |
 | `ContentVersion` | `src/Support/ContentVersion.php` | Optimistic locking of the page / collection-item edit forms: `base_version` (16-hex sha1 of the content file, `none` = no file) checked on update ⇒ 409 + "overwrite anyway" (`force_overwrite=1`) |
+| `PageMoves` | `src/Service/PageMoves.php` | Record of admin page moves / renames (`writable/page-moves.json`): a save to an old address finds the page's new one |
 | `FrontMatter` | `src/Support/FrontMatter.php` | Front-matter codec (pages + collection items); single-line values verbatim, YAML blocks for multi-line / arrays |
 | `FieldSchema` | `src/Support/FieldSchema.php` | `normalize()` dict-form schema fields → list form (`name`, `item` → `item_fields`) |
 | `RequiredFields` | `src/Support/RequiredFields.php` | `required: true` / list `min:` check of page, block and collection fields when publishing |
@@ -1974,6 +1975,23 @@ fetched (`TODO/admin-paste-remote-images.md`); paste as blocks:
   the editor's input, the opened version kept, `conflict` notice with a
   `force_overwrite` submit button and `reloadUrl`. 422 re-renders keep the
   posted version too. No `base_version` posted ⇒ no check (scripts, old
-  forms). Not covered: drag & drop moves, deletes. Tests:
-  `tests/Admin/EditConflictAppTest.php`.
+  forms, the tree / item-list delete buttons). 0.44.1: the edit forms'
+  delete forms (`#delete-page-form`, `#delete-item-form`,
+  `#delete-translation-form`) post `base_version` too ⇒ mismatch = 303 to
+  the edit form `?conflict=delete` (`deleteConflict` notice), nothing
+  deleted. Reorder: tree rows / custom records rows carry `data-version`
+  (`treeNode()` / `withRecords()` `version`), the JS posts
+  `versions[<slug>]`; the moved page and every page whose `Sort:` would be
+  written are checked before anything changes ⇒ 409 JSON `conflict`,
+  `pages` (also a moved source that is gone); the list reloads and shows
+  `#reorder-conflict` (sessionStorage `s0_reorderConflict`); a success
+  returns the written pages' new `versions`. Moved pages:
+  `Service\PageMoves` (`writable/page-moves.json`, `KEEP` 200, `MAX_AGE`
+  30 d, recorded by `update()` renames and `reorder()` moves; `resolve()`
+  = newest move of the path or an ancestor, followed through later moves)
+  ⇒ `update()` / `updateTranslation()` of a missing path re-render the
+  form at the new address (`movedForm()`, 409, `movedFrom` / `movedUrl`,
+  `.edit-moved`, + `conflict` when the file changed). The field-by-field
+  diff waits for `TODO/content-history.md`. Tests:
+  `tests/Admin/EditConflictAppTest.php`, `tests/Service/PageMovesTest.php`.
 - For local dev with symlinked library: always start the server from the skeleton dir — `findProjectRoot()` relies on `getcwd()`.

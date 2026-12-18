@@ -1107,6 +1107,7 @@ final class Bootstrap
             $c->get(MediaService::class),
             fn (string $kind, string $target, string $lang): array
                 => $c->get(\Station0\Service\ContentQuery::class)->usedBy($kind, $target, $lang),
+            moves: new \Station0\Service\PageMoves(dirname((string) $config['paths']['cache']) . '/' . \Station0\Service\PageMoves::FILE),
         ));
 
         $container->set(UserController::class, fn ($c) => new UserController(

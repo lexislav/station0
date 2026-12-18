@@ -187,7 +187,7 @@ final class StreamRecordsAppTest extends TestCase
         $all = self::slugs($this->records($app, '&per=50'));
         self::assertSame('issue-01', $all[0] === 'cajovna' ? $all[1] : $all[0]);
         self::assertStringContainsString('class="move-to-position"', $this->records($app));
-        self::assertMatchesRegularExpression('/<li data-slug="[^"]+" data-url="[^"]+" data-position="1">/', $this->records($app));
+        self::assertMatchesRegularExpression('/<li data-slug="[^"]+" data-url="[^"]+" data-position="1"( data-version="[0-9a-f]{16}")?>/', $this->records($app));
 
         // The drafts view shows issue-05, 10, 15, 20, 25, 30; the editor drags 25 to the top.
         $res = $this->post($app, '/admin/pages/reorder', ['parent' => '/mag', 'scope' => 'window',

@@ -230,6 +230,20 @@ offers **Overwrite with my version** or **Reload**. On a translation tab only
 the translation file counts. Requests without `base_version` (scripts) save
 as before.
 
+*(0.44.1)* The same guard covers the rest of the editing:
+
+- **Delete** on an edit form (page, item, translation) is refused when the
+  file changed since the form opened — the form comes back with the current
+  content and a notice. The tree's and item list's delete buttons are not
+  checked.
+- **Drag & drop** in the page tree and stream records: a drop that would
+  move or re-sort a page changed (or moved away) since the list loaded
+  changes nothing; the list reloads with a notice.
+- **A page moved or renamed while it was open:** its save comes back at the
+  new address with the editor's input and a "moved from … to …" notice
+  instead of *Not found*. Admin moves and renames are kept for 30 days in
+  `writable/page-moves.json` (safe to delete).
+
 ## Page visibility
 
 Publication and listing are separate (station0 ≥ 0.9, full reference in
