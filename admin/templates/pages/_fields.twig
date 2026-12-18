@@ -20,8 +20,15 @@
                        default language (Station0\Support\BlockMerge) and are
                        shown read-only; lists with shared subfields keep the
                        default's items (no add / remove)
+          originals — translation tab: the default language's values keyed
+                       by field name (null = none) — "Show original"
+                       references (@admin/_original.twig) under every
+                       translatable input; list rows by index (text-like
+                       sub-fields); `translate: false` fields get none
 #}
 {% import '@admin/_icons.twig' as icons %}
+{% import '@admin/_original.twig' as orig %}
+{% set _orig = originals ?? null %}
 {#- uploadScope: `page` (template fields), `block.<type>` (block fields), none
     (plugin sections) — prefixes the `field` an upload names (UploadRules). -#}
 {% set _scope = uploadScope ?? '' %}
@@ -251,6 +258,10 @@
                                     <input type="text" data-subfield="{{ subfield.name }}"{% if _subReq %} data-required{% endif %}
                                            value="{{ attribute(item, subfield.name)|default('') }}">
                                 {% endif %}
+                                {% if _orig is not null and not _subShared and subfield.type in ['text', 'textarea', 'markdown', 'select'] and (subfield.translate ?? true) is not same as(false) %}
+                                    {%- set _origRow = (_orig[field.name] ?? []) is iterable ? (_orig[field.name] ?? [])[loop.parent.loop.index0] ?? null : null -%}
+                                    {% if _origRow is iterable %}{{ orig.ref(_origRow[subfield.name] ?? '', subfield, page ?? null, t) }}{% endif %}
+                                {% endif %}
                             </div>
                         {% endfor %}
                         <div class="list-item-btns">
@@ -279,6 +290,9 @@
             {% if _sharedSub %}<p class="hint">{{ t.lang_shared_list }}</p>{% endif %}
         </div>
 
+    {% endif %}
+    {% if _orig is not null and not _shared and field.type not in ['info', 'list'] and (field.translate ?? true) is not same as(false) %}
+        {{ orig.ref(_orig[field.name] ?? '', field, page ?? null, t) }}
     {% endif %}
     {% if _shared %}<p class="hint field-shared-hint">{{ t.lang_shared_field }}</p></div>{% endif %}
     </div>{# /.fcell #}

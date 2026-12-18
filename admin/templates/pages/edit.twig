@@ -14,6 +14,9 @@
     {% set formAction = app.adminPath ~ '/pages/' ~ editKey ~ '/update' ~ (editLang ? '?lang=' ~ editLang : '') %}
 {% endif %}
 {% set untranslated = editLang and not page.translated %}
+{# Translation tab: the default language's values for "Show original" (PageController::originalValues()). #}
+{% set original = editLang ? original ?? null : null %}
+{% import '@admin/_original.twig' as orig %}
 {# A re-render after a refused save (422) or a template switch: the form holds unsaved input, so Save starts enabled. #}
 {% set rerendered = (error ?? false) or (errorKey ?? false) or (requiredMissing ?? []) is not empty or (templateSwitched ?? false) or (movedFrom ?? false) %}
 {% set pluginSections = pluginFieldSections ?? [] %}
@@ -93,6 +96,7 @@
                 <span class="edit-title-state">{% include '@admin/_visibility_status.twig' with {entry: page} only %}</span>
             {% endif %}
         </div>
+        {% if original is not null %}{{ orig.ref(original.title, {type: 'text'}, page, t) }}{% endif %}
 
         {# Tabs: the template's content tabs (TemplateBlocks::layout()), then SEO & sharing #}
         {% set layout = fieldLayout ?? {tabs: [{id: 'content', label: null, fields: pageFields|map(f => f.name), blocks: builder ?? true}], meta: [], seo: []} %}
@@ -117,7 +121,7 @@
                 <p class="section-hint page-fields-hint">{{ t.page_fields_hint|format('<span class="page-fields-template">' ~ (page.template|default('page'))|e ~ '</span>')|raw }}</p>
                 {% endif %}
                 <div class="block-fields">
-                    {% include '@admin/pages/_fields.twig' with {fields: tabFields, values: fieldValues, uploadScope: 'page'} %}
+                    {% include '@admin/pages/_fields.twig' with {fields: tabFields, values: fieldValues, uploadScope: 'page', originals: original.fields ?? null} %}
                 </div>
             </fieldset>
             {% endif %}
@@ -144,7 +148,9 @@
                 </header>
                 <div id="block-list">
                     {% for i, block in blocks %}
-                        {% include '@admin/pages/_block_item.twig' with {block: block, id: i, lockShared: i in (sharedBlocks ?? []), lockStructure: _locked} %}
+                        {% set _ob = original is not null ? original.blocks[i] ?? null : null %}
+                        {% include '@admin/pages/_block_item.twig' with {block: block, id: i, lockShared: i in (sharedBlocks ?? []), lockStructure: _locked,
+                            originalBlock: _ob is not null and _ob.type == block.type ? _ob : null} %}
                     {% endfor %}
                 </div>
                 {% if not _locked %}
@@ -192,6 +198,7 @@
                 <div class="field">
                     <label for="page-metatitle">{{ t.page_field_metatitle }} <small>{{ t.page_field_metatitle_hint|raw }}</small></label>
                     <input type="text" name="metatitle" id="page-metatitle" value="{{ page.metatitle }}" placeholder="{{ page.title }}">
+                    {% if original is not null %}{{ orig.ref(original.metatitle, {type: 'text'}, page, t) }}{% endif %}
                 </div>
             </fieldset>
 
@@ -200,7 +207,7 @@
             {% if seoFields is not empty %}
             <fieldset class="page-fields template-fields is-plain">
                 <div class="block-fields">
-                    {% include '@admin/pages/_fields.twig' with {fields: seoFields, values: fieldValues, uploadScope: 'page'} %}
+                    {% include '@admin/pages/_fields.twig' with {fields: seoFields, values: fieldValues, uploadScope: 'page', originals: original.fields ?? null} %}
                 </div>
             </fieldset>
             {% endif %}
@@ -210,7 +217,7 @@
             <fieldset class="page-fields plugin-fields" id="plugin-fields-{{ section.plugin }}-{{ section.id }}" data-plugin="{{ section.plugin }}">
                 <legend>{{ attribute(t, section.label) ?? section.label }}</legend>
                 <div class="block-fields">
-                    {% include '@admin/pages/_fields.twig' with {fields: section.fields, values: section.values, ignoreRequired: true, uploadScope: ''} %}
+                    {% include '@admin/pages/_fields.twig' with {fields: section.fields, values: section.values, ignoreRequired: true, uploadScope: '', originals: original is not null ? original.plugins[section.plugin ~ '.' ~ section.id] ?? null : null} %}
                 </div>
             </fieldset>
             {% endfor %}
@@ -282,7 +289,7 @@
         <fieldset class="page-fields template-fields edit-card" id="page-fields-meta">
             <legend>{{ t.page_fields }}</legend>
             <div class="block-fields">
-                {% include '@admin/pages/_fields.twig' with {fields: metaFields, values: fieldValues, uploadScope: 'page'} %}
+                {% include '@admin/pages/_fields.twig' with {fields: metaFields, values: fieldValues, uploadScope: 'page', originals: original.fields ?? null} %}
             </div>
         </fieldset>
         {% endif %}

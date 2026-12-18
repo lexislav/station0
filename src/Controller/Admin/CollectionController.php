@@ -67,13 +67,18 @@ final class CollectionController
         return $lang === null ? $this->collections->in('') : $this->collections->in($lang, true);
     }
 
-    /** View data for the language tabs and the translation form. */
-    private function languageData(string $name, ?string $lang): array
+    /**
+     * View data for the language tabs and the translation form; on a
+     * translation, `originalItem` = the item in the default language ("Show
+     * original" references, @admin/_original.twig).
+     */
+    private function languageData(string $name, ?string $lang, string $slug = ''): array
     {
         return [
             'editLang'      => $lang,
             'editLanguages' => $this->languages?->all() ?? [],
             'sharedFields'  => $lang === null ? [] : $this->collections->sharedFields($name),
+            'originalItem'  => $lang === null || $slug === '' ? null : $this->collections->in('')->find($name, $slug),
         ];
     }
 
@@ -238,7 +243,7 @@ final class CollectionController
             'fieldLayout'     => TemplateBlocks::arrange($schema['tabs'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), true, false),
             'item'            => $item,
             ...$this->titleContext($name, $item, $lang),
-            ...$this->languageData($name, $lang),
+            ...$this->languageData($name, $lang, $slug),
             'fromDefault'     => $fromDefault,
             // A delete refused because the item changed since its form was opened.
             'deleteConflict'  => ($request->getQueryParams()['conflict'] ?? '') === 'delete',
@@ -588,7 +593,7 @@ final class CollectionController
             'item'            => $item,
             'isNew'           => $isNew,
             ...$this->titleContext($name, $item, $lang),
-            ...($isNew ? [] : $this->languageData($name, $lang)),
+            ...($isNew ? [] : $this->languageData($name, $lang, $item->slug)),
             'errorKey'        => $errorKey,
             'requiredMissing' => $missing,
             'conflict'        => $conflict,

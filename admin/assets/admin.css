@@ -1283,6 +1283,30 @@ fieldset.edit-section { border: 1px solid var(--border); border-radius: var(--ra
     .edit-title input { font-size: var(--text-xl); }
 }
 
+/* ── "Show original" on translation tabs (@admin/_original.twig, admin.js) ── */
+.orig-toggle-row { margin: 0 0 var(--s-3); }
+.orig-toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); }
+.orig-toggle[aria-pressed="true"]::before { content: "✓ "; }
+.orig-ref { display: none; }
+html.show-original .orig-ref {
+    display: block; margin: var(--s-1) 0 var(--s-2); padding: var(--s-1) var(--s-2);
+    background: var(--surface-sunken); border-left: 3px solid var(--border-strong);
+    border-radius: var(--radius-sm); font-size: var(--text-sm); color: var(--text-muted);
+    max-height: 14rem; overflow: auto;
+}
+.orig-ref-label {
+    display: block; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em;
+    color: var(--text-subtle);
+}
+.orig-ref-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.orig-ref-empty { font-style: italic; color: var(--text-subtle); }
+.orig-ref-md > :first-child { margin-top: 0; }
+.orig-ref-md > :last-child { margin-bottom: 0; }
+.orig-ref-md img { max-height: 6rem; width: auto; }
+.orig-ref-md :is(h1, h2, h3, h4, h5, h6) { font-size: var(--text-md); margin: var(--s-2) 0 var(--s-1); border: 0; padding: 0; }
+.orig-ref-md :is(p, ul, ol, blockquote, pre, table) { margin: 0 0 var(--s-2); }
+.edit-title + .orig-ref { margin-top: calc(-1 * var(--s-2)); }
+
 /* ── Responsive ──────────────────────────────────────────────────────────── */
 @media (max-width: 760px) {
     .row { grid-template-columns: 1fr; }

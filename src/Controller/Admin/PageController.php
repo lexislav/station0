@@ -967,6 +967,7 @@ final class PageController
             'reloadUrl'          => $this->adminPath . '/pages/' . $editKey . '/edit' . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
             'pageFiles'          => $this->media?->filesForPage($page) ?? [],
             'usedBy'             => $this->usedByRows('page', $page->urlPath, $lang),
+            'original'           => $lang !== null ? $this->originalValues($page) : null,
             ...$extra,
         ]);
     }
@@ -1026,6 +1027,34 @@ final class PageController
             }
         }
         return $rows;
+    }
+
+    /**
+     * "Show original" on a translation tab: the default language's values of
+     * what the translation edits — title, metatitle, translatable page fields,
+     * plugin field sections (`<plugin>.<id>` ⇒ values) and the body as blocks
+     * (edit.twig pairs them by index + type, like BlockMerge). Null when the
+     * page has no default-language file.
+     *
+     * @return array{title: string, metatitle: string, fields: array<string, mixed>, plugins: array<string, array<string, mixed>>, blocks: list<array<string, mixed>>}|null
+     */
+    private function originalValues(Page $page): ?array
+    {
+        $default = $this->content->in('')->find($page->urlPath);
+        if ($default === null) {
+            return null;
+        }
+        $plugins = [];
+        foreach ($this->pluginFields?->sectionsFor($default, true) ?? [] as $section) {
+            $plugins[$section['plugin'] . '.' . $section['id']] = $this->pageFields->values($default, $section['fields']);
+        }
+        return [
+            'title'     => $default->title,
+            'metatitle' => (string) $default->metatitle,
+            'fields'    => $this->pageFields->values($default, $this->translatableFields($page->template)),
+            'plugins'   => $plugins,
+            'blocks'    => $this->renderer->parseBlocks($default->body),
+        ];
     }
 
     /** The content file a save of $page writes: the translation's in $lang, else the page's own. */

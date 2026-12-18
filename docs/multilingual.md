@@ -311,6 +311,17 @@ site/content/collections/products/
   tab, **Start from the default text** (`?from=default`) reloads the form with
   the default-language title, body and translatable fields; nothing changes
   until it is saved.
+- **Show original** *(0.44.3)*: a button on every translation tab (pages
+  and collection items) shows the default-language value under each
+  translatable input — title, meta title, page fields, plugin fields
+  (SEO description …), collection fields and body, and the fields of each
+  block. Blocks are paired by position and type, like shared block fields:
+  a block whose default counterpart at that index has another type shows
+  none; list rows (gallery captions) are paired by index. `translate:
+  false` fields show none (they are the same in every language). Markdown
+  appears rendered, selects with their option labels. The references are
+  read-only and never saved; the button's state is kept for the browser
+  session.
 - Select fields with `options_from: pages` / `collection(s)` label their
   options in the admin's language (`admin_locale`) when that is one of the
   site's languages; values and the offered pages / items don't change.
@@ -363,4 +374,3 @@ site/content/collections/products/
 - Blocks are matched by position: reordering blocks in a translation pairs
   them with different default blocks (types must match for sharing).
 - `options_from: pages` stores folder paths (not public paths).
-- No side-by-side view of the default text and the translation in the admin.

@@ -4,7 +4,7 @@ status: open
 priority: medium
 area: admin
 created: 2026-12-07
-related: [admin/assets/admin.css, admin/templates/layout.twig, admin/templates/pages/edit.twig, src/Service/TemplateBlocks.php, TODO/admin-translation-side-by-side.md]
+related: [admin/assets/admin.css, admin/templates/layout.twig, admin/templates/pages/edit.twig, src/Service/TemplateBlocks.php]
 ---
 
 ## Problem

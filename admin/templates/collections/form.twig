@@ -9,6 +9,9 @@
 {# editLang: the translation being edited (`?lang=en`), null = default language. #}
 {% set editLang = isNew ? null : (editLang ?? null) %}
 {% set sharedFields = sharedFields ?? [] %}
+{# Translation tab: the item in the default language, for "Show original" (@admin/_original.twig). #}
+{% set originalItem = editLang ? originalItem ?? null : null %}
+{% import '@admin/_original.twig' as orig %}
 {% set editUrl = isNew ? '' : app.adminPath ~ '/collections/' ~ collectionName ~ '/' ~ item.slug ~ '/edit' %}
 {% set itemsUrl = app.adminPath ~ '/collections/' ~ collectionName %}
 
@@ -67,6 +70,7 @@
                 <span class="edit-title-state">{% include '@admin/_visibility_status.twig' with {entry: item} only %}</span>
             {% endif %}
         </div>
+        {% if originalItem is not null %}{{ orig.ref(originalItem.title, {type: 'text'}, item, t) }}{% endif %}
         {% else %}
         {# Computed title (_collection.yaml `title`); kept in sync by the script below. #}
         <div class="field" id="title-field"
@@ -93,6 +97,8 @@
                     <span id="title-override-hint" {{ titleInSync ? 'hidden' : '' }}>{{ t.collections_title_override }}</span>
                 {% endif %}
             </p>
+            {# readonly / hidden: built from the fields, nothing to translate here #}
+            {% if originalItem is not null and ts.input == 'editable' %}{{ orig.ref(originalItem.title, {type: 'text'}, item, t) }}{% endif %}
         </div>
         {% endif %}
 
@@ -121,6 +127,7 @@
                 <label for="f-body">{{ t.collections_field_body }}</label>
                 <textarea id="f-body" name="body" class="body-area" rows="12" data-autogrow>{{ item ? item.body : '' }}</textarea>
                 <p class="hint">{{ t.collections_field_body_hint }}</p>
+                {% if originalItem is not null %}{{ orig.ref(originalItem.body, {type: 'textarea'}, item, t) }}{% endif %}
             </div>
             {% endif %}
         </section>

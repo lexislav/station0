@@ -749,6 +749,21 @@ two or more; first = default, no prefix; others under `/{code}`.
   `?from=default` on a translated tab reloads the form with the default text
   (`fromDefault`, pages + collection items). Tree filter "Not translated:
   <lang>" is client-side JS in `pages/list.twig` on `.badge-lang.missing[data-lang]`.
+  **Show original (0.44.3):** toggle `[data-orig-toggle]` in
+  `_language_tabs.twig` (translation tabs) ⇒ `html.show-original`
+  (`admin.js`, sessionStorage `s0_showOriginal`, set in `<head>`) reveals
+  `[data-orig-ref]` references from the macro `@admin/_original.twig`
+  `ref(value, field, base, t)` (markdown rendered via `|markdown(base,
+  format)`, select = option labels, empty = `lang_original_empty`; never
+  posted). Data: `PageController::originalValues()` → `original` (title,
+  metatitle, `fields` = `PageFields::values()` of `in('')` for the
+  translatable fields, `plugins` keyed `<plugin>.<id>`, `blocks` =
+  `parseBlocks()`; edit.twig passes `originalBlock` only when the type at
+  that index matches, like BlockMerge) — `pages/_fields.twig` param
+  `originals` (no ref for `info`, `translate: false`; list rows by index,
+  text-like sub-fields only); `CollectionController::languageData()` →
+  `originalItem` (`collections/_fields.twig`, title only for an `editable`
+  computed title, body as text). Tests: `tests/Multilingual/ShowOriginalAppTest.php`.
 - **Shared block fields:** `Station0\Support\BlockMerge` — block schema
   fields with `translate: false` (top level, or `list` item subfields: the
   list then follows the default's length/order) come from the default
