@@ -60,12 +60,25 @@ images into the page is a separate decision
 A copied image file (right click → *Copy image*, a screenshot) is not
 HTML: ToastUI's own image upload handles it, as before.
 
+## Fields with a limited format
+
+*(≥ 0.43)* A `type: markdown` field with `format: basic` or `format:
+inline` (README → *Rich-text fields*) sends its format along. The server
+converts the HTML as usual, renders that Markdown with the format
+(`Support\MarkdownFormat` — a heading becomes a paragraph, lists and
+quotes go in `inline`, code becomes text, images, rules and tables go) and
+converts the result back to Markdown, so only what the field allows
+arrives. Images are not uploaded at all; the notice says how many were left
+out (`skippedImages`). A copy from another ToastUI editor (a text block
+with headings) is cleaned the same way instead of being left alone.
+
 ## What is left alone
 
 - A paste without HTML (plain text, **Cmd/Ctrl + Shift + V** "paste as
   plain text").
 - A copy within the editors (ToastUI marks its HTML with `data-pm-slice`),
-  so Markdown pasted from one block to another stays as it is.
+  so Markdown pasted from one block to another stays as it is — except
+  into a field with a limited format (above).
 - If the conversion request fails, the plain-text version of the clipboard
   is inserted and a notice says so.
 
@@ -78,7 +91,7 @@ capture phase, uploads `data:` / `blob:` images, then posts the HTML to
 role, CSRF as every admin POST, max 4 MB). `Support\PasteMarkdown::convert()`
 parses it with PHP's HTML5 parser (`Dom\HTMLDocument`), normalizes it and
 writes Markdown; the response is `{markdown, html, remoteImages,
-droppedImages}` where `html` is that Markdown rendered by the site's
+droppedImages, skippedImages}` where `html` is that Markdown rendered by the site's
 CommonMark converter (`html_input: escape`, no unsafe links). Nothing is
 stored by the endpoint.
 

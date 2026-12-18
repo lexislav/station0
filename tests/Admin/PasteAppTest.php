@@ -45,6 +45,32 @@ final class PasteAppTest extends TestCase
         }
     }
 
+    public function testAFieldFormatDropsWhatItDoesNotAllow(): void
+    {
+        $app  = $this->boot([], Role::EDITOR, null, self::prepare(...));
+        $html = '<h2>Hi <em>there</em></h2><p><b>bold</b> <a href="https://example.com/">link</a> <code>c</code>'
+            . '<img src="https://cdn.example.com/a.jpg"><img src="team.jpg"></p><ul><li>one</li><li>two</li></ul>'
+            . '<table><tr><td>A</td><td>B</td></tr></table><hr>' . "<pre>x\ny</pre>";
+
+        $inline = json_decode((string) $this->post($app, '/admin/paste', ['html' => $html, 'format' => 'inline'],
+            '/admin/pages/about/edit')->getBody(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame("Hi *there*\n\n**bold** [link](https://example.com/) c\n\none\n\ntwo\n\nA B\n\nx\\\ny", $inline['markdown']);
+        self::assertSame(2, $inline['skippedImages']);
+        self::assertSame(0, $inline['remoteImages']);
+        self::assertStringNotContainsString('<h2', $inline['html']);
+        self::assertStringNotContainsString('<img', $inline['html']);
+
+        $basic = json_decode((string) $this->post($this->reboot(), '/admin/paste', ['html' => $html, 'format' => 'basic'],
+            '/admin/pages/about/edit')->getBody(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertStringContainsString("- one\n- two", $basic['markdown']);
+        self::assertStringStartsWith('Hi *there*', $basic['markdown']);
+
+        $full = json_decode((string) $this->post($this->reboot(), '/admin/paste', ['html' => $html, 'format' => 'nonsense'],
+            '/admin/pages/about/edit')->getBody(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertStringStartsWith('## Hi', $full['markdown'], 'unknown format = full');
+        self::assertSame(0, $full['skippedImages']);
+    }
+
     public function testNeedsAdminSignInAndCsrf(): void
     {
         $app = $this->boot([], null, null, self::prepare(...));

@@ -494,12 +494,40 @@ fields:
   `''`, so `{% if fields.intro %}` works. `{{ fields.intro|markdown }}` (the
   textarea way) still works: the filter returns rendered values unchanged.
 - **Collections:** item fields stay raw in `item.extra` — print them with
-  `{{ item.extra.story|markdown(item) }}`.
+  `{{ item.extra.story|markdown(item) }}` (with a format:
+  `|markdown(item, 'inline')`, see below).
 - **List rows** (`item:` sub-fields) get a plain multi-line textarea, no
   editor; the value is rendered all the same. `textarea` sub-fields are
   multi-line too (until 0.32 they were one-line inputs).
 - **Search** indexes the text without Markdown syntax; `required: true`
   counts an empty or whitespace-only text as missing.
+
+**Allowed formatting** *(≥ 0.43)* — `format:` limits what the field
+offers, for a perex or a caption that should not have headings or images:
+
+```yaml
+fields:
+  perex: { type: markdown, label: Perex, format: inline }
+```
+
+| `format` | Toolbar | Images |
+|---|---|---|
+| `full` (default) | everything a text block has | yes |
+| `basic` | bold, italic, strikethrough, quote, bullet / numbered list, indent, link | no |
+| `inline` | bold, italic, strikethrough, link (paragraphs and line breaks) | no |
+
+Without images an image file dropped or pasted into the editor is ignored.
+Clean paste keeps only what the format allows: a pasted heading arrives as
+a paragraph, images are left out with a notice. The rendered HTML follows
+the format as well, whatever the stored Markdown holds (written by hand, by
+a task, typed in the Markdown tab or saved before the option was set):
+headings, list items, quotes, code blocks and table rows become paragraphs,
+inline code plain text, and images, rules and task-list boxes are left out.
+No text is lost and the stored Markdown is never changed — `.markdown`
+still returns it as written. Collection items are printed with the filter,
+which does not read the schema: pass the format there,
+`{{ item.extra.story|markdown(item, 'inline') }}` (or
+`|markdown(format: 'inline')`). An unknown value means `full`.
 
 ## Required fields
 

@@ -316,7 +316,7 @@
         })|json_encode|raw }},
         i18n: {{ {
             stored: t.paste_stored, failed: t.paste_failed, unsaved: t.paste_unsaved,
-            dropped: t.paste_dropped, remote: t.paste_remote, error: t.paste_error
+            dropped: t.paste_dropped, remote: t.paste_remote, skipped: t.paste_skipped, error: t.paste_error
         }|json_encode|raw }}
     });
 })();
@@ -356,7 +356,7 @@
             upload: upload,
             i18n: {{ {
                 stored: t.paste_stored, failed: t.paste_failed, unsaved: t.paste_unsaved,
-                dropped: t.paste_dropped, remote: t.paste_remote, error: t.paste_error
+                dropped: t.paste_dropped, remote: t.paste_remote, skipped: t.paste_skipped, error: t.paste_error
             }|json_encode|raw }}
         }
     });

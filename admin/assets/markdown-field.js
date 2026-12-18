@@ -4,7 +4,14 @@
  * textarea, which keeps the Markdown (it is what the form serializes / posts).
  *
  * Markup (pages/_fields.twig, collections/_fields.twig):
- *   <div class="md-field"><textarea hidden …>markdown</textarea><div class="md-editor"></div></div>
+ *   <div class="md-field" data-format="full|basic|inline"><textarea hidden …>markdown</textarea><div class="md-editor"></div></div>
+ *
+ * data-format = the field's `format:` (Station0\Support\MarkdownFormat):
+ *   full   — the text block's toolbar (ToastUI's default)
+ *   basic  — bold, italic, strike, quote, lists, link; no images
+ *   inline — bold, italic, strike, link; no images
+ * Without images an image file dropped or pasted into the editor is ignored;
+ * clean paste (paste.js) gets the format and drops what it does not allow.
  *
  * Station0Markdown.init(root, opts) — every not yet initialized .md-field
  * under root (document by default; skips <template> content):
@@ -22,6 +29,17 @@
 
     const editors = new Map();   // .md-field element → ToastUI Editor
 
+    // Toolbar groups per format; full = ToastUI's default (no toolbarItems).
+    const TOOLBARS = {
+        basic:  [['bold', 'italic', 'strike'], ['quote'], ['ul', 'ol', 'indent', 'outdent'], ['link']],
+        inline: [['bold', 'italic', 'strike'], ['link']]
+    };
+
+    function formatOf(box) {
+        const f = (box.dataset.format || '').trim().toLowerCase();
+        return TOOLBARS[f] ? f : 'full';
+    }
+
     function init(root, opts) {
         opts = opts || {};
         if (!window.toastui) return;
@@ -30,6 +48,8 @@
             const ta     = box.querySelector('textarea');
             const holder = box.querySelector('.md-editor');
             if (!ta || !holder) return;
+            const format = formatOf(box);
+            const images = format === 'full';
 
             const editor = new toastui.Editor({
                 el: holder,
@@ -41,6 +61,7 @@
                 usageStatistics: false,
                 autofocus: false,
                 initialValue: ta.value,
+                ...(TOOLBARS[format] ? { toolbarItems: TOOLBARS[format] } : {}),
                 events: {
                     change: () => {
                         const md = editor.getMarkdown();
@@ -51,6 +72,8 @@
                 },
                 hooks: {
                     addImageBlobHook: async (blob, callback) => {
+                        // No images in this format: a dropped / pasted file goes nowhere.
+                        if (!images) return;
                         const result = opts.upload ? await opts.upload(blob) : null;
                         // The bare filename: the reference survives a page move.
                         if (result) callback(result.filename, blob.name || 'image');
@@ -59,7 +82,9 @@
             });
             editors.set(box, editor);
             box.classList.add('is-ready');
-            if (window.Station0Paste && opts.paste) Station0Paste.editor(editor, holder, opts.paste);
+            if (window.Station0Paste && opts.paste) {
+                Station0Paste.editor(editor, holder, format === 'full' ? opts.paste : Object.assign({}, opts.paste, { format }));
+            }
         });
     }
 

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-18
+
+### Added
+- **`format:` on `type: markdown` fields** — what formatting the field
+  allows: `full` (default, unchanged), `basic` (bold, italic,
+  strikethrough, quote, lists, link) or `inline` (bold, italic,
+  strikethrough, link). In page fields, block schemas and
+  `_collection.yaml`: `perex: { type: markdown, label: Perex, format: inline }`.
+  - The editor shows only those toolbar buttons; with `basic` / `inline`
+    an image file dropped or pasted into it is ignored.
+  - Clean paste keeps only what the field allows (a pasted heading becomes
+    a paragraph); images are left out with a notice. A copy from a text
+    block is cleaned too.
+  - The rendered HTML follows the format whatever the stored Markdown
+    holds (hand edits, the Markdown tab, content saved before): headings,
+    list items, quotes, code blocks and table rows become paragraphs,
+    inline code plain text; images, rules and task-list boxes are left
+    out. No text is lost and the stored Markdown is never rewritten.
+  - The `markdown` filter takes the format for collection item fields:
+    `{{ item.extra.story|markdown(item, 'inline') }}`.
+
 ## [0.42.1] - 2026-12-17
 
 ### Security

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Station0\Controller\Admin;
 
 use League\CommonMark\MarkdownConverter;
+use League\CommonMark\Parser\MarkdownParser;
+use League\CommonMark\Renderer\HtmlRenderer;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
+use Station0\Support\MarkdownFormat;
 use Station0\Support\PasteMarkdown;
 
 /**
@@ -14,6 +17,11 @@ use Station0\Support\PasteMarkdown;
  * editors (`admin/assets/paste.js`). Answers `markdown`, `html` (the same
  * Markdown rendered like page content, for ToastUI's WYSIWYG mode),
  * `remoteImages` and `droppedImages`. Stores nothing.
+ *
+ * `format` (a `markdown` field's `format:`, MarkdownFormat): for `basic` /
+ * `inline` the Markdown is rendered with that format and converted back, so
+ * a pasted heading arrives as a paragraph and images are left out (counted
+ * as `skippedImages`).
  */
 final class PasteController
 {
@@ -25,9 +33,24 @@ final class PasteController
         if (strlen($html) > PasteMarkdown::MAX_BYTES) {
             return $this->json($response->withStatus(413), ['error' => 'Pasted content too large']);
         }
-        $result         = PasteMarkdown::convert($html);
+        $format = MarkdownFormat::normalize(((array) $request->getParsedBody())['format'] ?? null);
+        $result = PasteMarkdown::convert($html);
+        $result['skippedImages'] = 0;
+        if ($format !== MarkdownFormat::FULL && $result['markdown'] !== '') {
+            $result['skippedImages'] = (int) preg_match_all('/(?<!\\\\)!\[/', $result['markdown']);
+            $result['remoteImages']  = 0;
+            $result['markdown']      = PasteMarkdown::convert($this->restricted($result['markdown'], $format))['markdown'];
+        }
         $result['html'] = $result['markdown'] === '' ? '' : $this->converter->convert($result['markdown'])->getContent();
         return $this->json($response, $result);
+    }
+
+    private function restricted(string $markdown, string $format): string
+    {
+        $env      = $this->converter->getEnvironment();
+        $document = (new MarkdownParser($env))->parse($markdown);
+        MarkdownFormat::restrict($document, $format);
+        return (string) (new HtmlRenderer($env))->renderDocument($document);
     }
 
     private function json(Response $response, array $data): Response

@@ -543,8 +543,22 @@ block data, `PageFields::resolved()` (renderer injected), SEO `Markdown`
 blocks; Twig safe class (`EscaperRuntime::addSafeClass`, Bootstrap), the
 `markdown` filter returns `RichText::$html`. Collection items keep raw
 `extra`. List sub-fields (`textarea` / `markdown`) = plain textarea.
-SearchIndex: `markdownText()`. Tests: `tests/Admin/MarkdownFieldAppTest.php`,
-`tests/Support/RichTextTest.php`. Any field may set
+SearchIndex: `markdownText()`. **`format:` (0.43)** `inline | basic | full`
+(default; unknown ⇒ full) — `Support\MarkdownFormat` (`of()`,
+`normalize()`, `restrict(Document)`: reverse-order AST pass, headings /
+code / HTML blocks / table rows ⇒ paragraphs, lists + quotes unwrapped
+unless basic, inline code ⇒ text, images / rules / task boxes dropped,
+emptied links / paragraphs removed). Render: `resolveFieldRefs` passes
+`MarkdownFormat::of($field)` ⇒ `richText(…, $format)` ⇒ `markdown(…,
+$format)` ⇒ `toHtml()` parses (not `convert()`) when restricted; Twig
+`|markdown(base, format)`. Admin: `.md-field[data-format]` ⇒
+`markdown-field.js` `TOOLBARS` (`toolbarItems`), no image hook action,
+`paste.js` `opts.format` ⇒ `POST /paste` `format` (PasteController:
+convert, render restricted, convert again; `skippedImages`), data:/blob:
+images not uploaded, ToastUI copies (`data-pm-slice`) cleaned too. Stored
+Markdown never rewritten. Tests: `tests/Admin/MarkdownFieldAppTest.php`,
+`tests/Support/RichTextTest.php`, `tests/Support/MarkdownFormatTest.php`,
+`PasteAppTest`. Any field may set
 `width: 1/2 | 1/3 | 2/3 | 1/4 | 3/4` (admin form grid).
 `required: true` (any input type; also list `item:` sub-fields) and `min: N`
 on a `list` (rows; `required` on a list = `min: 1`) — `Support\RequiredFields`

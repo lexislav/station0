@@ -8,6 +8,7 @@ use League\CommonMark\MarkdownConverter;
 use League\CommonMark\Parser\MarkdownParser;
 use League\CommonMark\Renderer\HtmlRenderer;
 use Station0\Support\FieldSchema;
+use Station0\Support\MarkdownFormat;
 use Station0\Support\RichText;
 use Station0\Support\Typography;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -151,26 +152,37 @@ final class PageRenderer
      * Markdown → HTML the way text blocks get it: bare image filenames resolved
      * against $pageUrlPath (skipped when null), then thumbnails. Also behind the
      * `markdown` Twig filter for block templates and page fields.
+     *
+     * $format = a `markdown` field's `format:` (MarkdownFormat): what it does
+     * not allow is rendered as text; `full` (default) renders everything.
      */
-    public function markdown(string $markdown, ?string $pageUrlPath = null): string
+    public function markdown(string $markdown, ?string $pageUrlPath = null, string $format = MarkdownFormat::FULL): string
     {
         if ($pageUrlPath !== null) {
             $markdown = $this->rewriteMarkdownAssets($markdown, $pageUrlPath);
         }
-        return $this->thumbnailImages($this->toHtml($markdown));
+        return $this->thumbnailImages($this->toHtml($markdown, MarkdownFormat::normalize($format)));
     }
 
-    /** CommonMark, with typography on the parsed text nodes when it is on for the language. */
-    private function toHtml(string $markdown): string
+    /**
+     * CommonMark, with typography on the parsed text nodes when it is on for
+     * the language and the field's format applied to the parsed document.
+     */
+    private function toHtml(string $markdown, string $format = MarkdownFormat::FULL): string
     {
-        if ($this->typography === null || $this->typography->rules($lang = $this->language()) === null) {
+        $lang  = $this->language();
+        $typo  = $this->typography !== null && $this->typography->rules($lang) !== null;
+        if (!$typo && $format === MarkdownFormat::FULL) {
             return $this->converter->convert($markdown)->getContent();
         }
         $env = $this->converter->getEnvironment();
         $this->parser       ??= new MarkdownParser($env);
         $this->htmlRenderer ??= new HtmlRenderer($env);
         $document = $this->parser->parse($markdown);
-        $this->typography->document($document, $lang);
+        MarkdownFormat::restrict($document, $format);
+        if ($typo) {
+            $this->typography->document($document, $lang);
+        }
         return $this->htmlRenderer->renderDocument($document)->getContent();
     }
 
@@ -186,7 +198,7 @@ final class PageRenderer
      * markdown(), the source beside it), or '' when the field is empty — so
      * `{% if fields.intro %}` stays false for an empty field.
      */
-    public function richText(mixed $markdown, ?string $pageUrlPath = null): RichText|string
+    public function richText(mixed $markdown, ?string $pageUrlPath = null, string $format = MarkdownFormat::FULL): RichText|string
     {
         if ($markdown instanceof RichText) {
             return $markdown;
@@ -195,7 +207,7 @@ final class PageRenderer
         if (trim($markdown) === '') {
             return '';
         }
-        return new RichText($markdown, $this->markdown($markdown, $pageUrlPath));
+        return new RichText($markdown, $this->markdown($markdown, $pageUrlPath, $format));
     }
 
     /**
