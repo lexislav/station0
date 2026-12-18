@@ -54,12 +54,14 @@ function setup() {
         focus() { this.focused = true; }
         moveCursorToEnd(f) { this.atEnd = f; }
         destroy() { this.destroyed = true; }
+        on() {}   // caretChange / changeMode / change (heading picker)
         type(md) { this.md = md; this.o.events.change(); }
     }
     const window = { toastui: { Editor } };
     const document = {
         createElement: tag => new El(tag),
         querySelectorAll: () => [],
+        addEventListener() {},   // the heading picker closes its menu on outside clicks
     };
     vm.runInNewContext(source, { window, document, setTimeout, toastui: window.toastui, Event: class { constructor(t) { this.type = t; } } });
     return { md: window.Station0Markdown, created };
@@ -130,7 +132,7 @@ test('images only in full format with data-images', () => {
     const a = row('', { 'data-format': 'full', 'data-images': '' });
     md.init(a.row, {});
     md.activate(a.box);
-    assert.equal(created[0].o.toolbarItems, undefined, 'default toolbar with the image button');
+    assert.ok(created[0].o.toolbarItems.flat().includes('image'), 'the image button');
 });
 
 test('destroy() of a removed row tears its editor down; a lazy one never had one', () => {

@@ -97,7 +97,10 @@ final class PasteAppTest extends TestCase
         $app  = $this->boot([], Role::ADMIN, null, self::prepare(...));
         $page = (string) $this->get($app, '/admin/pages/about/edit')->getBody();
         self::assertMatchesRegularExpression('#/admin/assets/paste\.js\?v=#', $page);
-        self::assertStringContainsString('Station0Paste.editor(', $page);
+        // Text blocks and markdown fields: the shared editor (markdown-field.js) wires paste.
+        self::assertStringContainsString('paste: pasteOpts,', $page);
+        self::assertStringContainsString('/admin/assets/markdown-field.js?v=', $page);
+        self::assertStringContainsString('Station0Paste.editor(', (string) $this->get($app, '/admin/assets/markdown-field.js')->getBody());
 
         $item = (string) $this->get($app, '/admin/collections/news/chair/edit')->getBody();
         self::assertStringContainsString('Station0Paste.textarea(', $item);

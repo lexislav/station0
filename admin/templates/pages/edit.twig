@@ -437,10 +437,7 @@ const i18n = {{ {
         const chosen = document.documentElement.dataset.theme;
         return chosen ? chosen === 'dark' : darkQuery.matches;
     };
-    const syncEditorTheme = () => {
-        document.querySelectorAll('.toastui-editor-defaultUI')
-            .forEach(el => el.classList.toggle('toastui-editor-dark', editorDark()));
-    };
+    const syncEditorTheme = () => Station0Markdown.syncTheme(editorDark());
     darkQuery.addEventListener?.('change', syncEditorTheme);
 
     // Clean paste into the text editors; images go to the page folder.
@@ -472,57 +469,38 @@ const i18n = {{ {
     // and clean paste leaves images out; stored images still render.
     const textImages = {{ (textImages ?? false) ? 'true' : 'false' }};
 
+    // Heading picker labels of the shared editor (markdown-field.js).
+    const editorI18n = {{ { style: t.md_text_style, paragraph: t.md_paragraph, heading: t.md_heading }|json_encode|raw }};
+
+    // Text blocks: the shared editor (Station0Markdown.create), full format.
     function initTextEditor(blockEl) {
         const editorDiv = blockEl.querySelector('.block-editor');
         const textarea  = blockEl.querySelector('[data-field="body"]');
         const id        = blockEl.dataset.blockId;
         if (!editorDiv || !textarea || editors[id]) return;
 
-        editors[id] = new toastui.Editor({
-            el: editorDiv,
-            height: 'auto',        // grows with the text; the toolbar stays sticky (admin.css)
+        // The Markdown / WYSIWYG switch goes into the block header, next to
+        // the block's actions (move / delete): the toolbar keeps its width.
+        const header  = blockEl.querySelector('.block-header');
+        const actions = header && header.querySelector('.block-actions');
+        editors[id] = Station0Markdown.create(editorDiv, {
+            value: textarea.value,
+            format: 'full',
+            images: textImages,
             minHeight: '160px',
-            initialEditType: 'wysiwyg',
-            previewStyle: 'tab',
-            theme: editorDark() ? 'dark' : 'light',
-            usageStatistics: false,
-            autofocus: false,   // keep the focus (and the scroll position) on the title
-            initialValue: textarea.value,
-            events: { change: enableSave },
-            ...(textImages ? {} : { toolbarItems: Station0Markdown.toolbar('full') }),
-            hooks: {
-                addImageBlobHook: async (blob, callback) => {
-                    if (!textImages) return;
-                    const result = await uploadFile(blob);
-                    // Store the bare filename in markdown so the reference
-                    // survives if the page is moved later.
-                    if (result) callback(result.filename, blob.name || 'image');
-                }
-            }
+            dark: editorDark,
+            upload: blob => uploadFile(blob),
+            paste: Object.assign({}, pasteOpts, { split: pasteSplit }),
+            i18n: editorI18n,
+            onChange: enableSave,
+            modeSwitch: actions ? { parent: header, before: actions } : null
         });
-
-        if (window.Station0Paste) Station0Paste.editor(editors[id], editorDiv, Object.assign({}, pasteOpts,
-            textImages ? {} : { format: 'full', images: false }, { split: pasteSplit }));
-
-        // Move the original mode-switch out of the editor and into the block header,
-        // alongside other block-level meta-actions (move/delete). Keeps the toolbar
-        // free to grow in markdown mode without pushing the switcher off-screen.
-        const header     = blockEl.querySelector('.block-header');
-        const actions    = header && header.querySelector('.block-actions');
-        const modeSwitch = editorDiv.querySelector('.toastui-editor-mode-switch');
-        if (header && actions && modeSwitch) {
-            header.insertBefore(modeSwitch, actions);
-        }
     }
 
     function destroyTextEditor(blockEl) {
         const id = blockEl.dataset.blockId;
         if (editors[id]) {
-            // destroy() can throw because we relocate the editor's mode-switch
-            // into the block header (see initTextEditor) — ToastUI then fails to
-            // removeChild a node it no longer owns. Swallow it so block removal
-            // still proceeds; blockEl.remove() tears down the whole subtree anyway.
-            try { editors[id].destroy(); } catch (_) { /* node already detached */ }
+            Station0Markdown.remove(editors[id]);
             delete editors[id];
         }
     }
@@ -542,7 +520,8 @@ const i18n = {{ {
     const markdownOpts = {
         dark: editorDark,
         upload: blob => uploadFile(blob),
-        paste: pasteOpts
+        paste: pasteOpts,
+        i18n: editorI18n
     };
     if (window.Station0Markdown) Station0Markdown.init(document, markdownOpts);
 

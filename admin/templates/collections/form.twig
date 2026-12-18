@@ -354,6 +354,7 @@
     };
     Station0Markdown.init(document, {
         dark: dark,
+        i18n: {{ { style: t.md_text_style, paragraph: t.md_paragraph, heading: t.md_heading }|json_encode|raw }},
         upload: function (blob) {
             if (!upload) { alert({{ t.js_save_item_first|json_encode|raw }}); return Promise.resolve(null); }
             return Station0Upload.send(blob, { url: upload.url, fields: upload.fields });
@@ -367,9 +368,7 @@
         }
     });
     darkQuery.addEventListener && darkQuery.addEventListener('change', function () {
-        document.querySelectorAll('.toastui-editor-defaultUI').forEach(function (el) {
-            el.classList.toggle('toastui-editor-dark', dark());
-        });
+        Station0Markdown.syncTheme(dark());
     });
 })();
 </script>
