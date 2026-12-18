@@ -105,9 +105,9 @@ final class CspNonceAppTest extends TestCase
         $app  = $this->boot(self::PLUGINS, Role::ADMIN, null, self::prepare(...));
         $form = (string) $this->get($app, '/admin/collections/news/chair/edit')->getBody();
         self::assertMatchesRegularExpression('#<form[^>]+id="delete-item-form"[^>]+data-confirm="[^"]+"#', $form);
-        self::assertMatchesRegularExpression('#<img[^>]+data-hide-broken#', $form);
-        // A stored bare filename previews the item's own file (was the bare name, a broken image).
-        self::assertMatchesRegularExpression('#id="prev-photo"\s+src="/media/_collections/news/chair/chair\.jpg"#', $form);
+        // A stored bare filename previews the item's own file (image field, 0.46: a broken
+        // preview is handled by image-field.js — "File not found" — no inline onerror).
+        self::assertMatchesRegularExpression('#class="img-field-img"[^>]+data-full="/media/_collections/news/chair/chair\.jpg"#', $form);
         self::assertStringContainsString('data-mirror="f-tint"', $form);
         self::assertStringContainsString('data-mirror="f-tint-picker"', $form);
         self::assertMatchesRegularExpression('#<script src="/admin/assets/admin\.js\?v=[0-9a-f]{10}"></script>#', $form);

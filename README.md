@@ -326,6 +326,14 @@ Uploads show progress and can be cancelled. `/media` streams files and
 answers `Range` requests, so videos seek. Details:
 [docs/media.md](docs/media.md).
 
+**Image field** *(0.46)*: in the admin an `image` field is a drop zone
+when empty; filled, it shows an uncropped preview with the file's size and
+pixel dimensions, **Replace / Enlarge / Remove**, and *File not found* when
+a typed name doesn't load. **Enlarge** opens the image at full size;
+gallery rows have the same button and ← / → step through the gallery.
+Content still stores the bare file name. See
+[docs/media.md](docs/media.md#the-image-field-in-the-admin-046).
+
 SVG uploads are **sanitized**: scripts, `on*` handlers, `<foreignObject>` and
 other embeds, links that are not `#fragment` or a raster `data:image/…`, and
 external `url()` / `@import` are removed before the file is stored. A file

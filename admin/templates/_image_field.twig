@@ -1,0 +1,53 @@
+{#-
+  One image field (0.46): drop zone / uncropped preview, file name, size and
+  pixel dimensions, Replace / Enlarge / Remove. Behaviour in
+  admin/assets/image-field.js (Station0ImageField, delegated, no inline
+  handlers). Used by pages/_fields.twig (page + block fields, plugin
+  sections) and collections/_fields.twig.
+
+  Params:
+    value      — stored value: bare file name, `/media/…` or an external URL
+    valueAttrs — attributes of the value input that the form reads
+                 (`data-field="hero"` / `id="f-hero" name="hero"`), raw
+    mediaBase  — `/media/<owner>` the bare name lives under ('' = not saved
+                 yet: no preview of a typed name)
+    up         — upload_rule() of the field
+    uploadId   — `data-upload-field` (`page.hero`, `item.image`, '' = none)
+    required   — adds data-required to the value input
+    t          — admin strings
+-#}
+{%- set _v = value ?? '' -%}
+{%- set _v = _v is iterable ? '' : (_v ~ '')|trim -%}
+{%- set _base = mediaBase ?? '' -%}
+{%- set _url = _v == '' ? '' : ('://' in _v or _v starts with '/' ? _v : (_base ? _base ~ '/' ~ _v : '')) -%}
+{%- set _info = _url ? image_info(_url) : null -%}
+{%- set _preview = _url ? _url|thumb(constant('Station0\\Service\\ThumbService::ADMIN_FIELD_PREVIEW'), constant('Station0\\Service\\ThumbService::ADMIN_FIELD_PREVIEW')) : '' -%}
+<div class="img-field{{ _v == '' ? ' is-empty' : '' }}" data-media-base="{{ _base }}">
+    <div class="img-field-stage" role="button" tabindex="0"
+         aria-label="{{ (_v == '' ? t.img_drop : t.img_replace)|e('html_attr') }}">
+        <img class="img-field-img" alt="" src="{{ _preview }}" data-full="{{ _url }}"{% if _url == '' %} hidden{% endif %}>
+        <span class="img-field-empty">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>
+            <span>{{ t.img_drop }}</span>
+        </span>
+        <span class="img-field-missing">{{ t.img_missing }}</span>
+        <span class="img-field-progress" hidden><span class="img-field-progress-bar"></span></span>
+    </div>
+    <div class="img-field-side">
+        <input type="text" class="img-field-name" {{ valueAttrs|raw }} value="{{ _v }}"
+               placeholder="{{ t.img_filename }}" aria-label="{{ t.img_filename }}"{% if required ?? false %} data-required{% endif %}>
+        <small class="img-field-meta"{% if _info %} data-size="{{ _info.size }}"{% endif %}>
+            {%- if _info -%}
+                {%- if _info.width %}{{ _info.width }} × {{ _info.height }} px · {% endif -%}
+                {{ _info.sizeLabel }}
+            {%- endif -%}
+        </small>
+        <div class="img-field-actions">
+            <button type="button" class="btn btn-sm img-field-replace" data-label-empty="{{ t.img_upload }}" data-label-filled="{{ t.img_replace }}">{{ _v == '' ? t.img_upload : t.img_replace }}</button>
+            <button type="button" class="btn btn-sm img-field-enlarge">{{ t.img_enlarge }}</button>
+            <button type="button" class="btn btn-sm img-field-remove">{{ t.img_remove }}</button>
+        </div>
+        <small class="field-limit">{{ t.upload_limit|replace({'{max}': up.maxLabel}) }}{% if up.accept %} · .{{ up.accept|join(', .') }}{% endif %}</small>
+    </div>
+    <input type="file" class="img-field-file" hidden accept="{{ up.acceptAttr }}"{% if uploadId ?? '' %} data-upload-field="{{ uploadId }}"{% endif %} data-upload-kind="{{ up.kind }}" data-upload-max="{{ up.max }}"{% if up.own %} data-upload-own="1"{% endif %}{% if up.accept %} data-upload-accept="{{ up.accept|join(',') }}"{% endif %}>
+</div>

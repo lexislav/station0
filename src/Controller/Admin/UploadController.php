@@ -182,6 +182,13 @@ final class UploadController
         // `thumb`: small preview for the editor (same as `url` when not resizable).
         $result['thumb'] = $this->thumbs?->url($result['url'], ThumbService::ADMIN_PREVIEW, ThumbService::ADMIN_PREVIEW, 'cover')
             ?? $result['url'];
+        // Image field (0.46): uncropped preview + size / pixel dimensions.
+        $info = $this->media->imageInfo($result['url']);
+        if ($info !== null) {
+            $result['preview'] = $this->thumbs?->url($result['url'], ThumbService::ADMIN_FIELD_PREVIEW, ThumbService::ADMIN_FIELD_PREVIEW)
+                ?? $result['url'];
+            $result += $info;
+        }
         return $this->json($response, $result);
     }
 

@@ -36,6 +36,8 @@ final class ThumbService
 
     /** Square size of the admin editor previews (80 CSS px at 2x). */
     public const ADMIN_PREVIEW = 160;
+    /** Box (px) of the single image field's uncropped preview in the admin (contain). */
+    public const ADMIN_FIELD_PREVIEW = 480;
 
     private const JPEG_QUALITY = 82;
     private const WEBP_QUALITY = 80;

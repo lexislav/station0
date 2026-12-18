@@ -467,6 +467,34 @@ final class MediaService
         ];
     }
 
+    /**
+     * Size and pixel dimensions of a stored image, for the admin image field
+     * (`image_info()` in Twig, the upload JSON). `$url` = a `/media/…` URL
+     * (query ignored); anything else, a missing file or a document ⇒ null.
+     * SVG: size only (width / height null — no reliable intrinsic size).
+     *
+     * @return array{size: int, sizeLabel: string, width: ?int, height: ?int}|null
+     */
+    public function imageInfo(?string $url): ?array
+    {
+        $path = (string) parse_url((string) $url, PHP_URL_PATH);
+        if (!str_starts_with($path, '/media/')) {
+            return null;
+        }
+        $asset = $this->resolveAsset(rawurldecode(substr($path, strlen('/media/'))));
+        if ($asset === null || !str_starts_with($asset['mime'], 'image/')) {
+            return null;
+        }
+        $dims = $asset['mime'] === 'image/svg+xml' ? false : @getimagesize($asset['path']);
+        $size = (int) filesize($asset['path']);
+        return [
+            'size'      => $size,
+            'sizeLabel' => \Station0\Support\ByteSize::format($size),
+            'width'     => $dims ? (int) $dims[0] : null,
+            'height'    => $dims ? (int) $dims[1] : null,
+        ];
+    }
+
     // ─── Helpers ───
 
     /**

@@ -32,6 +32,9 @@
 {#- uploadScope: `page` (template fields), `block.<type>` (block fields), none
     (plugin sections) — prefixes the `field` an upload names (UploadRules). -#}
 {% set _scope = uploadScope ?? '' %}
+{#- `/media/<page>` a stored bare file name lives under ('' = page not saved yet). -#}
+{% set _pageMediaBase = (mode ?? '') == 'edit' and page is defined and page
+    ? '/media/' ~ (page.urlPath == '/' ? '~' : page.urlPath|trim('/')) : '' %}
 {% macro upAttrs(up, id) -%}
     accept="{{ up.acceptAttr }}"{% if id %} data-upload-field="{{ id }}"{% endif %} data-upload-kind="{{ up.kind }}" data-upload-max="{{ up.max }}"{% if up.own %} data-upload-own="1"{% endif %}{% if up.accept %} data-upload-accept="{{ up.accept|join(',') }}"{% endif %}
 {%- endmacro %}
@@ -74,15 +77,15 @@
     {% elseif field.type == 'image' %}
         <div class="field">
             <label>{{ field.label }}{{ _mark|raw }}</label>
-            <div class="input-with-btn">
-                <input type="text" data-field="{{ field.name }}"
-                       value="{{ _value ?? '' }}"
-                       placeholder="filename.jpg"{% if _req %} data-required{% endif %}>
-                <button type="button" class="btn btn-sm upload-trigger">{{ t.block_upload }}</button>
-                {% set _up = upload_rule(_scope ? field : {type: 'image'}) %}
-                <input type="file" class="upload-file-input" hidden {{ _self.upAttrs(_up, _scope ? _scope ~ '.' ~ field.name : '') }}>
-            </div>
-            {{ _self.upHint(_up, t) }}
+            {% include '@admin/_image_field.twig' with {
+                value: _value ?? '',
+                valueAttrs: 'data-field="' ~ field.name|e('html_attr') ~ '"',
+                mediaBase: _pageMediaBase,
+                up: upload_rule(_scope ? field : {type: 'image'}),
+                uploadId: _scope ? _scope ~ '.' ~ field.name : '',
+                required: _req,
+                t: t
+            } only %}
         </div>
 
     {% elseif field.type == 'file' %}
@@ -186,7 +189,7 @@
         <div class="field">
             <label>{{ field.label }}{{ _mark|raw }}</label>
             <div class="list-field{% if hasImage %} list-field--images{% elseif hasFile %} list-field--files{% endif %}{% if _sharedSub %} list-field--shared{% endif %}"
-                 data-field="{{ field.name }}"{% if _reqList %} data-min="{{ field.min is defined and field.min > 0 ? field.min : 1 }}"{% endif %}
+                 data-field="{{ field.name }}"{% if hasImage %} data-media-base="{{ _pageMediaBase }}"{% endif %}{% if _reqList %} data-min="{{ field.min is defined and field.min > 0 ? field.min : 1 }}"{% endif %}
                  {% if _scope %}data-upload-field="{{ _scope }}.{{ field.name }}"{% endif %}
                  data-item-fields="{{ upload_fields(_scope ? field.item_fields|default([]) : (field.item_fields|default([]))|map(sf => sf|merge({max_size: null, accept: null})))|json_encode|e('html_attr') }}">
                 {% for item in _value is iterable ? _value : [] %}
@@ -214,6 +217,7 @@
                                             {% else %}
                                                 <span class="img-thumb-placeholder">{{ t.block_upload_image_ph|nl2br }}</span>
                                             {% endif %}
+                                            <button type="button" class="img-thumb-zoom" title="{{ t.img_enlarge }}" aria-label="{{ t.img_enlarge }}">{{ icons.icon('zoom', 14) }}</button>
                                         </label>
                                         <input type="file" class="upload-file-input" hidden accept="{{ upload_rule(_scope ? subfield : {type: 'image'}).acceptAttr }}">
                                     </div>

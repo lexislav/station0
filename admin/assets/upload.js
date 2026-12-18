@@ -4,7 +4,7 @@
  * dropped into or pasted into the text editors.
  *
  *   Station0Upload.configure({chunkSize, maxImage, maxFile, phpLimit, csrf, i18n})
- *   Station0Upload.send(file, {url, fields, field, rule, onProgress}) → Promise<{filename, url, thumb} | null>
+ *   Station0Upload.send(file, {url, fields, field, rule, onProgress}) → Promise<{filename, url, thumb[, preview, size, sizeLabel, width, height]} | null>
  *   Station0Upload.targetOf(input)  → {field, rule} | null (from data-upload-* / the list's item fields)
  *
  * A file up to `chunkSize` goes in one POST; a larger one in chunks of
@@ -249,7 +249,12 @@
     }
 
     function result(json) {
-        return { filename: json.filename, url: json.url, thumb: json.thumb || json.url };
+        var out = { filename: json.filename, url: json.url, thumb: json.thumb || json.url };
+        // Images (0.46): uncropped preview + size / pixel dimensions for the image field.
+        ['preview', 'size', 'sizeLabel', 'width', 'height'].forEach(function (k) {
+            if (json[k] !== undefined && json[k] !== null) out[k] = json[k];
+        });
+        return out;
     }
 
     async function sendWhole(file, opts, job, progress) {
