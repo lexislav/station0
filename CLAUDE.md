@@ -424,7 +424,7 @@ Route middleware:
 | `Page` | `src/Service/Page.php` | Page entity |
 | `PageRenderer` | `src/Service/PageRenderer.php` | Markdown + block rendering, cache |
 | `BlockRegistry` | `src/Service/BlockRegistry.php` | Block schema/template loading; `defaults()` builds a seeded block from schema defaults |
-| `TemplateBlocks` | `src/Service/TemplateBlocks.php` | Resolves per-template `allowedBlocks` / `defaultBlocks` / `fields` / `blocks` from `<template>.blocks.yaml` |
+| `TemplateBlocks` | `src/Service/TemplateBlocks.php` | Resolves per-template `allowedBlocks` / `defaultBlocks` / `fields` / `blocks` / `textBlock` from `<template>.blocks.yaml` |
 | `PageFields` | `src/Service/PageFields.php` | Page-level fields: typed read, sanitized write into `Page::$extra`, asset-resolved values for templates |
 | `Languages` | `src/Service/Languages.php` | `languages` config: codes, default, current request language, prefixes / `url()`, translation file names |
 | `LanguageMiddleware` | `src/Middleware/LanguageMiddleware.php` | Strips the language prefix before routing, sets the current language + Twig globals |
@@ -549,7 +549,7 @@ SearchIndex: `markdownText()`. **`format:` (0.43)** `inline | basic | full`
 default has no image button since 0.43; stored images still render),
 `restrict(Document, $format, $images)`: reverse-order AST pass, headings /
 code / HTML blocks / table rows ⇒ paragraphs, lists + quotes unwrapped
-unless basic, inline code ⇒ text, images / rules / task boxes dropped,
+unless basic, inline code kept (0.43.1), images / rules / task boxes dropped,
 emptied links / paragraphs removed). Render: `resolveFieldRefs` passes
 `MarkdownFormat::of($field)` ⇒ `richText(…, $format)` ⇒ `markdown(…,
 $format)` ⇒ `toHtml()` parses (not `convert()`) when restricted; Twig
@@ -905,6 +905,13 @@ Both keys are optional and **compose**:
   `defaultBlocks` ⇒ a single empty `text` block** (the historic default).
   Unknown names are dropped, and any default block **must be a member of the
   effective allow-list** — non-members are dropped.
+- **`textBlock: {images: true}`** *(0.43.1)* — the text block's image button
+  (upload, drop, paste). Off by default; site default `"textBlock" =>
+  ["images" => bool]` (Bootstrap passes it to the `TemplateBlocks`
+  constructor), the manifest wins. `textImages($template)` ⇒ `editorData()`
+  `textImages` ⇒ edit.twig `initTextEditor`: without images
+  `toolbarItems: Station0Markdown.toolbar('full')`, `addImageBlobHook`
+  no-op, paste opts `{format: 'full', images: false}`. Rendering unchanged.
 
 Resolution lives in `Station0\Service\TemplateBlocks` (keyed/cached by template
 name). This is the block-level analogue of a page's **`AllowedChildTemplates`**

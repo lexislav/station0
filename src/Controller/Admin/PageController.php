@@ -1327,6 +1327,7 @@ final class PageController
             'sharedBlocks'    => $sharedBlocks,
             'structureLocked' => $structureLocked,
             'builder'       => $this->templateBlocks->builderEnabled($page->template),
+            'textImages'    => $this->templateBlocks->textImages($page->template),
             'pageFields'    => $this->fieldOptions->resolveFields($fields),
             'fieldLayout'   => $this->templateBlocks->layout($page->template),
             'fieldValues'   => $this->pageFields->values($page, $fields),

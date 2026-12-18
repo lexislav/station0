@@ -223,4 +223,26 @@ final class MarkdownFieldAppTest extends TestCase
         self::assertStringNotContainsString('toastui-editor-all.min.js', $html);
         self::assertStringNotContainsString('md-field', $html);
     }
+
+    public function testTextBlockHasNoImageButtonUnlessTurnedOn(): void
+    {
+        $pics = function (TestSite $site): void {
+            $site->write('site/content/pages/pics/page.txt', "Title: Pics\nStatus: published\n---\nText ![a photo](photo.jpg)\n");
+        };
+        $app = $this->app($pics);
+        self::assertStringContainsString('const textImages = false;', (string) $this->get($app, '/admin/pages/pics/edit')->getBody());
+        self::assertStringContainsString('alt="a photo"', (string) $this->get($app, '/pics')->getBody(), 'stored images still render');
+
+        $site = $this->app(function (TestSite $site) use ($pics): void {
+            $pics($site);
+            $site->configure(['textBlock' => ['images' => true]]);
+        });
+        self::assertStringContainsString('const textImages = true;', (string) $this->get($site, '/admin/pages/pics/edit')->getBody(), 'site config');
+
+        $manifest = $this->app(function (TestSite $site) use ($pics): void {
+            $pics($site);
+            $site->write('site/templates/page.blocks.yaml', "textBlock: { images: true }\n");
+        });
+        self::assertStringContainsString('const textImages = true;', (string) $this->get($manifest, '/admin/pages/pics/edit')->getBody(), 'template manifest');
+    }
 }

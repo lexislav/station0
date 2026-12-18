@@ -27,6 +27,9 @@ use Symfony\Component\Yaml\Yaml;
  *     - gallery
  *   defaultBlocks:        # pre-insert these into a new page of this template
  *     - gallery
+ *   textBlock:            # the built-in text block's editor (≥ 0.43.1)
+ *     images: true        #   image button, upload, drop and paste (default: off,
+ *                         #   or the site's "textBlock" => ["images" => …])
  *   tabs:                 # editor tabs, in order (see layout())
  *     content: { label: Content, blocks: true }
  *     details: { label: Details, fields: [price, sku] }
@@ -53,13 +56,27 @@ final class TemplateBlocks
     /** Tab id kept for the plugin / SEO tab of the edit form. */
     public const SEO_TAB = 'seo';
 
-    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed}> */
+    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool}> */
     private array $resolved = [];
 
     public function __construct(
         private readonly string $templatesPath,
         private readonly BlockRegistry $blocks,
+        private readonly bool $textImages = false,
     ) {}
+
+    /**
+     * Whether the text block's editor on pages of $template offers images
+     * (button, upload, drop, paste). Off by default since 0.43.1 — pictures
+     * belong in a gallery block or an image field. `textBlock: {images: true}`
+     * in the manifest turns it on for the template; the site-wide default is
+     * `"textBlock" => ["images" => true]` in the config. Stored images in a
+     * text block are rendered either way.
+     */
+    public function textImages(string $template): bool
+    {
+        return $this->resolve($template)['textImages'] ?? $this->textImages;
+    }
 
     /**
      * Block types a page using $template may use, in the order declared by the
@@ -244,7 +261,7 @@ final class TemplateBlocks
         return ['tabs' => $out, 'meta' => $meta, 'seo' => $seo];
     }
 
-    /** @return array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed} */
+    /** @return array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool} */
     private function resolve(string $template): array
     {
         if (isset($this->resolved[$template])) {
@@ -297,7 +314,17 @@ final class TemplateBlocks
             'fields'  => $fields,
             'builder' => ($manifest['blocks'] ?? true) !== false,
             'tabs'    => $manifest['tabs'] ?? null,
+            'textImages' => self::flag(is_array($manifest['textBlock'] ?? null) ? ($manifest['textBlock']['images'] ?? null) : null),
         ];
+    }
+
+    /** true / false / null (not set) from a YAML flag — `true`, `yes`, `on`, `1`. */
+    private static function flag(mixed $raw): ?bool
+    {
+        if (is_bool($raw)) {
+            return $raw;
+        }
+        return is_scalar($raw) ? filter_var($raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) : null;
     }
 
     /** @return array<string, mixed> */

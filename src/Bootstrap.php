@@ -714,6 +714,8 @@ final class Bootstrap
         $container->set(TemplateBlocks::class, fn ($c) => new TemplateBlocks(
             $config['paths']['templates'],
             $c->get(BlockRegistry::class),
+            // The text block's image button (0.43.1: off unless turned on).
+            filter_var($config['textBlock']['images'] ?? false, FILTER_VALIDATE_BOOLEAN),
         ));
 
         // Plugin page fields (Registrar::pageFields()), saved with the page.

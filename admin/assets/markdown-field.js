@@ -21,6 +21,8 @@
  *                        the editor; the bare filename goes into the Markdown
  *   opts.paste         — options for Station0Paste.editor() (admin/assets/paste.js)
  * Station0Markdown.destroy(root) — tears the editors under root down.
+ * Station0Markdown.toolbar(format) — the toolbar groups of a format without
+ *   images (the text block without images uses `full`, pages/edit.twig).
  *
  * Every change writes the Markdown into the textarea and fires a bubbling
  * `input` on it (Save button, required-field checks, computed titles).
@@ -35,8 +37,8 @@
         // ToastUI's default without 'image' (Markdown mode adds scrollSync itself).
         full:   [['heading', 'bold', 'italic', 'strike'], ['hr', 'quote'], ['ul', 'ol', 'task', 'indent', 'outdent'],
                  ['table', 'link'], ['code', 'codeblock']],
-        basic:  [['bold', 'italic', 'strike'], ['quote'], ['ul', 'ol', 'indent', 'outdent'], ['link']],
-        inline: [['bold', 'italic', 'strike'], ['link']]
+        basic:  [['bold', 'italic', 'strike', 'code'], ['quote'], ['ul', 'ol', 'indent', 'outdent'], ['link']],
+        inline: [['bold', 'italic', 'strike', 'code'], ['link']]
     };
 
     function formatOf(box) {
@@ -100,5 +102,10 @@
         });
     }
 
-    window.Station0Markdown = { init, destroy };
+    /** Toolbar groups of a format without images — the text block uses `full` (edit.twig). */
+    function toolbar(format) {
+        return TOOLBARS[format] || TOOLBARS.full;
+    }
+
+    window.Station0Markdown = { init, destroy, toolbar };
 })();

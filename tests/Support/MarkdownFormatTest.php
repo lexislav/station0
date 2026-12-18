@@ -98,11 +98,12 @@ final class MarkdownFormatTest extends TestCase
     public function testInlineKeepsTheTextOnly(): void
     {
         $html = self::html(self::ALL, 'inline');
-        foreach (['<h1', '<img', '<ul', '<ol', '<li', '<blockquote', '<pre', '<code', '<table', '<hr', 'checkbox'] as $tag) {
+        foreach (['<h1', '<img', '<ul', '<ol', '<li', '<blockquote', '<pre', '<table', '<hr', 'checkbox'] as $tag) {
             self::assertStringNotContainsString($tag, $html, $tag);
         }
         self::assertStringContainsString('<p>Heading <em>one</em></p>', $html);
-        self::assertStringContainsString('Text with <strong>bold</strong>, <em>italic</em>, <del>gone</del>, <a href="https://example.com">a link</a>, code and .</p>', $html);
+        self::assertStringContainsString('Text with <strong>bold</strong>, <em>italic</em>, <del>gone</del>, <a href="https://example.com">a link</a>, <code>code</code> and .</p>', $html);
+        self::assertSame(1, substr_count($html, '<code'), 'inline code stays (0.43.1), a code block does not');
         self::assertStringNotContainsString('<a href="https://example.com"></a>', $html, 'a link around an image only goes');
         self::assertStringNotContainsString('<p></p>', $html, 'a paragraph with an image only goes');
         self::assertStringContainsString('<p>item <strong>one</strong></p>', $html);
@@ -119,9 +120,11 @@ final class MarkdownFormatTest extends TestCase
     public function testBasicKeepsListsAndQuotes(): void
     {
         $html = self::html(self::ALL, 'basic');
-        foreach (['<h1', '<img', '<pre', '<code', '<table', '<hr', 'checkbox'] as $tag) {
+        foreach (['<h1', '<img', '<pre', '<table', '<hr', 'checkbox'] as $tag) {
             self::assertStringNotContainsString($tag, $html, $tag);
         }
+        self::assertStringContainsString('<code>code</code>', $html, 'inline code stays (0.43.1)');
+        self::assertSame(1, substr_count($html, '<code'), 'a code block does not');
         self::assertStringContainsString('<p>Heading <em>one</em></p>', $html);
         self::assertStringContainsString("<ul>\n<li>item <strong>one</strong></li>", $html, 'tight list stays tight');
         self::assertStringContainsString("<ol>\n<li>nested</li>", $html);

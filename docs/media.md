@@ -40,7 +40,9 @@ bytes; binary units — 1 MB = 1024 × 1024 bytes):
 ```
 
 These apply to every upload that does not name a field: images dropped or
-pasted into the text editors, the page **Files** card, and fields without
+pasted into the text editors (where they take images — since 0.43.1 a text
+block only with `textBlock: {images: true}`, README → *Images in text
+blocks*), the page **Files** card, and fields without
 their own limit.
 
 ### Per field: `max_size`, `accept`

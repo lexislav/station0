@@ -54,7 +54,7 @@ final class PasteAppTest extends TestCase
 
         $inline = json_decode((string) $this->post($app, '/admin/paste', ['html' => $html, 'format' => 'inline'],
             '/admin/pages/about/edit')->getBody(), true, flags: JSON_THROW_ON_ERROR);
-        self::assertSame("Hi *there*\n\n**bold** [link](https://example.com/) c\n\none\n\ntwo\n\nA B\n\nx\\\ny", $inline['markdown']);
+        self::assertSame("Hi *there*\n\n**bold** [link](https://example.com/) `c`\n\none\n\ntwo\n\nA B\n\nx\\\ny", $inline['markdown']);
         self::assertSame(2, $inline['skippedImages']);
         self::assertSame(0, $inline['remoteImages']);
         self::assertStringNotContainsString('<h2', $inline['html']);
