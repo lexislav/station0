@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The `markdown` filter takes the format for collection item fields:
     `{{ item.extra.story|markdown(item, 'inline') }}`.
 
+### Fixed
+- **The link button of the Markdown editors shows its icon.** The admin's
+  `button.link` style emptied ToastUI's toolbar button of the same class
+  (in the text block's "more" menu it was a blank square).
+
 ## [0.42.1] - 2026-12-17
 
 ### Security

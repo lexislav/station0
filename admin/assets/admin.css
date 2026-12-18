@@ -419,11 +419,12 @@ small { font-size: var(--text-xs); }
 .btn.danger:hover { background: var(--danger-soft); color: var(--danger); }
 .btn-sm, .btn.btn-sm { min-height: 28px; padding: .2rem .6rem; font-size: var(--text-xs); }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; pointer-events: none; }
-button.link {
+/* :not() — ToastUI's own toolbar button is `button.link` too (its icon is a background) */
+button.link:not(.toastui-editor-toolbar-icons) {
     background: none; border: none; color: var(--accent); cursor: pointer; padding: 0;
     font: inherit; text-decoration: none;
 }
-button.link:hover { color: var(--accent-strong); text-decoration: underline; }
+button.link:not(.toastui-editor-toolbar-icons):hover { color: var(--accent-strong); text-decoration: underline; }
 button.link.danger, a.danger { color: var(--danger); }
 
 /* Toolbars: page header row and sticky save bar */
