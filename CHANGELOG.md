@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Columns in the stream records panel**: `list: {columns: [...]}` in the
   manifest of a stream's child template (`article.blocks.yaml`) shows those
   page fields and built-ins (`title`, `slug`, `status`, `sort`,
-  `publishAt`, `expireAt`, `updated`, `template`, `publishedAt`) in each
+  `publishAt`, `expireAt`, `updated`, and for pages `template`,
+  `publishedAt`, `author`) in each
   record row instead of template + updated date — the same key, cells and
   labels as the collection item list (0.47). Several child templates: the
   first with a `list:` sets the columns.
