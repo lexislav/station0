@@ -10,7 +10,7 @@
 {%- elseif type == 'slug' -%}
     <code class="cell-code">{{ v }}</code>
 {%- elseif type in ['publishat', 'expireat', 'publishedat', 'updated'] -%}
-    {% if v %}<time datetime="{{ v|date('c') }}">{{ v|date('j. n. Y H:i') }}</time>{% else %}<span class="muted">—</span>{% endif %}
+    {% if v %}<time datetime="{{ v|date('c') }}"{% if dateOnly ?? false %} title="{{ v|date('j. n. Y H:i') }}"{% endif %}>{{ v|date((dateOnly ?? false) ? 'j. n. Y' : 'j. n. Y H:i') }}</time>{% else %}<span class="muted">—</span>{% endif %}
 {%- elseif type == 'select' -%}
     {% if v is empty %}<span class="muted">—</span>{% else %}
         {%- for label in v -%}

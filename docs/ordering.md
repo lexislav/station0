@@ -102,9 +102,41 @@ Parameters, all kept in the URL (pager and filter form carry them):
 | `dir` | `reversed` — the other direction of a date / title order |
 | `per` | `25` (default) · `50` · `100` |
 | `page` | 1-based; past the end ⇒ the last page |
+| `sort` | a column of the child template's `list:` (below), `-key` = descending; not in custom streams |
 
 In a menu group the parameters apply to the stream named by `stream=`; the
 group's other streams show their first page.
+
+### Columns (≥ 0.50)
+
+By default a record row shows title, state, template and updated date. A
+`list:` in the manifest of the stream's **child template** picks the
+columns instead — the same key and format as the collection item list
+(`_collection.yaml`, see the README "Collection list columns"):
+
+```yaml
+# site/templates/article.blocks.yaml
+fields:
+  category: { type: select, label: Category, options_from: collection:categories }
+list:
+  columns: [title, category, publishedAt, status]
+```
+
+- **Columns:** the child templates' page fields, or the built-ins `title`,
+  `slug`, `status`, `sort`, `publishAt`, `expireAt`, `updated`, plus for
+  pages `template`, `publishedAt` and `author`. A stream with several child templates
+  uses the first one (in `AllowedChildTemplates` order, then the records'
+  templates) whose manifest has `list:`; a field another template doesn't
+  have is an empty cell there. Template and updated date give way to the
+  columns (add `template` / `updated` to keep them); the language badges and
+  the actions menu stay.
+- **Sorting** (date and title streams): every column header sorts the whole
+  stream before paging (`?sort=category`, again for `-category`); filters,
+  pager and the filter form keep it, the direction pills and "Stream order"
+  go back to the stream's `ChildOrder`. Empty values go last either way.
+  `list.sort` is not used here — the stream's own order stays the default.
+- **Custom streams** show the columns without sort links: their order is
+  `Sort:`, set by dragging, which stays.
 
 ## Templates
 

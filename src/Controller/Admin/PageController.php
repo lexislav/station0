@@ -278,6 +278,9 @@ final class PageController
             $this->templateBlocks,
             $this->fieldOptions,
             $this->groups !== null ? $this->groups->canAccessPage(...) : null,
+            // `updated` column: the page's Updated: value, else its index mtime (as the panel's Updated cell).
+            fn (Page $p): ?int => ($p->updated !== null && $p->updated !== '' ? (strtotime($p->updated) ?: null) : null)
+                ?? $this->content->indexedMtime($p),
         );
         $rec    = $this->streamRecords->query($node['page'], $params);
         $p      = $rec['params'];
@@ -317,15 +320,23 @@ final class PageController
             'positions'  => $positions,
             'anchor'     => substr($anchor, 1),
             'formAction' => $base . $anchor,
-            'formFixed'  => $fixed + array_filter(['dir' => $p['dir']]),
+            'formFixed'  => $fixed + array_filter(['dir' => $p['dir'], 'sort' => $p['sort']]),
             'pager'      => $pager,
             'prevUrl'    => $result->hasPrevious() ? $url(['page' => $result->page - 1]) : null,
             'nextUrl'    => $result->hasNext() ? $url(['page' => $result->page + 1]) : null,
             'clearUrl'   => $url(['state' => '', 'template' => '', 'q' => '', 'f' => [], 'page' => 1]),
             'dirUrls'    => [
-                'defined'  => $url(['dir' => '', 'page' => 1]),
-                'reversed' => $url(['dir' => 'reversed', 'page' => 1]),
+                'defined'  => $url(['dir' => '', 'page' => 1, 'sort' => '']),
+                'reversed' => $url(['dir' => 'reversed', 'page' => 1, 'sort' => '']),
             ],
+            // Column headers (`list:` of the child template): asc first, the active one toggles.
+            'sortUrls'   => array_combine(
+                array_map(fn (array $c): string => $c['key'], $rec['columns'] ?? []),
+                array_map(fn (array $c): string => $url(['page' => 1, 'sort' => (
+                    $rec['sort'] !== null && $rec['sort']['key'] === $c['key'] && $rec['sort']['dir'] === 'asc' ? '-' : ''
+                ) . $c['key']]), $rec['columns'] ?? []),
+            ),
+            'sortResetUrl' => $url(['page' => 1, 'sort' => '']),
             'stateUrls'  => array_map(fn (string $s): string => $url(['state' => $s, 'page' => 1]), array_combine(StreamRecords::STATES, StreamRecords::STATES)),
         ];
         return $node;

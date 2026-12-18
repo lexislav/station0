@@ -439,7 +439,7 @@ Route middleware:
 | `SearchIndex` | `src/Service/SearchIndex.php` | FTS5 index `writable/cache/search.sqlite`: text extraction, sync against `ContentIndex::documents()`, ranked matches |
 | `ContentQuery` | `src/Service/ContentQuery.php` | `pages()` / `collection(name, {...})` / `referrers()`: where, sort, paging over the index; visibility, language, access per candidate |
 | `StreamRecords` | `src/Service/StreamRecords.php` | Admin stream records view: one page of a stream's children in any state, filters (state, template, select fields, title), direction |
-| `ListColumns` | `src/Service/ListColumns.php` | Columns of an admin content listing (`list:` in `_collection.yaml`): normalize, cell values + sort keys, sort; items and pages |
+| `ListColumns` | `src/Service/ListColumns.php` | Columns of an admin content listing (`list:` in `_collection.yaml`, or a stream child template's manifest): normalize, cell values + sort keys, sort; items and pages |
 | `QueryResult` | `src/Service/QueryResult.php` | Iterable page of a query: `items`, `total`, `page`, `pageCount`, `hasNext()` |
 | `RelationIndex` | `src/Service/RelationIndex.php` | Reverse relations of `options_from` selects in `writable/cache/relations.sqlite`, synced against `ContentIndex::documents()` |
 | `SearchLog` | `src/Service/SearchLog.php` | Opt-in log of public search queries (`writable/search-log.sqlite`): best-effort record, prune, report for the admin "Search log" |
@@ -1383,9 +1383,17 @@ empty last both ways, ties title → slug, stable; status by
 `STATE_ORDER`). Query `?sort=<key>&dir=asc|desc`, invalid ⇒ `list.sort`.
 Cells: `@admin/_list_cell.twig` (CSS `.list-table`, `.table-scroll`,
 `.th-sort`, `.cell-*`), lang `list_col_<key>`, `list_sort_reset`. Stream
-records: not yet (`TODO/admin-stream-list-columns.md`). Tests:
+records (0.50): `list:` in the child template's manifest
+(`TemplateBlocks::listColumns()`, first allowed / seen template with one,
+fields of all child templates) ⇒ `StreamRecords` `columns` / `cells`
+(page shown only) / `sort` (`?sort=key|-key`, whole stream before the
+slice, none in custom streams, `list.sort` unused; ctor `$mtime`);
+`withRecords()` `sortUrls` / `sortResetUrl`, `formFixed` keeps `sort`,
+dir pills drop it; `pages/list.twig` `.rec-head` / `.rec-cols` grid
+(`--rec-cols`), macro `recHead()`, lang `records_sort_reset`. Tests:
 `tests/Service/ListColumnsTest.php`,
-`tests/Admin/CollectionListColumnsAppTest.php`.
+`tests/Admin/CollectionListColumnsAppTest.php`,
+`tests/Admin/StreamListColumnsAppTest.php`.
 
 **Twig functions (registered in Bootstrap):**
 ```twig

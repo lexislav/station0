@@ -31,6 +31,9 @@ use Symfony\Component\Yaml\Yaml;
  *   textBlock:            # the built-in text block's editor (≥ 0.43.1)
  *     images: true        #   image button, upload, drop and paste (default: off,
  *                         #   or the site's "textBlock" => ["images" => …])
+ *   list:                 # columns of the stream records panel when this is a
+ *     columns: [title, category, publishedAt, status]   # stream's child template (≥ 0.50,
+ *     sort: -publishedAt  #   Service\ListColumns; see listColumns())
  *   tabs:                 # editor tabs, in order (see layout())
  *     content: { label: Content, blocks: true }
  *     details: { label: Details, fields: [price, sku] }
@@ -57,7 +60,7 @@ final class TemplateBlocks
     /** Tab id kept for the plugin / SEO tab of the edit form. */
     public const SEO_TAB = 'seo';
 
-    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null}> */
+    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, list: ?array<string, mixed>}> */
     private array $resolved = [];
 
     public function __construct(
@@ -145,6 +148,18 @@ final class TemplateBlocks
     public function fields(string $template): array
     {
         return $this->resolve($template)['fields'];
+    }
+
+    /**
+     * The raw `list:` of $template's manifest (columns of a stream's records
+     * panel when this template is the stream's child template), or null.
+     * Normalized by `ListColumns::columns(…, 'page')`.
+     *
+     * @return ?array<string, mixed>
+     */
+    public function listColumns(string $template): ?array
+    {
+        return $this->resolve($template)['list'];
     }
 
     /**
@@ -284,7 +299,7 @@ final class TemplateBlocks
         return ['tabs' => $out, 'meta' => $meta, 'seo' => $seo];
     }
 
-    /** @return array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null} */
+    /** @return array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, list: ?array<string, mixed>} */
     private function resolve(string $template): array
     {
         if (isset($this->resolved[$template])) {
@@ -342,6 +357,7 @@ final class TemplateBlocks
             'textImages' => self::flag($text['images'] ?? null),
             'textFormat' => isset($text['format']) ? MarkdownFormat::normalize($text['format']) : null,
             'textTools'  => MarkdownFormat::normalizeTools($text['tools'] ?? null),
+            'list'       => is_array($manifest['list'] ?? null) ? $manifest['list'] : null,
         ];
     }
 

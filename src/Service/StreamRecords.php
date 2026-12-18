@@ -19,7 +19,15 @@ use Station0\Support\Visibility;
  * (draft | scheduled | live | expired | archived — the record's own state),
  * `template`, `q` (title / slug, case- and accent-insensitive), `f[<field>]`
  * (a select field's stored value; in a list of selects any row), `dir`
- * (`reversed`), `per` (25 | 50 | 100), `page` (1-based).
+ * (`reversed`), `per` (25 | 50 | 100), `page` (1-based), `sort` (a column
+ * key of the child template's `list:`, `-key` = descending; not in custom
+ * streams, whose order is `Sort:` and dragging).
+ *
+ * Columns: `list:` in the manifest of the stream's child template (the
+ * first allowed / seen template that has one) — Service\ListColumns with
+ * the fields of every child template; cells only for the page shown. A
+ * column sort orders every match before the slice. `list.sort` is not used
+ * here: the stream's ChildOrder stays the default order.
  */
 final class StreamRecords
 {
@@ -35,6 +43,8 @@ final class StreamRecords
         private readonly FieldOptions $options = new FieldOptions(),
         /** @var (\Closure(string): bool)|null records the user may open (NavGroups::canAccessPage); others are left out */
         private readonly ?\Closure $canOpen = null,
+        /** @var (\Closure(Page): ?int)|null mtime of a record for the `updated` column (index mtime) */
+        private readonly ?\Closure $mtime = null,
     ) {
     }
 
@@ -46,8 +56,10 @@ final class StreamRecords
      *     result: QueryResult<Page>, total: int, drafts: int, mode: string, reversedMode: ?string,
      *     dir: string, stateCounts: array<string, int>, templates: array<string, int>,
      *     filters: list<array{name: string, label: string, value: string, options: list<array{value: string, label: string, group: string}>}>,
-     *     params: array{state: string, template: string, q: string, f: array<string, string>, dir: string, per: int, page: int},
-     *     filtered: bool, offset: int
+     *     params: array{state: string, template: string, q: string, f: array<string, string>, dir: string, per: int, page: int, sort: string},
+     *     filtered: bool, offset: int,
+     *     columns: ?list<array<string, mixed>>, cells: array<string, array<string, array<string, mixed>>>,
+     *     sort: ?array{key: string, dir: string}
      * }
      */
     public function query(Page $stream, array $params): array
@@ -105,13 +117,36 @@ final class StreamRecords
             $matches[] = $page;
         }
 
+        // Columns of the child template's `list:`; a column sort (not in custom streams).
+        $list    = new ListColumns($this->options, $this->mtime);
+        $columns = $this->columns($stream, array_keys($templates), $list, $mode === PageOrder::CUSTOM);
+        $sort    = null;
+        if ($columns !== null && is_string($params['sort'] ?? null) && $params['sort'] !== '') {
+            $sort = $list->sortOf($params['sort'], $columns);
+        }
+        if ($sort !== null) {
+            $only    = array_values(array_filter($columns, fn (array $c): bool => $c['key'] === $sort['key']));
+            $matches = array_map(
+                fn (array $row): Page => $row['entity'],
+                $list->sort($list->rows($matches, $only), $sort['key'], $sort['dir']),
+            );
+        }
+
         $per   = in_array((int) ($params['per'] ?? 0), self::PER_PAGE, true) ? (int) $params['per'] : self::PER_PAGE[0];
         $pages = max(1, (int) ceil(count($matches) / $per));
         $page  = is_numeric($params['page'] ?? null) ? min($pages, max(1, (int) $params['page'])) : 1;
         $offset = ($page - 1) * $per;
 
+        $slice = array_slice($matches, $offset, $per);
+        $cells = [];
+        if ($columns !== null) {
+            foreach ($list->rows($slice, $columns) as $row) {
+                $cells[$row['entity']->urlPath] = $row['cells'];
+            }
+        }
+
         return [
-            'result'       => new QueryResult(array_slice($matches, $offset, $per), count($matches), $per, $offset),
+            'result'       => new QueryResult($slice, count($matches), $per, $offset),
             'total'        => count($all),
             'drafts'       => $drafts,
             'mode'         => $mode,
@@ -120,9 +155,16 @@ final class StreamRecords
             'stateCounts'  => $stateCounts,
             'templates'    => count($templates) > 1 ? $templates : [],
             'filters'      => $filters,
-            'params'       => ['state' => $state, 'template' => $tpl, 'q' => $q, 'f' => $f, 'dir' => $dir === 'reversed' ? 'reversed' : '', 'per' => $per, 'page' => $page],
+            'params'       => [
+                'state' => $state, 'template' => $tpl, 'q' => $q, 'f' => $f,
+                'dir' => $dir === 'reversed' ? 'reversed' : '', 'per' => $per, 'page' => $page,
+                'sort' => $sort === null ? '' : ($sort['dir'] === 'desc' ? '-' : '') . $sort['key'],
+            ],
             'filtered'     => $state !== '' || $tpl !== '' || $q !== '' || $f !== [],
             'offset'       => $offset,
+            'columns'      => $columns,
+            'cells'        => $cells,
+            'sort'         => $sort,
         ];
     }
 
@@ -137,7 +179,7 @@ final class StreamRecords
     {
         $p   = array_replace($params, $override);
         $out = [];
-        foreach (['state', 'template', 'q', 'dir'] as $key) {
+        foreach (['state', 'template', 'q', 'dir', 'sort'] as $key) {
             if (($p[$key] ?? '') !== '') {
                 $out[$key] = (string) $p[$key];
             }
@@ -181,6 +223,44 @@ final class StreamRecords
             $prev  = $n;
         }
         return $out;
+    }
+
+    /**
+     * Columns of the stream's records: the `list:` of the first child
+     * template (allowed, then seen) that declares one, against the fields of
+     * all child templates (first declaration of a name wins). Null = none.
+     * $custom: no column sorts (the order is `Sort:` and dragging).
+     *
+     * @param  list<string> $seen templates of the existing records
+     * @return ?list<array<string, mixed>>
+     */
+    private function columns(Page $stream, array $seen, ListColumns $list, bool $custom): ?array
+    {
+        $templates = array_values(array_unique([...$this->pages->effectiveAllowedChildTemplates($stream), ...$seen]));
+        $config    = null;
+        foreach ($templates as $template) {
+            $config = $this->templates->listColumns($template);
+            if ($config !== null) {
+                break;
+            }
+        }
+        if ($config === null) {
+            return null;
+        }
+        $fields = [];
+        foreach ($templates as $template) {
+            foreach ($this->templates->fields($template) as $field) {
+                $name = strtolower((string) ($field['name'] ?? ''));
+                $fields[$name] ??= $field;
+            }
+        }
+        $spec = $list->columns($config, array_values($fields), 'page');
+        if (!$spec['configured']) {
+            return null;
+        }
+        return $custom
+            ? array_map(fn (array $c): array => ['sortable' => false] + $c, $spec['columns'])
+            : $spec['columns'];
     }
 
     /**
