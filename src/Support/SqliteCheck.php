@@ -19,7 +19,12 @@ use Throwable;
  * - storage: the file system the directory is on (Linux `/proc/mounts`);
  *   network / cluster file systems (NFS, SMB, Ceph…) are flagged.
  * - log: SQLite errors in `app.log` of the last days (locked, I/O,
- *   damaged file, masked rollback).
+ *   damaged file, masked rollback) — only those since the configured
+ *   journal mode took effect (`Sqlite::switchedAt()`, or `--since`);
+ *   older ones are only counted, as `before`.
+ * - stores: the journal mode each store file is in (its header), so a
+ *   switch that has not happened yet (a WAL file still open somewhere) is
+ *   seen.
  *
  * advice() turns the findings into suggested settings; none = all well.
  */
@@ -44,22 +49,30 @@ final class SqliteCheck
     /** The most of app.log read (its end). */
     private const LOG_TAIL = 8 * 1024 * 1024;
 
+    /** $php default: find the CLI (`TaskLauncher::detectPhp()`). */
+    public const DETECT_PHP = 'detect';
+
+    private readonly ?string $php;
+
     public function __construct(
-        /** Where the stores live (writable/cache). */
+        /** Where the stores live (writable/cache); its parent holds the others. */
         private readonly string $dir,
         /** Sqlite::options() of the site config. */
         private readonly array $options = [],
         private readonly ?string $logFile = null,
-        /** PHP CLI for the second process; null = test with two connections of this process. */
-        private readonly ?string $php = PHP_BINARY,
+        /** PHP CLI for the second process; null = test with two connections of this process (not verified). */
+        ?string $php = self::DETECT_PHP,
         private readonly string $mountsFile = '/proc/mounts',
     ) {
+        $this->php = $php === self::DETECT_PHP ? \Station0\Service\TaskLauncher::detectPhp() : $php;
     }
 
     /**
-     * Two-process WAL test in $dir.
+     * Two-process WAL test in $dir. `verified` = a second process took
+     * part; a pass with two connections of one process proves nothing about
+     * shared memory between processes (it passes on NFS too).
      *
-     * @return array{ok: bool, processes: int, detail: string}
+     * @return array{ok: bool, verified: bool, processes: int, detail: string}
      */
     public function wal(): array
     {
@@ -73,7 +86,7 @@ final class SqliteCheck
             $pdo  = Sqlite::open($file, ['journal' => 'wal', 'busyMs' => 2000]);
             $mode = (string) $pdo->query('PRAGMA journal_mode')->fetchColumn();
             if ($mode !== 'wal') {
-                return ['ok' => false, 'processes' => 1, 'detail' => "SQLite refused WAL here (journal_mode = {$mode})"];
+                return ['ok' => false, 'verified' => true, 'processes' => 1, 'detail' => "SQLite refused WAL here (journal_mode = {$mode})"];
             }
             $pdo->exec('CREATE TABLE t (a INTEGER)');
             $pdo->exec('INSERT INTO t VALUES (1)');
@@ -88,20 +101,20 @@ final class SqliteCheck
                 $processes = 2;
             }
             if (isset($other['error'])) {
-                return ['ok' => false, 'processes' => 2, 'detail' => 'second process: ' . $other['error']];
+                return ['ok' => false, 'verified' => true, 'processes' => 2, 'detail' => 'second process: ' . $other['error']];
             }
             if (($other['seen'] ?? null) !== 1) {
-                return ['ok' => false, 'processes' => $processes, 'detail' => 'the other connection did not see the first write'];
+                return ['ok' => false, 'verified' => true, 'processes' => $processes, 'detail' => 'the other connection did not see the first write'];
             }
             $seen = (int) $pdo->query('SELECT COUNT(*) FROM t')->fetchColumn();
             if ($seen !== 2) {
-                return ['ok' => false, 'processes' => $processes, 'detail' => 'the first connection did not see the other write'];
+                return ['ok' => false, 'verified' => true, 'processes' => $processes, 'detail' => 'the first connection did not see the other write'];
             }
-            return ['ok' => true, 'processes' => $processes, 'detail' => $processes === 2
+            return ['ok' => true, 'verified' => $processes === 2, 'processes' => $processes, 'detail' => $processes === 2
                 ? 'two processes wrote and read the same WAL file'
-                : 'two connections wrote and read the same WAL file (no second process available)'];
+                : 'only two connections of one process (no PHP CLI for a second process) — that passes on network storage too'];
         } catch (Throwable $e) {
-            return ['ok' => false, 'processes' => $processes, 'detail' => $e->getMessage()];
+            return ['ok' => false, 'verified' => true, 'processes' => $processes, 'detail' => $e->getMessage()];
         } finally {
             $pdo = null;
             foreach (['', '-wal', '-shm', '-journal'] as $suffix) {
@@ -175,14 +188,16 @@ final class SqliteCheck
     }
 
     /**
-     * SQLite errors in app.log since $days days ago.
+     * SQLite errors in app.log since $days days ago. With $from (a
+     * timestamp, e.g. the journal switch) only later errors are counted in
+     * total / kinds; earlier ones in the window only in `before`.
      *
-     * @return array{total: int, kinds: array<string, int>, since: string, last: ?string}
+     * @return array{total: int, kinds: array<string, int>, since: string, from: ?int, before: int, last: ?string}
      */
-    public function log(int $days = 7, ?int $now = null): array
+    public function log(int $days = 7, ?int $now = null, ?int $from = null): array
     {
         $since = date('Y-m-d', ($now ?? time()) - max(0, $days) * 86400);
-        $out   = ['total' => 0, 'kinds' => [], 'since' => $since, 'last' => null];
+        $out   = ['total' => 0, 'kinds' => [], 'since' => $since, 'from' => $from, 'before' => 0, 'last' => null];
         if ($this->logFile === null || !is_file($this->logFile)) {
             return $out;
         }
@@ -202,6 +217,10 @@ final class SqliteCheck
             }
             foreach (self::LOG_KINDS as $needle => $kind) {
                 if (stripos($line, $needle) !== false) {
+                    if ($from !== null && self::lineTime($line) < $from) {
+                        $out['before']++;
+                        break;
+                    }
                     $out['kinds'][$kind] = ($out['kinds'][$kind] ?? 0) + 1;
                     $out['total']++;
                     $out['last'] = substr($line, 1, 19);
@@ -213,20 +232,103 @@ final class SqliteCheck
         return $out;
     }
 
+    /** The time of a Monolog line ("[2026-12-16T10:00:00.000000+01:00] …"); 0 when unreadable. */
+    private static function lineTime(string $line): int
+    {
+        if (!preg_match('/^\[([^\]]+)\]/', $line, $m)) {
+            return 0;
+        }
+        try {
+            return (new \DateTimeImmutable($m[1]))->getTimestamp();
+        } catch (Throwable) {
+            return 0;
+        }
+    }
+
+    /**
+     * The directories holding stores: writable/cache and writable/.
+     *
+     * @return list<string>
+     */
+    private function storeDirs(): array
+    {
+        return array_values(array_unique([$this->dir, dirname($this->dir)]));
+    }
+
+    /**
+     * The journal mode of each store file (`*.sqlite` in the store
+     * directories, not the account database `db.sqlite`), from the file
+     * header: `wal` or `rollback` (delete / truncate / persist).
+     *
+     * @return array<string, string> file name ⇒ mode
+     */
+    public function stores(): array
+    {
+        $out = [];
+        foreach ($this->storeDirs() as $dir) {
+            foreach (glob($dir . '/*.sqlite') ?: [] as $file) {
+                if (basename($file) === 'db.sqlite') {
+                    continue;
+                }
+                $head = (string) @file_get_contents($file, false, null, 0, 20);
+                if (strlen($head) < 20 || !str_starts_with($head, "SQLite format 3\0")) {
+                    continue;
+                }
+                $out[basename($file)] = ord($head[18]) === 2 ? 'wal' : 'rollback';
+            }
+        }
+        ksort($out);
+        return $out;
+    }
+
+    /**
+     * When the configured journal mode took effect: the latest switch to it
+     * noted by `Sqlite::open()` in a store directory, or null (never
+     * switched — the files were created in it — or the note is gone).
+     *
+     * @return array{journal: string, from: string, at: int}|null
+     */
+    public function switched(): ?array
+    {
+        $journal = $this->journal();
+        $best = null;
+        foreach ($this->storeDirs() as $dir) {
+            $s = Sqlite::switchedAt($dir);
+            if ($s !== null && $s['journal'] === $journal && ($best === null || $s['at'] > $best['at'])) {
+                $best = $s;
+            }
+        }
+        return $best;
+    }
+
+    private function journal(): string
+    {
+        return ($this->options['journal'] ?? 'wal') ?: 'wal';
+    }
+
     /**
      * Everything at once plus the advice.
      *
-     * @return array{journal: string, busyMs: ?int, wal: array, storage: array, log: array, advice: list<string>}
+     * $since (a timestamp) overrides the noted switch as the start of the
+     * errors judged. `pending` = the configuration is out of WAL but a
+     * store file still is in it (the switch waits for a quiet moment).
+     *
+     * @return array{journal: string, busyMs: ?int, wal: array, storage: array, stores: array, switched: ?array, pending: bool, log: array, advice: list<string>}
      */
-    public function run(int $days = 7, ?int $now = null): array
+    public function run(int $days = 7, ?int $now = null, ?int $since = null): array
     {
-        $journal = ($this->options['journal'] ?? 'wal') ?: 'wal';
+        $journal  = $this->journal();
+        $stores   = $this->stores();
+        $switched = $this->switched();
         $result = [
-            'journal' => $journal,
-            'busyMs'  => $this->options['busyMs'] ?? null,
-            'wal'     => $this->wal(),
-            'storage' => $this->storage(),
-            'log'     => $this->log($days, $now),
+            'journal'  => $journal,
+            'busyMs'   => $this->options['busyMs'] ?? null,
+            'wal'      => $this->wal(),
+            'storage'  => $this->storage(),
+            'stores'   => $stores,
+            'switched' => $switched,
+            'pending'  => $journal !== 'wal' && in_array('wal', $stores, true),
+            'log'      => $this->log($days, $now, $since ?? $switched['at'] ?? null),
         ];
         $result['advice'] = self::advice($result);
         return $result;
@@ -236,7 +338,10 @@ final class SqliteCheck
      * Suggestions (codes) from run()'s findings; empty = nothing to change.
      * `journal-delete` (WAL fails, network storage, or storage errors in the
      * log while in WAL), `busy-ms` (lock errors although not in WAL),
-     * `ask-host` (errors not explained by the journal mode).
+     * `ask-host` (errors not explained by the journal mode). The log counts
+     * only errors since the current mode took effect (run()); while a
+     * switch out of WAL is `pending`, its errors still belong to WAL and
+     * suggest nothing.
      *
      * @return list<string>
      */
@@ -249,10 +354,11 @@ final class SqliteCheck
         if ($wal && (!($r['wal']['ok'] ?? true) || ($r['storage']['network'] ?? false) || $errors > 0)) {
             $out[] = 'journal-delete';
         }
-        if (!$wal && ($kinds['locked'] ?? 0) > 0) {
+        $judged = !$wal && !($r['pending'] ?? false);
+        if ($judged && ($kinds['locked'] ?? 0) > 0) {
             $out[] = 'busy-ms';
         }
-        if (!$wal && (($kinds['io'] ?? 0) > 0 || ($kinds['damaged'] ?? 0) > 0)) {
+        if ($judged && (($kinds['io'] ?? 0) > 0 || ($kinds['damaged'] ?? 0) > 0)) {
             $out[] = 'ask-host';
         }
         return $out;

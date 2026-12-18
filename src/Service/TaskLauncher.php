@@ -133,10 +133,19 @@ final class TaskLauncher
         if (!empty($this->options['php'])) {
             return (string) $this->options['php'];
         }
+        return self::detectPhp();
+    }
+
+    /**
+     * The PHP CLI binary of this installation: PHP_BINARY under the CLI,
+     * else the usual places next to it (under PHP-FPM, PHP_BINARY is
+     * php-fpm itself). Also used by `console sqlite:check`.
+     */
+    public static function detectPhp(): ?string
+    {
         if (in_array(PHP_SAPI, ['cli', 'cli-server'], true) && is_executable(PHP_BINARY)) {
             return PHP_BINARY;
         }
-        // Under PHP-FPM, PHP_BINARY is php-fpm itself — look for the CLI next to it.
         $v = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
         foreach ([PHP_BINDIR . '/php', PHP_BINDIR . '/php' . $v, '/usr/bin/php' . $v, '/usr/local/bin/php', '/usr/bin/php'] as $candidate) {
             if (@is_executable($candidate)) {

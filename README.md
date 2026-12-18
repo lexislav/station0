@@ -121,14 +121,28 @@ the host whether the web root is on network storage and set
 `journal: delete`. Switching an existing file out of WAL needs a moment
 without other readers; it happens on the next quiet request.
 
-**Check it:** `php vendor/bin/console sqlite:check [--days=7]` *(≥ 0.41.2)*
+**Check it:** `php vendor/bin/console sqlite:check [--days=7] [--since=…]` *(≥ 0.41.2)*
 writes and reads a WAL test file from two PHP processes in
 `writable/cache/`, names the file system it is on (Linux; NFS, SMB, Ceph…
 are flagged as network storage) and counts SQLite errors in `app.log` of
 the last days (locked, I/O, damaged file). It prints the setting to use and
 exits with 1 when something should change. A passing WAL test on one web
 node does not prove WAL works between several nodes that share the storage
-— the file system line and the log are the better hint there.
+— the file system line and the log are the better hint there. When no PHP
+CLI binary is found (run from PHP-FPM; the CLI is looked up like the
+`tasks.php` setting), the test runs with two connections of one process,
+which passes on network storage too: it is reported as `NEOVĚŘEN`
+(not verified) and decides nothing.
+
+*(≥ 0.43.2)* The log is judged only **since the current journal mode took
+effect**: a store that really changes its mode (say WAL → `delete` after
+you changed the config) notes the moment in `.sqlite-journal` next to it,
+and errors logged before it — they belong to the old mode — are only
+counted on a separate line ("Před tím"), so a site that has just followed
+the advice is not sent to the host over its old WAL errors. The `Soubory`
+line shows the mode each store file is in; while one is still in WAL (the
+switch out of it waits for a moment without other readers) the errors are
+not judged at all. `--since='2026-12-17 14:30'` sets the start by hand.
 
 ## This package
 
@@ -974,7 +988,7 @@ php vendor/bin/console user:2fa-reset <user|email|id>   # turn two-factor sign-i
 php vendor/bin/console cache:clear              # also marks content as changed for the content index
 php vendor/bin/console index:rebuild              # re-read every content file into the content index
 php vendor/bin/console relations:rebuild          # re-read every content file into the relation store
-php vendor/bin/console sqlite:check [--days=7]    # does WAL work on this storage? SQLite errors in app.log
+php vendor/bin/console sqlite:check [--days=7] [--since=…]  # does WAL work on this storage? SQLite errors in app.log since the journal switch
 php vendor/bin/console assets:relink [--dry-run]
 php vendor/bin/console assets:sanitize-svg [--dry-run]   # clean stored SVGs
 php vendor/bin/console thumbs:warm [baseUrl]      # pre-generate thumbnails (server must run)

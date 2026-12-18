@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.43.2] - 2026-12-18
+
+### Fixed
+- **`console sqlite:check` judges only errors since the current journal
+  mode took effect.** Right after switching a site from WAL to
+  `journal: delete` it used to read the old WAL errors in `app.log` as new
+  ones and suggest a longer `busyMs` and a question for the host. A store
+  file that really changes its mode now notes the moment
+  (`.sqlite-journal` next to it); the check counts errors from then on and
+  lists older ones apart ("Před tím"). A new `Soubory` line shows each
+  store file's mode; while one is still in WAL (the switch waits for a
+  moment without other readers) nothing is judged. `--since=` sets the
+  start by hand.
+- **A WAL test without a second process is reported as not verified**
+  (`NEOVĚŘEN`) instead of OK: two connections of one process pass on
+  network storage too. The PHP CLI for the second process is now found
+  like the task runner finds it (`tasks.php`, then next to PHP), so the
+  test also works when started from PHP-FPM.
+
 ## [0.43.1] - 2026-12-18
 
 ### Changed
@@ -2087,6 +2106,9 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.43.2]: https://github.com/lexislav/station0/compare/v0.43.1...v0.43.2
+[0.43.1]: https://github.com/lexislav/station0/compare/v0.43.0...v0.43.1
+[0.43.0]: https://github.com/lexislav/station0/compare/v0.42.1...v0.43.0
 [0.42.1]: https://github.com/lexislav/station0/compare/v0.42.0...v0.42.1
 [0.42.0]: https://github.com/lexislav/station0/compare/v0.41.2...v0.42.0
 [0.41.2]: https://github.com/lexislav/station0/compare/v0.41.1...v0.41.2

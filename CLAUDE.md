@@ -340,11 +340,18 @@ replace; `referrers()` / `search()` / `count()` never throw PDOException),
 `SearchLog` (`sqlite:`), Analytics `Store` (`sqlite:`, via `Plugin`), main
 PDO (`busyMs` only). Tests: `tests/Support/SqliteTest.php`,
 `tests/Routing/SqliteFailureAppTest.php`. `Support\SqliteCheck` (0.41.2,
-`console sqlite:check [--days=N]`): `wal()` (test file in the cache dir,
-second process `PHP_BINARY -r`, else two connections), `storage()`
-(`/proc/mounts` longest prefix, `NETWORK_FS`), `log()` (`LOG_KINDS` in
-`app.log`, last 8 MB), static `advice()` ⇒ `journal-delete` | `busy-ms` |
-`ask-host`; exit 1 when any. Tests: `tests/Support/SqliteCheckTest.php`.
+`console sqlite:check [--days=N] [--since=…]`): `wal()` (test file in the
+cache dir, second process `-r` via `TaskLauncher::detectPhp()` / `tasks.php`,
+else two connections ⇒ `verified` false, "NEOVĚŘEN"), `storage()`
+(`/proc/mounts` longest prefix, `NETWORK_FS`), `stores()` (header byte 18
+of `*.sqlite` in cache + writable, not `db.sqlite`), `switched()` (0.43.2:
+`Sqlite::open()` notes a real mode change of an existing file in
+`<dir>/.sqlite-journal` — first store wins until the mode changes again;
+`Sqlite::switchedAt()`), `log($days, $now, $from)` (`LOG_KINDS` in
+`app.log`, last 8 MB; before `$from` only `before`), `run()` (`from` =
+`--since` ?? switch to the configured mode; `pending` = configured out of
+WAL but a store file still in WAL), static `advice()` ⇒ `journal-delete` |
+`busy-ms` | `ask-host` (the last two not while `pending`); exit 1 when any. Tests: `tests/Support/SqliteCheckTest.php`.
 
 **First-run setup:** `AuthMiddleware` detects empty `users` table → redirects to `/admin/setup`. `SetupController` creates the first admin account and logs them in. Once any user exists, `/admin/setup` redirects to `/admin/login`.
 

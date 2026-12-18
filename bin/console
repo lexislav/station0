@@ -206,9 +206,16 @@ switch ($command) {
         // Does SQLite's WAL journal work on this storage? (shared hosting,
         // network storage — README "Shared hosting / network storage")
         $days  = 7;
+        $since = null;
         foreach ($args as $a) {
             if (preg_match('/^--days=(\d+)$/', $a, $m)) {
                 $days = (int) $m[1];
+            } elseif (str_starts_with($a, '--since=')) {
+                $since = strtotime(substr($a, 8));
+                if ($since === false) {
+                    fwrite(STDERR, "--since: neplatné datum (např. 2026-12-17 nebo '2026-12-17 14:30')\n");
+                    exit(2);
+                }
             }
         }
         $options = \Station0\Support\Sqlite::options($config);
@@ -216,22 +223,48 @@ switch ($command) {
             $config['paths']['cache'],
             $options,
             $config['paths']['logs'] . '/app.log',
+            !empty($config['tasks']['php']) ? (string) $config['tasks']['php'] : \Station0\Support\SqliteCheck::DETECT_PHP,
         );
-        $r = $check->run($days);
+        $r = $check->run($days, null, $since);
+        $when = fn (int $t): string => date('Y-m-d H:i', $t);
         echo "SQLite: journal {$r['journal']}" . ($r['busyMs'] !== null ? ", busyMs {$r['busyMs']}" : '') . "\n";
-        echo '  WAL test:   ' . ($r['wal']['ok'] ? 'OK' : 'SELHAL') . " — {$r['wal']['detail']}\n";
+        echo '  WAL test:   ' . (!$r['wal']['ok'] ? 'SELHAL' : ($r['wal']['verified'] ? 'OK' : 'NEOVĚŘEN')) . " — {$r['wal']['detail']}\n";
         echo '  Úložiště:   ' . ($r['storage']['fs'] === null
             ? 'neznámé (jen Linux)'
             : "{$r['storage']['fs']} ({$r['storage']['mount']})" . ($r['storage']['network'] ? ' — síťový / sdílený souborový systém' : '')) . "\n";
+        if ($r['stores'] !== []) {
+            $list = [];
+            foreach ($r['stores'] as $file => $mode) {
+                $list[] = $file . ($mode === 'wal' ? ' WAL' : ' bez WAL');
+            }
+            echo '  Soubory:    ' . implode(', ', $list) . "\n";
+        }
+        if ($r['pending']) {
+            echo "  Přepnutí:   čeká — soubor ve WAL přejde na {$r['journal']} při první chvíli bez jiných čtenářů\n";
+        } elseif ($r['switched'] !== null) {
+            echo "  Přepnutí:   {$r['switched']['from']} → {$r['switched']['journal']} " . $when($r['switched']['at']) . "\n";
+        }
         $kinds = [];
         foreach ($r['log']['kinds'] as $kind => $n) {
             $kinds[] = "{$kind} {$n}×";
         }
-        echo "  app.log od {$r['log']['since']}: " . ($r['log']['total'] === 0
+        $from = $r['log']['from'] !== null && $r['log']['from'] > (int) strtotime($r['log']['since'])
+            ? $when($r['log']['from']) . ($since === null ? " (přepnutí na {$r['journal']})" : '')
+            : $r['log']['since'];
+        echo "  app.log od {$from}: " . ($r['log']['total'] === 0
             ? 'žádné chyby SQLite'
             : $r['log']['total'] . ' chyb SQLite (' . implode(', ', $kinds) . "), naposledy {$r['log']['last']}") . "\n";
+        if ($r['log']['before'] > 0) {
+            echo "  Před tím:   {$r['log']['before']} chyb SQLite — nehodnotí se\n";
+        }
+        if ($r['pending'] && $r['log']['total'] > 0) {
+            echo "  (Chyby jsou ještě z doby WAL — nehodnotí se, dokud přepnutí neproběhne.)\n";
+        }
         if ($r['advice'] === []) {
             echo "\nNastavení odpovídá úložišti.\n";
+            if ($r['journal'] === 'wal' && !$r['wal']['verified'] && $r['storage']['fs'] === null) {
+                echo "Test WAL ale neproběhl ve dvou procesech a souborový systém není známý — spusťte příkaz z příkazové řádky serveru.\n";
+            }
             break;
         }
         echo "\nDoporučení:\n";
@@ -653,7 +686,7 @@ switch ($command) {
         echo "  index:rebuild                 Znovu sestaví index obsahu (writable/cache/content-index.php)\n";
         echo "  search:rebuild                Znovu sestaví index hledání (writable/cache/search.sqlite)\n";
         echo "  relations:rebuild             Znovu sestaví index vazeb (writable/cache/relations.sqlite)\n";
-        echo "  sqlite:check [--days=7]       Ověří, zda na úložišti webu funguje WAL, a projde chyby SQLite v app.log\n";
+        echo "  sqlite:check [--days=7] [--since=…] Ověří, zda na úložišti webu funguje WAL, a projde chyby SQLite v app.log\n";
         echo "  thumbs:clear                  Smaže vygenerované náhledy obrázků\n";
         echo "  thumbs:warm [baseUrl]         Předgeneruje náhledy všech publikovaných stránek (běžící server)\n";
         echo "  assets:relink [--dry-run]     Převede absolutní /media/... odkazy na page-local názvy\n";
