@@ -28,8 +28,14 @@ advantage to claim. Low priority: developers already get history from git.
   restore while the copy exists (page dir assets are deleted today — decide
   whether delete should move the dir to history instead).
 - Optional git mode later: commit on save when `site/content` is a repo.
+- Edit conflicts (moved here from `admin-edit-conflict-followups.md`, the
+  rest of which shipped in 0.44.1): the 409 notice says *that* the file
+  changed, not *what*. With the version the form was opened with in the
+  history, show a field-by-field diff of theirs vs. yours (title, fields,
+  blocks) next to *Overwrite* / *Reload*.
 
 ## Done when
 - Tests: save keeps the previous version, retention prunes, restore writes
-  the old content and records a new version, delete → restore.
+  the old content and records a new version, delete → restore; a 409 edit
+  conflict shows the diff (`tests/Admin/EditConflictAppTest.php`).
 - CLAUDE.md note; `writable/history/` documented for backups.
