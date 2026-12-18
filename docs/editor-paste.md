@@ -62,11 +62,13 @@ HTML: ToastUI's own image upload handles it, as before.
 
 ## Fields with a limited format
 
-*(≥ 0.43)* A `type: markdown` field with `format: basic` or `format:
-inline` (README → *Rich-text fields*) sends its format along. The server
+*(≥ 0.43)* A `type: markdown` field without `images: true` — the
+default, and every `format: basic` or `format: inline` field (README →
+*Rich-text fields*) — sends its format and `images=0` along. The server
 converts the HTML as usual, renders that Markdown with the format
-(`Support\MarkdownFormat` — a heading becomes a paragraph, lists and
-quotes go in `inline`, code becomes text, images, rules and tables go) and
+(`Support\MarkdownFormat` — images go; below `full` a heading becomes a
+paragraph, lists and quotes go in `inline`, code becomes text, rules and
+tables go) and
 converts the result back to Markdown, so only what the field allows
 arrives. Images are not uploaded at all; the notice says how many were left
 out (`skippedImages`). A copy from another ToastUI editor (a text block

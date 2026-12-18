@@ -63,14 +63,34 @@ final class MarkdownFormatTest extends TestCase
         self::assertSame('inline', MarkdownFormat::normalize(' Inline '));
         self::assertSame('basic', MarkdownFormat::of(['type' => 'markdown', 'format' => 'basic']));
         self::assertSame('full', MarkdownFormat::of(['type' => 'markdown']));
-        self::assertTrue(MarkdownFormat::allowsImages('full'));
-        self::assertFalse(MarkdownFormat::allowsImages('basic'));
+        self::assertFalse(MarkdownFormat::allowsImages(['type' => 'markdown']), 'no images by default');
+        self::assertTrue(MarkdownFormat::allowsImages(['type' => 'markdown', 'images' => true]));
+        self::assertTrue(MarkdownFormat::allowsImages(['type' => 'markdown', 'format' => 'full', 'images' => 'yes']));
+        self::assertFalse(MarkdownFormat::allowsImages(['type' => 'markdown', 'format' => 'basic', 'images' => true]));
     }
 
     public function testFullChangesNothing(): void
     {
         $html = self::html(self::ALL, 'full');
         foreach (['<h1>', '<img', '<ul>', '<ol>', '<blockquote>', '<pre>', '<table>', '<hr', 'type="checkbox"', '<code>'] as $tag) {
+            self::assertStringContainsString($tag, $html, $tag);
+        }
+    }
+
+    public function testFullWithoutImagesDropsOnlyImages(): void
+    {
+        $doc = self::html(self::ALL, 'full-noimg');
+        self::assertStringContainsString('<img', $doc, 'an unknown format renders everything');
+
+        $env = new Environment(['html_input' => 'escape', 'allow_unsafe_links' => false]);
+        $env->addExtension(new CommonMarkCoreExtension());
+        $env->addExtension(new GithubFlavoredMarkdownExtension());
+        $d = (new MarkdownParser($env))->parse(self::ALL);
+        MarkdownFormat::restrict($d, 'full', false);
+        $html = (string) (new HtmlRenderer($env))->renderDocument($d);
+        self::assertStringNotContainsString('<img', $html);
+        self::assertStringNotContainsString('<a href="https://example.com"></a>', $html);
+        foreach (['<h1>', '<ul>', '<blockquote>', '<pre>', '<table>', '<hr'] as $tag) {
             self::assertStringContainsString($tag, $html, $tag);
         }
     }

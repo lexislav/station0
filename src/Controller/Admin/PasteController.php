@@ -18,10 +18,11 @@ use Station0\Support\PasteMarkdown;
  * Markdown rendered like page content, for ToastUI's WYSIWYG mode),
  * `remoteImages` and `droppedImages`. Stores nothing.
  *
- * `format` (a `markdown` field's `format:`, MarkdownFormat): for `basic` /
- * `inline` the Markdown is rendered with that format and converted back, so
- * a pasted heading arrives as a paragraph and images are left out (counted
- * as `skippedImages`).
+ * `format` (a `markdown` field's `format:`, MarkdownFormat) and `images`
+ * (`0` = the field takes no images): the Markdown is rendered with that
+ * format and converted back, so a pasted heading arrives as a paragraph in
+ * `basic` / `inline` and images are left out (counted as `skippedImages`).
+ * Without either (text blocks, collection bodies) nothing is dropped.
  */
 final class PasteController
 {
@@ -33,13 +34,16 @@ final class PasteController
         if (strlen($html) > PasteMarkdown::MAX_BYTES) {
             return $this->json($response->withStatus(413), ['error' => 'Pasted content too large']);
         }
-        $format = MarkdownFormat::normalize(((array) $request->getParsedBody())['format'] ?? null);
+        $body   = (array) $request->getParsedBody();
+        $format = MarkdownFormat::normalize($body['format'] ?? null);
+        $images = $format === MarkdownFormat::FULL && ($body['images'] ?? '1') !== '0';
         $result = PasteMarkdown::convert($html);
         $result['skippedImages'] = 0;
-        if ($format !== MarkdownFormat::FULL && $result['markdown'] !== '') {
+        if (!$images && $result['markdown'] !== '') {
             $result['skippedImages'] = (int) preg_match_all('/(?<!\\\\)!\[/', $result['markdown']);
             $result['remoteImages']  = 0;
             $result['markdown']      = PasteMarkdown::convert($this->restricted($result['markdown'], $format))['markdown'];
+            // PasteMarkdown counted the remote images of the second pass too: none are left.
         }
         $result['html'] = $result['markdown'] === '' ? '' : $this->converter->convert($result['markdown'])->getContent();
         return $this->json($response, $result);
@@ -49,7 +53,7 @@ final class PasteController
     {
         $env      = $this->converter->getEnvironment();
         $document = (new MarkdownParser($env))->parse($markdown);
-        MarkdownFormat::restrict($document, $format);
+        MarkdownFormat::restrict($document, $format, false);
         return (string) (new HtmlRenderer($env))->renderDocument($document);
     }
 

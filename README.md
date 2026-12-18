@@ -473,8 +473,8 @@ and Markdown store), or upload more.
 ## Rich-text fields (`type: markdown`)
 
 *(≥ 0.33)* A field that is edited like a `text` block of the page builder —
-the same editor (WYSIWYG / Markdown, toolbar, images dropped or pasted into
-the text, clean paste from Word and Google Docs) — but is a single field of
+the same editor (WYSIWYG / Markdown, toolbar, clean paste from Word and
+Google Docs; images only with `images: true` since 0.43) — but is a single field of
 its own: a perex, a product story, the text of a block next to its other
 fields. Works in page fields (`<template>.blocks.yaml`), block schemas and
 `_collection.yaml`.
@@ -512,17 +512,29 @@ fields:
 
 | `format` | Toolbar | Images |
 |---|---|---|
-| `full` (default) | everything a text block has | yes |
+| `full` (default) | everything a text block has: headings, lists, quote, table, code, link | only with `images: true` |
 | `basic` | bold, italic, strikethrough, quote, bullet / numbered list, indent, link | no |
 | `inline` | bold, italic, strikethrough, link (paragraphs and line breaks) | no |
 
-Without images an image file dropped or pasted into the editor is ignored.
+**Images are off by default** *(≥ 0.43)*: a picture is better placed in an
+`image` field or a gallery block, which have alt text, captions and sizes.
+To keep the image button (upload, drop and paste of images into the text,
+as in 0.33–0.42), set `images: true` on a `full` field:
+
+```yaml
+story: { type: markdown, label: Story, images: true }
+```
+
+Images already stored in a `full` field are still rendered without it —
+only the editor stops adding them. Without images an image file dropped or
+pasted into the editor is ignored.
 Clean paste keeps only what the format allows: a pasted heading arrives as
 a paragraph, images are left out with a notice. The rendered HTML follows
 the format as well, whatever the stored Markdown holds (written by hand, by
 a task, typed in the Markdown tab or saved before the option was set):
 headings, list items, quotes, code blocks and table rows become paragraphs,
-inline code plain text, and images, rules and task-list boxes are left out.
+inline code plain text, and images, rules and task-list boxes are left out
+(in `basic` / `inline`; `full` renders everything, images included).
 No text is lost and the stored Markdown is never changed — `.markdown`
 still returns it as written. Collection items are printed with the filter,
 which does not read the schema: pass the format there,

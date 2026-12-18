@@ -545,15 +545,18 @@ blocks; Twig safe class (`EscaperRuntime::addSafeClass`, Bootstrap), the
 `extra`. List sub-fields (`textarea` / `markdown`) = plain textarea.
 SearchIndex: `markdownText()`. **`format:` (0.43)** `inline | basic | full`
 (default; unknown ⇒ full) — `Support\MarkdownFormat` (`of()`,
-`normalize()`, `restrict(Document)`: reverse-order AST pass, headings /
+`normalize()`, `allowsImages($field)` = full + `images: true` (the
+default has no image button since 0.43; stored images still render),
+`restrict(Document, $format, $images)`: reverse-order AST pass, headings /
 code / HTML blocks / table rows ⇒ paragraphs, lists + quotes unwrapped
 unless basic, inline code ⇒ text, images / rules / task boxes dropped,
 emptied links / paragraphs removed). Render: `resolveFieldRefs` passes
 `MarkdownFormat::of($field)` ⇒ `richText(…, $format)` ⇒ `markdown(…,
 $format)` ⇒ `toHtml()` parses (not `convert()`) when restricted; Twig
-`|markdown(base, format)`. Admin: `.md-field[data-format]` ⇒
-`markdown-field.js` `TOOLBARS` (`toolbarItems`), no image hook action,
-`paste.js` `opts.format` ⇒ `POST /paste` `format` (PasteController:
+`|markdown(base, format)`. Admin: `.md-field[data-format][data-images]` ⇒
+`markdown-field.js` `TOOLBARS` (`toolbarItems`; full without images = the
+default minus `image`), no image hook action without images, `paste.js`
+`opts.format` + `images: false` ⇒ `POST /paste` `format`, `images=0` (PasteController:
 convert, render restricted, convert again; `skippedImages`), data:/blob:
 images not uploaded, ToastUI copies (`data-pm-slice`) cleaned too. Stored
 Markdown never rewritten. Tests: `tests/Admin/MarkdownFieldAppTest.php`,

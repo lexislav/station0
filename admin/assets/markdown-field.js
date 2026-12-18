@@ -4,12 +4,13 @@
  * textarea, which keeps the Markdown (it is what the form serializes / posts).
  *
  * Markup (pages/_fields.twig, collections/_fields.twig):
- *   <div class="md-field" data-format="full|basic|inline"><textarea hidden …>markdown</textarea><div class="md-editor"></div></div>
+ *   <div class="md-field" data-format="full|basic|inline" [data-images]><textarea hidden …>markdown</textarea><div class="md-editor"></div></div>
  *
  * data-format = the field's `format:` (Station0\Support\MarkdownFormat):
- *   full   — the text block's toolbar (ToastUI's default)
- *   basic  — bold, italic, strike, quote, lists, link; no images
- *   inline — bold, italic, strike, link; no images
+ *   full   — the text block's toolbar without the image button; with
+ *            data-images (`images: true`) the text block's toolbar as is
+ *   basic  — bold, italic, strike, quote, lists, link
+ *   inline — bold, italic, strike, link
  * Without images an image file dropped or pasted into the editor is ignored;
  * clean paste (paste.js) gets the format and drops what it does not allow.
  *
@@ -29,8 +30,11 @@
 
     const editors = new Map();   // .md-field element → ToastUI Editor
 
-    // Toolbar groups per format; full = ToastUI's default (no toolbarItems).
+    // Toolbar groups per format; full with images = ToastUI's default (no toolbarItems).
     const TOOLBARS = {
+        // ToastUI's default without 'image' (Markdown mode adds scrollSync itself).
+        full:   [['heading', 'bold', 'italic', 'strike'], ['hr', 'quote'], ['ul', 'ol', 'task', 'indent', 'outdent'],
+                 ['table', 'link'], ['code', 'codeblock']],
         basic:  [['bold', 'italic', 'strike'], ['quote'], ['ul', 'ol', 'indent', 'outdent'], ['link']],
         inline: [['bold', 'italic', 'strike'], ['link']]
     };
@@ -49,7 +53,7 @@
             const holder = box.querySelector('.md-editor');
             if (!ta || !holder) return;
             const format = formatOf(box);
-            const images = format === 'full';
+            const images = format === 'full' && box.hasAttribute('data-images');
 
             const editor = new toastui.Editor({
                 el: holder,
@@ -61,7 +65,7 @@
                 usageStatistics: false,
                 autofocus: false,
                 initialValue: ta.value,
-                ...(TOOLBARS[format] ? { toolbarItems: TOOLBARS[format] } : {}),
+                ...(images ? {} : { toolbarItems: TOOLBARS[format] }),
                 events: {
                     change: () => {
                         const md = editor.getMarkdown();
@@ -83,7 +87,7 @@
             editors.set(box, editor);
             box.classList.add('is-ready');
             if (window.Station0Paste && opts.paste) {
-                Station0Paste.editor(editor, holder, format === 'full' ? opts.paste : Object.assign({}, opts.paste, { format }));
+                Station0Paste.editor(editor, holder, images ? opts.paste : Object.assign({}, opts.paste, { format, images: false }));
             }
         });
     }

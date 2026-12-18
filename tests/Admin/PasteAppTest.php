@@ -68,7 +68,16 @@ final class PasteAppTest extends TestCase
         $full = json_decode((string) $this->post($this->reboot(), '/admin/paste', ['html' => $html, 'format' => 'nonsense'],
             '/admin/pages/about/edit')->getBody(), true, flags: JSON_THROW_ON_ERROR);
         self::assertStringStartsWith('## Hi', $full['markdown'], 'unknown format = full');
-        self::assertSame(0, $full['skippedImages']);
+        self::assertSame(0, $full['skippedImages'], 'no `images: 0` = a text block, images kept');
+        self::assertSame(1, $full['remoteImages']);
+
+        $noImages = json_decode((string) $this->post($this->reboot(), '/admin/paste', ['html' => $html, 'format' => 'full', 'images' => '0'],
+            '/admin/pages/about/edit')->getBody(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertStringStartsWith('## Hi', $noImages['markdown'], 'full keeps headings');
+        self::assertStringContainsString('| A | B |', $noImages['markdown']);
+        self::assertStringNotContainsString('![', $noImages['markdown']);
+        self::assertSame(2, $noImages['skippedImages']);
+        self::assertSame(0, $noImages['remoteImages']);
     }
 
     public function testNeedsAdminSignInAndCsrf(): void

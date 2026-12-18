@@ -136,6 +136,9 @@ final class MarkdownFieldAppTest extends TestCase
                   perex: { type: markdown, label: Perex, format: inline }
                   short: { type: markdown, label: Short, format: Basic }
                   odd:   { type: markdown, label: Odd, format: [inline] }
+                  pics:  { type: markdown, label: Pics, images: true }
+                  nopic: { type: markdown, label: No pics, format: inline, images: true }
+                  off:   { type: markdown, label: Off, images: "false" }
                 YAML);
             $site->write('site/templates/blocks/note/schema.yaml', "label: Note\nfields:\n  body: { type: markdown, label: Body, format: inline }\n");
             $site->write('site/templates/blocks/note/template.twig', '<aside id="note">{{ block.body }}</aside>');
@@ -171,7 +174,10 @@ final class MarkdownFieldAppTest extends TestCase
         $form = (string) $this->get($this->reboot(), '/admin/pages/news/edit')->getBody();
         self::assertMatchesRegularExpression('#<div class="md-field" data-format="inline">\s*<textarea data-field="perex"#', $form);
         self::assertMatchesRegularExpression('#<div class="md-field" data-format="basic">\s*<textarea data-field="short"#', $form);
-        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full">\s*<textarea data-field="odd"#', $form, 'invalid ⇒ full');
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full">\s*<textarea data-field="odd"#', $form, 'invalid ⇒ full, no images');
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full" data-images>\s*<textarea data-field="pics"#', $form);
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="inline">\s*<textarea data-field="nopic"#', $form, 'images only with full');
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full">\s*<textarea data-field="off"#', $form);
         self::assertMatchesRegularExpression('#<div class="md-field" data-format="inline">\s*<textarea data-field="body" hidden>\#\# Inside#', $form, 'block field');
         self::assertStringContainsString('"skipped":"', $form, 'paste message for left-out images');
 

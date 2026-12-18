@@ -17,10 +17,11 @@
  * Station0Paste.editor(toastEditor, rootEl, opts) / .textarea(el, opts)
  * opts: { adminPath, csrf: {nameKey, name, valueKey, value},
  *         upload: {url, fields} | null (null = not saved yet),
- *         format: 'basic' | 'inline' | undefined (full) — a `markdown` field's
- *                 `format:`; the server drops what it does not allow, images
- *                 are not uploaded (counted as `skipped`), and a copy from
- *                 another ToastUI editor is cleaned too,
+ *         format: 'full' | 'basic' | 'inline', images: false — a `markdown`
+ *                 field that takes no images or less than a text block; the
+ *                 server drops what it does not allow, images are not
+ *                 uploaded (counted as `skipped`), and a copy from another
+ *                 ToastUI editor is cleaned too. Unset = a text block,
  *         i18n: {stored, failed, unsaved, remote, dropped, skipped, error, busy} with {n} }
  */
 (function () {
@@ -41,7 +42,7 @@
     }
 
     function restricted(opts) {
-        return opts.format === 'basic' || opts.format === 'inline';
+        return opts.images === false;
     }
 
     function parse(html) {
@@ -93,7 +94,7 @@
 
         const fd = new FormData();
         fd.append('html', html);
-        if (restricted(opts)) fd.append('format', opts.format);
+        if (restricted(opts)) { fd.append('format', opts.format || 'full'); fd.append('images', '0'); }
         fd.append(opts.csrf.nameKey, opts.csrf.name);
         fd.append(opts.csrf.valueKey, opts.csrf.value);
         const res = await fetch(opts.adminPath + '/paste', { method: 'POST', body: fd, credentials: 'same-origin' });

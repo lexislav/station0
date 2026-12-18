@@ -28,13 +28,16 @@ use League\CommonMark\Node\Node;
 /**
  * The formatting a `type: markdown` field allows — its `format:` option:
  *
- * - `full` (default): everything a text block has.
+ * - `full` (default): everything a text block has — images only with
+ *   `images: true` (0.43: no image button by default; images belong in an
+ *   image field or a gallery block).
  * - `basic`: paragraphs, bold, italic, strikethrough, links, bullet and
  *   numbered lists, quotes.
  * - `inline`: paragraphs, bold, italic, strikethrough, links.
  *
  * The admin editor shows only the matching toolbar (admin/assets/markdown-field.js)
- * and clean paste drops the rest. Stored Markdown is never changed: content
+ * and clean paste drops the rest. Images already in a `full` field's
+ * Markdown are still rendered. Stored Markdown is never changed: content
  * written by hand, by a task or before the option was set is rendered with
  * what the format does not allow taken down to text — headings, list items,
  * quotes, code and table rows become paragraphs, inline code plain text;
@@ -60,17 +63,29 @@ final class MarkdownFormat
         return in_array($format, self::FORMATS, true) ? $format : self::FULL;
     }
 
-    /** Does the format allow images (editor upload, drop, paste)? */
-    public static function allowsImages(string $format): bool
+    /**
+     * May the editor add images to this field (button, upload, drop, paste)?
+     * Only `format: full` with `images: true`.
+     */
+    public static function allowsImages(array $field): bool
     {
-        return self::normalize($format) === self::FULL;
+        $images = $field['images'] ?? false;
+        return self::of($field) === self::FULL
+            && ($images === true || (is_scalar($images) && filter_var($images, FILTER_VALIDATE_BOOLEAN)));
     }
 
-    /** Take what $format does not allow down to text, in place. */
-    public static function restrict(Document $document, string $format): void
+    /**
+     * Take what $format does not allow down to text, in place. $images =
+     * false also drops images from a `full` document (clean paste into a
+     * field without images); rendering keeps them there.
+     */
+    public static function restrict(Document $document, string $format, bool $images = true): void
     {
         $format = self::normalize($format);
         if ($format === self::FULL) {
+            if (!$images) {
+                self::dropImages($document);
+            }
             return;
         }
         $lists = $format === self::BASIC;
@@ -93,7 +108,22 @@ final class MarkdownFormat
             };
         }
 
-        // An image alone in a link or a paragraph leaves it empty.
+        self::dropEmpty($document);
+    }
+
+    private static function dropImages(Document $document): void
+    {
+        foreach (iterator_to_array($document->iterator(), false) as $node) {
+            if ($node instanceof Image) {
+                $node->detach();
+            }
+        }
+        self::dropEmpty($document);
+    }
+
+    /** An image alone in a link or a paragraph leaves it empty. */
+    private static function dropEmpty(Document $document): void
+    {
         foreach (array_reverse(iterator_to_array($document->iterator(), false)) as $node) {
             if (($node instanceof Link || $node instanceof Paragraph) && self::isEmpty($node)) {
                 $node->detach();
