@@ -812,7 +812,7 @@ title:
   `php vendor/bin/console collections:retitle [name…] [--dry-run]` (in
   `editable` mode only items without a title of their own).
 
-## Collection list columns (≥ 0.46)
+## Collection list columns (≥ 0.47)
 
 The admin list of a collection's items shows title, status and sort. A
 `list:` key in `_collection.yaml` picks other columns and a default order:

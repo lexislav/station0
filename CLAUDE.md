@@ -1316,7 +1316,7 @@ title:
   `php vendor/bin/console collections:retitle [name…] [--dry-run]` (in
   `editable` mode only items without an own title).
 
-### List columns (`list:` in `_collection.yaml`, 0.46)
+### List columns (`list:` in `_collection.yaml`, 0.47)
 
 `list: {columns: [title, position, publishAt, expireAt, status], sort:
 -publishAt}` → admin item list (`CollectionController::items()`).

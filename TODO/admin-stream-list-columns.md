@@ -8,7 +8,7 @@ related: [src/Service/ListColumns.php, admin/templates/_list_cell.twig, src/Serv
 ---
 
 ## Problem
-0.46 gave the collection item list configurable columns (`list:` in
+0.47 gave the collection item list configurable columns (`list:` in
 `_collection.yaml`, `Service\ListColumns`, `@admin/_list_cell.twig`). The
 stream records panel (`pages/list.twig`, `StreamRecords`) still shows its
 fixed set: title, template, state, updated, languages, position.
