@@ -1136,7 +1136,9 @@ td.row-links > * + * { margin-left: var(--s-3); }
     box-shadow: var(--shadow);
 }
 
-/* Heading picker (markdown-field.js headingPicker()): Paragraph, Heading 2–4. */
+/* Heading picker (markdown-field.js headingPicker()): Paragraph, Heading 2–4.
+   Hover rules repeat `border: 0` — ToastUI's toolbar `button:hover` adds a
+   1px border, which would widen the button and shift the toolbar. */
 :is(.block-editor, .md-editor) .md-heading { position: relative; display: inline-flex; height: 30px; }
 :is(.block-editor, .md-editor) .md-heading .md-heading-btn {
     display: inline-flex;
@@ -1159,7 +1161,7 @@ td.row-links > * + * { margin-left: var(--s-3); }
 }
 :is(.block-editor, .md-editor) .md-heading .md-heading-btn.is-heading { color: var(--accent-strong); }
 :is(.block-editor, .md-editor) .md-heading .md-heading-btn:hover,
-:is(.block-editor, .md-editor) .md-heading.is-open .md-heading-btn { background: var(--surface-hover); color: var(--text); }
+:is(.block-editor, .md-editor) .md-heading.is-open .md-heading-btn { background: var(--surface-hover); border: 0; color: var(--text); }
 :is(.block-editor, .md-editor) .md-heading .md-heading-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 :is(.block-editor, .md-editor) .md-heading .md-heading-caret {
     width: 12px;
@@ -1203,7 +1205,7 @@ td.row-links > * + * { margin-left: var(--s-3); }
     cursor: pointer;
 }
 :is(.block-editor, .md-editor) .md-heading .md-heading-item:hover,
-:is(.block-editor, .md-editor) .md-heading .md-heading-item:focus-visible { background: var(--surface-hover); outline: none; }
+:is(.block-editor, .md-editor) .md-heading .md-heading-item:focus-visible { background: var(--surface-hover); border: 0; outline: none; }
 :is(.block-editor, .md-editor) .md-heading .md-heading-item[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-strong); }
 :is(.block-editor, .md-editor) .md-heading .md-heading-item kbd { font: 11px var(--mono); color: var(--text-subtle); background: none; border: 0; padding: 0; }
 :is(.block-editor, .md-editor) .md-heading-sample--p  { font-size: 14px; }
