@@ -1,8 +1,17 @@
 {#- admin/assets/image-field.js + its strings (after @admin/_upload_script.twig).
-    The form then calls Station0ImageField.init({upload}) with its own upload. -#}
+    The form then calls Station0ImageField.init({upload}) with its own upload.
+    `meta` (0.49): the per-file defaults (`_media.yaml`) edited in the lightbox
+    and filled into empty fields, in the language of the form (editLang). -#}
 <script src="{{ app.adminPath }}/assets/image-field.js?v={{ app.assetVersion }}"></script>
 <script nonce="{{ csp_nonce() }}">
 Station0ImageField.init({ i18n: {{ {
-    enlarge: t.img_enlarge, close: t.img_close, prev: t.img_prev, next: t.img_next, count: t.img_count
+    enlarge: t.img_enlarge, close: t.img_close, prev: t.img_prev, next: t.img_next, count: t.img_count,
+    metaTitle: t.img_meta_title, metaHint: t.img_meta_hint, metaSave: t.img_meta_save, metaApply: t.img_meta_apply,
+    metaSaved: t.img_meta_saved, metaFilled: t.img_meta_filled, metaNothing: t.img_meta_nothing, metaError: t.img_meta_error,
+    meta_alt: t.img_meta_alt, meta_title: t.img_meta_title_field, meta_caption: t.img_meta_caption, meta_copyright: t.img_meta_copyright
+}|json_encode|raw }}, meta: {{ {
+    url: app.adminPath ~ '/media-meta',
+    lang: editLang ?? '',
+    csrf: {nameKey: csrf.nameKey, valueKey: csrf.valueKey, name: csrf.name, value: csrf.value}
 }|json_encode|raw }} });
 </script>

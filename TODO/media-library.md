@@ -4,7 +4,7 @@ status: open
 priority: low
 area: media
 created: 2026-12-18
-related: [src/Service/MediaService.php, src/Service/ContentIndex.php, src/Service/RelationIndex.php, src/Service/PageRenderer.php, TODO/media-image-defaults.md, TODO/media-upload-resize.md, docs/media.md]
+related: [src/Service/MediaService.php, src/Service/ContentIndex.php, src/Service/RelationIndex.php, src/Service/PageRenderer.php, TODO/media-upload-resize.md, docs/media.md]
 ---
 
 ## Problem
@@ -45,8 +45,8 @@ rendering, search and the admin; page-local storage must stay the default.
    image field (0.46 widget, `admin/assets/image-field.js`).
 4. **Shared library folder.** `site/content/media/<folder>/file.jpg` (no
    page, `/media/_library/…`), folders = categories, optional tags /
-   metadata in `_media.yaml` (same format as the per-dir defaults decided in
-   `TODO/media-image-defaults.md`). "Move to library" action for a
+   metadata in `_media.yaml` (same format as the per-folder image defaults,
+   0.49, `Service\MediaMeta`). "Move to library" action for a
    page file (rewrites its usages via phase 2).
 5. Optional: duplicate detection on upload (sha1 of content ⇒ offer the
    existing file), bulk upload into the library.

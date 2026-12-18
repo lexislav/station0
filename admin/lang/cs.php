@@ -373,6 +373,18 @@ return [
     'img_prev'                  => 'Předchozí obrázek',
     'img_next'                  => 'Další obrázek',
     'img_count'                 => '%1$d / %2$d',
+    'img_meta_title'            => 'Výchozí údaje souboru',
+    'img_meta_hint'             => 'Uloží se k souboru (_media.yaml) a doplní se do prázdných polí všude, kde je použitý.',
+    'img_meta_alt'              => 'Alternativní text',
+    'img_meta_title_field'      => 'Titulek',
+    'img_meta_caption'          => 'Popisek',
+    'img_meta_copyright'        => 'Autorská práva',
+    'img_meta_save'             => 'Uložit výchozí údaje',
+    'img_meta_apply'            => 'Doplnit prázdná pole',
+    'img_meta_saved'            => 'Uloženo.',
+    'img_meta_filled'           => 'Doplněná pole: %d.',
+    'img_meta_nothing'          => 'Tady není co doplnit.',
+    'img_meta_error'            => 'Výchozí údaje se nepodařilo uložit.',
 
     // Editor bloků — JS hlášení
     'js_save_first'     => 'Nejprve uložte stránku — soubory jsou uloženy ve složce stránky.',

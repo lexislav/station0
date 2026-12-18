@@ -41,8 +41,62 @@ images (`MediaService::imageInfo()`, Twig `image_info(url)`). A page or
 item that has not been saved yet has no folder: uploads ask to save first.
 
 Alt text and captions stay ordinary fields next to the image (per usage,
-translatable). Per-file defaults in a `_media.yaml` are planned
-(`TODO/media-image-defaults.md`).
+translatable). A file can also carry its own defaults — see below.
+
+## Image defaults per file: `_media.yaml` (0.49)
+
+A photo used on several pages needs its alt text, title, caption and
+copyright written once. They go in one `_media.yaml` in the folder that
+holds the file (the page folder or the collection item folder), keyed by
+file name:
+
+```yaml
+team.jpg:
+  alt: { cs: Tým ve studiu, en: The team in the studio }
+  title: Náš tým
+  caption: { cs: Jaro 2026, en: Spring 2026 }
+  copyright: Foto Jan Novák
+```
+
+- Keys: `alt`, `title`, `caption`, `copyright`. A plain value holds for
+  every language; a map holds one value per language code. A language
+  without its own value gets nothing (an English page never gets Czech alt
+  text). `copyright` is one value for all languages.
+- **Editing:** open the image with **Enlarge** (any image field or gallery
+  thumbnail). The panel next to it edits the file's defaults in the
+  language of the form (the translation tab you are on) and saves them
+  with **Save defaults**. Whoever may edit the page (or the collection)
+  may edit its files' defaults. The file is written by the admin; you can
+  also write it by hand.
+- **The fields stay the source of truth.** Defaults never overwrite what a
+  field holds. They fill **empty** fields of that usage: when a file is
+  uploaded or its name typed into an image field, after **Save defaults**,
+  and with **Fill empty fields** in the panel. The fields filled are, in a
+  `list` row, the sub-fields named `alt`, `title`, `caption`, `copyright`;
+  for a single image field `hero`, the fields `hero_alt`, `hero_title`,
+  `hero_caption`, `hero_copyright` next to it. The editor still saves the
+  page to keep them.
+- **Templates** can fall back to the defaults where the stored value is
+  empty — opt in, existing templates are unchanged:
+
+  ```twig
+  {% for img in block.images %}
+    {% set m = img.src|image_meta(img) %}   {# img's own non-empty values win #}
+    <figure>
+      <img src="{{ img.src|thumb(800) }}" alt="{{ m.alt }}"{% if m.title %} title="{{ m.title }}"{% endif %}>
+      {% if m.caption or m.copyright %}<figcaption>{{ m.caption }} {% if m.copyright %}<small>© {{ m.copyright }}</small>{% endif %}</figcaption>{% endif %}
+    </figure>
+  {% endfor %}
+  ```
+
+  `image_meta(src, own = {})` (function) / `src|image_meta(own)` (filter):
+  `src` = the `/media/…` URL a template gets for an image field; the
+  answer always has the four keys ('' when unset), in the current
+  language. For a single field: `fields.hero|image_meta({alt: fields.hero_alt})`.
+- The file moves, is renamed and deleted with its folder, is never served
+  by `/media` and is not listed among the page's files. A broken
+  `_media.yaml` is ignored (warning in `app.log`) and never overwritten by
+  the admin.
 
 ## Types
 

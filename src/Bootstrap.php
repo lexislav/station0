@@ -509,6 +509,17 @@ final class Bootstrap
                 'image_info',
                 fn (?string $url): ?array => $c->get(MediaService::class)->imageInfo($url)
             ));
+            // image_meta(src, own = {}) / src|image_meta(own): the file's
+            // defaults from `_media.yaml` in the current language (alt, title,
+            // caption, copyright; '' when unset), each non-empty value of
+            // `own` (e.g. the gallery row) winning — `{% set m =
+            // img.src|image_meta(img) %}<img alt="{{ m.alt }}">`.
+            $imageMeta = function (?string $src, mixed $own = []) use ($c): array {
+                $defaults = $c->get(\Station0\Service\MediaMeta::class)->forUrl($src);
+                return \Station0\Service\MediaMeta::merge($defaults, is_array($own) ? $own : []);
+            };
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction('image_meta', $imageMeta));
+            $twig->getEnvironment()->addFilter(new \Twig\TwigFilter('image_meta', $imageMeta));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'upload_config',
                 fn (): array => $c->get(\Station0\Service\UploadRules::class)->clientConfig()
@@ -1179,6 +1190,19 @@ final class Bootstrap
             $c->get(\Station0\Service\UploadRules::class)->maxFile,
         ));
 
+        // Per-file image defaults (`_media.yaml`, 0.49): admin image field
+        // editor + prefill, Twig `image_meta()` / `|image_meta`.
+        $container->set(\Station0\Service\MediaMeta::class, fn ($c) => new \Station0\Service\MediaMeta(
+            $c->get(MediaService::class),
+            $c->get(Languages::class),
+            $c->get(Logger::class),
+        ));
+        $container->set(\Station0\Controller\Admin\MediaMetaController::class, fn ($c) => new \Station0\Controller\Admin\MediaMetaController(
+            $c->get(\Station0\Service\MediaMeta::class),
+            fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path),
+            fn (string $name): bool => $c->get(NavGroups::class)->canAccessCollection($name),
+        ));
+
         $container->set(UploadController::class, fn ($c) => new UploadController(
             $c->get(MediaService::class),
             $c->get(ThumbService::class),
@@ -1392,6 +1416,8 @@ final class Bootstrap
 
                 $authed->post('/upload', [UploadController::class, 'store'])->setName('admin.upload');
                 $authed->post('/upload-collection', [UploadController::class, 'storeCollection'])->setName('admin.upload-collection');
+                $authed->get('/media-meta', [\Station0\Controller\Admin\MediaMetaController::class, 'show'])->setName('admin.media-meta');
+                $authed->post('/media-meta', [\Station0\Controller\Admin\MediaMetaController::class, 'save'])->setName('admin.media-meta.save');
                 $authed->post('/paste', [\Station0\Controller\Admin\PasteController::class, 'convert'])->setName('admin.paste');
                 $authed->post('/paste/import', [\Station0\Controller\Admin\PasteController::class, 'import'])->setName('admin.paste-import');
 
