@@ -42,10 +42,9 @@
     <small class="field-limit">{{ t.upload_limit|replace({'{max}': up.maxLabel}) }}{% if up.accept %} · .{{ up.accept|join(', .') }}{% endif %}</small>
 {%- endmacro %}
 {#- `.md-field` attributes of a markdown field: `format:` (inline | basic |
-    full, Station0\Support\MarkdownFormat), `images: true` (full only). -#}
+    full), `tools:` (the buttons), `images: true` (Station0\Support\MarkdownFormat::attributes()). -#}
 {% macro mdAttrs(field) -%}
-    {%- set _f = field.format is defined and field.format is not iterable and (field.format ~ '')|trim|lower in ['inline', 'basic'] ? (field.format ~ '')|trim|lower : 'full' -%}
-    data-format="{{ _f }}"{% if _f == 'full' and field.images is defined and (field.images is same as(true) or (field.images is not iterable and (field.images ~ '')|trim|lower in ['true', 'yes', 'on', '1'])) %} data-images{% endif %}
+    {{- markdown_attrs(field) -}}
 {%- endmacro %}
 {% set _lock = lockShared ?? false %}
 {% set _noReq = ignoreRequired ?? false %}
@@ -127,7 +126,8 @@
         {# Rich text: the text-block editor (admin/assets/markdown-field.js)
            over a hidden textarea that holds the Markdown; `format:` = which
            toolbar (inline | basic | full, Station0\Support\MarkdownFormat),
-           `images: true` (full only) = the image button. #}
+           `tools:` narrows it to the listed buttons, `images: true` (full
+           only) = the image button. #}
         <div class="field">
             <label>{{ field.label }}{{ _mark|raw }}</label>
             <div class="md-field" {{ _self.mdAttrs(field) }}>

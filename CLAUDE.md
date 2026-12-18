@@ -598,7 +598,23 @@ image hook action without images, `paste.js`
 `opts.format` + `images: false` ⇒ `POST /paste` `format`, `images=0` (PasteController:
 convert, render restricted, convert again; `skippedImages`), data:/blob:
 images not uploaded, ToastUI copies (`data-pm-slice`) cleaned too. Stored
-Markdown never rewritten. Tests: `tests/Admin/MarkdownFieldAppTest.php`,
+Markdown never rewritten. **`tools:` (0.48)** narrows the format to the
+listed buttons (`MarkdownFormat::TOOLS`, `tools()` / `normalizeTools()`:
+known names in TOOLS order, none valid ⇒ null = no option; `allowed($format,
+$tools, $images)` = format set ∩ tools; `allowsImages()` also needs `image`
+listed; `attributes()` = Twig `markdown_attrs(field)` ⇒ `data-format`,
+`data-tools`, `data-images` in both `_fields.twig`, edit.twig `mdAttrs()`
+via `Station0Markdown.toolsOf()`). `restrict($doc, $format, $images,
+$tools)`: one node pass over the allowed set (Strong / Emphasis /
+Strikethrough / Link unwrapped, Code ⇒ Text, ListItem / ListBlock by
+`ul` / `ol`, BlockQuote, Heading, code blocks, Table, hr, task, Image;
+HtmlBlock only below full). Callers: `PageRenderer::markdown()` /
+`richText()` (4th arg), `MediaService::resolveFieldRefs()`
+(`MarkdownFormat::tools($field)`), Twig `|markdown(base, format, tools)`,
+`PasteController` (`tools` posted ⇒ restricted, images kept when allowed).
+JS: `toolbar(format, images, tools)` filters groups, drops empty ones;
+`create()` `opts.tools`; paste.js `restricted()` (no images or tools) vs
+`noImages()`. Tests: `tests/Admin/MarkdownFieldAppTest.php`,
 `tests/Support/RichTextTest.php`, `tests/Support/MarkdownFormatTest.php`,
 `PasteAppTest`. Any field may set
 `width: 1/2 | 1/3 | 2/3 | 1/4 | 3/4` (admin form grid).
@@ -982,6 +998,13 @@ Both keys are optional and **compose**:
   {format: 'full', images: textImages})`: without images no `image`
   button, `addImageBlobHook` no-op, paste opts `{format: 'full', images:
   false}`. Rendering unchanged.
+- **`textBlock: {format, tools}`** *(0.48)* — the text block's format and
+  buttons (as a markdown field's `format:` / `tools:`); site default
+  `"textBlock" => ["format", "tools"]` (Bootstrap ⇒ ctor), the manifest
+  wins key by key. `TemplateBlocks::textBlock($template)` = `{format,
+  tools, images}` ⇒ `editorData()` `textBlock` ⇒ edit.twig `textFormat` /
+  `textTools`; `PageRenderer` (closure `textBlock`, Bootstrap) renders
+  text blocks of the page with it (cache key `:x<format>.<tools>`).
 
 Resolution lives in `Station0\Service\TemplateBlocks` (keyed/cached by template
 name). This is the block-level analogue of a page's **`AllowedChildTemplates`**

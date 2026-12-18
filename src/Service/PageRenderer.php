@@ -65,6 +65,13 @@ final class PageRenderer
          * @var (\Closure(): string)|null
          */
         private readonly ?\Closure $language = null,
+        /**
+         * The text block's `format` / `tools` on pages of a template
+         * (TemplateBlocks::textBlock()); null = full, every tool.
+         *
+         * @var (\Closure(string): array{format: string, tools: list<string>|null})|null
+         */
+        private readonly ?\Closure $textBlock = null,
     ) {}
 
     private ?MarkdownParser $parser = null;
@@ -84,11 +91,15 @@ final class PageRenderer
             . ($page->lang !== '' ? ':' . $page->lang : '')
             . ($this->variant !== null ? ':' . ($this->variant)() : '')
             . ($this->typography !== null ? ':t' . $this->typography->signature($this->language()) : '');
+        $text = $this->textBlockOf($page->template);
+        if ($text['format'] !== MarkdownFormat::FULL || $text['tools'] !== null) {
+            $key .= ':x' . $text['format'] . '.' . implode(',', $text['tools'] ?? []);
+        }
         $hit = $this->cache->get($key);
         if ($hit !== null) {
             return $hit;
         }
-        $html = $this->renderBody($page->body, $page->urlPath);
+        $html = $this->renderBody($page->body, $page->urlPath, $text);
         $this->cache->set($key, $html);
         return $html;
     }
@@ -122,22 +133,37 @@ final class PageRenderer
         return [['type' => 'text', 'body' => $body]];
     }
 
-    private function renderBody(string $body, string $pageUrlPath): string
+    /** @return array{format: string, tools: list<string>|null} */
+    private function textBlockOf(string $template): array
+    {
+        $spec = $this->textBlock !== null && $template !== '' ? ($this->textBlock)($template) : null;
+        return [
+            'format' => MarkdownFormat::normalize($spec['format'] ?? null),
+            'tools'  => MarkdownFormat::normalizeTools($spec['tools'] ?? null),
+        ];
+    }
+
+    /** @param array{format: string, tools: list<string>|null}|null $text */
+    private function renderBody(string $body, string $pageUrlPath, ?array $text = null): string
     {
         $html = '';
         foreach ($this->parseBlocks($body) as $block) {
-            $html .= $this->renderBlock($block, $pageUrlPath);
+            $html .= $this->renderBlock($block, $pageUrlPath, $text);
         }
         return $html;
     }
 
-    /** @param array<string, mixed> $block */
-    private function renderBlock(array $block, string $pageUrlPath): string
+    /**
+     * @param array<string, mixed> $block
+     * @param array{format: string, tools: list<string>|null}|null $text
+     */
+    private function renderBlock(array $block, string $pageUrlPath, ?array $text = null): string
     {
         $type = $block['type'] ?? 'text';
 
         if ($type === 'text') {
-            return $this->markdown((string) ($block['body'] ?? ''), $pageUrlPath);
+            return $this->markdown((string) ($block['body'] ?? ''), $pageUrlPath,
+                $text['format'] ?? MarkdownFormat::FULL, $text['tools'] ?? null);
         }
 
         if ($this->blocks->exists($type)) {
@@ -153,33 +179,37 @@ final class PageRenderer
      * against $pageUrlPath (skipped when null), then thumbnails. Also behind the
      * `markdown` Twig filter for block templates and page fields.
      *
-     * $format = a `markdown` field's `format:` (MarkdownFormat): what it does
-     * not allow is rendered as text; `full` (default) renders everything.
+     * $format = a `markdown` field's `format:` (MarkdownFormat), $tools its
+     * `tools:` list: what they do not allow is rendered as text; `full` without
+     * tools (default) renders everything.
+     *
+     * @param list<string>|null $tools
      */
-    public function markdown(string $markdown, ?string $pageUrlPath = null, string $format = MarkdownFormat::FULL): string
+    public function markdown(string $markdown, ?string $pageUrlPath = null, string $format = MarkdownFormat::FULL, ?array $tools = null): string
     {
         if ($pageUrlPath !== null) {
             $markdown = $this->rewriteMarkdownAssets($markdown, $pageUrlPath);
         }
-        return $this->thumbnailImages($this->toHtml($markdown, MarkdownFormat::normalize($format)));
+        return $this->thumbnailImages($this->toHtml($markdown, MarkdownFormat::normalize($format), $tools));
     }
 
     /**
      * CommonMark, with typography on the parsed text nodes when it is on for
      * the language and the field's format applied to the parsed document.
      */
-    private function toHtml(string $markdown, string $format = MarkdownFormat::FULL): string
+    /** @param list<string>|null $tools */
+    private function toHtml(string $markdown, string $format = MarkdownFormat::FULL, ?array $tools = null): string
     {
         $lang  = $this->language();
         $typo  = $this->typography !== null && $this->typography->rules($lang) !== null;
-        if (!$typo && $format === MarkdownFormat::FULL) {
+        if (!$typo && $format === MarkdownFormat::FULL && $tools === null) {
             return $this->converter->convert($markdown)->getContent();
         }
         $env = $this->converter->getEnvironment();
         $this->parser       ??= new MarkdownParser($env);
         $this->htmlRenderer ??= new HtmlRenderer($env);
         $document = $this->parser->parse($markdown);
-        MarkdownFormat::restrict($document, $format);
+        MarkdownFormat::restrict($document, $format, true, $tools);
         if ($typo) {
             $this->typography->document($document, $lang);
         }
@@ -198,7 +228,8 @@ final class PageRenderer
      * markdown(), the source beside it), or '' when the field is empty — so
      * `{% if fields.intro %}` stays false for an empty field.
      */
-    public function richText(mixed $markdown, ?string $pageUrlPath = null, string $format = MarkdownFormat::FULL): RichText|string
+    /** @param list<string>|null $tools */
+    public function richText(mixed $markdown, ?string $pageUrlPath = null, string $format = MarkdownFormat::FULL, ?array $tools = null): RichText|string
     {
         if ($markdown instanceof RichText) {
             return $markdown;
@@ -207,7 +238,7 @@ final class PageRenderer
         if (trim($markdown) === '') {
             return '';
         }
-        return new RichText($markdown, $this->markdown($markdown, $pageUrlPath, $format));
+        return new RichText($markdown, $this->markdown($markdown, $pageUrlPath, $format, $tools));
     }
 
     /**

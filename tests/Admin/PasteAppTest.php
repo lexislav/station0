@@ -80,6 +80,28 @@ final class PasteAppTest extends TestCase
         self::assertSame(0, $noImages['remoteImages']);
     }
 
+    public function testToolsNarrowThePaste(): void
+    {
+        $app  = $this->boot([], Role::EDITOR, null, self::prepare(...));
+        $html = '<h2>Hi</h2><p><b>bold</b> <i>it</i> <s>gone</s> <code>c</code> <a href="https://example.com/">link</a>'
+            . '<img src="https://cdn.example.com/a.jpg"></p><table><tr><td>A</td><td>B</td></tr></table>';
+
+        $perex = json_decode((string) $this->post($app, '/admin/paste',
+            ['html' => $html, 'format' => 'inline', 'images' => '0', 'tools' => 'bold italic link'],
+            '/admin/pages/about/edit')->getBody(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame("Hi\n\n**bold** *it* gone c [link](https://example.com/)\n\nA B", $perex['markdown']);
+        self::assertSame(1, $perex['skippedImages']);
+
+        // A text block with tools and images: images stay, the rest narrows.
+        $text = json_decode((string) $this->post($this->reboot(), '/admin/paste',
+            ['html' => $html, 'format' => 'full', 'images' => '1', 'tools' => 'heading bold image'],
+            '/admin/pages/about/edit')->getBody(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertStringStartsWith("## Hi\n\n**bold** it gone c link![](https://cdn.example.com/a.jpg)", $text['markdown']);
+        self::assertSame(0, $text['skippedImages']);
+        self::assertSame(1, $text['remoteImages']);
+        self::assertStringEndsWith("A B", $text['markdown']);
+    }
+
     public function testNeedsAdminSignInAndCsrf(): void
     {
         $app = $this->boot([], null, null, self::prepare(...));

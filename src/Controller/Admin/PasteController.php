@@ -28,7 +28,9 @@ use Station0\Support\PasteMarkdown;
  * (`0` = the field takes no images): the Markdown is rendered with that
  * format and converted back, so a pasted heading arrives as a paragraph in
  * `basic` / `inline` and images are left out (counted as `skippedImages`).
- * Without either (text blocks, collection bodies) nothing is dropped.
+ * `tools` (a field's `tools:` or `textBlock: {tools}`, 0.48) narrows the
+ * format to those buttons the same way (MarkdownFormat::restrict()).
+ * Without any of them (text blocks, collection bodies) nothing is dropped.
  *
  * `segments=1` ("paste as blocks", PasteMarkdown::segments()) adds
  * `segments`: text runs (restricted like `markdown` when `images=0` /
@@ -68,20 +70,25 @@ final class PasteController
         }
         $body   = (array) $request->getParsedBody();
         $format = MarkdownFormat::normalize($body['format'] ?? null);
-        $images = $format === MarkdownFormat::FULL && ($body['images'] ?? '1') !== '0';
+        $tools  = MarkdownFormat::normalizeTools($body['tools'] ?? null);
+        $images = in_array('image', MarkdownFormat::allowed($format, $tools, ($body['images'] ?? '1') !== '0'), true);
+        // Anything less than a text block: the result is restricted (format, tools).
+        $restrict = !$images || $tools !== null;
         $withSegments = ($body['segments'] ?? '') === '1';
         $result = PasteMarkdown::convert($html, $withSegments);
         $result['skippedImages'] = 0;
-        if (!$images && $result['markdown'] !== '') {
-            $result['skippedImages'] = (int) preg_match_all('/(?<!\\\\)!\[/', $result['markdown']);
-            $result['remoteImages']  = 0;
-            $result['markdown']      = $this->restrict($result['markdown'], $format);
+        if ($restrict && $result['markdown'] !== '') {
+            if (!$images) {
+                $result['skippedImages'] = (int) preg_match_all('/(?<!\\\\)!\[/', $result['markdown']);
+                $result['remoteImages']  = 0;
+            }
+            $result['markdown']      = $this->restrict($result['markdown'], $format, $images, $tools);
             // PasteMarkdown counted the remote images of the second pass too: none are left.
         }
-        if ($withSegments && !$images) {
+        if ($withSegments && $restrict) {
             foreach ($result['segments'] as $i => $segment) {
                 if ($segment['kind'] === 'text') {
-                    $md = $this->restrict($segment['markdown'], $format);
+                    $md = $this->restrict($segment['markdown'], $format, $images, $tools);
                     if ($md === '') {
                         unset($result['segments'][$i]);
                     } else {
@@ -164,16 +171,18 @@ final class PasteController
         return $this->json($response, ['images' => $out]);
     }
 
-    private function restrict(string $markdown, string $format): string
+    /** @param list<string>|null $tools */
+    private function restrict(string $markdown, string $format, bool $images = false, ?array $tools = null): string
     {
-        return PasteMarkdown::convert($this->restricted($markdown, $format))['markdown'];
+        return PasteMarkdown::convert($this->restricted($markdown, $format, $images, $tools))['markdown'];
     }
 
-    private function restricted(string $markdown, string $format): string
+    /** @param list<string>|null $tools */
+    private function restricted(string $markdown, string $format, bool $images = false, ?array $tools = null): string
     {
         $env      = $this->converter->getEnvironment();
         $document = (new MarkdownParser($env))->parse($markdown);
-        MarkdownFormat::restrict($document, $format, false);
+        MarkdownFormat::restrict($document, $format, $images, $tools);
         return (string) (new HtmlRenderer($env))->renderDocument($document);
     }
 

@@ -45,13 +45,14 @@ final class MarkdownFormatTest extends TestCase
         <div>raw</div>
         MD;
 
-    private static function html(string $markdown, string $format): string
+    /** @param list<string>|null $tools */
+    private static function html(string $markdown, string $format, ?array $tools = null): string
     {
         $env = new Environment(['html_input' => 'escape', 'allow_unsafe_links' => false]);
         $env->addExtension(new CommonMarkCoreExtension());
         $env->addExtension(new GithubFlavoredMarkdownExtension());
         $doc = (new MarkdownParser($env))->parse($markdown);
-        MarkdownFormat::restrict($doc, $format);
+        MarkdownFormat::restrict($doc, $format, true, $tools);
         return (string) (new HtmlRenderer($env))->renderDocument($doc);
     }
 
@@ -136,5 +137,57 @@ final class MarkdownFormatTest extends TestCase
     {
         self::assertSame("<ul>\n<li>Title</li>\n</ul>\n", self::html("- # Title", 'basic'));
         self::assertSame("<ul>\n<li>\n<p>Title</p>\n<p>text</p>\n</li>\n</ul>\n", self::html("- # Title\n\n  text", 'basic'));
+    }
+
+    public function testToolsOption(): void
+    {
+        self::assertNull(MarkdownFormat::tools(['type' => 'markdown']));
+        self::assertSame(['bold', 'italic', 'link'], MarkdownFormat::tools(['tools' => ['Link', 'bold', 'nope', 'italic', 'bold']]),
+            'known names, once each, in toolbar order');
+        self::assertSame(['bold', 'link'], MarkdownFormat::normalizeTools('bold, link'));
+        self::assertNull(MarkdownFormat::tools(['tools' => ['nope']]), 'nothing valid = no option');
+        self::assertNull(MarkdownFormat::tools(['tools' => []]));
+        self::assertSame(['bold', 'italic', 'link'], MarkdownFormat::allowed('inline', ['heading', 'bold', 'italic', 'link', 'table']),
+            'tools narrow the format, never widen it');
+        self::assertSame(['bold'], MarkdownFormat::allowed('full', ['bold', 'image'], false));
+
+        self::assertTrue(MarkdownFormat::allowsImages(['format' => 'full', 'images' => true, 'tools' => ['bold', 'image']]));
+        self::assertFalse(MarkdownFormat::allowsImages(['format' => 'full', 'images' => true, 'tools' => ['bold']]), 'image not listed');
+        self::assertFalse(MarkdownFormat::allowsImages(['format' => 'full', 'tools' => ['image']]), 'image still needs images: true');
+
+        self::assertSame('data-format="inline" data-tools="bold italic link"',
+            MarkdownFormat::attributes(['format' => 'inline', 'tools' => ['bold', 'italic', 'link']]));
+        self::assertSame('data-format="full" data-images', MarkdownFormat::attributes(['images' => true]));
+    }
+
+    public function testInlineWithBoldItalicLinkOnly(): void
+    {
+        $html = self::html("Text **b**, _i_, ~~gone~~, `code`, [l](https://example.com).", 'inline', ['bold', 'italic', 'link']);
+        self::assertSame('<p>Text <strong>b</strong>, <em>i</em>, gone, code, <a href="https://example.com">l</a>.</p>' . "\n", $html);
+        self::assertSame("<p>a &lt;b&gt; c</p>\n", self::html('a `<b>` c', 'inline', ['bold']), 'dropped code keeps its text, escaped');
+    }
+
+    public function testToolsNarrowFull(): void
+    {
+        $html = self::html(self::ALL, 'full', ['heading', 'bold', 'italic', 'link', 'quote', 'ul']);
+        foreach (['<img', '<pre', '<table', '<hr', 'checkbox', '<del', '<code', '<ol'] as $tag) {
+            self::assertStringNotContainsString($tag, $html, $tag);
+        }
+        self::assertStringContainsString('<h1>Heading <em>one</em></h1>', $html);
+        self::assertStringContainsString(', gone, ', $html, 'strike unwrapped');
+        self::assertStringContainsString(', code and', $html, 'inline code kept as text');
+        self::assertStringContainsString("<ul>\n<li>item <strong>one</strong></li>", $html);
+        self::assertStringContainsString("<li>item two\nnested</li>", $html, 'a numbered list without `ol` is unwrapped');
+        self::assertStringContainsString("<blockquote>\n<p>quoted</p>", $html);
+        self::assertStringContainsString('<li>task</li>', $html, 'task box dropped, the item kept');
+        self::assertStringContainsString('<p>A B</p>', $html);
+        self::assertStringContainsString("<p>line 1<br />\nline 2</p>", $html);
+        self::assertStringContainsString("\n&lt;div&gt;raw&lt;/div&gt;\n", $html, 'full keeps the HTML block (escaped here by html_input)');
+
+        $html = self::html(self::ALL, 'full', ['ol', 'link']);
+        self::assertStringNotContainsString('<ul', $html);
+        self::assertStringNotContainsString('<strong', $html);
+        self::assertStringContainsString("<ol>\n<li>nested</li>\n</ol>", $html, 'a numbered list inside an unwrapped bullet list stays');
+        self::assertStringContainsString('<p>Heading one</p>', $html);
     }
 }

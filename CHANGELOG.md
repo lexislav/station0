@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-18
+
+### Added
+- **Choose single toolbar buttons** of a `type: markdown` field:
+  `tools: [bold, italic, link]` next to `format:` keeps only those buttons
+  (names: `heading`, `bold`, `italic`, `strike`, `code`, `quote`, `ul`,
+  `ol`, `task`, `indent`, `outdent`, `table`, `link`, `codeblock`, `hr`,
+  `image`). It narrows the format and never widens it; unknown names are
+  ignored; `image` still needs `images: true`. Empty toolbar groups go
+  with their separator.
+- **The text block's format and buttons**: `textBlock: { format, tools }`
+  in a template manifest, with a site default `"textBlock" => [...]` in the
+  config (the manifest wins, key by key), next to the existing `images`.
+- Rendering and clean paste follow the chosen buttons, not only the format:
+  `~~x~~` renders as `x`, `` `x` `` as plain text, a dropped list kind or
+  quote is unwrapped, a dropped table / code block / heading becomes
+  paragraphs, rules and task boxes go (`MarkdownFormat::restrict()` takes
+  the list). Stored Markdown is never rewritten. Twig:
+  `|markdown(base, format, tools)`.
+
+### Changed
+- With `tools:` set, stored images in a field or text block render only
+  when `image` is listed (without `tools:` nothing changes).
 ## [0.47.0] - 2026-12-18
 
 ### Added
@@ -2249,6 +2272,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.48.0]: https://github.com/lexislav/station0/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/lexislav/station0/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/lexislav/station0/compare/v0.45.1...v0.46.0
 [0.45.1]: https://github.com/lexislav/station0/compare/v0.45.0...v0.45.1

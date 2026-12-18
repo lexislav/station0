@@ -52,6 +52,24 @@ final class TemplateBlocksTest extends TestCase
         self::assertFalse($on->textImages('plain'), 'the manifest wins over the site default');
     }
 
+    // ─── Text block format / tools (0.48) ───
+
+    public function testTextBlockFormatAndToolsFromManifestOrConfig(): void
+    {
+        $this->fx->addTemplate('page');
+        $this->fx->addTemplate('mag', "textBlock: { format: basic, tools: [link, Bold, nope] }\n");
+        $this->fx->addTemplate('junk', "textBlock: { tools: [nope] }\n");
+
+        $plain = $this->make();
+        self::assertSame(['format' => 'full', 'tools' => null, 'images' => false], $plain->textBlock('page'));
+        self::assertSame(['format' => 'basic', 'tools' => ['bold', 'link'], 'images' => false], $plain->textBlock('mag'));
+
+        $site = new TemplateBlocks($this->fx->templatesPath, $this->fx->registry(), true, 'inline', ['bold']);
+        self::assertSame(['format' => 'inline', 'tools' => ['bold'], 'images' => true], $site->textBlock('page'), 'site config');
+        self::assertSame(['format' => 'basic', 'tools' => ['bold', 'link'], 'images' => true], $site->textBlock('mag'), 'the manifest wins, key by key');
+        self::assertSame(['bold'], $site->textBlock('junk')['tools'], 'nothing valid ⇒ the site default');
+    }
+
     // ─── Allow-list ───
 
     public function testAllowListRestrictsToDeclaredTypesInOrder(): void

@@ -488,6 +488,13 @@ final class Bootstrap
             // = uploads without a field); upload_fields(fields): `upload` added
             // to image / file (sub-)fields for JS-built list rows;
             // upload_config(): settings for admin/assets/upload.js.
+            // markdown_attrs(field): the `.md-field` attributes of a `type:
+            // markdown` field (data-format, data-tools, data-images; MarkdownFormat).
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                'markdown_attrs',
+                fn (array $field): string => \Station0\Support\MarkdownFormat::attributes($field),
+                ['is_safe' => ['html']]
+            ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'upload_rule',
                 fn (?array $field = null): array => $c->get(\Station0\Service\UploadRules::class)->display($field)
@@ -537,9 +544,10 @@ final class Bootstrap
             // collection item or URL path to resolve elsewhere:
             // {{ item.extra.intro|markdown(item) }}. `markdown_to_html` is an alias.
             // `format` = a markdown field's `format:` (inline | basic | full):
-            // {{ item.extra.intro|markdown(item, 'inline') }} (MarkdownFormat).
+            // {{ item.extra.intro|markdown(item, 'inline') }} (MarkdownFormat);
+            // `tools` narrows it: |markdown(item, 'inline', ['bold', 'italic', 'link']).
             // A `type: markdown` field arrives rendered (RichText): returned as is.
-            $markdown = function (array $context, mixed $markdown, mixed $base = null, ?string $format = null) use ($c): string {
+            $markdown = function (array $context, mixed $markdown, mixed $base = null, ?string $format = null, mixed $tools = null) use ($c): string {
                 if ($markdown instanceof \Station0\Support\RichText) {
                     return $markdown->html;
                 }
@@ -551,7 +559,8 @@ final class Bootstrap
                     is_string($base) && $base !== ''                   => $base,
                     default                                            => null,
                 };
-                return $c->get(PageRenderer::class)->markdown($markdown, $path, \Station0\Support\MarkdownFormat::normalize($format));
+                return $c->get(PageRenderer::class)->markdown($markdown, $path, \Station0\Support\MarkdownFormat::normalize($format),
+                    \Station0\Support\MarkdownFormat::normalizeTools($tools));
             };
             // `type: markdown` values print their HTML unescaped: {{ fields.intro }}.
             $twig->getEnvironment()->getRuntime(\Twig\Runtime\EscaperRuntime::class)
@@ -724,6 +733,9 @@ final class Bootstrap
             $c->get(BlockRegistry::class),
             // The text block's image button (0.43.1: off unless turned on).
             filter_var($config['textBlock']['images'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            // Its format / toolbar buttons (0.48), site default.
+            \Station0\Support\MarkdownFormat::normalize($config['textBlock']['format'] ?? null),
+            \Station0\Support\MarkdownFormat::normalizeTools($config['textBlock']['tools'] ?? null),
         ));
 
         // Plugin page fields (Registrar::pageFields()), saved with the page.
@@ -757,6 +769,7 @@ final class Bootstrap
             fn (): string => $c->get(Visitor::class)->isAuthenticated() ? 'signed-in' : 'anonymous',
             \Station0\Support\Typography::fromConfig($config, $c->get(Languages::class)->codes()),
             fn (): string => $c->get(Languages::class)->current(),
+            fn (string $template): array => $c->get(TemplateBlocks::class)->textBlock($template),
         ));
 
         // Its marker (time of the last scan) sits next to the cache entries but

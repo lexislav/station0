@@ -193,7 +193,10 @@ final class MarkdownFieldAppTest extends TestCase
         // One implementation: text blocks are made by the same module as markdown fields.
         self::assertStringNotContainsString('new toastui.Editor', $html);
         self::assertStringContainsString('Station0Markdown.create(editorDiv, {', $html);
-        self::assertStringContainsString("format: 'full',", $html);
+        self::assertStringContainsString('format: textFormat,', $html);
+        self::assertStringContainsString('tools: textTools,', $html);
+        self::assertStringContainsString('const textFormat = "full";', $html);
+        self::assertStringContainsString('const textTools = null;', $html);
         self::assertStringContainsString('images: textImages,', $html);
         // Heading picker labels in the admin language.
         self::assertStringContainsString('const editorI18n = {"style":"Text style","paragraph":"Paragraph","heading":"Heading %d"};', $html);
@@ -329,5 +332,81 @@ final class MarkdownFieldAppTest extends TestCase
             $site->write('site/templates/page.blocks.yaml', "textBlock: { images: true }\n");
         });
         self::assertStringContainsString('const textImages = true;', (string) $this->get($manifest, '/admin/pages/pics/edit')->getBody(), 'template manifest');
+    }
+
+    public function testToolsNarrowAFieldsToolbarAndRender(): void
+    {
+        $app = $this->app(function (TestSite $site): void {
+            $site->write('site/templates/news.twig', '<div id="perex">{{ fields.perex }}</div>'
+                . '<div id="story">{{ collection_item("products", "chair").extra.story|markdown(format: "inline", tools: ["bold"]) }}</div>{{ content|raw }}');
+            $site->write('site/templates/news.blocks.yaml', <<<'YAML'
+                fields:
+                  perex: { type: markdown, label: Perex, format: inline, tools: [bold, italic, link] }
+                  wide:  { type: markdown, label: Wide, format: inline, tools: [heading, bold, table] }
+                  junk:  { type: markdown, label: Junk, tools: [nope] }
+                  pics:  { type: markdown, label: Pics, images: true, tools: [bold, image] }
+                  nopic: { type: markdown, label: No pics, images: true, tools: [bold] }
+                YAML);
+            $site->write('site/templates/blocks/note/schema.yaml', "label: Note\nfields:\n  body: { type: markdown, label: Body, format: inline, tools: [italic] }\n");
+            $site->write('site/templates/blocks/note/template.twig', '<aside id="note">{{ block.body }}</aside>');
+            $site->write('site/content/pages/news/news.txt', <<<'TXT'
+                Title: News
+                Status: published
+                Perex: |
+                  **Bold**, _it_, ~~gone~~, `code` and [link](https://example.com).
+                ---
+                - type: note
+                  body: "**b** _i_"
+                TXT);
+            $site->write('site/content/collections/products/_collection.yaml', "label: Products\nfields:\n  story: { type: markdown, label: Story, tools: [bold, link] }\n");
+            $site->write('site/content/collections/products/chair/item.txt', "Title: Chair\nStatus: published\nStory: **b** _i_\n---\n");
+        });
+
+        $html = (string) $this->get($app, '/news')->getBody();
+        self::assertSame("<p><strong>Bold</strong>, <em>it</em>, gone, code and <a href=\"https://example.com\">link</a>.</p>\n",
+            self::between($html, 'perex'));
+        self::assertStringContainsString('<aside id="note"><p>b <em>i</em></p>', $html, 'block field');
+        self::assertSame("<p><strong>b</strong> i</p>\n", self::between($html, 'story'), '|markdown(…, tools: […])');
+
+        $form = (string) $this->get($this->reboot(), '/admin/pages/news/edit')->getBody();
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="inline" data-tools="bold italic link">\s*<textarea data-field="perex"#', $form);
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="inline" data-tools="heading bold table">\s*<textarea data-field="wide"#', $form,
+            'the editor narrows to the format itself');
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full">\s*<textarea data-field="junk"#', $form, 'nothing valid = no option');
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full" data-tools="bold image" data-images>\s*<textarea data-field="pics"#', $form);
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full" data-tools="bold">\s*<textarea data-field="nopic"#', $form, 'image not listed');
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="inline" data-tools="italic">\s*<textarea data-field="body"#', $form, 'block field');
+        self::assertStringContainsString('const tools = Station0Markdown.toolsOf(sf.tools);', $form, 'JS-built list rows');
+
+        $item = (string) $this->get($this->reboot(), '/admin/collections/products/chair/edit')->getBody();
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full" data-tools="bold link">\s*<textarea id="f-story"#', $item);
+    }
+
+    public function testTextBlockToolsFromConfigAndManifest(): void
+    {
+        $text = function (TestSite $site): void {
+            $site->write('site/content/pages/mag/page.txt', "Title: Mag\nStatus: published\n---\n# Head\n\n**b** ~~s~~ `c`\n\n| A | B |\n|---|---|\n| 1 | 2 |\n");
+        };
+
+        $site = $this->app(function (TestSite $site) use ($text): void {
+            $text($site);
+            $site->configure(['textBlock' => ['tools' => ['heading', 'bold', 'italic', 'link', 'quote', 'ul', 'ol']]]);
+        });
+        $form = (string) $this->get($site, '/admin/pages/mag/edit')->getBody();
+        self::assertStringContainsString('const textTools = ["heading","bold","italic","quote","ul","ol","link"];', $form, 'site config, in toolbar order');
+        self::assertStringContainsString('const textFormat = "full";', $form);
+        $html = (string) $this->get($this->reboot(), '/mag')->getBody();
+        self::assertStringContainsString("<h1>Head</h1>\n<p><strong>b</strong> s c</p>\n<p>A B</p>", $html, 'render follows the tools');
+
+        $manifest = $this->app(function (TestSite $site) use ($text): void {
+            $text($site);
+            $site->configure(['textBlock' => ['tools' => ['heading', 'bold']]]);
+            $site->write('site/templates/page.blocks.yaml', "textBlock: { format: basic, tools: [bold, strike, table] }\n");
+        });
+        $form = (string) $this->get($manifest, '/admin/pages/mag/edit')->getBody();
+        self::assertStringContainsString('const textTools = ["bold","strike","table"];', $form, 'the manifest wins');
+        self::assertStringContainsString('const textFormat = "basic";', $form);
+        $html = (string) $this->get($this->reboot(), '/mag')->getBody();
+        self::assertStringContainsString("<p>Head</p>\n<p><strong>b</strong> <del>s</del> c</p>\n<p>A B</p>", $html, 'basic has no table, tools never widen');
     }
 }
