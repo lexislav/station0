@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-18
+
 ### Added
 - **"Trust this device" on the two-factor sign-in.** The code step has a
   box *Trust this device for 30 days*: that browser then asks the account
@@ -2121,6 +2123,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.44.0]: https://github.com/lexislav/station0/compare/v0.43.2...v0.44.0
 [0.43.2]: https://github.com/lexislav/station0/compare/v0.43.1...v0.43.2
 [0.43.1]: https://github.com/lexislav/station0/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/lexislav/station0/compare/v0.42.1...v0.43.0
