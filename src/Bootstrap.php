@@ -767,8 +767,17 @@ final class Bootstrap
             $c->get(PDO::class),
             $roles,
             $c->get(UserPrefs::class),
+            $c->get(\Station0\Service\TrustedDevices::class),
         ));
         $container->set(UserPrefs::class, fn ($c) => new UserPrefs($c->get(PDO::class)));
+        // "Trust this device" after the 2FA code (`admin.trustDays`, 0 = off).
+        $container->set(\Station0\Service\TrustedDevices::class, fn ($c) => new \Station0\Service\TrustedDevices(
+            $c->get(PDO::class),
+            self::trustDays($config),
+            $config['adminPath'],
+            (bool) ($config['session']['secure'] ?? false),
+            $c->get(Logger::class),
+        ));
 
         // `mail.transport: log` (development): no mail leaves the machine, every
         // message is appended to writable/logs/mail.log — links included.
@@ -927,6 +936,7 @@ final class Bootstrap
                         ? $send()
                         : $c->get(\Station0\Support\AfterResponse::class)->defer($send);
                 },
+                $c->get(\Station0\Service\TrustedDevices::class),
             );
             try {
                 $twoFactor->sealStored();   // seeds stored before 0.42 (plain text)
@@ -1378,6 +1388,7 @@ final class Bootstrap
                 $authed->post('/profile/2fa/cancel', [\Station0\Controller\Admin\ProfileController::class, 'cancelTwoFactor'])->setName('admin.profile.2fa.cancel');
                 $authed->post('/profile/2fa/disable', [\Station0\Controller\Admin\ProfileController::class, 'disableTwoFactor'])->setName('admin.profile.2fa.disable');
                 $authed->post('/profile/2fa/recovery', [\Station0\Controller\Admin\ProfileController::class, 'renewRecoveryCodes'])->setName('admin.profile.2fa.recovery');
+                $authed->post('/profile/2fa/trusted/forget', [\Station0\Controller\Admin\ProfileController::class, 'forgetTrusted'])->setName('admin.profile.2fa.trusted');
 
                 $authed->group('/users', function ($admin) {
                     $admin->get('', [UserController::class, 'index'])->setName('admin.users.index');
@@ -1530,6 +1541,16 @@ final class Bootstrap
      *
      * @return list<string>|bool
      */
+    /**
+     * Days a browser may skip the 2FA code after "Trust this device"
+     * (config `admin.trustDays`, default 30; 0 = the option is not offered).
+     */
+    public static function trustDays(array $config): int
+    {
+        $days = $config['admin']['trustDays'] ?? \Station0\Service\TrustedDevices::DEFAULT_DAYS;
+        return is_numeric($days) ? max(0, min(365, (int) $days)) : \Station0\Service\TrustedDevices::DEFAULT_DAYS;
+    }
+
     public static function require2fa(array $config): array|bool
     {
         $value = $config['admin']['require2fa'] ?? false;

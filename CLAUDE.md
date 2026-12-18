@@ -303,6 +303,21 @@ Profile password change ⇒ `UserRepository::endOtherSessions()`.
 before spending the code (missing ⇒ RuntimeException, 500, signed out);
 `createRememberDirective()` missing / failing ⇒ signed in without the
 cookie, warning logged (0.42.1).
+Trusted devices (0.44): `Service\TrustedDevices` (container; config
+`admin.trustDays` → `Bootstrap::trustDays()`, default 30, 0 = off) — table
+`station0_trusted_devices` (lazy schema; selector, SHA-256 token, `stamp` =
+hash of the password hash + `users_2fa` id / created_at, agent label,
+created / last used / expires; `MAX_PER_USER` 10), cookie `station0_trusted`
+(`selector.token`, Path = adminPath, HttpOnly, SameSite=Strict, Secure per
+`session.secure`; one per browser, `fromRequest()` also parses the Cookie
+header). `login-2fa.twig` box `trust` ⇒ `secondFactor()` `issue()`;
+`toSecondStep()` ⇒ `TwoFactor::completeTrusted($cookie)` (`check()`, then
+the shared `finishSignIn()`), else the code step (a stale cookie of this
+account cleared). `forget()`: `TwoFactor::disable()` / `renewRecoveryCodes()`
+(`forgetDevices()`), `UserRepository::updatePassword()` / `setPassword()` /
+`delete()`, `AuthController::resetPassword()`; profile `#trusted-devices`
+list + `POST /profile/2fa/trusted/forget` (`device` or all; clears this
+browser's cookie when it went).
 `AuthMiddleware` (policy, 2FA off) ⇒ 303 `/profile?2fa=required` except
 `/profile*` and `/logout`. `UserController::resetTwoFactor()` (`POST
 /users/{id}/2fa-reset`, reach = `Roles::assignable()`, not self); console
@@ -446,6 +461,7 @@ Route middleware:
 | `PasswordReset` | `src/Service/PasswordReset.php` | Admin password-reset e-mail after the response; outcomes logged, never shown |
 | `AfterResponse` | `src/Support/AfterResponse.php` | Jobs run after the response is sent (reset / sign-in link mail) |
 | `TwoFactor` | `src/Service/TwoFactor.php` | Admin two-factor sign-in (TOTP) on Delight's 2FA tables: encrypted seed, setup, code check ±1, sign-in end, recovery codes, disable, policy `admin.require2fa` |
+| `TrustedDevices` | `src/Service/TrustedDevices.php` | "Trust this device" after the 2FA code: hashed tokens per account, cookie, check, list, forget |
 | `TwoFactorNotice` | `src/Service/TwoFactorNotice.php` | E-mail to the owner when 2FA is turned on / off or recovery codes are renewed |
 | `SecretBox` | `src/Support/SecretBox.php` | libsodium secretbox for small stored secrets (`s0e1:` values) |
 | `QrSvg` | `src/Support/QrSvg.php` | Inline SVG QR code (bacon/bacon-qr-code) for the 2FA setup |

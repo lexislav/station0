@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-18
+
+### Added
+- **"Trust this device" on the two-factor sign-in.** The code step has a
+  box *Trust this device for 30 days*: that browser then asks the account
+  for its password only — the code is skipped, the password never is.
+  Unlike "remember me" it survives signing out. Days: `'admin' =>
+  ['trustDays' => 30]` (0 = no box, existing cookies stop working). The
+  trust ends with any password change (profile, reset, admin link,
+  console), when 2FA is turned off, reset or set up again, and with new
+  recovery codes. *Your profile* → *Two-factor sign-in* → *Trusted
+  devices* lists the browsers (kind, since, last used, until) with
+  *Forget* per row and *Forget all*. Cookie `station0_trusted` (random,
+  stored as SHA-256 in `station0_trusted_devices`; HttpOnly,
+  `SameSite=Strict`, admin path, `Secure` per `session.secure`); one
+  account per browser. Logged without tokens.
+
 ## [0.43.2] - 2026-12-18
 
 ### Fixed
@@ -2106,6 +2123,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.44.0]: https://github.com/lexislav/station0/compare/v0.43.2...v0.44.0
 [0.43.2]: https://github.com/lexislav/station0/compare/v0.43.1...v0.43.2
 [0.43.1]: https://github.com/lexislav/station0/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/lexislav/station0/compare/v0.42.1...v0.43.0

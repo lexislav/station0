@@ -15,6 +15,8 @@ final class UserRepository
         private readonly PDO $pdo,
         private readonly array $rolesMap,
         private readonly ?UserPrefs $prefs = null,
+        /** Trusted 2FA devices end with a password change and the account. */
+        private readonly ?TrustedDevices $trusted = null,
     ) {}
 
     /**
@@ -53,11 +55,22 @@ final class UserRepository
     {
         $this->auth->admin()->deleteUserById($id);
         $this->prefs?->forget($id);
+        $this->forgetDevices($id, 'account-deleted');
     }
 
     public function setPassword(int $id, string $newPassword): void
     {
         $this->auth->admin()->changePasswordForUserById($id, $newPassword);
+        $this->forgetDevices($id, 'password');
+    }
+
+    /** Revoke the account's trusted 2FA devices (never fails the caller). */
+    public function forgetDevices(int $id, string $reason, string $by = ''): void
+    {
+        try {
+            $this->trusted?->forget($id, $reason, $by);
+        } catch (\Throwable) {
+        }
     }
 
     /**
@@ -96,6 +109,7 @@ final class UserRepository
     {
         $this->pdo->prepare('UPDATE users SET password = ? WHERE id = ?')
             ->execute([PasswordHash::from($newPassword), $id]);
+        $this->forgetDevices($id, 'password');
     }
 
     /**

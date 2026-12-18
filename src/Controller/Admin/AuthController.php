@@ -24,6 +24,7 @@ use Slim\Views\Twig;
 use Station0\Service\PassStore;
 use Station0\Service\PasswordReset;
 use Station0\Service\RateLimiter;
+use Station0\Service\TrustedDevices;
 use Station0\Service\TwoFactor;
 use Station0\Support\AfterResponse;
 
@@ -114,14 +115,14 @@ final class AuthController
             try {
                 $this->auth->login($username, $password, 60 * 60 * 24 * 14, $gate);
             } catch (SecondFactorRequiredException) {
-                return $this->toSecondStep($response);
+                return $this->toSecondStep($request, $response);
             } catch (AttemptCancelledException) {
                 $error = $this->t('err_no_admin_access');
             } catch (\Throwable) {
                 $error = $this->t('err_invalid_credentials');
             }
         } catch (SecondFactorRequiredException) {
-            return $this->toSecondStep($response);
+            return $this->toSecondStep($request, $response);
         } catch (AttemptCancelledException) {
             $error = $this->t('err_no_admin_access');
         } catch (AmbiguousUsernameException | InvalidPasswordException | InvalidEmailException) {
@@ -145,10 +146,29 @@ final class AuthController
     /**
      * The password was right and the account uses 2FA: Delight keeps the
      * sign-in pending in the session (5 minutes, "remember me" included) —
-     * not signed in until the code step (`secondFactor()`).
+     * not signed in until the code step (`secondFactor()`), unless this
+     * browser was trusted for the account (`TrustedDevices`, cookie set by
+     * the code step): then the sign-in ends here, without a code.
      */
-    private function toSecondStep(Response $response): Response
+    private function toSecondStep(Request $request, Response $response): Response
     {
+        $cookie  = TrustedDevices::fromRequest($request);
+        $trusted = $this->twoFactor?->trusted();
+        if ($cookie !== null && $trusted !== null) {
+            try {
+                if ($this->twoFactor->completeTrusted($cookie) !== null) {
+                    return $response->withStatus(302)->withHeader('Location', $this->adminPath)->withHeader('Cache-Control', 'no-store');
+                }
+            } catch (\Throwable) {
+                // Fall back to the code.
+            }
+            // A cookie that no longer trusts this account (expired, revoked):
+            // removed, unless it belongs to another account on this browser.
+            $userId = $this->twoFactor->pendingUserId();
+            if ($userId !== null && $trusted->belongsTo($cookie, $userId)) {
+                $response = $response->withAddedHeader('Set-Cookie', $trusted->clearCookie());
+            }
+        }
         return $response->withStatus(303)
             ->withHeader('Location', $this->adminPath . '/login/2fa')
             ->withHeader('Cache-Control', 'no-store');
@@ -183,7 +203,7 @@ final class AuthController
             return $this->renderSecondFactor($request, $response->withStatus(429)->withHeader('Retry-After', (string) $hit['retryAfter']), 'err_too_many_attempts');
         }
         try {
-            $this->twoFactor->completeSignIn($code);
+            $userId = $this->twoFactor->completeSignIn($code);
         } catch (InvalidOneTimePasswordException) {
             return $this->renderSecondFactor($request, $response->withStatus(422), 'err_2fa_invalid');
         } catch (NotLoggedInException) {
@@ -192,6 +212,14 @@ final class AuthController
             return $this->renderSecondFactor($request, $response->withStatus(500), 'err_login_failed');
         }
         $this->limiter->reset($key);
+        // "Trust this device": the next sign-in of this account here asks for the password only.
+        $trusted = $this->twoFactor->trusted();
+        if ($trusted !== null && ($data['trust'] ?? '') === '1') {
+            $cookie = $trusted->issue($userId, $request->getHeaderLine('User-Agent'), TrustedDevices::fromRequest($request));
+            if ($cookie !== null) {
+                $response = $response->withAddedHeader('Set-Cookie', $cookie);
+            }
+        }
         // A recovery code (not six digits) was spent: the profile says how many are left.
         $target = preg_match('/^\d{6}$/', TwoFactor::normalize($code)) === 1
             ? $this->adminPath
@@ -202,8 +230,10 @@ final class AuthController
     private function renderSecondFactor(Request $request, Response $response, ?string $errorKey): Response
     {
         return $this->twig->render($response->withHeader('Cache-Control', 'no-store'), '@admin/login-2fa.twig', [
-            'error' => $errorKey !== null ? $this->t($errorKey) : null,
-            'csrf'  => $this->csrfFields($request),
+            'error'     => $errorKey !== null ? $this->t($errorKey) : null,
+            'csrf'      => $this->csrfFields($request),
+            'trustDays' => $this->twoFactor?->trusted()?->days(),
+            'trust'     => (((array) $request->getParsedBody())['trust'] ?? '') === '1',
         ]);
     }
 
@@ -308,6 +338,7 @@ final class AuthController
         try {
             $done = $this->auth->resetPassword($selector, $token, $password);
             $this->passes?->deleteForUser((int) ($done['id'] ?? 0));
+            $this->twoFactor?->forgetDevices((int) ($done['id'] ?? 0), 'password-reset');
             return $response->withStatus(302)->withHeader('Location', $this->adminPath . '/login?reset=1');
         } catch (InvalidSelectorTokenPairException | TokenExpiredException) {
             $error = $this->t('err_reset_link_invalid');

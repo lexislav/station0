@@ -86,7 +86,7 @@
             {% if tf.enabled %}<span class="tag ok">{{ t.profile_2fa_on }}</span>{% else %}<span class="tag subtle">{{ t.profile_2fa_off }}</span>{% endif %}
         </h2>
         {% if tf.error %}<p class="error" role="alert">{{ attribute(t, tf.error) }}</p>{% endif %}
-        {% if tf.notice %}<p class="{{ tf.notice == 'profile_2fa_required_notice' ? 'notice' : 'notice-ok' }}" role="status">{{ attribute(t, tf.notice)|format(tf.recoveryLeft) }}</p>{% endif %}
+        {% if tf.notice %}<p class="{{ tf.notice == 'profile_2fa_required_notice' ? 'notice' : 'notice-ok' }}" role="status">{{ attribute(t, tf.notice)|format(tf.noticeArg ?? tf.recoveryLeft) }}</p>{% endif %}
 
         {% if tf.codes %}
         <div class="two-factor-codes">
@@ -119,6 +119,48 @@
                 </div>
             </form>
         </details>
+        {% if tf.trusted %}
+        <div class="two-factor-trusted" id="trusted-devices">
+            <h3>{{ t.profile_trusted_title }}</h3>
+            <p class="muted">{{ t.profile_trusted_hint|format(tf.trusted.days) }}</p>
+            {% if tf.trusted.devices %}
+            <table class="trusted-devices">
+                <thead><tr>
+                    <th>{{ t.profile_trusted_device }}</th>
+                    <th>{{ t.profile_trusted_added }}</th>
+                    <th>{{ t.profile_trusted_last_used }}</th>
+                    <th>{{ t.profile_trusted_expires }}</th>
+                    <th></th>
+                </tr></thead>
+                <tbody>
+                {% for d in tf.trusted.devices %}
+                <tr{% if d.current %} class="is-current"{% endif %}>
+                    <td>{{ d.agent ?: t.profile_trusted_unknown }}{% if d.current %} <span class="tag ok">{{ t.profile_trusted_this }}</span>{% endif %}</td>
+                    <td class="muted">{{ d.createdAt|date('j. n. Y H:i') }}</td>
+                    <td class="muted">{{ d.lastUsedAt ? d.lastUsedAt|date('j. n. Y H:i') : '—' }}</td>
+                    <td class="muted">{{ d.expiresAt|date('j. n. Y') }}</td>
+                    <td class="row-links">
+                        <form method="post" action="{{ app.adminPath }}/profile/2fa/trusted/forget">
+                            <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+                            <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+                            <input type="hidden" name="device" value="{{ d.id }}">
+                            <button type="submit" class="btn btn-sm">{{ t.profile_trusted_forget }}</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <form method="post" action="{{ app.adminPath }}/profile/2fa/trusted/forget" class="form-actions">
+                <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+                <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+                <button type="submit" class="btn">{{ t.profile_trusted_forget_all }}</button>
+            </form>
+            {% else %}
+            <p class="muted">{{ t.profile_trusted_none }}</p>
+            {% endif %}
+        </div>
+        {% endif %}
         {% if tf.required %}
         <p class="muted">{{ t.profile_2fa_required_hint }}</p>
         {% else %}

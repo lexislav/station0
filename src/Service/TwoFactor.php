@@ -35,7 +35,10 @@ use Station0\Support\SecretBox;
  *    bound closure — Delight has no public API for a sign-in after a code
  *    it did not check);
  *  - seeds written before 0.42 (plain Base32) are sealed by `sealStored()`
- *    and on first read.
+ *    and on first read;
+ *  - "trust this device" (0.44, `TrustedDevices`): `completeTrusted()`
+ *    ends a pending sign-in without a code for a trusted browser; turning
+ *    2FA off and new recovery codes forget the account's devices.
  *
  * Without a key (no libsodium) seeds stay plain text, as before 0.42.
  * Changes are logged without secrets and reported to the account owner
@@ -78,7 +81,14 @@ final class TwoFactor
         private readonly array $rolesMap = [],
         private readonly ?SecretBox $box = null,
         private readonly ?\Closure $notify = null,
+        /** "Trust this device" (0.44); null = not offered. */
+        private readonly ?TrustedDevices $trusted = null,
     ) {}
+
+    public function trusted(): ?TrustedDevices
+    {
+        return $this->trusted?->enabled() ? $this->trusted : null;
+    }
 
     public function enabled(int $userId): bool
     {
@@ -208,6 +218,7 @@ final class TwoFactor
             $this->pdo->prepare('DELETE FROM users_otps WHERE user_id = ? AND mechanism = ? AND expires_at IS NULL')->execute([$userId, self::TOTP]);
             return $this->insertRecoveryCodes($userId);
         });
+        $this->forgetDevices($userId, 'recovery-codes', $by);
         $this->logger?->info('Two-factor recovery codes renewed', ['user' => $userId, 'by' => $by]);
         $this->notify($userId, 'codes', $by, 'profile');
         return $codes;
@@ -270,18 +281,53 @@ final class TwoFactor
         if ($userId === null) {
             throw new NotLoggedInException();
         }
+        $auth = $this->signInAuth();
+        if (!$this->verify($userId, $code, $now)) {
+            throw new InvalidOneTimePasswordException();
+        }
+        return $this->finishSignIn($auth, $userId);
+    }
+
+    /**
+     * Finish a pending sign-in without a code when $cookie trusts this
+     * browser for the pending account (`TrustedDevices::check()`): the
+     * password step passed, the device passed the code step within
+     * `admin.trustDays`. Returns the account id, or null (ask for the code).
+     */
+    public function completeTrusted(?string $cookie): ?int
+    {
+        $userId = $this->pendingUserId();
+        if ($userId === null || $this->trusted() === null || $cookie === null) {
+            return null;
+        }
+        $auth = $this->signInAuth();
+        if (!$this->trusted->check($cookie, $userId)) {
+            return null;
+        }
+        $this->finishSignIn($auth, $userId);
+        $this->logger?->info('Two-factor sign-in skipped on a trusted device', ['user' => $userId]);
+        return $userId;
+    }
+
+    /**
+     * Delight's own (non-public) sign-in method, checked before a code is
+     * spent: a Delight update without it fails here, signed out.
+     */
+    private function signInAuth(): Auth
+    {
         $auth = ($this->auth)();
-        // Delight's own (non-public) sign-in method, checked before the code
-        // is spent: a Delight update without it fails here, signed out.
         if (!method_exists($auth, 'onLoginSuccessful')) {
             $this->logger?->error('Two-factor sign-in: Delight\Auth has no onLoginSuccessful() — check the delight-im/auth version');
             throw new \RuntimeException('Two-factor sign-in cannot finish with this delight-im/auth version.');
         }
+        return $auth;
+    }
+
+    /** Delight's sign-in bookkeeping + "remember me" for the pending account $userId. */
+    private function finishSignIn(Auth $auth, int $userId): int
+    {
         // Read before onLoginSuccessful(), which clears it.
         $duration = $_SESSION[UserManager::SESSION_FIELD_AWAITING_2FA_REMEMBER_DURATION] ?? null;
-        if (!$this->verify($userId, $code, $now)) {
-            throw new InvalidOneTimePasswordException();
-        }
         $stmt = $this->pdo->prepare('SELECT email, username, status, roles_mask, force_logout FROM users WHERE id = ?');
         $stmt->execute([$userId]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -335,6 +381,7 @@ final class TwoFactor
         $was = $this->enabled($userId);
         $this->pdo->prepare('DELETE FROM users_2fa WHERE user_id = ?')->execute([$userId]);
         $this->pdo->prepare('DELETE FROM users_otps WHERE user_id = ?')->execute([$userId]);
+        $this->forgetDevices($userId, '2fa-off:' . $how, $by);
         if ($was) {
             $this->logger?->warning('Two-factor sign-in turned off', ['user' => $userId, 'by' => $by, 'how' => $how]);
             $this->notify($userId, 'off', $by, $how);
@@ -498,6 +545,19 @@ final class TwoFactor
         } catch (\Throwable $e) {
             $this->pdo->rollBack();
             throw $e;
+        }
+    }
+
+    /** Revoke the account's trusted devices; never fails the change that asked for it. */
+    public function forgetDevices(int $userId, string $reason, string $by = ''): void
+    {
+        if ($this->trusted === null) {
+            return;
+        }
+        try {
+            $this->trusted->forget($userId, $reason, $by);
+        } catch (\Throwable $e) {
+            $this->logger?->warning('Trusted devices not forgotten', ['user' => $userId, 'reason' => $reason, 'error' => $e->getMessage()]);
         }
     }
 

@@ -13,6 +13,7 @@ use Delight\Auth\InvalidOneTimePasswordException;
 use Delight\Auth\TwoFactorMechanismAlreadyEnabledException;
 use Delight\Auth\TwoFactorMechanismNotInitializedException;
 use Station0\Service\RateLimiter;
+use Station0\Service\TrustedDevices;
 use Station0\Service\TwoFactor;
 use Station0\Service\UserPrefs;
 use Station0\Service\UserRepository;
@@ -29,7 +30,9 @@ use Station0\Support\QrSvg;
  * that response. Turning it off and new recovery codes ask for the
  * password and a code (or a recovery code); off not while
  * `admin.require2fa` applies to the account. A password change ends the
- * account's other sessions and "remember me" cookies.
+ * account's other sessions, "remember me" cookies and trusted devices.
+ * Trusted devices (`TrustedDevices`, "Trust this device" on the code step)
+ * are listed with their last use and can be forgotten one by one or all.
  */
 final class ProfileController
 {
@@ -66,10 +69,42 @@ final class ProfileController
         $tfNotice = match (true) {
             $saved === '2fa-off'                 => 'profile_2fa_off_done',
             $saved === 'recovery'                => 'profile_2fa_recovery_used',
+            $saved === 'trusted'                 => 'profile_trusted_forgotten',
             ($query['2fa'] ?? '') === 'required' => 'profile_2fa_required_notice',
             default                              => null,
         };
-        return $this->render($request, $response, null, $notice, null, ['notice' => $tfNotice]);
+        return $this->render($request, $response, null, $notice, null, ['notice' => $tfNotice, 'noticeArg' => $saved === 'trusted' ? (int) ($query['n'] ?? 0) : null]);
+    }
+
+    /**
+     * POST /profile/2fa/trusted/forget — revoke one trusted browser
+     * (`device`) or all of the account's; they ask for a code at the next
+     * sign-in. No password needed: it only takes access away.
+     */
+    public function forgetTrusted(Request $request, Response $response): Response
+    {
+        $me      = ($this->currentUser)();
+        $id      = (int) ($me['id'] ?? 0);
+        $trusted = $this->twoFactor?->trusted();
+        if ($trusted === null) {
+            return $this->toTwoFactor($response, '');
+        }
+        $device = (string) (((array) $request->getParsedBody())['device'] ?? '');
+        $deviceId = ctype_digit($device) ? (int) $device : null;
+        $cookie  = TrustedDevices::fromRequest($request);
+        $current = null;
+        foreach ($trusted->list($id, $cookie) as $row) {
+            if ($row['current']) {
+                $current = $row['id'];
+            }
+        }
+        $n = $trusted->forget($id, $deviceId === null ? 'profile-all' : 'profile', (string) ($me['email'] ?? ''), $deviceId);
+        if ($current !== null && ($deviceId === null || $deviceId === $current)) {
+            $response = $response->withAddedHeader('Set-Cookie', $trusted->clearCookie());
+        }
+        return $response->withStatus(303)
+            ->withHeader('Location', $this->adminPath . '/profile?saved=trusted&n=' . $n . '#trusted-devices')
+            ->withHeader('Cache-Control', 'no-store');
     }
 
     /** POST /profile/2fa/start — a new secret (or the one in progress) for the authenticator app. */
@@ -274,6 +309,11 @@ final class ProfileController
                 'codes'  => $tf['codes'] ?? [],
                 'error'  => $tf['error'] ?? null,
                 'notice' => $tf['notice'] ?? null,
+                'noticeArg' => $tf['noticeArg'] ?? null,
+                'trusted' => ($trusted = $this->twoFactor->trusted()) !== null && $enabled ? [
+                    'days'    => $trusted->days(),
+                    'devices' => $trusted->list($id, TrustedDevices::fromRequest($request)),
+                ] : null,
             ];
         }
         return $this->twig->render($response->withHeader('Cache-Control', 'private, no-store'), '@admin/profile.twig', [
