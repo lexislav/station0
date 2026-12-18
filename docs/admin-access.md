@@ -229,6 +229,38 @@ works too (then the profile says how many are left). "Remember me"
 (14 days) is set only after the code; a device signed in that way is not
 asked again until the cookie ends.
 
+**Trust this device** *(≥ 0.44)* — the code step has a box *Trust this
+device for 30 days*. Ticked, the browser gets a cookie and, for that
+account, the next sign-ins there ask for the **password only**; the code
+is skipped. Unlike "remember me" it survives signing out, and it never
+replaces the password. One account per browser (trusting it for another
+account replaces the cookie). It ends:
+
+- after `admin.trustDays` (default 30, counted from the tick — using it
+  does not extend it);
+- when the account's password changes (profile, *Forgot password*, an
+  admin's link, the console — any change of the stored password);
+- when 2FA is turned off or reset (profile, *reset 2FA*, `console
+  user:2fa-reset`), set up again, or new recovery codes are made;
+- on the profile: *Two-factor sign-in* → *Trusted devices* lists the
+  browsers (kind, since, last used, until; *This browser* marked) with
+  *Forget* per row and *Forget all trusted devices* (no password needed —
+  it only takes access away).
+
+`'admin' => ['trustDays' => 0]` removes the box; existing cookies stop
+working. The policy `require2fa` is unaffected: a trusted device belongs to
+an account that has 2FA on.
+
+The cookie `station0_trusted` = random selector + token, `Path` = the
+admin path, `HttpOnly`, `SameSite=Strict`, `Secure` when `session.secure`.
+The table `station0_trusted_devices` (created on first use) stores the
+account, the selector, the token's SHA-256, the browser kind, the times
+and a hash of the account's password hash and 2FA setup — a database copy
+gives no usable cookie, and a password or 2FA change made around the admin
+still ends the trust. `app.log`: `Trusted device added`, `Two-factor
+sign-in skipped on a trusted device`, `Trusted devices forgotten` (count,
+reason, who) — never a token.
+
 **Turning it off** — on the profile, with the current password and a code
 (or a recovery code). Recovery codes go with it.
 
@@ -292,7 +324,7 @@ minutes as a denylist). Delight still runs the password step and keeps the
 sign-in pending; `Station0\Service\TwoFactor` does the rest — setup,
 recovery codes, the code check (±1 step; Delight alone allows ±2) and the
 end of the sign-in through Delight's own sign-in bookkeeping, "remember me"
-cookie included.
+cookie included; `Service\TrustedDevices` the trusted browsers *(≥ 0.44)*.
 
 **The secret is encrypted** *(≥ 0.42)* — libsodium `secretbox`
 (`Support\SecretBox`, stored as `s0e1:…`), so a copy of
@@ -376,7 +408,7 @@ files with fresh downloads.
 `tests/Admin/GroupRolesAppTest.php`, `tests/Admin/AccountEnumerationAppTest.php`,
 `tests/Admin/AccountLinksAppTest.php` (reset / sign-in / invitation links),
 `tests/Admin/TwoFactorAppTest.php` + `tests/Service/TwoFactorTest.php`
-(two-factor sign-in, RFC 6238 test vectors),
+(two-factor sign-in, RFC 6238 test vectors, trusted devices),
 `tests/Admin/VendorAssetsAppTest.php`, `tests/Admin/CspNonceAppTest.php`
 (every inline script of the rendered admin screens carries the response's
 nonce, no `on…=` in templates), `tests/Middleware/SecurityHeadersMiddlewareTest.php`.

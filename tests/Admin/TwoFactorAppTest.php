@@ -639,4 +639,228 @@ final class TwoFactorAppTest extends TestCase
         self::assertSame(200, $this->get($app, '/admin/profile')->getStatusCode());
         self::assertStringContainsString('Changing the password signs you out on your other devices.', (string) $this->get($app, '/admin/profile')->getBody());
     }
+
+    // --- 0.44: trusted devices --------------------------------------------
+
+    /** Sign in with password + code + "trust this device"; returns the cookie value. */
+    private function trust(App $app, string $secret, string ...$used): string
+    {
+        $this->signedOut();
+        self::assertSame('/admin/login/2fa', $this->login($app)->getHeaderLine('Location'));
+        $res = $this->post($app, '/admin/login/2fa', ['code' => $this->otherCode($secret, ...$used), 'trust' => '1'], '/admin/login/2fa',
+            ['User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15']);
+        self::assertSame(302, $res->getStatusCode(), (string) $res->getBody());
+        $set = $res->getHeaderLine('Set-Cookie');
+        self::assertMatchesRegularExpression('#station0_trusted=([0-9a-f]{24}\.[0-9a-f]{64}); Path=/admin; HttpOnly; Expires=[^;]+; Max-Age=2592000; SameSite=Strict#', $set);
+        preg_match('#station0_trusted=([^;]+)#', $set, $m);
+        return $m[1];
+    }
+
+    private function loginWith(App $app, string $cookie, string $user = 'ed', string $password = 'old-secret-1'): ResponseInterface
+    {
+        $this->signedOut();
+        return $this->post($app, '/admin/login', ['username' => $user, 'password' => $password], '/admin/login', ['Cookie' => 'station0_trusted=' . $cookie]);
+    }
+
+    private function trustedRows(int $userId = 1): int
+    {
+        return (int) $this->pdo->query("SELECT COUNT(*) FROM station0_trusted_devices WHERE user_id = {$userId}")->fetchColumn();
+    }
+
+    public function testTrustedDeviceSkipsTheCodeButNotThePassword(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $this->signedOut();
+        $this->login($app);
+        $form = (string) $this->get($app, '/admin/login/2fa')->getBody();
+        self::assertStringContainsString('name="trust" value="1"', $form);
+        self::assertStringContainsString('Trust this device for 30 days', $form);
+
+        // Without the box: no cookie.
+        $res = $this->code($app, Otp::generateTotp($secret));
+        self::assertSame(302, $res->getStatusCode());
+        self::assertStringNotContainsString('station0_trusted', $res->getHeaderLine('Set-Cookie'));
+
+        $cookie = $this->trust($app, $secret, Otp::generateTotp($secret));
+        [, $token] = explode('.', $cookie);
+        $row = $this->pdo->query('SELECT * FROM station0_trusted_devices')->fetch(\PDO::FETCH_ASSOC);
+        self::assertSame(1, (int) $row['user_id']);
+        self::assertSame(hash('sha256', $token), $row['token'], 'stored hashed');
+        self::assertSame('Safari · macOS', $row['agent']);
+        self::assertEqualsWithDelta(time() + 30 * 86400, (int) $row['expires_at'], 5);
+        self::assertTrue($this->log->hasInfoThatContains('Trusted device added'));
+        foreach ($this->log->getRecords() as $record) {
+            self::assertStringNotContainsString($token, $record->message . json_encode($record->context), 'no token in the log');
+        }
+
+        // The password is still asked for.
+        $wrong = $this->loginWith($app, $cookie, 'ed', 'nope');
+        self::assertSame(401, $wrong->getStatusCode());
+        self::assertNull($this->signedInUser());
+
+        $ok = $this->loginWith($app, $cookie);
+        self::assertSame(302, $ok->getStatusCode());
+        self::assertSame('/admin', $ok->getHeaderLine('Location'));
+        self::assertSame(1, $this->signedInUser());
+        self::assertNotNull($this->pdo->query('SELECT last_used_at FROM station0_trusted_devices')->fetchColumn());
+        self::assertTrue($this->log->hasInfoThatContains('Two-factor sign-in skipped on a trusted device'));
+
+        // A forged token for the same selector is refused.
+        $forged = explode('.', $cookie)[0] . '.' . str_repeat('a', 64);
+        self::assertSame('/admin/login/2fa', $this->loginWith($app, $forged)->getHeaderLine('Location'));
+        self::assertNull($this->signedInUser());
+    }
+
+    public function testAnotherAccountsTrustedCookieIsIgnored(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $cookie = $this->trust($app, $secret);
+        $this->pdo->prepare('INSERT INTO users_2fa (user_id, mechanism, seed, created_at, expires_at) VALUES (2, 1, ?, ?, NULL)')
+            ->execute([Otp::createSecret(), time()]);
+
+        $res = $this->loginWith($app, $cookie, 'boss');
+        self::assertSame('/admin/login/2fa', $res->getHeaderLine('Location'));
+        self::assertNull($this->signedInUser());
+        self::assertStringNotContainsString('station0_trusted', $res->getHeaderLine('Set-Cookie'), "ed's cookie stays for ed");
+        self::assertSame(1, $this->trustedRows());
+    }
+
+    public function testExpiredOrChangedTrustAsksForTheCode(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $cookie = $this->trust($app, $secret);
+        $this->pdo->exec('UPDATE station0_trusted_devices SET expires_at = ' . (time() - 1));
+        $res = $this->loginWith($app, $cookie);
+        self::assertSame('/admin/login/2fa', $res->getHeaderLine('Location'));
+        self::assertStringContainsString('station0_trusted=; Path=/admin; HttpOnly; Expires=Thu, 01 Jan 1970', $res->getHeaderLine('Set-Cookie'));
+        self::assertSame(0, $this->trustedRows());
+
+        // A password set outside the admin (console, another tool) ends it too.
+        $cookie = $this->trust($app, $secret, Otp::generateTotp($secret));
+        $this->pdo->prepare('UPDATE users SET password = ? WHERE id = 1')->execute([PasswordHash::from('old-secret-1')]);
+        self::assertSame('/admin/login/2fa', $this->loginWith($app, $cookie)->getHeaderLine('Location'));
+    }
+
+    public function testTrustIsRevokedByPasswordChange(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $cookie = $this->trust($app, $secret);
+        $this->post($app, '/admin/profile/password', [
+            'current_password' => 'old-secret-1', 'new_password' => 'new-secret-22', 'new_password_repeat' => 'new-secret-22',
+        ], '/admin/profile');
+        self::assertSame(0, $this->trustedRows());
+        self::assertTrue($this->log->hasInfoThatContains('Trusted devices forgotten'));
+        self::assertSame('/admin/login/2fa', $this->loginWith($app, $cookie, 'ed', 'new-secret-22')->getHeaderLine('Location'));
+    }
+
+    public function testTrustIsRevokedByPasswordReset(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $cookie = $this->trust($app, $secret);
+        $this->signedOut();
+        $link = [];
+        $this->container->get(Auth::class)->forgotPassword('ed@example.com', function ($selector, $token) use (&$link) {
+            $link = ['selector' => $selector, 'token' => $token];
+        });
+        $form = '/admin/reset-password?selector=' . $link['selector'] . '&token=' . $link['token'];
+        self::assertSame(302, $this->post($app, '/admin/reset-password', $link + ['password' => 'new-secret-2'], $form)->getStatusCode());
+        self::assertSame(0, $this->trustedRows());
+        self::assertSame('/admin/login/2fa', $this->loginWith($app, $cookie, 'ed', 'new-secret-2')->getHeaderLine('Location'));
+    }
+
+    public function testTrustIsRevokedWhenTwoFactorGoesOffOrCodesAreRenewed(): void
+    {
+        $app = $this->app();
+        [$secret, $codes] = $this->enrol($app);
+        $used = [Otp::generateTotp($secret)];
+        $used[] = $this->otherCode($secret, ...$used);
+        $this->trust($app, $secret, $used[0]);
+        $res = $this->post($app, '/admin/profile/2fa/recovery', ['current_password' => 'old-secret-1', 'code' => $codes[0]], '/admin/profile');
+        self::assertSame(200, $res->getStatusCode(), (string) $res->getBody());
+        self::assertSame(0, $this->trustedRows(), 'new recovery codes');
+
+        $this->trust($app, $secret, ...$used);
+        self::assertSame(1, $this->trustedRows());
+        $this->container->get(\Station0\Service\TwoFactor::class)->disable(1, 'boss@example.com', 'users-reset');
+        self::assertSame(0, $this->trustedRows(), '2FA off / reset');
+    }
+
+    public function testAdminResetAndConsoleRevokeTrust(): void
+    {
+        $app = $this->app();
+        $this->pdo->prepare('INSERT INTO users_2fa (user_id, mechanism, seed, created_at, expires_at) VALUES (3, 1, ?, ?, NULL)')
+            ->execute([Otp::createSecret(), time()]);
+        $devices = $this->container->get(\Station0\Service\TrustedDevices::class);
+        $devices->issue(3);
+        $this->post($app, '/admin/users/3/2fa-reset', [], '/admin/users');
+        self::assertSame(0, $this->trustedRows(3));
+
+        $this->pdo->prepare('INSERT INTO users_2fa (user_id, mechanism, seed, created_at, expires_at) VALUES (3, 1, ?, ?, NULL)')
+            ->execute([Otp::createSecret(), time()]);
+        $devices->issue(3);
+        $root = dirname(__DIR__, 2);
+        exec('cd ' . escapeshellarg($this->site->dir) . ' && SITE_PATH=' . escapeshellarg($this->site->dir . '/site')
+            . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/bin/console') . ' user:2fa-reset writer 2>&1', $out, $exit);
+        self::assertSame(0, $exit, implode("\n", $out));
+        self::assertSame(0, $this->trustedRows(3));
+    }
+
+    public function testProfileListsAndForgetsTrustedDevices(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        $used  = [Otp::generateTotp($secret)];
+        $other = $this->trust($app, $secret, ...$used);
+        $used[] = $this->otherCode($secret, ...$used);
+        $mine  = $this->trust($app, $secret, ...$used);
+        self::assertSame(2, $this->trustedRows());
+
+        $html = (string) $this->get($app, '/admin/profile', ['Cookie' => 'station0_trusted=' . $mine])->getBody();
+        self::assertStringContainsString('id="trusted-devices"', $html);
+        self::assertSame(2, substr_count($html, 'Safari · macOS'));
+        self::assertSame(1, substr_count($html, 'This browser'));
+        preg_match_all('#name="device" value="(\d+)"#', $html, $ids);
+        self::assertCount(2, $ids[1]);
+
+        // Forget the other one: this browser keeps its cookie.
+        $otherId = (int) $this->pdo->query('SELECT id FROM station0_trusted_devices ORDER BY id LIMIT 1')->fetchColumn();
+        $res = $this->post($app, '/admin/profile/2fa/trusted/forget', ['device' => (string) $otherId], '/admin/profile', ['Cookie' => 'station0_trusted=' . $mine]);
+        self::assertSame(303, $res->getStatusCode());
+        self::assertSame('/admin/profile?saved=trusted&n=1#trusted-devices', $res->getHeaderLine('Location'));
+        self::assertSame('', $res->getHeaderLine('Set-Cookie'));
+        self::assertSame(1, $this->trustedRows());
+        self::assertStringContainsString('Trusted devices forgotten: 1.', (string) $this->get($app, '/admin/profile?saved=trusted&n=1')->getBody());
+        self::assertSame('/admin/login/2fa', $this->loginWith($app, $other)->getHeaderLine('Location'));
+
+        // Forget all: this browser's cookie goes too.
+        $this->loginWith($app, $mine);
+        self::assertSame(1, $this->signedInUser());
+        $res = $this->post($app, '/admin/profile/2fa/trusted/forget', [], '/admin/profile', ['Cookie' => 'station0_trusted=' . $mine]);
+        self::assertStringContainsString('station0_trusted=; Path=/admin', $res->getHeaderLine('Set-Cookie'));
+        self::assertSame(0, $this->trustedRows());
+        self::assertStringContainsString('No trusted devices.', (string) $this->get($app, '/admin/profile')->getBody());
+    }
+
+    public function testTrustCanBeTurnedOffAndFollowsSessionSecure(): void
+    {
+        $app = $this->app(Role::ADMIN, ['admin' => ['trustDays' => 0]]);
+        [$secret] = $this->enrol($app);
+        $this->signedOut();
+        $this->login($app);
+        self::assertStringNotContainsString('name="trust"', (string) $this->get($app, '/admin/login/2fa')->getBody());
+        $res = $this->post($app, '/admin/login/2fa', ['code' => Otp::generateTotp($secret), 'trust' => '1'], '/admin/login/2fa');
+        self::assertSame(302, $res->getStatusCode());
+        self::assertStringNotContainsString('station0_trusted', $res->getHeaderLine('Set-Cookie'));
+        self::assertStringNotContainsString('id="trusted-devices"', (string) $this->get($app, '/admin/profile')->getBody());
+
+        $devices = new \Station0\Service\TrustedDevices($this->pdo, 7, '/office', true);
+        $set = (string) $devices->issue(1);
+        self::assertStringContainsString('Path=/office', $set);
+        self::assertStringContainsString('Max-Age=604800; Secure; SameSite=Strict', $set);
+    }
 }

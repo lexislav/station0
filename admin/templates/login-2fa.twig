@@ -16,6 +16,9 @@
     <label>{{ t.login_2fa_code }}<input type="text" name="code" id="code" autofocus required
         autocomplete="one-time-code" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="24"></label>
     <p class="setup-intro">{{ t.login_2fa_recovery_hint }}</p>
+    {% if trustDays %}
+    <label class="login-check"><input type="checkbox" name="trust" value="1"{% if trust %} checked{% endif %}> {{ t.login_2fa_trust|format(trustDays) }}</label>
+    {% endif %}
     <button type="submit">{{ t.login_2fa_submit }}</button>
     <a class="link-small" href="{{ app.adminPath }}/login">{{ t.login_2fa_back }}</a>
 </form>

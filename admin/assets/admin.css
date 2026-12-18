@@ -669,6 +669,8 @@ td.row-links > * + * { margin-left: var(--s-3); }
     background: var(--accent); color: var(--on-accent); cursor: pointer; font: inherit; font-weight: 600; width: 100%;
 }
 .login-card button:hover { background: var(--accent-strong); }
+.login-card label.login-check { flex-direction: row; align-items: center; gap: .5rem; font-weight: 400; }
+.login-card label.login-check input { min-height: 0; padding: 0; }
 
 /* Site tasks */
 .task-error { color: var(--danger); font-size: var(--text-sm); }
@@ -725,6 +727,10 @@ td.row-links > * + * { margin-left: var(--s-3); }
 .two-factor-codes-renew form { margin-top: var(--s-3); }
 .two-factor-off summary { cursor: pointer; color: var(--danger); font-size: var(--text-sm); margin-top: var(--s-3); }
 .two-factor-off form { margin-top: var(--s-3); }
+.two-factor-trusted { margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--border-subtle); }
+.two-factor-trusted h3 { margin: 0 0 var(--s-1); font-size: var(--text-md); }
+.two-factor-trusted .trusted-devices { margin: var(--s-3) 0; }
+.two-factor-trusted .trusted-devices form { margin: 0; }
 
 /* ══ Page edit: block builder, fields, uploads (moved from pages/edit.twig) ══ */
 /* ── Page builder ─────────────────────────────────────────────────────── */

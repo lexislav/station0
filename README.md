@@ -854,6 +854,10 @@ database backups; a lost key leaves only the recovery codes), the profile
 makes new recovery codes (password + code), and the account owner gets an
 e-mail whenever 2FA is turned on or off or new codes are made. Changing the
 password on the profile signs the account out on other devices.
+*(≥ 0.44)* *Trust this device for 30 days* on the code step: that browser
+then asks that account for the password only (`'admin' => ['trustDays' =>
+30]`, 0 = off). A password change, 2FA off / reset or new recovery codes
+end it; the profile lists trusted browsers with *Forget*.
 Details: [docs/admin-access.md → Two-factor sign-in](docs/admin-access.md#two-factor-sign-in--041).
 
 ## Members-only access
