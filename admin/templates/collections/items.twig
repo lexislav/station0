@@ -17,33 +17,48 @@
 {% if items is empty %}
     <p class="muted">{{ t.collections_items_empty }}</p>
 {% else %}
-    <table class="data-table">
+    {% set base = app.adminPath ~ '/collections/' ~ collectionName %}
+    <div class="table-scroll">
+    <table class="data-table list-table">
         <thead>
             <tr>
-                <th>{{ t.collections_th_item_title }}</th>
-                <th>{{ t.collections_th_status }}</th>
-                <th>{{ t.collections_th_sort }}</th>
+                {% for col in columns %}
+                {% set label = col.label ?? (t['list_col_' ~ col.key] ?? col.key) %}
+                {% set active = sort and sort.key == col.key %}
+                <th{% if col.align == 'right' %} class="text-right"{% endif %}{% if active %} aria-sort="{{ sort.dir == 'desc' ? 'descending' : 'ascending' }}"{% endif %}>
+                    {%- if col.sortable -%}
+                    <a class="th-sort{{ active ? ' is-active' : '' }}" href="?sort={{ col.key|url_encode }}&amp;dir={{ active and sort.dir == 'asc' ? 'desc' : 'asc' }}">{{ label }}{% if active %} <span aria-hidden="true">{{ sort.dir == 'desc' ? '↓' : '↑' }}</span>{% endif %}</a>
+                    {%- else -%}
+                    {{ label }}
+                    {%- endif -%}
+                </th>
+                {% endfor %}
                 <th></th>
             </tr>
         </thead>
         <tbody>
-            {% for item in items %}
+            {% for row in rows %}
+            {% set item = row.entity %}
             <tr>
+                {% for col in columns %}
+                {% if col.key == 'title' %}
                 <td>
-                    <a href="{{ app.adminPath }}/collections/{{ collectionName }}/{{ item.slug }}/edit">
+                    <a href="{{ base }}/{{ item.slug }}/edit">
                         {{ item.title }}
                     </a>
                     <code class="cell-code">{{ item.slug }}</code>
-                    {% if (languages ?? [])|length > 1 %}{% include '@admin/_language_badges.twig' with {entry: item, editUrl: app.adminPath ~ '/collections/' ~ collectionName ~ '/' ~ item.slug ~ '/edit', languages: languages, app: app, t: t} only %}{% endif %}
+                    {% if (languages ?? [])|length > 1 %}{% include '@admin/_language_badges.twig' with {entry: item, editUrl: base ~ '/' ~ item.slug ~ '/edit', languages: languages, app: app, t: t} only %}{% endif %}
                     {% include '@admin/_plugin_badges.twig' with {entity: item} %}
                 </td>
-                <td>
-                    {% include '@admin/_visibility_status.twig' with {entry: item} only %}
+                {% else %}
+                <td class="{{ col.align == 'right' ? 'text-right num' : '' }}{{ col.key == 'sort' and col.kind == 'builtin' ? ' muted' : '' }}">
+                    {%- include '@admin/_list_cell.twig' with {column: col, cell: row.cells[col.key], entity: item, mediaBase: '/media/_collections/' ~ collectionName ~ '/' ~ item.slug ~ '/', t: t} only -%}
                 </td>
-                <td class="muted">{{ item.sort ?? '—' }}</td>
+                {% endif %}
+                {% endfor %}
                 <td class="text-right row-links">
-                    <a href="{{ app.adminPath }}/collections/{{ collectionName }}/{{ item.slug }}/edit">{{ t.pages_edit }}</a>
-                    <form method="post" action="{{ app.adminPath }}/collections/{{ collectionName }}/{{ item.slug }}/delete" class="inline" data-confirm="{{ t.collections_delete_confirm }}">
+                    <a href="{{ base }}/{{ item.slug }}/edit">{{ t.pages_edit }}</a>
+                    <form method="post" action="{{ base }}/{{ item.slug }}/delete" class="inline" data-confirm="{{ t.collections_delete_confirm }}">
                         <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
                         <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
                         <button type="submit" class="link danger">{{ t.pages_delete }}</button>
@@ -53,5 +68,9 @@
             {% endfor %}
         </tbody>
     </table>
+    </div>
+    {% if sort and defaultSort != sort %}
+    <p class="list-sort-reset"><a href="{{ base }}">{{ t.list_sort_reset }}</a></p>
+    {% endif %}
 {% endif %}
 {% endblock %}

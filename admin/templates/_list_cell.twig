@@ -1,0 +1,34 @@
+{# One cell of a content listing (Service\ListColumns), the content of a <td>.
+   Expects: column, cell, entity, mediaBase (URL prefix of the entity's files,
+   ending in /), t. Title cells are rendered by the listing itself. #}
+{%- set v = cell.value -%}
+{%- set type = column.kind == 'builtin' ? column.key : column.type -%}
+{%- if type == 'status' -%}
+    {% include '@admin/_visibility_status.twig' with {entry: entity, t: t} only %}
+{%- elseif type == 'sort' -%}
+    {{ v ?? '—' }}
+{%- elseif type == 'slug' -%}
+    <code class="cell-code">{{ v }}</code>
+{%- elseif type in ['publishat', 'expireat', 'publishedat', 'updated'] -%}
+    {% if v %}<time datetime="{{ v|date('c') }}">{{ v|date('j. n. Y H:i') }}</time>{% else %}<span class="muted">—</span>{% endif %}
+{%- elseif type == 'select' -%}
+    {% if v is empty %}<span class="muted">—</span>{% else %}
+        {%- for label in v -%}
+            {% if not loop.first %}, {% endif %}{% if label in cell.missing %}<span class="muted">{{ label }} ({{ t.select_missing_option }})</span>{% else %}{{ label }}{% endif %}
+        {%- endfor -%}
+    {% endif %}
+{%- elseif type == 'boolean' -%}
+    {% if v is same as(true) %}<span class="cell-yes" aria-label="{{ t.list_yes }}">✓</span>{% else %}<span class="muted" aria-label="{{ t.list_no }}">—</span>{% endif %}
+{%- elseif type == 'color' -%}
+    {% if v %}{% if v matches '/^#[0-9a-fA-F]{3,8}$/' %}<span class="cell-swatch" style="background: {{ v }}"></span>{% endif %}<code class="cell-code">{{ v }}</code>{% else %}<span class="muted">—</span>{% endif %}
+{%- elseif type == 'image' -%}
+    {% if v %}{% set src = (v starts with '/' or v matches '{^https?://}') ? v : mediaBase ~ v %}<img class="cell-thumb" src="{{ src|thumb(48, 48, 'cover') }}" alt="" loading="lazy" title="{{ v }}" data-hide-broken>{% else %}<span class="muted">—</span>{% endif %}
+{%- elseif type == 'file' -%}
+    {% if v %}<span class="cell-file">{{ v|split('/')|last }}</span>{% else %}<span class="muted">—</span>{% endif %}
+{%- elseif type in ['textarea', 'markdown'] -%}
+    {% if v %}<span class="cell-text"{% if cell.full != v %} title="{{ cell.full }}"{% endif %}>{{ v }}</span>{% else %}<span class="muted">—</span>{% endif %}
+{%- elseif type == 'list' -%}
+    {{ v ?: '—' }}
+{%- else -%}
+    {% if v is not same as('') and v is not null %}{{ v }}{% else %}<span class="muted">—</span>{% endif %}
+{%- endif -%}

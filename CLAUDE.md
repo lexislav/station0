@@ -439,6 +439,7 @@ Route middleware:
 | `SearchIndex` | `src/Service/SearchIndex.php` | FTS5 index `writable/cache/search.sqlite`: text extraction, sync against `ContentIndex::documents()`, ranked matches |
 | `ContentQuery` | `src/Service/ContentQuery.php` | `pages()` / `collection(name, {...})` / `referrers()`: where, sort, paging over the index; visibility, language, access per candidate |
 | `StreamRecords` | `src/Service/StreamRecords.php` | Admin stream records view: one page of a stream's children in any state, filters (state, template, select fields, title), direction |
+| `ListColumns` | `src/Service/ListColumns.php` | Columns of an admin content listing (`list:` in `_collection.yaml`): normalize, cell values + sort keys, sort; items and pages |
 | `QueryResult` | `src/Service/QueryResult.php` | Iterable page of a query: `items`, `total`, `page`, `pageCount`, `hasNext()` |
 | `RelationIndex` | `src/Service/RelationIndex.php` | Reverse relations of `options_from` selects in `writable/cache/relations.sqlite`, synced against `ContentIndex::documents()` |
 | `SearchLog` | `src/Service/SearchLog.php` | Opt-in log of public search queries (`writable/search-log.sqlite`): best-effort record, prune, report for the admin "Search log" |
@@ -1314,6 +1315,27 @@ title:
   boolean = `true`/`false`). Existing items change on their next save or with
   `php vendor/bin/console collections:retitle [name…] [--dry-run]` (in
   `editable` mode only items without an own title).
+
+### List columns (`list:` in `_collection.yaml`, 0.46)
+
+`list: {columns: [title, position, publishAt, expireAt, status], sort:
+-publishAt}` → admin item list (`CollectionController::items()`).
+`Service\ListColumns` (entity-agnostic: `CollectionItem` and `Page`;
+built in the controller with `FieldOptions` + an mtime closure):
+`columns($list, $fields, $kind)` (built-ins `BUILTIN` + `PAGE_BUILTIN`
+for pages, schema fields win over built-ins, `info` / unknown dropped,
+title first, dict form `{field, label, sortable, align}`, select label
+maps resolved once per column; no `list` ⇒ `DEFAULT_COLUMNS`, not
+sortable), `rows()` (cell `value` / `sort` / `missing` by type: select ⇒
+labels, date ⇒ timestamp, boolean, number, list ⇒ count, textarea /
+markdown ⇒ plain text cut at `TEXT_MAX`), `sortOf()`, `sort()` (`SortKey`,
+empty last both ways, ties title → slug, stable; status by
+`STATE_ORDER`). Query `?sort=<key>&dir=asc|desc`, invalid ⇒ `list.sort`.
+Cells: `@admin/_list_cell.twig` (CSS `.list-table`, `.table-scroll`,
+`.th-sort`, `.cell-*`), lang `list_col_<key>`, `list_sort_reset`. Stream
+records: not yet (`TODO/admin-stream-list-columns.md`). Tests:
+`tests/Service/ListColumnsTest.php`,
+`tests/Admin/CollectionListColumnsAppTest.php`.
 
 **Twig functions (registered in Bootstrap):**
 ```twig
