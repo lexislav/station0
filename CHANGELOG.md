@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.45.1] - 2026-12-18
+
+### Changed
+- **One Markdown editor for text blocks and `type: markdown` fields.**
+  The page builder's `text` block and markdown fields (page fields, block
+  fields, collection items) are now made by the same code
+  (`Station0Markdown.create()` in `admin/assets/markdown-field.js`), so
+  they share the toolbar, paste, uploads and the dark theme. Field formats
+  (`format: inline | basic | full`, `images: true`) and the text block's
+  `textBlock: { images }` work as in 0.43.0–0.43.1.
+  Markdown sub-fields of a list (0.44.2) get the same editor when their
+  lazy preview is opened.
+- **New toolbar look**: flush with the block / field frame, plain surface
+  with a thin bottom line, 30 px buttons with line icons; active formatting
+  is highlighted in the accent colour, and so is the selected Markdown /
+  WYSIWYG mode. Light and dark admin schemes alike. A markdown field's mode
+  switch matches the text block's.
+- **Text style menu instead of the heading button**: Paragraph, Heading 2,
+  Heading 3, Heading 4 — each shown in its style with its Markdown marker
+  (`##`), the current one checked. No Heading 1: the page title is the
+  page's H1. Keyboard: ↓ / ↑ on the button opens it, arrows move, Esc
+  closes. Shown in `full` fields and text blocks.
+
 ## [0.45.0] - 2026-12-18
 
 ### Added
@@ -2197,6 +2220,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.45.1]: https://github.com/lexislav/station0/compare/v0.45.0...v0.45.1
 [0.45.0]: https://github.com/lexislav/station0/compare/v0.44.3...v0.45.0
 [0.44.3]: https://github.com/lexislav/station0/compare/v0.44.2...v0.44.3
 [0.44.2]: https://github.com/lexislav/station0/compare/v0.44.1...v0.44.2

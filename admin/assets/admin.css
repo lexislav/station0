@@ -964,16 +964,41 @@ td.row-links > * + * { margin-left: var(--s-3); }
     color: var(--text);
 }
 
-/* ── ToastUI: no inner wrapper, floating toolbar dock ──────────────────── */
-/* Text blocks (.block-editor) and `type: markdown` fields (.md-editor,
-   admin/assets/markdown-field.js). A field has its own frame. */
+/* ── Markdown editor (ToastUI) ─────────────────────────────────────────────
+   One editor for text blocks (.block-editor) and `type: markdown` fields
+   (.md-editor), both made by Station0Markdown.create()
+   (admin/assets/markdown-field.js). The toolbar sits flush with the block /
+   field frame: surface background, a subtle bottom line, 30 px icon buttons
+   in --text-subtle (hover --surface-hover / --text, active formatting
+   --accent-soft / --accent-strong). Icons are masks over currentColor, so
+   they follow the light and dark tokens. */
+:is(.block-editor, .md-editor) {
+    --md-i-hrline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12h16'/%3E%3C/svg%3E");
+    --md-i-bullet-list: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01'/%3E%3C/svg%3E");
+    --md-i-ordered-list: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 6h10M10 12h10M10 18h10M4 5l1.5-1v5M3.5 14.5c.5-1 2.5-1 2.5.3 0 1-2.5 2-2.5 3.2h2.6'/%3E%3C/svg%3E");
+    --md-i-task-list: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='2'/%3E%3Cpath d='m8 12 3 3 5-6'/%3E%3C/svg%3E");
+    --md-i-indent: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16M10 10h10M10 14h10M4 19h16M4 9l3 3-3 3'/%3E%3C/svg%3E");
+    --md-i-outdent: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16M10 10h10M10 14h10M4 19h16M7 9l-3 3 3 3'/%3E%3C/svg%3E");
+    --md-i-table: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='1'/%3E%3Cpath d='M4 10h16M4 15h16M12 10v10'/%3E%3C/svg%3E");
+    --md-i-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1'/%3E%3Cpath d='M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'/%3E%3C/svg%3E");
+    --md-i-code: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16'/%3E%3C/svg%3E");
+    --md-i-codeblock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='m9 9-3 3 3 3M15 9l3 3-3 3'/%3E%3C/svg%3E");
+    --md-i-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='1'/%3E%3Cpath d='M8.5 9.5h.01M20 15l-5-5-11 10'/%3E%3C/svg%3E");
+    --md-i-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+/* Text block: the editor fills the block body, toolbar flush with the frame
+   (like a markdown field's). */
+.block-item[data-type="text"] > .block-fields { padding: 0; }
+.block-item[data-type="text"] > .block-fields > .field { margin: 0; }
 .md-field .md-editor {
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
     background: var(--surface);
 }
 .md-field .md-editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
-.md-field .md-editor .toastui-editor-toolbar { border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.md-field .md-editor .toastui-editor-toolbar,
+.md-field .md-editor .toastui-editor-defaultUI-toolbar { border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.md-field .md-editor .toastui-editor-defaultUI-toolbar { padding: 1px 6px; }
 /* Until the editor is up (or without JS): nothing to type into — show the source. */
 .md-field:not(.is-ready) textarea[hidden] { display: block; width: 100%; min-height: 6rem; }
 .md-field:not(.is-ready) .md-editor { display: none; }
@@ -1007,33 +1032,204 @@ td.row-links > * + * { margin-left: var(--s-3); }
 :is(.block-editor, .md-editor) .toastui-editor-toolbar {
     position: sticky;
     top: var(--edit-head-h, 0px);
-    z-index: 21;   /* above ToastUI's own z-index: 20 content, so the ⋯ dropdown shows */
+    z-index: 21;   /* above ToastUI's own z-index: 20 content, so the menus show */
     display: flex;
     align-items: center;
-    background: var(--surface-glass);
-    backdrop-filter: blur(6px);
+    height: auto;
+    background: var(--surface);
     border: none;
-    border-bottom: 1px solid var(--border-subtle);
     border-radius: 0;
-    box-shadow: 0 1px 4px rgba(0,0,0,.06);
 }
 /* The button row may shrink to the block width, so ToastUI moves what does
    not fit into its "more" (⋯) menu instead of overflowing the block. */
-:is(.block-editor, .md-editor) .toastui-editor-defaultUI-toolbar { flex: 1 1 auto; min-width: 0; }
+:is(.block-editor, .md-editor) .toastui-editor-defaultUI-toolbar,
+:is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-defaultUI-toolbar {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: auto;
+    min-height: 34px;
+    align-items: center;
+    padding: 2px 8px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-subtle);
+    border-radius: 0;
+}
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-group { align-items: center; }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-divider,
+:is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-toolbar-divider {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--border-subtle);
+}
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-item-wrapper { height: 30px; line-height: normal; margin: 0; }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons,
+:is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-toolbar-icons {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--text-subtle);
+    font: inherit;
+    line-height: 1;
+}
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons::before {
+    content: "";
+    width: 18px;
+    height: 18px;
+    background: currentColor;
+    -webkit-mask: no-repeat center / contain;
+    mask: no-repeat center / contain;
+}
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons:not(:disabled):hover,
+:is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-toolbar-icons:not(:disabled):hover {
+    background: var(--surface-hover);
+    border: 0;
+    color: var(--text);
+}
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons:not(:disabled).active {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+}
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Letters for the text styles (as in the design), masks for the rest. */
+:is(.block-editor, .md-editor) :is(.bold, .italic, .strike, .quote, .more).toastui-editor-toolbar-icons::before {
+    width: auto;
+    height: auto;
+    background: none;
+    -webkit-mask: none;
+    mask: none;
+    font-size: 16px;
+}
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.bold::before { content: "B"; font-weight: 800; }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.italic::before { content: "I"; font-style: italic; font-family: Georgia, "Times New Roman", serif; font-size: 17px; }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.strike::before { content: "S"; text-decoration: line-through; }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.quote::before { content: "66"; font-weight: 800; font-size: 15px; letter-spacing: -.02em; }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.more::before { content: "•••"; font-size: 11px; letter-spacing: .05em; }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.hrline::before { -webkit-mask-image: var(--md-i-hrline); mask-image: var(--md-i-hrline); }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.bullet-list::before { -webkit-mask-image: var(--md-i-bullet-list); mask-image: var(--md-i-bullet-list); }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.ordered-list::before { -webkit-mask-image: var(--md-i-ordered-list); mask-image: var(--md-i-ordered-list); }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.task-list::before { -webkit-mask-image: var(--md-i-task-list); mask-image: var(--md-i-task-list); }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.indent::before { -webkit-mask-image: var(--md-i-indent); mask-image: var(--md-i-indent); }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.outdent::before { -webkit-mask-image: var(--md-i-outdent); mask-image: var(--md-i-outdent); }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.table::before { -webkit-mask-image: var(--md-i-table); mask-image: var(--md-i-table); }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.link::before { -webkit-mask-image: var(--md-i-link); mask-image: var(--md-i-link); }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.code::before { -webkit-mask-image: var(--md-i-code); mask-image: var(--md-i-code); }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.codeblock::before { -webkit-mask-image: var(--md-i-codeblock); mask-image: var(--md-i-codeblock); }
+:is(.block-editor, .md-editor) .toastui-editor-toolbar-icons.image::before { -webkit-mask-image: var(--md-i-image); mask-image: var(--md-i-image); }
+/* The "more" (⋯) menu with the buttons that did not fit. */
+:is(.block-editor, .md-editor) .toastui-editor-dropdown-toolbar,
+:is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-dropdown-toolbar {
+    height: auto;
+    padding: 2px 6px;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow);
+}
+
+/* Heading picker (markdown-field.js headingPicker()): Paragraph, Heading 2–4.
+   Hover rules repeat `border: 0` — ToastUI's toolbar `button:hover` adds a
+   1px border, which would widen the button and shift the toolbar. */
+:is(.block-editor, .md-editor) .md-heading { position: relative; display: inline-flex; height: 30px; }
+:is(.block-editor, .md-editor) .md-heading .md-heading-btn {
+    display: inline-flex;
+    width: auto;
+    margin: 0;
+    align-items: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 6px 0 8px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+}
+:is(.block-editor, .md-editor) .md-heading .md-heading-btn.is-heading { color: var(--accent-strong); }
+:is(.block-editor, .md-editor) .md-heading .md-heading-btn:hover,
+:is(.block-editor, .md-editor) .md-heading.is-open .md-heading-btn { background: var(--surface-hover); border: 0; color: var(--text); }
+:is(.block-editor, .md-editor) .md-heading .md-heading-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+:is(.block-editor, .md-editor) .md-heading .md-heading-caret {
+    width: 12px;
+    height: 12px;
+    background: currentColor;
+    -webkit-mask: var(--md-i-chevron) no-repeat center / contain;
+    mask: var(--md-i-chevron) no-repeat center / contain;
+}
+:is(.block-editor, .md-editor) .md-heading .md-heading-menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    margin-top: 4px;
+    padding: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow);
+}
+:is(.block-editor, .md-editor) .md-heading .md-heading-menu[hidden] { display: none; }
+:is(.block-editor, .md-editor) .md-heading .md-heading-item {
+    display: flex;
+    width: auto;
+    height: auto;
+    margin: 0;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+}
+:is(.block-editor, .md-editor) .md-heading .md-heading-item:hover,
+:is(.block-editor, .md-editor) .md-heading .md-heading-item:focus-visible { background: var(--surface-hover); border: 0; outline: none; }
+:is(.block-editor, .md-editor) .md-heading .md-heading-item[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-strong); }
+:is(.block-editor, .md-editor) .md-heading .md-heading-item kbd { font: 11px var(--mono); color: var(--text-subtle); background: none; border: 0; padding: 0; }
+:is(.block-editor, .md-editor) .md-heading-sample--p  { font-size: 14px; }
+:is(.block-editor, .md-editor) .md-heading-sample--h2 { font-size: 18px; font-weight: 700; }
+:is(.block-editor, .md-editor) .md-heading-sample--h3 { font-size: 16px; font-weight: 700; }
+:is(.block-editor, .md-editor) .md-heading-sample--h4 { font-size: 14px; font-weight: 700; }
+
 /* Markdown mode: no Write / Preview tabs. ToastUI's preview is its own
    renderer (not the site's), the same as the WYSIWYG mode — the mode switch
    is the only choice. The editor stays on the Write tab. ToastUI sets an
    inline `display: block` on the tab bar when the mode switches. */
 :is(.block-editor, .md-editor) .toastui-editor-md-tab-container { display: none !important; }
-/* ToastUI dark theme (class toastui-editor-dark, set from the admin scheme in
-   pages/edit.twig): its own near-black panels → the admin surface. */
-:is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-defaultUI-toolbar { background: transparent; border-bottom-color: var(--border-subtle); }
+/* ToastUI dark theme (class toastui-editor-dark, Station0Markdown.syncTheme()):
+   its own near-black panels → the admin surface. */
 :is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-main,
 :is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-ww-container,
 :is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-md-container,
 :is(.block-editor, .md-editor) .toastui-editor-dark .toastui-editor-contents { background: var(--surface); }
-/* Mode-switch re-parented into block header: split-button look, sits next to label */
-.block-header .toastui-editor-mode-switch {
+/* Mode switch (Markdown / WYSIWYG): split buttons, the active one in
+   --accent-strong. Text blocks: moved into the block header, next to the
+   block actions; markdown fields: under the text, right-aligned. */
+.block-header .toastui-editor-mode-switch,
+.md-editor .toastui-editor-mode-switch,
+.md-editor .toastui-editor-dark .toastui-editor-mode-switch {
     display: flex;
     flex-shrink: 0;
     margin: 0 var(--s-3) 0 0;   /* right-aligned next to the block actions */
@@ -1046,9 +1242,16 @@ td.row-links > * + * { margin-left: var(--s-3); }
     background: var(--surface);
     box-sizing: border-box;
 }
-.block-header .toastui-editor-mode-switch .tab-item {
+.md-editor .toastui-editor-mode-switch,
+.md-editor .toastui-editor-dark .toastui-editor-mode-switch {
+    width: max-content;
+    margin: 0 6px 6px auto;
+    border-top: 1px solid var(--border-strong);
+}
+.block-header .toastui-editor-mode-switch .tab-item,
+:is(.md-editor, .md-editor .toastui-editor-dark) .toastui-editor-mode-switch .tab-item {
     font-size: .7rem;
-    padding: 2px 9px;
+    padding: 2px 14px;
     margin: 0;
     height: auto;
     min-height: 0;
@@ -1064,9 +1267,12 @@ td.row-links > * + * { margin-left: var(--s-3); }
     letter-spacing: 0;
     font-weight: 500;
 }
-.block-header .toastui-editor-mode-switch .tab-item:first-child { border-left: none; }
-.block-header .toastui-editor-mode-switch .tab-item.active { background: var(--text); color: var(--surface); }
-.block-header .toastui-editor-mode-switch .tab-item:not(.active):hover { background: var(--surface-hover); }
+.block-header .toastui-editor-mode-switch .tab-item:first-child,
+:is(.md-editor, .md-editor .toastui-editor-dark) .toastui-editor-mode-switch .tab-item:first-child { border-left: none; }
+.block-header .toastui-editor-mode-switch .tab-item.active,
+:is(.md-editor, .md-editor .toastui-editor-dark) .toastui-editor-mode-switch .tab-item.active { background: var(--accent-strong); color: var(--on-accent); }
+.block-header .toastui-editor-mode-switch .tab-item:not(.active):hover,
+:is(.md-editor, .md-editor .toastui-editor-dark) .toastui-editor-mode-switch .tab-item:not(.active):hover { background: var(--surface-hover); color: var(--text); }
 /* Collapsed block: the editor is hidden, so is its mode switch */
 .block-item.collapsed .block-header .toastui-editor-mode-switch { display: none; }
 

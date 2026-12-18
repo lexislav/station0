@@ -58,8 +58,9 @@ final class TextareaAutogrowAppTest extends TestCase
         self::assertStringContainsString('data-autogrow', self::textarea($html, 'data-field="note"'));
 
         // Text blocks grow; the fallback script is loaded
-        self::assertStringContainsString("height: 'auto'", $html);
+        self::assertStringContainsString("minHeight: '160px'", $html);
         self::assertStringNotContainsString("height: '280px'", $html);
+        self::assertStringContainsString("height: 'auto'", (string) file_get_contents(dirname(__DIR__, 2) . '/admin/assets/markdown-field.js'), 'shared editor');
         self::assertStringContainsString('/assets/autogrow.js?v=', $html);
     }
 

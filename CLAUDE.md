@@ -560,7 +560,7 @@ and the display-only `info` (Markdown `text`, never stored).
 sanitize `rtrim`); admin = ToastUI over a hidden `<textarea>` in
 `.md-field` (`_fields.twig`, `collections/_fields.twig`),
 `admin/assets/markdown-field.js` `Station0Markdown.init(root, {dark,
-upload, paste})` (edit.twig: on load + `addBlock()`, `destroy()` in
+upload, paste, i18n})` (edit.twig: on load + `addBlock()`, `destroy()` in
 `removeBlock()`; collection form loads ToastUI only when a schema has the
 type), every change → textarea + bubbling `input`; `_required_fields.js.twig`
 treats `[hidden]` like `type=hidden`. Render: `PageRenderer::resolveFields()`
@@ -591,8 +591,9 @@ emptied links / paragraphs removed). Render: `resolveFieldRefs` passes
 `MarkdownFormat::of($field)` ⇒ `richText(…, $format)` ⇒ `markdown(…,
 $format)` ⇒ `toHtml()` parses (not `convert()`) when restricted; Twig
 `|markdown(base, format)`. Admin: `.md-field[data-format][data-images]` ⇒
-`markdown-field.js` `TOOLBARS` (`toolbarItems`; full without images = the
-default minus `image`), no image hook action without images, `paste.js`
+`markdown-field.js` `TOOLBARS` (`toolbar(format, images)`: `heading` =
+the text-style picker, `image` before `link` only in full + images), no
+image hook action without images, `paste.js`
 `opts.format` + `images: false` ⇒ `POST /paste` `format`, `images=0` (PasteController:
 convert, render restricted, convert again; `skippedImages`), data:/blob:
 images not uploaded, ToastUI copies (`data-pm-slice`) cleaned too. Stored
@@ -638,6 +639,21 @@ schema sets `rows: N` (1–99, else ignored) = fixed `rows="N"`, resizable
 grows too). Text blocks: ToastUI `height: 'auto'`, `minHeight: '160px'`, toolbar
 sticky under `.edit-head` (`--edit-head-h`). Tests:
 `tests/Admin/TextareaAutogrowAppTest.php`.
+**One editor (0.45.1):** text blocks and markdown fields are both
+`Station0Markdown.create(holder, {value, format, images, minHeight, dark,
+upload, paste, onChange, modeSwitch: {parent, before}, i18n})` — the only
+`new toastui.Editor` (edit.twig `initTextEditor()` passes the block header
+as `modeSwitch`; `remove()` swallows ToastUI's destroy error after the
+move; `syncTheme(dark)`). Toolbar = ToastUI items restyled in `admin.css`
+"Markdown editor" (icons = CSS masks `--md-i-*` over currentColor, letters
+for B / I / S / quote; `.active` = `--accent-soft` / `--accent-strong`) +
+the custom item `s0heading` = `headingPicker()` (`.md-heading`: button
+`aria-haspopup="menu"`, `menuitemradio` items for `LEVELS` 0 / 2 / 3 / 4,
+no H1; level read from the WYSIWYG selection / the Markdown line,
+`applyLevel()` = `exec('heading')`, level 0 in Markdown mode rewrites the
+line). Labels: lang `md_text_style`, `md_paragraph`, `md_heading`. Tests:
+`tests/js/markdown-field.test.mjs` (minimal DOM) via
+`tests/Admin/MarkdownFieldJsTest.php`, `MarkdownFieldAppTest`.
 Inputs are rendered by the shared `admin/templates/pages/_fields.twig` partial
 (used for blocks and page fields); `collectFields()` in `pages/edit.twig`
 serializes them.
@@ -961,9 +977,10 @@ Both keys are optional and **compose**:
   (upload, drop, paste). Off by default; site default `"textBlock" =>
   ["images" => bool]` (Bootstrap passes it to the `TemplateBlocks`
   constructor), the manifest wins. `textImages($template)` ⇒ `editorData()`
-  `textImages` ⇒ edit.twig `initTextEditor`: without images
-  `toolbarItems: Station0Markdown.toolbar('full')`, `addImageBlobHook`
-  no-op, paste opts `{format: 'full', images: false}`. Rendering unchanged.
+  `textImages` ⇒ edit.twig `initTextEditor` ⇒ `Station0Markdown.create(…,
+  {format: 'full', images: textImages})`: without images no `image`
+  button, `addImageBlobHook` no-op, paste opts `{format: 'full', images:
+  false}`. Rendering unchanged.
 
 Resolution lives in `Station0\Service\TemplateBlocks` (keyed/cached by template
 name). This is the block-level analogue of a page's **`AllowedChildTemplates`**

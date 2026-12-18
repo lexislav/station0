@@ -187,6 +187,29 @@ final class MarkdownFieldAppTest extends TestCase
         self::assertSame(422, $res->getStatusCode());
     }
 
+    public function testTextBlocksAndFieldsShareOneEditor(): void
+    {
+        $html = (string) $this->get($this->app(), '/admin/pages/about/edit')->getBody();
+        // One implementation: text blocks are made by the same module as markdown fields.
+        self::assertStringNotContainsString('new toastui.Editor', $html);
+        self::assertStringContainsString('Station0Markdown.create(editorDiv, {', $html);
+        self::assertStringContainsString("format: 'full',", $html);
+        self::assertStringContainsString('images: textImages,', $html);
+        // Heading picker labels in the admin language.
+        self::assertStringContainsString('const editorI18n = {"style":"Text style","paragraph":"Paragraph","heading":"Heading %d"};', $html);
+        self::assertStringContainsString('i18n: editorI18n', $html);
+
+        $collection = (string) $this->get($this->app(), '/admin/collections/products/chair/edit')->getBody();
+        self::assertStringNotContainsString('new toastui.Editor', $collection);
+        self::assertStringContainsString('i18n: {"style":"Text style","paragraph":"Paragraph","heading":"Heading %d"}', $collection);
+        self::assertStringContainsString('Station0Markdown.syncTheme(dark())', $collection);
+
+        $js = (string) file_get_contents(dirname(__DIR__, 2) . '/admin/assets/markdown-field.js');
+        self::assertSame(1, substr_count($js, 'new toastui.Editor('), 'the one place an editor is made');
+        self::assertStringNotContainsString('innerHTML', $js, 'the picker builds its DOM without HTML strings');
+        self::assertDoesNotMatchRegularExpression('/\son[a-z]+=/', $js, 'no inline handlers (admin CSP)');
+    }
+
     public function testFormatRestrictsTheEditorAndTheRenderedHtml(): void
     {
         $app = $this->app(function (TestSite $site): void {
