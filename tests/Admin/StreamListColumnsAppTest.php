@@ -30,15 +30,15 @@ final class StreamListColumnsAppTest extends TestCase
             $site->write('site/templates/article.blocks.yaml', "fields:\n"
                 . "  category:\n    type: select\n    label: Category\n    options: { film: Film, music: Music }\n"
                 . "  price:\n    type: number\n    label: Price\n"
-                . ($list ? "list:\n  columns: [title, category, price, publishedAt, status]\n  sort: price\n" : ''));
+                . ($list ? "list:\n  columns: [title, category, price, publishedAt, author, status]\n  sort: price\n" : ''));
             $site->write('site/content/pages/news/page.txt', "Title: Blog\nStatus: published\nAllowedChildTemplates: article\n"
                 . ($childOrder !== '' ? "ChildOrder: {$childOrder}\n" : '') . "---\nBlog\n");
             for ($i = 1; $i <= 30; $i++) {
                 $slug = sprintf('post-%02d', $i);
                 @mkdir($site->dir . "/site/content/pages/news/{$slug}", 0775, true);
                 $site->write("site/content/pages/news/{$slug}/article.txt", sprintf(
-                    "Title: Post %02d\nStatus: %s\nPublishedAt: 2026-01-%02d\nCategory: %s\n%sSort: %d\n---\nBody\n",
-                    $i, $i === 2 ? 'draft' : 'published', $i, $i % 3 === 0 ? 'film' : 'music',
+                    "Title: Post %02d\nAuthor: Writer %02d\nStatus: %s\nPublishedAt: 2026-01-%02d\nCategory: %s\n%sSort: %d\n---\nBody\n",
+                    $i, $i, $i === 2 ? 'draft' : 'published', $i, $i % 3 === 0 ? 'film' : 'music',
                     $i === 5 ? '' : 'Price: ' . (31 - $i) . "\n", $i * 10,
                 ));
             }
@@ -70,12 +70,13 @@ final class StreamListColumnsAppTest extends TestCase
     public function testColumnsReplaceTheFixedMetaAndKeepTheStreamOrder(): void
     {
         $html = $this->records($this->app());
-        self::assertSame(['Category', 'Price', 'Date', 'Status'], self::headers($html));
-        self::assertStringContainsString('style="--rec-cols: 4"', $html);
+        self::assertSame(['Category', 'Price', 'Date', 'Author', 'Status'], self::headers($html));
+        self::assertStringContainsString('style="--rec-cols: 5; --rec-grid: minmax(0, 10rem) minmax(0, 5rem) minmax(0, 6.5rem) minmax(0, 10rem) minmax(0, 8.5rem)"', $html);
+        self::assertStringContainsString('Writer 30', $html);
         self::assertSame(['post-30', 'post-29', 'post-28'], array_slice(self::slugs($html), 0, 3), 'date-desc: list.sort is not used');
         self::assertStringNotContainsString('<span class="tpl">', $html, 'template / updated cells give way to the columns');
         self::assertMatchesRegularExpression('~<span class="rec-col">Music</span>~', $html, 'select label');
-        self::assertStringContainsString('30. 1. 2026', $html);
+        self::assertMatchesRegularExpression('~title="30. 1. 2026 00:00">30. 1. 2026<\/time>~', $html, 'date only, time in the tooltip');
         self::assertStringNotContainsString('list-sort-reset', $html);
     }
 
@@ -112,7 +113,7 @@ final class StreamListColumnsAppTest extends TestCase
     public function testCustomStreamsShowColumnsWithoutSorting(): void
     {
         $html = $this->records($this->app('custom'), '&sort=price');
-        self::assertSame(['Category', 'Price', 'Date', 'Status'], self::headers($html));
+        self::assertSame(['Category', 'Price', 'Date', 'Author', 'Status'], self::headers($html));
         self::assertStringNotContainsString('class="th-sort', $html);
         self::assertSame(['post-01', 'post-02', 'post-03'], array_slice(self::slugs($html), 0, 3), 'Sort: order, ?sort ignored');
         self::assertStringContainsString('class="drag-handle"', $html, 'dragging stays');

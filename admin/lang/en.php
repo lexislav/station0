@@ -365,6 +365,7 @@ return [
     'list_col_expireat'          => 'Expires',
     'list_col_updated'           => 'Updated',
     'list_col_template'          => 'Template',
+    'list_col_author'            => 'Author',
     'list_col_publishedat'       => 'Date',
     'list_sort_reset'            => 'Default order',
     'list_yes'                   => 'yes',

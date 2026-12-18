@@ -133,6 +133,7 @@ return [
     'list_col_expireat' => 'Platí do',
     'list_col_updated' => 'Upraveno',
     'list_col_template' => 'Šablona',
+    'list_col_author' => 'Autor',
     'list_col_publishedat' => 'Datum',
     'list_sort_reset' => 'Výchozí řazení',
     'list_yes' => 'ano',

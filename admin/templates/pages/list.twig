@@ -269,19 +269,23 @@ html.pages-compact .stream-see-all { display: none; }
 
 /* `list:` columns of the child template (≥ 0.50): own grid between title and actions */
 .rec-cols {
-    margin-left: auto; flex: 0 0 auto;
-    display: grid; grid-template-columns: repeat(var(--rec-cols, 1), 7.5rem);
-    align-items: center; gap: .5rem;
+    margin-left: auto; flex: 0 1 auto; min-width: 0;
+    display: grid; grid-template-columns: var(--rec-grid, repeat(var(--rec-cols, 1), minmax(0, 10rem)));
+    align-items: center; column-gap: .75rem;
 }
 .rec-col { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; }
 .rec-col.is-right { text-align: right; font-variant-numeric: tabular-nums; }
 .rec-col .cell-thumb { width: 28px; height: 28px; }
+/* Title basis 0: when space runs out the columns shrink, by the same amount in every row */
+.stream-records-list.has-cols .stream-record-row .title, .rec-head .title { flex: 1 1 0; min-width: 10rem; }
 .stream-record-row .right-meta.rec-meta, .tree-head .right-meta.rec-meta,
 .stream-record-row .right-meta.rec-meta:has(.langs), .tree-head .right-meta.rec-meta:has(.langs) {
     margin-left: .5rem; grid-template-columns: 2.2rem;
 }
 .stream-record-row .right-meta.rec-meta:has(.langs), .tree-head .right-meta.rec-meta:has(.langs) { grid-template-columns: 6rem 2.2rem; }
-.rec-head .th-sort { color: inherit; text-decoration: none; }
+.rec-head .th-sort { color: inherit; text-decoration: none; display: inline-flex; max-width: 100%; gap: .25rem; }
+.rec-head .rec-label { overflow: hidden; text-overflow: ellipsis; }
+.rec-head .rec-col.is-right .th-sort { justify-content: flex-end; }
 .rec-head .th-sort:hover, .rec-head .th-sort.is-active { color: var(--text); }
 
 /* ── Filters + pagination (server-side, one page of records) ───────────── */
@@ -359,7 +363,13 @@ a.badge-group:hover { background: var(--surface-hover); }
     .page-row .tpl, .stream-preview-row .tpl, .stream-record-row .tpl { display: none; }
     .tree-head { display: none; }
     .stream-records-list.is-auto .stream-record-row .right-meta { margin-left: 0; }
-    .stream-records-list.has-cols .rec-cols { margin-left: 2.1rem; grid-template-columns: repeat(var(--rec-cols, 1), auto); justify-content: start; }
+    /* Columns wrap under the title; the actions stay at the end */
+    .stream-records-list.has-cols .rec-cols {
+        display: flex; flex-wrap: wrap; column-gap: .75rem; row-gap: .2rem;
+        flex: 1 1 calc(100% - 5rem); margin-left: 2.1rem;
+    }
+    .stream-records-list.has-cols .rec-col { max-width: 100%; }
+    .stream-records-list.has-cols .stream-record-row .right-meta.rec-meta { margin-left: auto; grid-template-columns: auto; }
 }
 </style>
 {% endblock %}
@@ -418,7 +428,7 @@ a.badge-group:hover { background: var(--surface-hover); }
 {% macro recHead(col, label, rec) %}
     {%- set active = rec.sort and rec.sort.key == col.key -%}
     {%- if col.sortable -%}
-        <a class="th-sort{{ active ? ' is-active' : '' }}" href="{{ rec.sortUrls[col.key] }}">{{ label }}{% if active %} <span aria-hidden="true">{{ rec.sort.dir == 'desc' ? '↓' : '↑' }}</span>{% endif %}</a>
+        <a class="th-sort{{ active ? ' is-active' : '' }}" href="{{ rec.sortUrls[col.key] }}"><span class="rec-label">{{ label }}</span>{% if active %}<span class="rec-arrow" aria-hidden="true">{{ rec.sort.dir == 'desc' ? '↓' : '↑' }}</span>{% endif %}</a>
     {%- else -%}
         {{ label }}
     {%- endif -%}
@@ -635,8 +645,8 @@ a.badge-group:hover { background: var(--surface-hover); }
                         {# Direction only, for this editor: the stream's ChildOrder (and the site) stay as defined. #}
                         <span class="filter-pills stream-direction" role="group" aria-label="{{ t.order_direction_label }}"
                               data-stream-url="{{ sp.urlPath }}" data-dir="{{ rec.dir }}" title="{{ t.order_direction_hint }}">
-                            <a href="{{ rec.dirUrls.defined }}" data-dir="defined"{% if rec.dir == 'defined' %} class="active" aria-current="true"{% endif %}>{{ attribute(t, 'order_' ~ mode|replace({'-': '_'}) ~ '_title') }}</a>
-                            <a href="{{ rec.dirUrls.reversed }}" data-dir="reversed"{% if rec.dir == 'reversed' %} class="active" aria-current="true"{% endif %}>{{ attribute(t, 'order_' ~ reversed|replace({'-': '_'}) ~ '_title') }}</a>
+                            <a href="{{ rec.dirUrls.defined }}" data-dir="defined"{% if rec.dir == 'defined' and not rec.sort %} class="active" aria-current="true"{% endif %}>{{ attribute(t, 'order_' ~ mode|replace({'-': '_'}) ~ '_title') }}</a>
+                            <a href="{{ rec.dirUrls.reversed }}" data-dir="reversed"{% if rec.dir == 'reversed' and not rec.sort %} class="active" aria-current="true"{% endif %}>{{ attribute(t, 'order_' ~ reversed|replace({'-': '_'}) ~ '_title') }}</a>
                         </span>
                         <span class="stream-order-hint">{{ t.order_direction_note }}</span>
                     {% else %}
@@ -679,10 +689,13 @@ a.badge-group:hover { background: var(--surface-hover); }
 
                 {# `list:` of the child template: own columns, sortable headers (not in custom streams) #}
                 {% set cols = rec.columns ? rec.columns|slice(1) : [] %}
+                {# One width per column type, shared by the header and every row (each row is its own grid) #}
+                {% set widths = {date: '6.5rem', number: '5rem', sort: '4rem', boolean: '3rem', status: '8.5rem', color: '4rem', image: '3rem'} %}
+                {% set recGrid = cols|map(c => 'minmax(0, ' ~ (widths[c.type] ?? '10rem') ~ ')')|join(' ') %}
                 <div class="tree-card">
                 {% if rec.columns %}
                     {% set titleCol = rec.columns|first %}
-                    <div class="tree-head rec-head" style="--rec-cols: {{ cols|length }}">
+                    <div class="tree-head rec-head" style="--rec-cols: {{ cols|length }}; --rec-grid: {{ recGrid }}">
                         <span class="title">{{ _self.recHead(titleCol, t.pages_col_page, rec) }}</span>
                         <span class="rec-cols">
                             {% for col in cols %}<span class="rec-col{{ col.align == 'right' ? ' is-right' : '' }}"{% if rec.sort and rec.sort.key == col.key %} aria-sort="{{ rec.sort.dir == 'desc' ? 'descending' : 'ascending' }}"{% endif %}>{{ _self.recHead(col, col.label ?? (t['list_col_' ~ col.key] ?? col.key), rec) }}</span>{% endfor %}
@@ -695,7 +708,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                 {% else %}
                 {{ _self.columns(t, languages ?? [], t.pages_col_page) }}
                 {% endif %}
-                <ul class="stream-records-list{{ mode != 'custom' ? ' is-auto' : '' }}{{ rec.columns ? ' has-cols' : '' }}" data-parent="{{ sp.urlPath }}" data-order="{{ shownMode }}" data-total="{{ rec.total }}"{% if rec.columns %} style="--rec-cols: {{ cols|length }}"{% endif %}>
+                <ul class="stream-records-list{{ mode != 'custom' ? ' is-auto' : '' }}{{ rec.columns ? ' has-cols' : '' }}" data-parent="{{ sp.urlPath }}" data-order="{{ shownMode }}" data-total="{{ rec.total }}"{% if rec.columns %} style="--rec-cols: {{ cols|length }}; --rec-grid: {{ recGrid }}"{% endif %}>
                     {% for row in rec.rows %}
                         {% set cp      = row.page %}
                         {% set cEdit   = cp.urlPath|trim('/') %}
@@ -709,7 +722,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                                 {% if rec.columns %}
                                 <span class="rec-cols">
                                     {% for col in cols %}<span class="rec-col{{ col.align == 'right' ? ' is-right' : '' }}">
-                                        {%- include '@admin/_list_cell.twig' with {column: col, cell: rec.cells[cp.urlPath][col.key], entity: cp, mediaBase: '/media' ~ (cp.urlPath == '/' ? '/~' : cp.urlPath) ~ '/', t: t} only -%}
+                                        {%- include '@admin/_list_cell.twig' with {column: col, cell: rec.cells[cp.urlPath][col.key], entity: cp, dateOnly: true, mediaBase: '/media' ~ (cp.urlPath == '/' ? '/~' : cp.urlPath) ~ '/', t: t} only -%}
                                     </span>{% endfor %}
                                 </span>
                                 {% endif %}

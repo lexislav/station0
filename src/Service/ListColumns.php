@@ -45,6 +45,7 @@ final class ListColumns
     public const PAGE_BUILTIN = [
         'template'    => 'text',
         'publishedat' => 'date',
+        'author'      => 'text',
     ];
 
     /** Columns without a `list:` configuration (the historic table). */
@@ -249,6 +250,7 @@ final class ListColumns
                 'publishedat' => $this->date(Visibility::timestamp($entity->publishedAt ?? null)),
                 'updated'     => $this->date($this->mtime !== null ? ($this->mtime)($entity) : $this->fileMtime($entity)),
                 'template'    => $this->plain((string) ($entity->template ?? '')),
+                'author'      => $this->plain((string) ($entity->author ?? '')),
                 default       => ['value' => null, 'sort' => null, 'missing' => []],
             };
         }

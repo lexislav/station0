@@ -124,7 +124,7 @@ list:
 
 - **Columns:** the child templates' page fields, or the built-ins `title`,
   `slug`, `status`, `sort`, `publishAt`, `expireAt`, `updated`, plus for
-  pages `template` and `publishedAt`. A stream with several child templates
+  pages `template`, `publishedAt` and `author`. A stream with several child templates
   uses the first one (in `AllowedChildTemplates` order, then the records'
   templates) whose manifest has `list:`; a field another template doesn't
   have is an empty cell there. Template and updated date give way to the
