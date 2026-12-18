@@ -890,6 +890,11 @@ list:
   changes the view — it never writes `Sort:`. `sortable: false` turns it
   off for one column.
 - Without `list:` the list stays as it was (no sort links).
+- **Streams (≥ 0.50):** the same `list:` in the manifest of a stream's child
+  template (`site/templates/article.blocks.yaml`) sets the columns of the
+  stream's records panel; headers sort the whole stream in date / title
+  streams (`?sort=category`, `-category` = descending), custom streams keep
+  dragging and have no sort links. See `docs/ordering.md` → "Columns".
 
 ## Menu groups (admin menu tabs)
 

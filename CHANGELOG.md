@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-18
+
+### Added
+- **Columns in the stream records panel**: `list: {columns: [...]}` in the
+  manifest of a stream's child template (`article.blocks.yaml`) shows those
+  page fields and built-ins (`title`, `slug`, `status`, `sort`,
+  `publishAt`, `expireAt`, `updated`, `template`, `publishedAt`) in each
+  record row instead of template + updated date — the same key, cells and
+  labels as the collection item list (0.47). Several child templates: the
+  first with a `list:` sets the columns.
+- In date and title streams every column header sorts the whole stream
+  before paging (`?sort=category`, `-category` = descending); filters,
+  pager and the filter form keep the sort, the direction pills and
+  "Stream order" leave it. Custom streams show the columns without sorting
+  (dragging stays). Without `list:` the panel is unchanged.
+
 ## [0.49.0] - 2026-12-18
 
 ### Added
@@ -2289,6 +2305,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.50.0]: https://github.com/lexislav/station0/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/lexislav/station0/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/lexislav/station0/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/lexislav/station0/compare/v0.46.0...v0.47.0

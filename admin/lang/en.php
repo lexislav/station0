@@ -200,6 +200,7 @@ return [
     'records_count'               => '%total% records',
     'records_count_filtered'      => '%n% of %total% records',
     'records_none'                => 'No records yet.',
+    'records_sort_reset'          => 'Stream order',
     'records_none_filtered'       => 'No record matches these filters.',
     'records_pages'               => 'Pages of records',
     'records_prev'                => 'Previous',

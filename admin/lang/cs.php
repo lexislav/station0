@@ -271,6 +271,7 @@ return [
     'records_count'               => 'Záznamů: %total%',
     'records_count_filtered'      => '%n% z %total% záznamů',
     'records_none'                => 'Zatím žádné záznamy.',
+    'records_sort_reset'          => 'Řazení streamu',
     'records_none_filtered'       => 'Filtrům neodpovídá žádný záznam.',
     'records_pages'               => 'Stránky záznamů',
     'records_prev'                => 'Předchozí',
