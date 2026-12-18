@@ -583,6 +583,14 @@ fields:
 | `basic` | bold, italic, strikethrough, inline code, quote, bullet / numbered list, indent, link | no |
 | `inline` | bold, italic, strikethrough, inline code *(≥ 0.43.1)*, link (paragraphs and line breaks) | no |
 
+The three formats are **fixed sets**: a field can't drop single buttons
+from its format, so a perex with only bold, italic and link isn't possible
+yet — `inline` always adds strikethrough and inline code. The same goes for
+the text block, which always has the `full` toolbar (only `textBlock:
+{images}` changes it). A per-button choice is planned. Until then, site
+CSS can neutralize markup a design has no place for, e.g.
+`.lead s { text-decoration: none }` (the editor still offers the button).
+
 **Images are off by default** *(≥ 0.43)*: a picture is better placed in an
 `image` field or a gallery block, which have alt text, captions and sizes.
 To keep the image button (upload, drop and paste of images into the text,
