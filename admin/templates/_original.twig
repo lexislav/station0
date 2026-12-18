@@ -1,0 +1,39 @@
+{#
+  "Show original" on a translation tab (pages + collection items): the
+  default language's value of a translatable field, shown read-only under
+  its input while the toggle in _language_tabs.twig is on
+  (html.show-original, sessionStorage `s0_showOriginal`, admin.js).
+  Hidden by CSS otherwise; never posted (no name / data-field).
+
+  {% import '@admin/_original.twig' as orig %}
+  {{ orig.ref(value, field, base, t) }}
+
+  value — the stored default-language value (string, number, bool, list)
+  field — normalized field def (type, options, format…); {type: 'text'} for title
+  base  — the page / collection item, so `markdown` values resolve its images
+#}
+{% macro ref(value, field, base, t) %}
+    {%- set type = field.type ?? 'text' -%}
+    {%- set empty = type != 'boolean' and (value is iterable ? value is empty : ((value ?? '') ~ '')|trim == '') -%}
+    <div class="orig-ref" data-orig-ref>
+        <span class="orig-ref-label">{{ t.lang_original }}</span>
+        {%- if empty %}
+        <span class="orig-ref-value orig-ref-empty">{{ t.lang_original_empty }}</span>
+        {%- elseif type == 'markdown' %}
+        <div class="orig-ref-value orig-ref-md">{{ (value ~ '')|markdown(base, field.format is defined and field.format is not iterable ? field.format ~ '' : 'full') }}</div>
+        {%- elseif type == 'boolean' %}
+        <span class="orig-ref-value">{{ value is same as(true) or (value is not same as(false) and (value ~ '')|lower in ['true', '1', 'yes', 'on']) ? '✓' : '—' }}</span>
+        {%- elseif type == 'select' %}
+        {%- set _labels = [] -%}
+        {%- for v in (value is iterable ? value : [value]) -%}
+            {%- set _o = (field.options ?? [])|filter(o => (o.value ~ '') == (v ~ ''))|first -%}
+            {%- set _labels = _labels|merge([_o ? _o.label : v]) -%}
+        {%- endfor %}
+        <span class="orig-ref-value">{{ _labels|join(', ') }}</span>
+        {%- elseif value is iterable %}
+        <span class="orig-ref-value">{{ value|filter(v => v is not iterable)|join(', ') }}</span>
+        {%- else %}
+        <span class="orig-ref-value orig-ref-text">{{ value }}</span>
+        {%- endif %}
+    </div>
+{% endmacro %}

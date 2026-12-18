@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.3] - 2026-12-18
+
+### Added
+- **Show original on translation tabs.** Pages and collection items edited
+  in another language (`?lang=en`) get a *Show original* button: each
+  translatable input then shows the default-language value under it, read
+  only — title, meta title, page and plugin fields, collection fields and
+  body, and the fields of every block. Blocks are paired with the default
+  body by position and type (as shared block fields are), list rows such as
+  gallery captions by index; `translate: false` fields show nothing.
+  Markdown is shown rendered, selects with their labels. The choice is kept
+  for the browser session (`sessionStorage`).
+
 ## [0.44.2] - 2026-12-18
 
 ### Changed
@@ -2157,6 +2170,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.44.3]: https://github.com/lexislav/station0/compare/v0.44.2...v0.44.3
 [0.44.2]: https://github.com/lexislav/station0/compare/v0.44.1...v0.44.2
 [0.44.1]: https://github.com/lexislav/station0/compare/v0.44.0...v0.44.1
 [0.44.0]: https://github.com/lexislav/station0/compare/v0.43.2...v0.44.0

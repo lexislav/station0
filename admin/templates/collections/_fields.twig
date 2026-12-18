@@ -1,6 +1,8 @@
+{% import '@admin/_original.twig' as orig %}
 {#- Collection item fields (collections/form.twig): one .fcell per field of `subset`,
     in a .block-fields grid the caller opens. Uses the form's context (item,
-    editLang, sharedFields, isNew, collectionName). -#}
+    editLang, sharedFields, isNew, collectionName, originalItem = the item in the
+    default language on a translation tab: "Show original" references). -#}
     {% for field in subset %}
         {% set fname = field.name %}
         {% set ftype = field.type ?? 'text' %}
@@ -146,6 +148,9 @@
                 <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>
                 <input type="text" id="f-{{ fname }}" name="{{ fname }}" value="{{ fvalue }}"{% if _req %} data-required{% endif %}>
             </div>
+        {% endif %}
+        {% if (originalItem ?? null) is not null and ftype != 'info' and fname|lower not in sharedFields %}
+            {{ orig.ref(originalItem.extra[fname] ?? '', field, item, t) }}
         {% endif %}
         </div>{# /.fcell #}
     {% endfor %}

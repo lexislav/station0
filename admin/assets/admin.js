@@ -10,6 +10,10 @@
  *   <input data-mirror="other-id">     copies its value into #other-id on input
  *   <button data-save-shortcut>         Cmd+S (Mac) / Ctrl+S submits its form
  *                                      (also a button outside it, form=…)
+ *   <button data-orig-toggle>          "Show original" on translation tabs:
+ *                                      html.show-original reveals the
+ *                                      [data-orig-ref] references; kept in
+ *                                      sessionStorage `s0_showOriginal`
  */
 (function () {
     'use strict';
@@ -22,6 +26,28 @@
             e.stopImmediatePropagation();
         }
     }, true);
+
+    // "Show original" (@admin/_original.twig): set before the body is
+    // parsed, so the references do not flash in; only they react to it.
+    var ORIG_KEY = 's0_showOriginal';
+    function origStored() {
+        try { return window.sessionStorage.getItem(ORIG_KEY) === '1'; } catch (err) { return false; }
+    }
+    function setOriginal(on) {
+        document.documentElement.classList.toggle('show-original', on);
+        document.querySelectorAll('[data-orig-toggle]').forEach(function (b) {
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+    }
+    if (origStored()) document.documentElement.classList.add('show-original');
+    document.addEventListener('DOMContentLoaded', function () { setOriginal(origStored()); });
+    document.addEventListener('click', function (e) {
+        var btn = e.target instanceof Element ? e.target.closest('[data-orig-toggle]') : null;
+        if (!btn) return;
+        var on = !document.documentElement.classList.contains('show-original');
+        setOriginal(on);
+        try { window.sessionStorage.setItem(ORIG_KEY, on ? '1' : '0'); } catch (err) { /* private mode */ }
+    });
 
     function hide(img) { img.style.display = 'none'; }
 

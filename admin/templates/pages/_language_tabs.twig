@@ -24,6 +24,11 @@
     <p class="hint">{{ attribute(t, 'lang_translation_hint' ~ suffix) }}
         · <a href="{{ editUrl }}?lang={{ editLang }}&amp;from=default">{{ t.lang_from_default }}</a></p>
 {% endif %}
+{% if editLang %}
+    {# "Show original": the default-language value under each translatable
+       input (@admin/_original.twig); admin.js keeps the choice in sessionStorage. #}
+    <p class="orig-toggle-row"><button type="button" class="btn btn-sm orig-toggle" data-orig-toggle aria-pressed="false">{{ t.lang_show_original }}</button></p>
+{% endif %}
 <style>
 .lang-tabs { display: flex; gap: .25rem; margin: 0 0 1rem; border-bottom: 1px solid var(--border); }
 .lang-tab { padding: .4rem .8rem; border: 1px solid transparent; border-bottom: none; border-radius: 4px 4px 0 0;

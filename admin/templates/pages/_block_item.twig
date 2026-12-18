@@ -1,4 +1,8 @@
 {% import '@admin/_icons.twig' as icons %}
+{% import '@admin/_original.twig' as orig %}
+{#- originalBlock: translation tab — the default body's block at the same index
+    and of the same type (like BlockMerge), for "Show original"; null = none. -#}
+{% set _ob = originalBlock ?? null %}
 {% set schema = blockTypesMap[block.type] ?? null %}
 {% set blockLabel = schema.label ?? block.type %}
 <div class="block-item" data-type="{{ block.type }}" data-block-id="{{ id }}">
@@ -29,10 +33,11 @@
                 <div class="block-editor" id="editor-{{ id }}"></div>
                 <textarea data-field="body" hidden>{{ block.body|default('') }}</textarea>
             </div>
+            {% if _ob is not null %}{{ orig.ref(_ob.body ?? '', {type: 'markdown'}, page ?? null, t) }}{% endif %}
 
         {# ── Structured block: schema-driven fields ── #}
         {% elseif schema is not null %}
-            {% include '@admin/pages/_fields.twig' with {fields: schema.fields, values: block, lockShared: lockShared ?? false, uploadScope: 'block.' ~ block.type} %}
+            {% include '@admin/pages/_fields.twig' with {fields: schema.fields, values: block, lockShared: lockShared ?? false, uploadScope: 'block.' ~ block.type, originals: _ob} %}
         {% endif %}
 
     </div>{# /.block-fields #}
