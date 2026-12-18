@@ -41,6 +41,7 @@
     </header>
 
     <div class="edit-main">
+        {% if deleteConflict ?? false %}<p class="error delete-conflict" role="alert">{{ t.delete_conflict }}</p>{% endif %}
         {% if conflict ?? false %}
             <div class="error edit-conflict" role="alert">
                 <p>{{ t.edit_conflict }}</p>
@@ -188,6 +189,7 @@
 <form method="post" id="delete-translation-form" hidden
       action="{{ itemsUrl }}/{{ item.slug }}/delete?lang={{ editLang }}"
       data-confirm="{{ t.lang_delete_translation_confirm_item }}">
+    <input type="hidden" name="base_version" value="{{ baseVersion }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>
@@ -195,6 +197,7 @@
 <form method="post" id="delete-item-form" hidden
       action="{{ itemsUrl }}/{{ item.slug }}/delete"
       data-confirm="{{ (t.collections_delete_confirm ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : '')) }}">
+    <input type="hidden" name="base_version" value="{{ baseVersion }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>

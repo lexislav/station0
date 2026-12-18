@@ -378,6 +378,8 @@ a.badge-group:hover { background: var(--surface-hover); }
     {% if currentView != 'group' and currentView != 'streams' %}<a class="btn primary" href="{{ app.adminPath }}/pages/new">{{ icons.icon('plus', 16) }} {{ t.pages_new }}</a>{% endif %}
     </div>
 </div>
+{# Shown by the script after a drag & drop refused because pages changed meanwhile (reorder 409). #}
+<p class="notice" role="status" id="reorder-conflict" hidden>{{ t.reorder_conflict }}</p>
 <p class="muted" id="lang-filter-empty" hidden>{{ t.lang_filter_none }}</p>
 
 {# Column labels over a tree / records card, aligned with the rows' .right-meta #}
@@ -418,7 +420,8 @@ a.badge-group:hover { background: var(--surface-hover); }
         data-url="{{ p.urlPath }}"
         {% if isRoot %}data-root="1"{% endif %}
         {% if locked %}data-locked="1"{% endif %}
-        {% if isStream %}data-is-stream="1"{% endif %}>
+        {% if isStream %}data-is-stream="1"{% endif %}
+        {% if item.version ?? false %}data-version="{{ item.version }}"{% endif %}>
 
         <div class="page-row {% if isRoot %}root{% endif %}{% if locked %} locked{% endif %}">
             {% if locked %}
@@ -652,7 +655,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                     {% for row in rec.rows %}
                         {% set cp      = row.page %}
                         {% set cEdit   = cp.urlPath|trim('/') %}
-                        <li data-slug="{{ cp.slug }}" data-url="{{ cp.urlPath }}"{% if mode == 'custom' %} data-position="{{ rec.positions[cp.urlPath] ?? '' }}"{% endif %}>
+                        <li data-slug="{{ cp.slug }}" data-url="{{ cp.urlPath }}"{% if mode == 'custom' %} data-position="{{ rec.positions[cp.urlPath] ?? '' }}"{% endif %}{% if row.version %} data-version="{{ row.version }}"{% endif %}>
                             <div class="stream-record-row">
                                 {% if mode == 'custom' %}<span class="drag-handle" aria-hidden="true" title="{{ t.pages_drag }}">{{ icons.icon('grip', 16) }}</span><span class="rec-pos" title="{{ t.records_position }}">{{ rec.positions[cp.urlPath] ?? '' }}</span>{% endif %}
                                 <span class="title">
@@ -799,6 +802,8 @@ a.badge-group:hover { background: var(--surface-hover); }
         body.append(csrf.valueKey, csrf.value);
         body.append('parent', payload.parent);
         payload.order.forEach(slug => body.append('order[]', slug));
+        // Versions of the listed pages as loaded: one changed since ⇒ 409.
+        Object.entries(payload.versions || {}).forEach(([slug, v]) => body.append('versions[' + slug + ']', v));
         if (payload.scope) body.append('scope', payload.scope);
         if (payload.place) { body.append('place', payload.place); body.append('position', String(payload.position)); }
         if (payload.moved) {
@@ -807,15 +812,45 @@ a.badge-group:hover { background: var(--surface-hover); }
             if (payload.redirect !== undefined) body.append('redirect', payload.redirect ? '1' : '0');
         }
         const res = await fetch(adminPath + '/pages/reorder', { method: 'POST', body });
+        let json = null;
+        try { json = await res.json(); } catch (_) {}
         if (!res.ok) {
-            let msg = 'Reorder failed (HTTP ' + res.status + ')';
-            try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (_) {}
-            alert(msg);
+            if (json && json.conflict) {
+                // Someone changed these pages since the list was loaded:
+                // reload it (current state) and say why (#reorder-conflict).
+                try { sessionStorage.setItem('s0_reorderConflict', '1'); } catch (_) {}
+            } else {
+                alert(json && json.error ? json.error : 'Reorder failed (HTTP ' + res.status + ')');
+            }
             window.location.reload();
             return false;
         }
+        // Written pages have new versions; the next drag posts those.
+        if (payload.ul && json && json.versions) {
+            Object.entries(json.versions).forEach(([slug, v]) => {
+                const li = Array.from(payload.ul.children).find(el => el.getAttribute('data-slug') === slug);
+                if (li) li.setAttribute('data-version', v);
+            });
+        }
         return true;
     }
+
+    function versionsOf(ul) {
+        const out = {};
+        Array.from(ul.children).forEach(li => {
+            const slug = li.getAttribute('data-slug'), v = li.getAttribute('data-version');
+            if (slug && v) out[slug] = v;
+        });
+        return out;
+    }
+
+    try {
+        if (sessionStorage.getItem('s0_reorderConflict')) {
+            sessionStorage.removeItem('s0_reorderConflict');
+            const note = document.getElementById('reorder-conflict');
+            if (note) note.hidden = false;
+        }
+    } catch (_) {}
 
     // ── View switching (driven by URL hash, no tab buttons) ───────────────
 
@@ -858,7 +893,7 @@ a.badge-group:hover { background: var(--surface-hover); }
         if (toUl === fromUl && evt.oldIndex === evt.newIndex) return;
         const slug   = evt.item.getAttribute('data-slug');
         const parent = parentUrlOf(toUl);
-        const payload = { parent, order: siblingsOrder(toUl) };
+        const payload = { parent, order: siblingsOrder(toUl), versions: versionsOf(toUl), ul: toUl };
         if (toUl !== fromUl) {
             const fromParent = parentUrlOf(fromUl);
             const oldUrl = (fromParent === '/' ? '' : fromParent.replace(/\/$/, '')) + '/' + slug;
@@ -872,7 +907,7 @@ a.badge-group:hover { background: var(--surface-hover); }
             if (!custom(toUl)) payload.order = [];
             postReorder(payload).then(ok => {
                 if (!ok) return;
-                if (custom(fromUl)) postReorder({ parent: fromParent, order: siblingsOrder(fromUl) });
+                if (custom(fromUl)) postReorder({ parent: fromParent, order: siblingsOrder(fromUl), versions: versionsOf(fromUl), ul: fromUl });
                 // An automatic order puts the moved page in its place.
                 if (!custom(toUl)) window.location.reload();
             });
@@ -914,7 +949,7 @@ a.badge-group:hover { background: var(--surface-hover); }
             swapThreshold: 0.65,
             onEnd: evt => {
                 if (evt.oldIndex === evt.newIndex) return;
-                postReorder({ parent: parentUrlOf(ul), order: siblingsOrder(ul), scope: 'window' })
+                postReorder({ parent: parentUrlOf(ul), order: siblingsOrder(ul), scope: 'window', versions: versionsOf(ul) })
                     .then(ok => { if (ok) window.location.reload(); });
             },
         });
@@ -930,7 +965,7 @@ a.badge-group:hover { background: var(--surface-hover); }
             if (raw === null) return;
             const position = parseInt(raw, 10);
             if (!(position >= 1 && position <= total)) return;
-            postReorder({ parent: parentUrlOf(ul), order: [], place: btn.dataset.slug, position })
+            postReorder({ parent: parentUrlOf(ul), order: [], place: btn.dataset.slug, position, versions: versionsOf(ul) })
                 .then(ok => { if (ok) window.location.reload(); });
         });
     });

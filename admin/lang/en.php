@@ -546,6 +546,10 @@ return [
     'edit_conflict'                   => 'This page or item was changed by someone else (another editor, a task or a deploy) since you opened it. Saving now would overwrite their changes.',
     'edit_conflict_overwrite'         => 'Overwrite with my version',
     'edit_conflict_reload'            => 'Reload (discard my changes)',
+    'delete_conflict'                 => 'Not deleted: someone else changed this since you opened it (another editor, a task or a deploy). Check the current version below, then delete it again if you still want to.',
+    'edit_moved'                      => 'Not saved: while you were editing, this page was moved from {from} to {to}. Your changes are kept below — save to store them at the new address.',
+    'edit_moved_open'                 => 'Open it at the new address (discard my changes)',
+    'reorder_conflict'                => 'Nothing was moved: some of these pages were changed by someone else since the list was loaded. This is the current state — drag again if needed.',
     'lang_slug_taken'                 => 'Another page at this level already uses this slug in this language.',
 
     // Page files (edit aside)

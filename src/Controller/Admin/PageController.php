@@ -29,6 +29,7 @@ use Station0\Support\RequiredFields;
 use Station0\Support\PageOrder;
 use Station0\Support\PageTemplates;
 use Station0\Support\ContentVersion;
+use Station0\Service\PageMoves;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -60,6 +61,8 @@ final class PageController
          */
         private readonly ?\Closure $usedBy = null,
         private ?StreamRecords $streamRecords = null,
+        /** Where pages moved / renamed in the admin went (a save to an old address says so). */
+        private readonly ?PageMoves $moves = null,
     ) {}
 
     private ?RequiredCheck $requiredCheck = null;
@@ -292,8 +295,9 @@ final class PageController
         $rows = [];
         foreach ($result->items as $page) {
             $rows[] = [
-                'page'  => $page,
-                'mtime' => $page->updated ? null : $this->content->indexedMtime($page),
+                'page'    => $page,
+                'mtime'   => $page->updated ? null : $this->content->indexedMtime($page),
+                'version' => $rec['mode'] === PageOrder::CUSTOM ? ContentVersion::of($page->filePath) : null,
             ];
         }
         // Positions in the stream's full custom order (for "Move to position").
@@ -406,22 +410,21 @@ final class PageController
             return $this->jsonResponse($response, $denied, 403);
         }
 
+        // Optimistic locking: `versions[<slug>]` = the version of each listed
+        // page as the tree / records view showed it (ContentVersion). A page
+        // this request would move or write whose file changed since ⇒ 409,
+        // nothing changed; the client reloads with a notice.
+        $versions = isset($data['versions']) && is_array($data['versions']) ? $data['versions'] : [];
+
         try {
+            $movedPage = null;
             if ($moved !== null && !empty($moved['from'])) {
                 $movedPage = $this->content->find((string) $moved['from']);
                 if ($movedPage === null) {
-                    return $this->jsonResponse($response, ['ok' => false, 'error' => 'Source page not found.'], 404);
+                    return $this->jsonResponse($response, ['ok' => false, 'error' => 'Source page not found.', 'conflict' => true], 409);
                 }
                 if (!$this->mayOpenSubtree($movedPage->urlPath)) {
                     return $this->jsonResponse($response, $denied, 403);
-                }
-                $previousPath = $movedPage->urlPath;
-                $this->content->move($movedPage, $parentUrl);
-                if ($movedPage->urlPath !== $previousPath) {
-                    // `redirect=0`: the editor declined a redirect from the old
-                    // address (the redirects plugin asks on a drag & drop move).
-                    $movedEvent = ['path' => $movedPage->urlPath, 'previous_path' => $previousPath,
-                        'redirect' => (string) ($data['redirect'] ?? '1') !== '0'];
                 }
             }
 
@@ -451,15 +454,21 @@ final class PageController
                 $order = $slugs;
             }
 
-            // Sort: 10, 20, … — only pages whose value changes are written.
+            // Sort: 10, 20, … — only pages whose value changes are written
+            // (the moved page is written once it is there).
             $bySlug = [];
             foreach ($children ?? [] as $child) {
                 $bySlug[$child->slug] = $child;
             }
-            $step = 10;
+            $writes = [];
+            $step   = 10;
             foreach ($order as $idx => $slug) {
                 $slug = (string) $slug;
                 if ($slug === '') {
+                    continue;
+                }
+                if ($movedPage !== null && $slug === $movedPage->slug) {
+                    $writes[] = [null, ($idx + 1) * $step];
                     continue;
                 }
                 $childUrl = ($parentUrl === '/' ? '' : rtrim($parentUrl, '/')) . '/' . $slug;
@@ -468,18 +477,67 @@ final class PageController
                 if ($page === null || $page->sort === ($idx + 1) * $step || !$this->mayOpen($page->urlPath)) {
                     continue;
                 }
-                $page->sort = ($idx + 1) * $step;
+                $writes[] = [$page, ($idx + 1) * $step];
+            }
+
+            $stale = [];
+            if ($movedPage !== null && self::staleVersion($versions, $movedPage)) {
+                $stale[] = $movedPage->urlPath;
+            }
+            foreach ($writes as [$page]) {
+                if ($page !== null && self::staleVersion($versions, $page)) {
+                    $stale[] = $page->urlPath;
+                }
+            }
+            if ($stale !== []) {
+                return $this->jsonResponse($response, ['ok' => false, 'conflict' => true, 'pages' => $stale,
+                    'error' => 'These pages were changed by someone else since the list was loaded: ' . implode(', ', $stale)], 409);
+            }
+
+            if ($movedPage !== null) {
+                $previousPath = $movedPage->urlPath;
+                $this->content->move($movedPage, $parentUrl);
+                if ($movedPage->urlPath !== $previousPath) {
+                    $this->moves?->record($previousPath, $movedPage->urlPath);
+                    // `redirect=0`: the editor declined a redirect from the old
+                    // address (the redirects plugin asks on a drag & drop move).
+                    $movedEvent = ['path' => $movedPage->urlPath, 'previous_path' => $previousPath,
+                        'redirect' => (string) ($data['redirect'] ?? '1') !== '0'];
+                }
+            }
+
+            $written = [];
+            foreach ($writes as [$page, $sort]) {
+                $page ??= $movedPage;
+                if ($page === null || $page->sort === $sort) {
+                    continue;
+                }
+                $page->sort = $sort;
                 $this->content->save($page);
+                $written[$page->slug] = $page;
+            }
+            if ($movedPage !== null) {
+                $written[$movedPage->slug] = $movedPage;
             }
 
             $this->cache->flush();
             if (isset($movedEvent)) {
                 $this->events?->dispatch('page.moved', $movedEvent);
             }
-            return $this->jsonResponse($response, ['ok' => true]);
+            // The new versions of what was written, so the tree's next drag
+            // (no reload) carries current ones.
+            return $this->jsonResponse($response, ['ok' => true,
+                'versions' => array_map(static fn (Page $p): string => ContentVersion::of($p->filePath), $written)]);
         } catch (\Throwable $e) {
             return $this->jsonResponse($response, ['ok' => false, 'error' => $e->getMessage()], 422);
         }
+    }
+
+    /** A version posted for $page (by slug) that is not its file's current one. */
+    private static function staleVersion(array $versions, Page $page): bool
+    {
+        $posted = $versions[$page->slug] ?? null;
+        return is_string($posted) && $posted !== '' && !hash_equals(ContentVersion::of($page->filePath), $posted);
     }
 
     /**
@@ -548,6 +606,8 @@ final class PageController
             'preview'    => [],
             // "Updated" column fallback for pages without an Updated: value.
             'mtime'      => $page->updated ? null : $this->content->indexedMtime($page),
+            // Posted back with a drag & drop (reorder's optimistic locking).
+            'version'    => ContentVersion::of($page->filePath),
         ];
         if ($isStream) {
             $records = $this->content->records($page->urlPath);
@@ -862,6 +922,11 @@ final class PageController
             $extra['fromDefault'] = true;
         }
 
+        // A delete refused because the page changed since its form was opened.
+        if (($request->getQueryParams()['conflict'] ?? '') === 'delete') {
+            $extra['deleteConflict'] = true;
+        }
+
         return $this->renderEditForm($request, $response, $page, $lang, $extra);
     }
 
@@ -1001,6 +1066,35 @@ final class PageController
     }
 
     /**
+     * The page that was at $urlPath before a move / rename in the admin
+     * (PageMoves), in $lang (null = default); null when none is recorded or
+     * nothing is there now.
+     */
+    private function movedPage(string $urlPath, ?string $lang): ?Page
+    {
+        $to = $this->moves?->resolve($urlPath);
+        return $to === null ? null : $this->findFor($to, $lang);
+    }
+
+    /**
+     * A save posted to the page's old address (moved / renamed since the form
+     * was opened): the form again at its new address with the editor's input
+     * and a "moved to …" notice (409) — nothing saved. The version the form
+     * was opened with is kept: a file changed since (a Sort: written with the
+     * move, a rename's save) also shows the conflict notice.
+     */
+    private function movedForm(Request $request, Response $response, Page $page, ?string $lang, string $from, array $data): Response
+    {
+        $editKey = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
+        return $this->renderEditForm($request, $response->withStatus(409), $page, $lang, [
+            // Changed as well (not only moved): "overwrite anyway" at once.
+            'conflict'    => ContentVersion::conflicts($data, $this->versionedFile($page, $lang)),
+            'movedFrom'   => $from,
+            'movedUrl'    => $this->adminPath . '/pages/' . $editKey . '/edit' . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
+        ] + self::postedVersion($data));
+    }
+
+    /**
      * Ordered ancestor + self titles for the breadcrumb.
      * @return list<array{title: string, urlPath: string}>
      */
@@ -1031,6 +1125,13 @@ final class PageController
             return $this->updateTranslation($request, $response, $urlPath, $lang);
         }
         $page    = $this->content->find($urlPath);
+        $movedFrom = null;
+        if ($page === null && ($page = $this->movedPage($urlPath, null)) !== null) {
+            if (!$this->mayOpen($page->urlPath)) {
+                return $this->forbidden($response);
+            }
+            $movedFrom = $urlPath;
+        }
 
         if ($page === null) {
             return $response->withStatus(404);
@@ -1060,6 +1161,9 @@ final class PageController
             return $this->renderEditForm($request, $response, $page, null, [
                 'templateSwitched' => true,
             ] + self::postedVersion($data));
+        }
+        if ($movedFrom !== null) {
+            return $this->movedForm($request, $response, $page, null, $movedFrom, $data);
         }
         if (ContentVersion::conflicts($data, $page->filePath)) {
             return $this->conflictForm($request, $response, $page, null, $data);
@@ -1099,6 +1203,9 @@ final class PageController
 
         $this->content->save($page);
         $this->cache->flush();
+        if ($page->urlPath !== $previousPath) {
+            $this->moves?->record($previousPath, $page->urlPath);
+        }
         $this->events?->dispatch('page.saved', $this->pagePayload($page, $page->urlPath) + ['created' => false]
             + ($page->urlPath !== $previousPath ? ['previous_path' => $previousPath] : []));
 
@@ -1116,6 +1223,13 @@ final class PageController
     private function updateTranslation(Request $request, Response $response, string $urlPath, string $lang): Response
     {
         $page = $this->findFor($urlPath, $lang);
+        $movedFrom = null;
+        if ($page === null && ($page = $this->movedPage($urlPath, $lang)) !== null) {
+            if (!$this->mayOpen($page->urlPath)) {
+                return $this->forbidden($response);
+            }
+            $movedFrom = $urlPath;
+        }
         if ($page === null) {
             return $response->withStatus(404);
         }
@@ -1138,6 +1252,9 @@ final class PageController
         $visibility = Visibility::fromForm($data, $page->status);
         unset($visibility['listing'], $visibility['cascade']);
         $this->applyVisibility($page, $visibility);
+        if ($movedFrom !== null) {
+            return $this->movedForm($request, $response, $page, $lang, $movedFrom, $data);
+        }
         if (ContentVersion::conflicts($data, $this->versionedFile($page, $lang))) {
             return $this->conflictForm($request, $response, $page, $lang, $data);
         }
@@ -1212,10 +1329,15 @@ final class PageController
             return $this->forbidden($response);
         }
         // `?lang=en` deletes that translation only; the page stays.
+        $data = (array) $request->getParsedBody();
         if ($lang !== null) {
             $page = $this->content->find($urlPath);
             if ($page === null) {
                 return $response->withStatus(404);
+            }
+            if (($translated = $this->findFor($urlPath, $lang)) !== null
+                && ContentVersion::conflicts($data, $this->versionedFile($translated, $lang))) {
+                return $this->deleteConflict($response, $page, $lang);
             }
             if ($this->content->deleteTranslation($page, $lang)) {
                 $this->cache->flush();
@@ -1225,6 +1347,9 @@ final class PageController
             return $response->withStatus(302)->withHeader('Location', $this->adminPath . '/pages/' . $editKey . '/edit');
         }
         $page    = $this->content->find($urlPath);
+        if ($page !== null && ContentVersion::conflicts($data, $page->filePath)) {
+            return $this->deleteConflict($response, $page, null);
+        }
         // Deleting inside a group returns to the group's tab (a deleted group
         // root may have been the group's only member, so its parent decides).
         $parent  = $this->parentPageOf($urlPath);
@@ -1237,6 +1362,17 @@ final class PageController
             $this->events?->dispatch('page.deleted', $this->pagePayload($page, $urlPath));
         }
         return $response->withStatus(302)->withHeader('Location', $back);
+    }
+
+    /**
+     * A delete posted from a form opened before someone changed the page (or
+     * translation): nothing deleted, back to the edit form with a notice.
+     */
+    private function deleteConflict(Response $response, Page $page, ?string $lang): Response
+    {
+        $editKey = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
+        return $response->withStatus(303)->withHeader('Location', $this->adminPath . '/pages/' . $editKey . '/edit?'
+            . ($lang !== null ? 'lang=' . rawurlencode($lang) . '&' : '') . 'conflict=delete');
     }
 
     // ─── Helpers ───

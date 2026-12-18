@@ -240,6 +240,8 @@ final class CollectionController
             ...$this->titleContext($name, $item, $lang),
             ...$this->languageData($name, $lang),
             'fromDefault'     => $fromDefault,
+            // A delete refused because the item changed since its form was opened.
+            'deleteConflict'  => ($request->getQueryParams()['conflict'] ?? '') === 'delete',
             'csrf'            => $this->csrfFields($request),
             ...$this->versionContext($item, $lang),
             'usedBy'          => $this->usedByRows($name, $item->slug, $lang),
@@ -400,11 +402,17 @@ final class CollectionController
         }
         $slug = (string) ($args['slug'] ?? '');
 
+        $data = (array) $request->getParsedBody();
+
         // `?lang=en` deletes that translation only; the item stays.
         if (($lang = $this->editLang($request)) !== null) {
             $item = $this->collections->in('')->find($name, $slug);
             if ($item === null) {
                 return $response->withStatus(404);
+            }
+            if (($translated = $this->repoFor($lang)->find($name, $slug)) !== null
+                && ContentVersion::conflicts($data, $this->versionedFile($translated, $lang))) {
+                return $this->deleteConflict($response, $name, $slug, $lang);
             }
             if ($this->collections->deleteTranslation($item, $lang)) {
                 $this->cache->flush();
@@ -419,6 +427,9 @@ final class CollectionController
         }
 
         $item    = $this->collections->in('')->find($name, $slug);
+        if ($item !== null && ContentVersion::conflicts($data, $this->versionedFile($item, null))) {
+            return $this->deleteConflict($response, $name, $slug, null);
+        }
         $deleted = $this->collections->delete($name, $slug);
         $this->cache->flush();
         if ($deleted && $item !== null) {
@@ -428,6 +439,16 @@ final class CollectionController
         }
 
         return $this->redirectToItems($response, $name);
+    }
+
+    /**
+     * A delete posted from a form opened before someone changed the item (or
+     * translation): nothing deleted, back to the edit form with a notice.
+     */
+    private function deleteConflict(Response $response, string $name, string $slug, ?string $lang): Response
+    {
+        return $response->withStatus(303)->withHeader('Location', $this->adminPath . '/collections/' . $name . '/' . $slug . '/edit?'
+            . ($lang !== null ? 'lang=' . rawurlencode($lang) . '&' : '') . 'conflict=delete');
     }
 
     // ─── Helpers ───

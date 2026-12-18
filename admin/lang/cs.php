@@ -534,6 +534,10 @@ return [
     'edit_conflict'                   => 'Od otevření formuláře tuto stránku nebo položku změnil někdo jiný (jiný editor, úloha nebo nasazení). Uložením byste jeho změny přepsali.',
     'edit_conflict_overwrite'         => 'Přepsat mou verzí',
     'edit_conflict_reload'            => 'Načíst znovu (zahodit mé změny)',
+    'delete_conflict'                 => 'Nesmazáno: od otevření formuláře to změnil někdo jiný (jiný editor, úloha nebo nasazení). Zkontrolujte aktuální verzi níže a pokud to pořád chcete, smažte znovu.',
+    'edit_moved'                      => 'Neuloženo: během úprav byla stránka přesunuta z {from} na {to}. Vaše změny jsou zachované níže — uložením je zapíšete na novou adresu.',
+    'edit_moved_open'                 => 'Otevřít na nové adrese (zahodit mé změny)',
+    'reorder_conflict'                => 'Nic se nepřesunulo: některé z těchto stránek od načtení seznamu změnil někdo jiný. Toto je aktuální stav — v případě potřeby přetáhněte znovu.',
     'lang_slug_taken'                 => 'Tento slug už v tomto jazyce používá jiná stránka na stejné úrovni.',
 
     // Page files (edit aside)
