@@ -45,7 +45,7 @@ rendering, search and the admin; page-local storage must stay the default.
    image widget (`TODO/media-image-field-ux.md`).
 4. **Shared library folder.** `site/content/media/<folder>/file.jpg` (no
    page, `/media/_library/…`), folders = categories, optional tags /
-   metadata in `_media.yaml` (same format as the per-dir defaults proposed in
+   metadata in `_media.yaml` (same format as the per-dir defaults decided in
    `TODO/media-image-field-ux.md` option 3). "Move to library" action for a
    page file (rewrites its usages via phase 2).
 5. Optional: duplicate detection on upload (sha1 of content ⇒ offer the

@@ -48,7 +48,7 @@ work (0.29), never designed as one component.
 - Later (needs `TODO/media-library.md`): *Choose existing…* opens the page's
   files (`MediaService::filesForPage()`), then the library.
 
-### Image metadata — decision to make first
+### Image metadata — decided 2026-12-18: hybrid (`_media.yaml`)
 Today `alt`, `caption` etc. are **not tied to the file**: they are ordinary
 fields next to the image field in the content (gallery: `src`, `caption`,
 `alt` per row). Translations: the row lives in `page.en.txt`, `src` is
@@ -63,7 +63,7 @@ Options:
    file, but many small files, has to travel with rename / move / delete,
    must be refused by `/media` and by `filesForPage()`, and conflicts with
    the "one URL-less content file per dir" rules.
-3. **Hybrid (recommended):** per-usage fields stay the source of truth;
+3. **Hybrid (chosen):** per-usage fields stay the source of truth;
    optional per-file *defaults* (alt, caption, credit / copyright, focal
    point) in one `_media.yaml` per content dir (keyed by filename, values
    per language: `alt: {cs: …, en: …}`), edited in the image widget's
@@ -75,8 +75,14 @@ Options:
    refuses to serve `_*.yaml`. A media library (`TODO/media-library.md`)
    would read the same data.
 
-Decide between 1 and 3 before building the widget's metadata panel; the
-widget itself (drop zone, preview, lightbox) doesn't depend on it.
+**Decision (2026-12-18): option 3.** Per-usage fields stay the source of
+truth; `_media.yaml` per content dir holds optional per-file defaults.
+Still open for the implementation: exact key set (alt, caption, credit,
+focal point?), how a usage tells "empty on purpose" (decorative image,
+`alt: ""`) from "not filled in" (fallback), whether prefill happens in the
+widget (JS, on pick / upload) or on save, and the shape of the Twig API
+(`|meta` filter vs. richer resolved field values). The widget itself (drop
+zone, preview, lightbox) doesn't depend on it and can ship first.
 
 ## Done when
 - One image widget in page fields, block fields, list rows and collection
@@ -84,6 +90,8 @@ widget itself (drop zone, preview, lightbox) doesn't depend on it.
   preview dialog; uploads still go through `upload.js` with field limits.
 - App tests (`PageEditLayoutAppTest`-style) for the markup per context,
   JS test for the widget (`tests/js/`), CSP guard passes.
-- Metadata decision recorded here (or in a new TODO if option 3 is chosen),
-  docs `docs/media.md` + README updated; skeleton `/guide` screenshots
+- `_media.yaml` defaults: stored per dir, edited in the large preview,
+  prefill of new usages, render fallback for empty alt, carried by rename /
+  move / delete, refused by `/media` and `filesForPage()`; tests for each.
+- Docs `docs/media.md` + README updated; skeleton `/guide` screenshots
   re-taken.
