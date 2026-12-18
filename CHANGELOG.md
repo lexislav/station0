@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-18
+
+### Added
+- **Paste as blocks.** An article (text with photos) pasted into an empty
+  text block of the page builder can be split with **Split into blocks**
+  in the paste notice: text blocks, and for each run of photos a block of
+  the site's image type with the photos in its image fields, alt text and
+  captions filled in. A block type offers itself with `paste: images` in
+  its `schema.yaml` (mapped by field type) or a long form naming the
+  fields (`paste: {images, src, alt, caption}`); only types the template
+  allows count, nothing is offered without a `text` block or on a
+  translation with a locked block structure. Without a target the images
+  stay in the text block. Works also where text blocks take no images —
+  the photos go to the image block. `PasteMarkdown::segments()`,
+  `Support\PasteTarget`, `admin/assets/paste-blocks.js`; editor data
+  `pasteTargets`.
+- **Import remote images of a paste.** Images that still point to another
+  website (Google Docs' links expire) get an **Import N images** button in
+  the paste notice: `POST {adminPath}/paste/import` downloads them with a
+  guarded client (`Service\RemoteImageFetcher`: http(s) only, the host
+  resolved once and the connection pinned, private / loopback /
+  link-local / reserved addresses refused also after each of at most 3
+  redirects, 10 s, the image size cap, image types sniffed, SVG
+  sanitized) and stores them next to the page or collection item; the
+  editor's Markdown gets the file names. Never automatic; off with
+  `'admin' => ['pasteImport' => false]`.
+
 ## [0.44.3] - 2026-12-18
 
 ### Added
@@ -2170,6 +2197,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.45.0]: https://github.com/lexislav/station0/compare/v0.44.3...v0.45.0
 [0.44.3]: https://github.com/lexislav/station0/compare/v0.44.2...v0.44.3
 [0.44.2]: https://github.com/lexislav/station0/compare/v0.44.1...v0.44.2
 [0.44.1]: https://github.com/lexislav/station0/compare/v0.44.0...v0.44.1

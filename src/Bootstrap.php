@@ -291,6 +291,8 @@ final class Bootstrap
                 'baseUrl'       => $config['baseUrl'],
                 'adminPath'     => $config['adminPath'],
                 'blockCollapse' => $config['admin']['blockCollapse'] ?? 'remember',
+                // "Import N images" after a paste (POST {adminPath}/paste/import).
+                'pasteImport'   => self::pasteImport($config),
             ]);
 
             $twig->getEnvironment()->addGlobal('t', $c->get('lang'));
@@ -1171,6 +1173,21 @@ final class Bootstrap
             fn (string $name): bool => $c->get(NavGroups::class)->canAccessCollection($name),
         ));
 
+        // Clean paste + import of a paste's remote images (`admin.pasteImport`,
+        // default on; RemoteImageFetcher guards the requests).
+        $container->set(\Station0\Controller\Admin\PasteController::class, fn ($c) => new \Station0\Controller\Admin\PasteController(
+            $c->get(\League\CommonMark\MarkdownConverter::class),
+            $c->get(MediaService::class),
+            self::pasteImport($config)
+                ? ($c->has('paste.fetcher') ? $c->get('paste.fetcher') : fn (int $max): \Station0\Service\RemoteImageFetcher => new \Station0\Service\RemoteImageFetcher($max))
+                : null,
+            $c->get(\Station0\Service\UploadRules::class),
+            $c->get(ContentRepository::class),
+            $c->get(ThumbService::class),
+            fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path),
+            fn (string $name): bool => $c->get(NavGroups::class)->canAccessCollection($name),
+        ));
+
         $container->set(CollectionController::class, fn ($c) => new CollectionController(
             $c->get(CollectionRepository::class),
             $c->get(Twig::class),
@@ -1357,6 +1374,7 @@ final class Bootstrap
                 $authed->post('/upload', [UploadController::class, 'store'])->setName('admin.upload');
                 $authed->post('/upload-collection', [UploadController::class, 'storeCollection'])->setName('admin.upload-collection');
                 $authed->post('/paste', [\Station0\Controller\Admin\PasteController::class, 'convert'])->setName('admin.paste');
+                $authed->post('/paste/import', [\Station0\Controller\Admin\PasteController::class, 'import'])->setName('admin.paste-import');
 
                 $authed->get('/collections', [CollectionController::class, 'index'])->setName('admin.collections.index');
                 $authed->get('/groups/{group}', [AdminPageController::class, 'group'])->setName('admin.groups.show');
@@ -1550,6 +1568,12 @@ final class Bootstrap
     {
         $days = $config['admin']['trustDays'] ?? \Station0\Service\TrustedDevices::DEFAULT_DAYS;
         return is_numeric($days) ? max(0, min(365, (int) $days)) : \Station0\Service\TrustedDevices::DEFAULT_DAYS;
+    }
+
+    /** Config `admin.pasteImport` (default true): remote images of a paste may be imported. */
+    public static function pasteImport(array $config): bool
+    {
+        return ($config['admin']['pasteImport'] ?? true) !== false;
     }
 
     public static function require2fa(array $config): array|bool

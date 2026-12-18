@@ -525,6 +525,7 @@ fieldset.visibility .hint { margin: 0 0 var(--s-3); font-size: var(--text-sm); c
 .paste-notice { position: relative; margin: var(--s-2) 0 0; padding-right: var(--s-8); }
 .paste-notice p { margin: 0; }
 .paste-notice p + p { margin-top: var(--s-1); }
+.paste-notice p.paste-notice-actions { margin-top: var(--s-2); display: flex; gap: var(--s-2); flex-wrap: wrap; }
 .paste-notice-close {
     position: absolute; top: var(--s-2); right: var(--s-2); border: 0; background: none;
     color: inherit; font-size: var(--text-lg); line-height: 1; cursor: pointer;

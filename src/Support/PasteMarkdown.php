@@ -34,6 +34,11 @@ use Dom\Text;
  * `blob:` images before it sends the HTML and replaces them with the stored
  * filename, which passes through as a page-local reference.
  *
+ * Segments (`segments()`, "paste as blocks"): the same blocks split into
+ * runs of text and runs of images — a paragraph that holds only images (and
+ * line breaks), or a `figure` with images and a `figcaption` (its plain text
+ * = the first image's caption), is an images segment; consecutive ones merge.
+ *
  * Whitespace: `&nbsp;` runs and nbsp next to a space become one space, a
  * lone nbsp between two words is kept (Czech typography), soft hyphens and
  * zero-width spaces are dropped. Links lose Google redirect wrappers and
@@ -69,39 +74,160 @@ final class PasteMarkdown
     /** Hard line break marker inside inline text. */
     private const BR = "\u{E000}";
 
+    /** `FIG<plain caption>FIG` before the images of a captioned figure (segments). */
+    private const FIG = "\u{E001}";
+
+    /** Before each block of a figure's caption (left out of an images segment). */
+    private const CAP = "\u{E002}";
+
+    /** A Markdown image as this converter writes it: alt (escaped), target (no spaces / parens). */
+    private const IMAGE = '/!\[((?:[^\]\\\\]|\\\\.)*)\]\(([^()\s]+)\)/u';
+
     private int $remote  = 0;
     private int $dropped = 0;
 
     private function __construct(private readonly HTMLDocument $doc) {}
 
     /**
-     * @return array{markdown: string, remoteImages: int, droppedImages: int}
+     * @return array{markdown: string, remoteImages: int, droppedImages: int, segments?: list<array<string, mixed>>}
+     *         `segments` only with $segments (see segments())
      */
-    public static function convert(string $html): array
+    public static function convert(string $html, bool $segments = false): array
+    {
+        [$blocks, $remote, $dropped] = self::run($html);
+        $out = [
+            'markdown'      => self::plain(implode("\n\n", $blocks)),
+            'remoteImages'  => $remote,
+            'droppedImages' => $dropped,
+        ];
+        if ($segments) {
+            $out['segments'] = self::split($blocks);
+        }
+        return $out;
+    }
+
+    /**
+     * The converted paste as runs of text and images, for "paste as blocks":
+     * `{kind: 'text', markdown}` | `{kind: 'images', items: [{src, alt, caption}]}`.
+     * An images segment is a paragraph of images only (line breaks between
+     * them allowed) or a figure with images; consecutive ones merge. Images
+     * inside text (or a link) stay in the text segment.
+     *
+     * @return list<array{kind: string, markdown?: string, items?: list<array{src: string, alt: string, caption: string}>}>
+     */
+    public static function segments(string $html): array
+    {
+        return self::split(self::run($html)[0]);
+    }
+
+    /** @return array{0: list<string>, 1: int, 2: int} blocks (with figure markers), remote, dropped */
+    private static function run(string $html): array
     {
         if (trim($html) === '') {
-            return ['markdown' => '', 'remoteImages' => 0, 'droppedImages' => 0];
+            return [[], 0, 0];
         }
         $doc  = HTMLDocument::createFromString($html, LIBXML_NOERROR, 'UTF-8');
         $self = new self($doc);
         $body = $doc->body;
         if ($body === null) {
-            return ['markdown' => '', 'remoteImages' => 0, 'droppedImages' => 0];
+            return [[], 0, 0];
         }
         $self->normalize($body);
         $blocks = $self->blocks($body, []);
         // A rule at either end separates nothing (and `---` first would read as front matter).
-        while ($blocks !== [] && $blocks[0] === '---') {
+        self::trimRules($blocks);
+        return [$blocks, $self->remote, $self->dropped];
+    }
+
+    /** @param list<string> $blocks */
+    private static function trimRules(array &$blocks): void
+    {
+        while ($blocks !== [] && self::plain($blocks[0]) === '---') {
             array_shift($blocks);
         }
-        while ($blocks !== [] && end($blocks) === '---') {
+        while ($blocks !== [] && self::plain((string) end($blocks)) === '---') {
             array_pop($blocks);
         }
-        return [
-            'markdown'      => implode("\n\n", $blocks),
-            'remoteImages'  => $self->remote,
-            'droppedImages' => $self->dropped,
-        ];
+    }
+
+    /** Markdown without the figure markers. */
+    private static function plain(string $markdown): string
+    {
+        $markdown = preg_replace('/' . self::FIG . '[^' . self::FIG . ']*' . self::FIG . '/u', '', $markdown) ?? $markdown;
+        return str_replace(self::CAP, '', $markdown);
+    }
+
+    /**
+     * @param list<string> $blocks
+     * @return list<array<string, mixed>>
+     */
+    private static function split(array $blocks): array
+    {
+        $segments = [];
+        $text     = [];
+        $captioned = false;
+        $flush = static function () use (&$segments, &$text): void {
+            self::trimRules($text);
+            if ($text !== []) {
+                $segments[] = ['kind' => 'text', 'markdown' => implode("\n\n", $text)];
+            }
+            $text = [];
+        };
+        foreach ($blocks as $block) {
+            if (str_starts_with($block, self::CAP)) {
+                if ($captioned) {
+                    continue;          // the caption went into the image
+                }
+            } else {
+                $captioned = false;
+            }
+            $caption = null;
+            if (preg_match('/^' . self::FIG . '([^' . self::FIG . ']*)' . self::FIG . '/u', $block, $m)) {
+                $caption = $m[1];
+                $block   = substr($block, strlen($m[0]));
+            }
+            $block = self::plain($block);
+            $items = self::imagesOnly($block);
+            if ($items === null) {
+                $text[] = $block;
+                continue;
+            }
+            if ($caption !== null && $caption !== '') {
+                $items[0]['caption'] = $caption;
+                $captioned = true;
+            }
+            $flush();
+            $last = array_key_last($segments);
+            if ($last !== null && $segments[$last]['kind'] === 'images') {
+                array_push($segments[$last]['items'], ...$items);
+            } else {
+                $segments[] = ['kind' => 'images', 'items' => $items];
+            }
+        }
+        $flush();
+        return $segments;
+    }
+
+    /**
+     * The images of a block that holds nothing else (images, spaces, hard
+     * breaks), null otherwise.
+     *
+     * @return list<array{src: string, alt: string, caption: string}>|null
+     */
+    private static function imagesOnly(string $block): ?array
+    {
+        if (!preg_match_all(self::IMAGE, $block, $m, PREG_SET_ORDER)) {
+            return null;
+        }
+        $rest = preg_replace(self::IMAGE, '', $block) ?? $block;
+        if (trim(str_replace("\\\n", '', $rest)) !== '') {
+            return null;
+        }
+        return array_map(static fn (array $img): array => [
+            'src'     => $img[2],
+            'alt'     => preg_replace('/\\\\(.)/u', '$1', $img[1]) ?? $img[1],
+            'caption' => '',
+        ], $m);
     }
 
     // ── Pass 1: normalize ────────────────────────────────────────────────────
@@ -424,8 +550,40 @@ final class PasteMarkdown
                 return $this->codeBlock($el);
             case 'hr':
                 return ['---'];
+            case 'figure':
+                return $this->figure($el, $ctx);
         }
         return $this->blocks($el, $ctx);
+    }
+
+    /**
+     * A figure with images and a caption: its blocks, the first marked with
+     * the caption's plain text and the caption's blocks marked as such (for
+     * segments(); convert() strips the marks, so the caption stays a paragraph).
+     *
+     * @return list<string>
+     */
+    private function figure(Element $figure, array $ctx): array
+    {
+        $caption = null;
+        foreach ($figure->childNodes as $child) {
+            if ($child instanceof Element && $child->localName === 'figcaption') {
+                $caption = $child;
+                break;
+            }
+        }
+        if ($caption === null || $figure->querySelector('img') === null) {
+            return $this->blocks($figure, $ctx);
+        }
+        $caption->remove();
+        $plain = trim(preg_replace('/\s+/u', ' ', str_replace(["\u{A0}", self::FIG, self::CAP], ' ', $caption->textContent ?? '')) ?? '');
+        $out   = $this->blocks($figure, $ctx);
+        $text  = array_map(static fn (string $b): string => self::CAP . $b, $this->blocks($caption, $ctx));
+        if ($out === []) {
+            return $text;
+        }
+        $out[0] = self::FIG . $plain . self::FIG . $out[0];
+        return [...$out, ...$text];
     }
 
     private function list(Element $list, bool $ordered, array $ctx): string

@@ -118,4 +118,47 @@ final class PasteMarkdownTest extends TestCase
             . $n . '<span>&nbsp;&nbsp;</span></span>' . $t . '</p>';
         $this->assertSame("4. d\n5. e", self::md($p('4.', 'd') . "\n" . $p('5.', 'e')));
     }
+
+    public function testSegmentsSplitTextAndImageRuns(): void
+    {
+        $html = '<p>Intro <b>bold</b></p>'
+            . '<p><span><img src="https://lh3.googleusercontent.com/docsz/a" alt="A [x]"></span></p>'
+            . '<p><img src="b.jpg"><br><img src="https://x.example/c.png" alt="C"></p>'
+            . '<figure><img src="d.png" alt="D"><figcaption>Cap <i>it</i></figcaption></figure>'
+            . '<p>Mid text <img src="e.png"></p><hr>'
+            . '<figure><img src="f.png"></figure><p>End</p>';
+        $this->assertSame([
+            ['kind' => 'text', 'markdown' => 'Intro **bold**'],
+            ['kind' => 'images', 'items' => [
+                ['src' => 'https://lh3.googleusercontent.com/docsz/a', 'alt' => 'A [x]', 'caption' => ''],
+                ['src' => 'b.jpg', 'alt' => '', 'caption' => ''],
+                ['src' => 'https://x.example/c.png', 'alt' => 'C', 'caption' => ''],
+                ['src' => 'd.png', 'alt' => 'D', 'caption' => 'Cap it'],
+            ]],
+            // An image inside text stays there; the rule before the next images goes.
+            ['kind' => 'text', 'markdown' => 'Mid text ![](e.png)'],
+            ['kind' => 'images', 'items' => [['src' => 'f.png', 'alt' => '', 'caption' => '']]],
+            ['kind' => 'text', 'markdown' => 'End'],
+        ], PasteMarkdown::segments($html));
+    }
+
+    public function testFigureCaptionStaysAParagraphInPlainConvert(): void
+    {
+        $this->assertSame("![D](d.png)\n\nCap *it*", self::md('<figure><img src="d.png" alt="D"><figcaption>Cap <i>it</i></figcaption></figure>'));
+        // A figure without images, or one inside a list: text as before, no markers left.
+        $this->assertSame("Quote\n\nWho", self::md('<figure><p>Quote</p><figcaption>Who</figcaption></figure>'));
+        $this->assertSame("- ![](a.png)\n\n  Cap", self::md('<ul><li><figure><img src="a.png"><figcaption>Cap</figcaption></figure></li></ul>'));
+    }
+
+    public function testSegmentsOfTextOnlyOrLinkedImages(): void
+    {
+        $this->assertSame([['kind' => 'text', 'markdown' => "# T\n\nx"]], PasteMarkdown::segments('<h1>T</h1><p>x</p>'));
+        $this->assertSame([['kind' => 'text', 'markdown' => '[![](a.png)](https://x.example/)']],
+            PasteMarkdown::segments('<p><a href="https://x.example/"><img src="a.png"></a></p>'), 'a linked image is not split off');
+        $this->assertSame([], PasteMarkdown::segments(''));
+        $result = PasteMarkdown::convert('<p>a</p><p><img src="x.png"></p>', true);
+        $this->assertSame("a\n\n![](x.png)", $result['markdown']);
+        $this->assertCount(2, $result['segments']);
+        $this->assertArrayNotHasKey('segments', PasteMarkdown::convert('<p>a</p>'));
+    }
 }

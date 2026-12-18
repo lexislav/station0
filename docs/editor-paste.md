@@ -50,15 +50,99 @@ go.
 |---|---|
 | `data:` or `blob:` (screenshots in a web page, Outlook, some apps) | uploaded through the page's upload endpoint (`/admin/upload`, collection items `/admin/upload-collection`) as `pasted-image.<ext>` and referenced by its bare filename, like any uploaded image. On a page that has not been saved yet they are left out with a notice. |
 | `file:`, `cid:`, … (Word on Windows / Mac, mail clients) | left out with a notice — the browser can't read the file; upload it separately |
-| `http(s)://` (web pages, Google Docs) | kept as a remote image `![alt](https://…)`, with a notice that it still points to another site. Google Docs image URLs expire after a while — download and upload those. |
+| `http(s)://` (web pages, Google Docs) | kept as a remote image `![alt](https://…)`, with a notice that it still points to another site and *(≥ 0.45)* an **Import N images** button (below). Google Docs image URLs expire after a while — import those. |
 | 1×1 tracking pixels | dropped silently |
 
-The server never fetches a remote URL (no SSRF surface); importing remote
-images into the page is a separate decision
-(`TODO/admin-paste-remote-images.md`).
+### Importing remote images *(≥ 0.45)*
+
+After a paste with remote images the notice offers **Import N images**
+(never automatic). The admin posts the URLs to
+`POST {adminPath}/paste/import` with the page (`pagePath`) or collection
+item (`collectionName`, `itemSlug`) and the server downloads each one with
+a guarded client (`Service\RemoteImageFetcher`):
+
+- `http` / `https` only, no user name or password in the URL;
+- the host is resolved once and the connection is pinned to that address;
+  a host with any non-public address — private (`10.*`, `192.168.*` …),
+  loopback, link-local (`169.254.*`, cloud metadata), CGNAT, reserved,
+  multicast, IPv4 inside IPv6 — is refused;
+- redirects are followed by hand, at most 3, each target checked the
+  same way (a public URL redirecting to an internal one is refused);
+- 10 s timeout, no proxy from the environment;
+- at most the image size cap (`media.maxImageSize`, or the field's
+  `max_size`); a larger `Content-Length` is refused before reading, a
+  longer body is cut off and refused;
+- the bytes must be JPEG, PNG, GIF, WebP or SVG whatever the server
+  claims; SVG goes through the SVG sanitizer like an upload.
+
+Each image is then stored next to the page / item like an upload (same
+checks, same file names: the URL's name when it ends in an image
+extension, else `pasted-image.png`, `-2` … on a clash), and the editor's
+Markdown gets the bare file name instead of the URL (both ToastUI modes,
+the collection body). Images that fail keep their URL; the notice says how
+many. A field that takes no images never offers the button.
+
+Turn it off with `'admin' => ['pasteImport' => false]` in
+`site/config.php` (the endpoint then answers 404, the button is gone).
 
 A copied image file (right click → *Copy image*, a screenshot) is not
 HTML: ToastUI's own image upload handles it, as before.
+
+## Paste as blocks *(≥ 0.45)*
+
+An article copied from Google Docs or a web page is text with photos in
+between. Pasted into an **empty text block** of the page builder, the
+notice offers **Split into blocks**: the paste becomes text blocks and,
+for each run of images, a block of the site's image type — the photos in
+its image fields, alt text and caption (a `figcaption`) filled in. It is
+only offered, never done by itself; a paste into a block that already
+has text stays one block.
+
+Which block takes the images is up to the site — a block type declares it
+in its `schema.yaml`:
+
+```yaml
+# site/templates/blocks/gallery/schema.yaml
+label: Gallery
+paste: images            # short form: mapped by field type
+fields:
+  images:
+    type: list
+    item:
+      src: { type: image }
+      caption: { type: text }
+      alt: { type: text }
+```
+
+The short form `paste: images` takes the first `list` whose item has an
+`image` field (one row per image; the block for a run of images), else
+the first top-level `image` field (one block per image); `alt` and
+`caption` are the text fields of that name next to the image. The long
+form names the fields:
+
+```yaml
+paste:
+  images: photos    # the list field (or an image field)
+  src: file         # the image field in the list's item
+  alt: description  # optional
+  caption: credit   # optional
+```
+
+Only block types the page's template allows (`allowedBlocks`) count; the
+first one with a `paste:` hint is used. Without one the images stay in
+the text block, as before. Not offered when the template allows no
+`text` block, or on a translation whose block structure follows the
+default language.
+
+What counts as an image run (`PasteMarkdown::segments()`): a paragraph
+holding only images (line breaks between them allowed — Google Docs puts
+each photo in its own paragraph), or a `figure` with images; neighbouring
+runs merge into one block. An image inside a sentence or a link stays in
+the text. The images are stored when you split: embedded (`data:` /
+`blob:`) ones uploaded, remote ones imported as above (when the import is
+on — otherwise the field keeps the URL). A text block without images
+(*Images in text blocks*) still splits: the photos go to the image block,
+and the text blocks get only what they allow.
 
 ## Fields with a limited format
 
@@ -94,7 +178,8 @@ capture phase, uploads `data:` / `blob:` images, then posts the HTML to
 role, CSRF as every admin POST, max 4 MB). `Support\PasteMarkdown::convert()`
 parses it with PHP's HTML5 parser (`Dom\HTMLDocument`), normalizes it and
 writes Markdown; the response is `{markdown, html, remoteImages,
-droppedImages, skippedImages}` where `html` is that Markdown rendered by the site's
+droppedImages, skippedImages}` (+ `segments` when the request asks with
+`segments=1`, a builder text block with a paste target) where `html` is that Markdown rendered by the site's
 CommonMark converter (`html_input: escape`, no unsafe links). Nothing is
 stored by the endpoint.
 
@@ -104,9 +189,16 @@ stored by the endpoint.
 - WYSIWYG mode: the rendered `html` is handed to ToastUI as a paste of its
   own (a closed ProseMirror slice — a pasted heading stays a heading), so
   ToastUI's Markdown is what gets stored.
-- A notice under the editor lists stored, left-out and remote images.
+- A notice under the editor lists stored, left-out and remote images,
+  with the *Import* / *Split into blocks* buttons where they apply
+  (`admin/assets/paste-blocks.js` builds the blocks through the page
+  form's own `addBlock()`, so defaults, collapse state and the Save button
+  behave as for a block added by hand).
 
 Tests: `tests/Support/PasteMarkdownTest.php` (clipboard samples from Word,
-Google Docs, a web page and VS Code in `tests/Support/fixtures/paste/`),
-`tests/Admin/PasteAppTest.php`, `tests/js/paste.test.mjs` (run by
-`tests/Admin/PasteJsTest.php` when `node` is installed).
+Google Docs, a web page and VS Code in `tests/Support/fixtures/paste/`;
+segments), `tests/Support/PasteTargetTest.php`,
+`tests/Service/RemoteImageFetcherTest.php` (refused addresses, redirects,
+sizes, types), `tests/Admin/PasteAppTest.php` (`pasteTargets`, import),
+`tests/js/paste.test.mjs` (run by `tests/Admin/PasteJsTest.php` when
+`node` is installed).

@@ -281,8 +281,12 @@ and code stay; styles, Office and Google Docs markup, `&nbsp;` runs and
 tracking parameters go. Pasted `data:` images are uploaded next to the page
 where the editor takes images (a text block with `textBlock: {images: true}`,
 a markdown field with `images: true` — *Images in text blocks*); elsewhere
-they are left out with a notice. Images Word can't hand over and remote
-images get a notice. Plain-text
+they are left out with a notice. Images Word can't hand over get a notice;
+remote images (Google Docs' expire) can be imported with a button in the
+notice *(≥ 0.45, `'admin' => ['pasteImport' => false]` turns it off)*. An
+article pasted into an empty text block can be split into text and image
+blocks — the image block type says so with `paste: images` in its
+`schema.yaml` *(≥ 0.45)*. Plain-text
 paste (Cmd/Ctrl + Shift + V) is unchanged. Details:
 [docs/editor-paste.md](docs/editor-paste.md).
 
