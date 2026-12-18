@@ -579,7 +579,7 @@ fields:
 
 | `format` | Toolbar | Images |
 |---|---|---|
-| `full` (default) | everything a text block has: text style (paragraph, heading 2–4 *(≥ 0.43.2)*), lists, quote, table, code, link | only with `images: true` |
+| `full` (default) | everything a text block has: text style (paragraph, heading 2–4 *(≥ 0.45.1)*), lists, quote, table, code, link | only with `images: true` |
 | `basic` | bold, italic, strikethrough, inline code, quote, bullet / numbered list, indent, link | no |
 | `inline` | bold, italic, strikethrough, inline code *(≥ 0.43.1)*, link (paragraphs and line breaks) | no |
 
@@ -592,7 +592,7 @@ as in 0.33–0.42), set `images: true` on a `full` field:
 story: { type: markdown, label: Story, images: true }
 ```
 
-**One editor** *(≥ 0.43.2)*: text blocks and `markdown` fields are the same
+**One editor** *(≥ 0.45.1)*: text blocks and `markdown` fields are the same
 editor (`admin/assets/markdown-field.js`), so their toolbars look and work
 alike. Headings come from a *text style* menu — Paragraph, Heading 2,
 Heading 3, Heading 4, each shown in its style with its Markdown marker

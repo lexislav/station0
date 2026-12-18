@@ -639,7 +639,7 @@ schema sets `rows: N` (1–99, else ignored) = fixed `rows="N"`, resizable
 grows too). Text blocks: ToastUI `height: 'auto'`, `minHeight: '160px'`, toolbar
 sticky under `.edit-head` (`--edit-head-h`). Tests:
 `tests/Admin/TextareaAutogrowAppTest.php`.
-**One editor (0.43.2):** text blocks and markdown fields are both
+**One editor (0.45.1):** text blocks and markdown fields are both
 `Station0Markdown.create(holder, {value, format, images, minHeight, dark,
 upload, paste, onChange, modeSwitch: {parent, before}, i18n})` — the only
 `new toastui.Editor` (edit.twig `initTextEditor()` passes the block header
