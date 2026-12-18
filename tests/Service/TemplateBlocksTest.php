@@ -31,6 +31,27 @@ final class TemplateBlocksTest extends TestCase
         return new TemplateBlocks($this->fx->templatesPath, $this->fx->registry());
     }
 
+    // ─── Text block images (0.43.1) ───
+
+    public function testTextBlockImagesAreOffUnlessTurnedOn(): void
+    {
+        $this->fx->addTemplate('page');
+        $this->fx->addTemplate('story', "textBlock:\n  images: true\n");
+        $this->fx->addTemplate('plain', "textBlock: { images: no }\n");
+        $this->fx->addTemplate('odd', "textBlock: true\n");
+
+        $off = $this->make();
+        self::assertFalse($off->textImages('page'), 'default: no image button');
+        self::assertTrue($off->textImages('story'));
+        self::assertFalse($off->textImages('plain'));
+        self::assertFalse($off->textImages('odd'), 'not a map ⇒ the site default');
+
+        $on = new TemplateBlocks($this->fx->templatesPath, $this->fx->registry(), true);
+        self::assertTrue($on->textImages('page'), 'site config default');
+        self::assertTrue($on->textImages('odd'));
+        self::assertFalse($on->textImages('plain'), 'the manifest wins over the site default');
+    }
+
     // ─── Allow-list ───
 
     public function testAllowListRestrictsToDeclaredTypesInOrder(): void

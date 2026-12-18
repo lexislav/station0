@@ -64,7 +64,8 @@ HTML: ToastUI's own image upload handles it, as before.
 
 *(≥ 0.43)* A `type: markdown` field without `images: true` — the
 default, and every `format: basic` or `format: inline` field (README →
-*Rich-text fields*) — sends its format and `images=0` along. The server
+*Rich-text fields*) — and *(≥ 0.43.1)* a `text` block without
+`textBlock: {images: true}` (README → *Images in text blocks*) send its format and `images=0` along. The server
 converts the HTML as usual, renders that Markdown with the format
 (`Support\MarkdownFormat` — images go; below `full` a heading becomes a
 paragraph, lists and quotes go in `inline`, a code block becomes text

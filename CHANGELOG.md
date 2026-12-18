@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.43.1] - 2026-12-18
 
 ### Changed
+- **The `text` block's editor has no image button by default**, like
+  `type: markdown` fields since 0.43.0: an image file dropped or pasted into
+  it is ignored and clean paste leaves images out with a notice. Pictures
+  belong in a gallery block or an `image` field (alt text, captions, sizes).
+  Images already in text blocks keep rendering; only the editor changes.
+  To turn them back on — button, upload, drop and paste, as before — set
+  `textBlock: { images: true }` in a template's `.blocks.yaml`, or
+  `"textBlock" => ["images" => true]` in `site/config.php` for the whole
+  site (the template's setting wins).
 - **Inline code in `format: inline` and `format: basic` fields.** The
   editor has a code button next to bold / italic / strikethrough, clean
   paste keeps `` `code` ``, and the rendered HTML keeps `<code>` (0.43.0

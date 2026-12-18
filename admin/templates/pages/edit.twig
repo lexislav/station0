@@ -435,6 +435,12 @@ const i18n = {{ {
         }|json_encode|raw }}
     };
 
+    // The text block's image button: off unless the template's manifest
+    // (`textBlock: {images: true}`) or the site config turns it on (0.43.1).
+    // Without it an image file dropped or pasted into the editor is ignored
+    // and clean paste leaves images out; stored images still render.
+    const textImages = {{ (textImages ?? false) ? 'true' : 'false' }};
+
     function initTextEditor(blockEl) {
         const editorDiv = blockEl.querySelector('.block-editor');
         const textarea  = blockEl.querySelector('[data-field="body"]');
@@ -452,8 +458,10 @@ const i18n = {{ {
             autofocus: false,   // keep the focus (and the scroll position) on the title
             initialValue: textarea.value,
             events: { change: enableSave },
+            ...(textImages ? {} : { toolbarItems: Station0Markdown.toolbar('full') }),
             hooks: {
                 addImageBlobHook: async (blob, callback) => {
+                    if (!textImages) return;
                     const result = await uploadFile(blob);
                     // Store the bare filename in markdown so the reference
                     // survives if the page is moved later.
@@ -462,7 +470,8 @@ const i18n = {{ {
             }
         });
 
-        if (window.Station0Paste) Station0Paste.editor(editors[id], editorDiv, pasteOpts);
+        if (window.Station0Paste) Station0Paste.editor(editors[id], editorDiv,
+            textImages ? pasteOpts : Object.assign({}, pasteOpts, { format: 'full', images: false }));
 
         // Move the original mode-switch out of the editor and into the block header,
         // alongside other block-level meta-actions (move/delete). Keeps the toolbar

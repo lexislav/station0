@@ -250,8 +250,11 @@ editors preview non-live pages with a "not public" bar. Set `timezone` in
 Text pasted into a `text` block or a collection item body is cleaned on the
 way in: headings, bold / italic, lists (Word's too), links, tables, quotes
 and code stay; styles, Office and Google Docs markup, `&nbsp;` runs and
-tracking parameters go. Pasted `data:` images are uploaded next to the page;
-images Word can't hand over and remote images get a notice. Plain-text
+tracking parameters go. Pasted `data:` images are uploaded next to the page
+where the editor takes images (a text block with `textBlock: {images: true}`,
+a markdown field with `images: true` — *Images in text blocks*); elsewhere
+they are left out with a notice. Images Word can't hand over and remote
+images get a notice. Plain-text
 paste (Cmd/Ctrl + Shift + V) is unchanged. Details:
 [docs/editor-paste.md](docs/editor-paste.md).
 
@@ -406,6 +409,33 @@ Unknown block names are ignored, and an allow-list that filters down to nothing
 falls back to the full palette. This mirrors how a page's `AllowedChildTemplates`
 front-matter field restricts which child *templates* a page accepts — here it is
 the block types inside a page that are restricted, keyed by template.
+
+### Images in text blocks
+
+*(≥ 0.43.1)* The built-in `text` block's editor has **no image button**,
+and an image file dropped or pasted into it is ignored (clean paste leaves
+images out with a notice). Pictures go in a **gallery block** or an `image`
+field, which have alt text, captions and sizes. Images a text block already
+holds keep rendering — only the editor changes.
+
+To offer images in text blocks again (button, upload, drop, paste, as before
+0.43.1), turn them on for one template in its manifest:
+
+```yaml
+# site/templates/article.blocks.yaml
+textBlock:
+  images: true
+```
+
+or for the whole site in `site/config.php` (a template's `textBlock` still
+wins, so `images: false` there turns them off again):
+
+```php
+'textBlock' => ['images' => true],
+```
+
+`type: markdown` fields have their own switch, `images: true` on the field
+(see *Rich-text fields*).
 
 ## Editor layout: tabs, side column, widths, instructions
 
