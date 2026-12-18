@@ -12,7 +12,6 @@ use League\CommonMark\Extension\CommonMark\Node\Block\IndentedCode;
 use League\CommonMark\Extension\CommonMark\Node\Block\ListBlock;
 use League\CommonMark\Extension\CommonMark\Node\Block\ListItem;
 use League\CommonMark\Extension\CommonMark\Node\Block\ThematicBreak;
-use League\CommonMark\Extension\CommonMark\Node\Inline\Code;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Image;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Link;
 use League\CommonMark\Extension\Table\Table;
@@ -31,16 +30,17 @@ use League\CommonMark\Node\Node;
  * - `full` (default): everything a text block has — images only with
  *   `images: true` (0.43: no image button by default; images belong in an
  *   image field or a gallery block).
- * - `basic`: paragraphs, bold, italic, strikethrough, links, bullet and
- *   numbered lists, quotes.
- * - `inline`: paragraphs, bold, italic, strikethrough, links.
+ * - `basic`: paragraphs, bold, italic, strikethrough, inline code, links,
+ *   bullet and numbered lists, quotes.
+ * - `inline`: paragraphs, bold, italic, strikethrough, inline code, links
+ *   (inline code since 0.43.1).
  *
  * The admin editor shows only the matching toolbar (admin/assets/markdown-field.js)
  * and clean paste drops the rest. Images already in a `full` field's
  * Markdown are still rendered. Stored Markdown is never changed: content
  * written by hand, by a task or before the option was set is rendered with
  * what the format does not allow taken down to text — headings, list items,
- * quotes, code and table rows become paragraphs, inline code plain text;
+ * quotes, code blocks and table rows become paragraphs;
  * images, rules and task-list boxes are left out. No text is lost.
  */
 final class MarkdownFormat
@@ -97,7 +97,6 @@ final class MarkdownFormat
             match (true) {
                 $node instanceof Image, $node instanceof ThematicBreak => $node->detach(),
                 $node instanceof TaskListItemMarker      => self::dropMarker($node),
-                $node instanceof Code                    => $node->replaceWith(new Text($node->getLiteral())),
                 $node instanceof Heading                 => self::toParagraph($node),
                 $node instanceof FencedCode, $node instanceof IndentedCode,
                 $node instanceof HtmlBlock               => self::literalParagraph($node, $node->getLiteral()),

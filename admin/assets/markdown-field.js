@@ -35,8 +35,8 @@
         // ToastUI's default without 'image' (Markdown mode adds scrollSync itself).
         full:   [['heading', 'bold', 'italic', 'strike'], ['hr', 'quote'], ['ul', 'ol', 'task', 'indent', 'outdent'],
                  ['table', 'link'], ['code', 'codeblock']],
-        basic:  [['bold', 'italic', 'strike'], ['quote'], ['ul', 'ol', 'indent', 'outdent'], ['link']],
-        inline: [['bold', 'italic', 'strike'], ['link']]
+        basic:  [['bold', 'italic', 'strike', 'code'], ['quote'], ['ul', 'ol', 'indent', 'outdent'], ['link']],
+        inline: [['bold', 'italic', 'strike', 'code'], ['link']]
     };
 
     function formatOf(box) {

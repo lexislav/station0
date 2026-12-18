@@ -513,8 +513,8 @@ fields:
 | `format` | Toolbar | Images |
 |---|---|---|
 | `full` (default) | everything a text block has: headings, lists, quote, table, code, link | only with `images: true` |
-| `basic` | bold, italic, strikethrough, quote, bullet / numbered list, indent, link | no |
-| `inline` | bold, italic, strikethrough, link (paragraphs and line breaks) | no |
+| `basic` | bold, italic, strikethrough, inline code, quote, bullet / numbered list, indent, link | no |
+| `inline` | bold, italic, strikethrough, inline code *(≥ 0.43.1)*, link (paragraphs and line breaks) | no |
 
 **Images are off by default** *(≥ 0.43)*: a picture is better placed in an
 `image` field or a gallery block, which have alt text, captions and sizes.
@@ -533,7 +533,7 @@ a paragraph, images are left out with a notice. The rendered HTML follows
 the format as well, whatever the stored Markdown holds (written by hand, by
 a task, typed in the Markdown tab or saved before the option was set):
 headings, list items, quotes, code blocks and table rows become paragraphs,
-inline code plain text, and images, rules and task-list boxes are left out
+and images, rules and task-list boxes are left out
 (in `basic` / `inline`; `full` renders everything, images included).
 No text is lost and the stored Markdown is never changed — `.markdown`
 still returns it as written. Collection items are printed with the filter,

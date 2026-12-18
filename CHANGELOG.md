@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.43.1] - 2026-12-18
+
+### Changed
+- **Inline code in `format: inline` and `format: basic` fields.** The
+  editor has a code button next to bold / italic / strikethrough, clean
+  paste keeps `` `code` ``, and the rendered HTML keeps `<code>` (0.43.0
+  printed it as plain text, so a perex with `` `article` `` lost its
+  styling on the site). Code blocks still become paragraphs.
+
 ## [0.43.0] - 2026-12-18
 
 ### Added

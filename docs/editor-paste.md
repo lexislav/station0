@@ -67,8 +67,8 @@ default, and every `format: basic` or `format: inline` field (README →
 *Rich-text fields*) — sends its format and `images=0` along. The server
 converts the HTML as usual, renders that Markdown with the format
 (`Support\MarkdownFormat` — images go; below `full` a heading becomes a
-paragraph, lists and quotes go in `inline`, code becomes text, rules and
-tables go) and
+paragraph, lists and quotes go in `inline`, a code block becomes text
+(inline code stays), rules and tables go) and
 converts the result back to Markdown, so only what the field allows
 arrives. Images are not uploaded at all; the notice says how many were left
 out (`skippedImages`). A copy from another ToastUI editor (a text block

@@ -549,7 +549,7 @@ SearchIndex: `markdownText()`. **`format:` (0.43)** `inline | basic | full`
 default has no image button since 0.43; stored images still render),
 `restrict(Document, $format, $images)`: reverse-order AST pass, headings /
 code / HTML blocks / table rows ⇒ paragraphs, lists + quotes unwrapped
-unless basic, inline code ⇒ text, images / rules / task boxes dropped,
+unless basic, inline code kept (0.43.1), images / rules / task boxes dropped,
 emptied links / paragraphs removed). Render: `resolveFieldRefs` passes
 `MarkdownFormat::of($field)` ⇒ `richText(…, $format)` ⇒ `markdown(…,
 $format)` ⇒ `toHtml()` parses (not `convert()`) when restricted; Twig
