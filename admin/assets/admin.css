@@ -986,6 +986,10 @@ td.row-links > * + * { margin-left: var(--s-3); }
     --md-i-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='1'/%3E%3Cpath d='M8.5 9.5h.01M20 15l-5-5-11 10'/%3E%3C/svg%3E");
     --md-i-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
+/* Text block: the editor fills the block body, toolbar flush with the frame
+   (like a markdown field's). */
+.block-item[data-type="text"] > .block-fields { padding: 0; }
+.block-item[data-type="text"] > .block-fields > .field { margin: 0; }
 .md-field .md-editor {
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
