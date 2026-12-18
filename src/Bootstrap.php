@@ -496,6 +496,12 @@ final class Bootstrap
                 'upload_fields',
                 fn (array $fields): array => $c->get(\Station0\Service\UploadRules::class)->annotate(array_values($fields))
             ));
+            // image_info(url): size + pixel dimensions of a /media image (admin
+            // image field, @admin/_image_field.twig); null otherwise.
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                'image_info',
+                fn (?string $url): ?array => $c->get(MediaService::class)->imageInfo($url)
+            ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'upload_config',
                 fn (): array => $c->get(\Station0\Service\UploadRules::class)->clientConfig()

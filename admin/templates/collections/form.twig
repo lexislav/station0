@@ -330,6 +330,22 @@
 })();
 </script>
 {% include '@admin/_upload_script.twig' %}
+{% include '@admin/_image_field_script.twig' %}
+<script nonce="{{ csp_nonce() }}">
+// Image fields (@admin/_image_field.twig): upload into this item's folder.
+Station0ImageField.init({
+    upload: function (file, input, onProgress) {
+        var target = Station0Upload.targetOf(input, 'image');
+        return Station0Upload.send(file, {
+            url: {{ (app.adminPath ~ '/upload-collection')|json_encode|raw }},
+            fields: { collectionName: {{ collectionName|json_encode|raw }}, itemSlug: {{ (isNew ? '__new__' : item.slug)|json_encode|raw }} },
+            field: target ? target.field : null,
+            rule: target ? target.rule : null,
+            onProgress: onProgress
+        });
+    }
+});
+</script>
 {% if fields|filter(f => (f.type ?? '') == 'markdown')|length > 0 %}
 <link rel="stylesheet" href="{{ app.adminPath }}/assets/vendor/toastui-editor.min.css?v={{ app.assetVersion }}">
 <link rel="stylesheet" href="{{ app.adminPath }}/assets/vendor/toastui-editor-dark.min.css?v={{ app.assetVersion }}">

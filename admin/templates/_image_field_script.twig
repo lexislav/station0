@@ -1,0 +1,8 @@
+{#- admin/assets/image-field.js + its strings (after @admin/_upload_script.twig).
+    The form then calls Station0ImageField.init({upload}) with its own upload. -#}
+<script src="{{ app.adminPath }}/assets/image-field.js?v={{ app.assetVersion }}"></script>
+<script nonce="{{ csp_nonce() }}">
+Station0ImageField.init({ i18n: {{ {
+    enlarge: t.img_enlarge, close: t.img_close, prev: t.img_prev, next: t.img_next, count: t.img_count
+}|json_encode|raw }} });
+</script>

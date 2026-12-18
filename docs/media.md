@@ -17,6 +17,33 @@ site/content/pages/home.txt + logo.svg → /media/~/logo.svg
 site/content/collections/people/ada/portrait.jpg → /media/_collections/people/ada/portrait.jpg
 ```
 
+## The image field in the admin (0.46)
+
+Every `image` field — page fields, block fields, plugin field sections,
+collection items — is one widget (`@admin/_image_field.twig`,
+`admin/assets/image-field.js`):
+
+- **Empty:** a drop zone. Drop an image file on it, or click it (Enter /
+  Space with the keyboard) to choose one. **Upload** does the same.
+- **Filled:** an uncropped preview (`|thumb(480, 480)`), the stored file
+  name (editable: type another name in the folder, `/media/…` or an
+  external URL), the size and pixel dimensions, **Replace**, **Enlarge**,
+  **Remove**. A name that does not load shows *File not found*.
+- **Enlarge** (or a double click on the preview) opens the image at full
+  size with its name, dimensions and size; Esc or a click outside closes
+  it. In a gallery (a `list` with an `image` sub-field) every row thumbnail
+  has the same button, and ← / → step through the list's images.
+
+Uploads go through the same code as before (field limits, chunks, the
+tray), and the stored value is still the bare file name. The upload JSON
+also carries `preview`, `size`, `sizeLabel`, `width` and `height` for
+images (`MediaService::imageInfo()`, Twig `image_info(url)`). A page or
+item that has not been saved yet has no folder: uploads ask to save first.
+
+Alt text and captions stay ordinary fields next to the image (per usage,
+translatable). Per-file defaults in a `_media.yaml` are planned
+(`TODO/media-image-defaults.md`).
+
 ## Types
 
 - **Images:** jpg, png, gif, webp, svg — recognised by their content (the

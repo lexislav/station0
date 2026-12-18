@@ -378,6 +378,7 @@
 <script src="{{ app.adminPath }}/assets/markdown-field.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/chips.js?v={{ app.assetVersion }}"></script>
 {% include '@admin/_upload_script.twig' %}
+{% include '@admin/_image_field_script.twig' %}
 <script src="{{ app.adminPath }}/assets/autogrow.js?v={{ app.assetVersion }}"></script>
 <script nonce="{{ csp_nonce() }}">
 const i18n = {{ {
@@ -388,7 +389,9 @@ const i18n = {{ {
     moved:          t.block_moved,
     listItemDrag:   t.list_item_drag,
     listMdEmpty:    t.list_md_empty,
-    listMdEdit:     t.list_md_edit
+    listMdEdit:     t.list_md_edit,
+    imgEnlarge:     t.img_enlarge,
+    uploadImage:    t.block_upload_image_ph
 }|json_encode|raw }};
 </script>
 <script nonce="{{ csp_nonce() }}">
@@ -766,8 +769,10 @@ const i18n = {{ {
                 html += `<div class="field field--img${widthClass(sf)}">`
                       + `<div class="img-thumb-upload">`
                       + `<input type="hidden" data-subfield="${sf.name}" value=""${reqAttr(sf)}>`
-                      + `<label class="img-thumb-wrap" title="Click to upload image">`
-                      + `<span class="img-thumb-placeholder">Upload<br>image</span>`
+                      + `<label class="img-thumb-wrap" title="${escHtml(i18n.uploadImage.replace(/\n/g, ' '))}">`
+                      + `<span class="img-thumb-placeholder">${escHtml(i18n.uploadImage).replace(/\n/g, '<br>')}</span>`
+                      + `<button type="button" class="img-thumb-zoom" title="${escHtml(i18n.imgEnlarge)}" aria-label="${escHtml(i18n.imgEnlarge)}">`
+                      + `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M11 8v6M8 11h6"/></svg></button>`
                       + `</label>`
                       + `<input type="file" class="upload-file-input" hidden accept="${escHtml(sf.upload ? sf.upload.acceptAttr : 'image/*,.svg')}">`
                       + `</div></div>`;
@@ -831,6 +836,13 @@ const i18n = {{ {
             field: target ? target.field : null,
             rule: target ? target.rule : null,
             onProgress
+        });
+    }
+
+    // Image fields (@admin/_image_field.twig): drop zone, preview, lightbox.
+    if (window.Station0ImageField) {
+        Station0ImageField.init({
+            upload: (file, input, onProgress) => uploadFile(file, onProgress, Station0Upload.targetOf(input, 'image'))
         });
     }
 
@@ -1046,12 +1058,6 @@ const i18n = {{ {
             return;
         }
 
-        // Upload button (top-level image field) → trigger hidden file input
-        if (e.target.matches('.upload-trigger')) {
-            const fileInput = e.target.closest('.input-with-btn')?.querySelector('.upload-file-input');
-            if (fileInput) fileInput.click();
-            return;
-        }
         // Clicking the thumbnail (or placeholder) also triggers upload
         if (e.target.closest('.img-thumb-wrap')) {
             const wrap = e.target.closest('.img-thumb-upload');
@@ -1204,15 +1210,6 @@ const i18n = {{ {
                 const captionInput = e.target.closest('.list-item')?.querySelector('[data-subfield="caption"]');
                 if (captionInput && !captionInput.value) {
                     captionInput.value = filenameToCaption(result.filename);
-                }
-            } else {
-                // fallback: top-level image fields still use .input-with-btn
-                const ibWrap = e.target.closest('.input-with-btn');
-                const target = ibWrap && ibWrap.querySelector('input[type="text"]');
-                if (target) {
-                    target.value = result.filename;
-                    // Listeners (plugin previews) learn about the new file.
-                    target.dispatchEvent(new Event('change', { bubbles: true }));
                 }
             }
         }

@@ -346,6 +346,18 @@ return [
     'block_gallery_upload'      => '+ Nahrát obrázky',
     'block_files_placeholder'   => 'Klikněte nebo přetáhněte soubory',
     'block_files_upload'        => '+ Nahrát soubory',
+    // Obrázkové pole (0.46, @admin/_image_field.twig, admin/assets/image-field.js)
+    'img_drop'                  => 'Přetáhněte sem obrázek nebo klikněte a vyberte',
+    'img_upload'                => 'Nahrát',
+    'img_replace'               => 'Nahradit',
+    'img_enlarge'               => 'Zvětšit',
+    'img_remove'                => 'Odebrat',
+    'img_filename'              => 'Název souboru nebo URL',
+    'img_missing'               => 'Soubor nenalezen',
+    'img_close'                 => 'Zavřít',
+    'img_prev'                  => 'Předchozí obrázek',
+    'img_next'                  => 'Další obrázek',
+    'img_count'                 => '%1$d / %2$d',
 
     // Editor bloků — JS hlášení
     'js_save_first'     => 'Nejprve uložte stránku — soubory jsou uloženy ve složce stránky.',

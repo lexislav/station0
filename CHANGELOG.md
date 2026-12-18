@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **New image field in the admin.** Every `image` field (page and block
+  fields, plugin sections, collection items) is now one widget: an empty
+  field is a drop zone (drop an image or click), a filled one shows an
+  uncropped preview with the file's size and pixel dimensions and
+  **Replace / Enlarge / Remove** buttons. **Enlarge** opens the image at
+  full size; gallery rows get the same button, and ← / → step through the
+  gallery. The stored value is unchanged (bare file name); a typed name
+  that doesn't exist shows *File not found*.
+- Upload responses for images carry `preview`, `size`, `sizeLabel`,
+  `width`, `height`; Twig `image_info(url)` (admin) gives size and
+  dimensions of a `/media` image.
+
 ## [0.45.1] - 2026-12-18
 
 ### Changed

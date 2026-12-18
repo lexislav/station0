@@ -1126,6 +1126,24 @@ max, maxLabel, accept, acceptAttr) and `upload_fields(fields)` (adds
 (`parseRange()`). Tests: `tests/Admin/LargeUploadsAppTest.php`,
 `tests/Support/ByteSizeTest.php`, `tests/js/upload.test.mjs` via
 `tests/Admin/UploadJsTest.php`.
+**Image field (0.46):** `@admin/_image_field.twig` (params `value`,
+`valueAttrs` raw, `mediaBase` `/media/<owner>` or '' unsaved, `up`,
+`uploadId`, `required`, `t`) is every single `image` field
+(`pages/_fields.twig` incl. plugin sections, `collections/_fields.twig`):
+`.img-field[.is-empty|.is-missing|.is-uploading|.is-dragover]`,
+`.img-field-stage` (drop zone / preview `|thumb(ADMIN_FIELD_PREVIEW)`,
+`data-full`), `.img-field-name` (the posted / collected input),
+`.img-field-meta` (`image_info()` = `MediaService::imageInfo()`: size,
+`sizeLabel`, width / height, SVG without), Replace / Enlarge / Remove,
+`.img-field-file` (`data-upload-*`). `admin/assets/image-field.js`
+(`@admin/_image_field_script.twig` = script + strings; the form calls
+`Station0ImageField.init({upload(file, input, onProgress)})`): delegated,
+own `input` + `change` after a change, lightbox `<dialog
+class="img-lightbox">` (Enlarge, double click, `.img-thumb-zoom` on list
+row thumbs, ← / → within a `.list-field[data-media-base]`). Upload JSON +
+`preview` / `size` / `sizeLabel` / `width` / `height` (passed on by
+`Station0Upload.send()`). Tests: `tests/Admin/ImageFieldAppTest.php`,
+`tests/js/image-field.test.mjs` via `ImageFieldJsTest`.
 SVG detection sniffs file content for `<svg xmlns` because `mime_content_type()`
 misidentifies SVGs as `text/plain`/`text/html`.
 **SVG uploads are sanitized** (page + collection, `MediaService::sanitizeSvgUpload()`

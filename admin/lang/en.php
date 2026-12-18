@@ -290,6 +290,18 @@ return [
     'block_gallery_upload'      => '+ Upload images',
     'block_files_placeholder'   => 'Click or drag files here',
     'block_files_upload'        => '+ Upload files',
+    // Image field (0.46, @admin/_image_field.twig, admin/assets/image-field.js)
+    'img_drop'                  => 'Drop an image here or click to choose one',
+    'img_upload'                => 'Upload',
+    'img_replace'               => 'Replace',
+    'img_enlarge'               => 'Enlarge',
+    'img_remove'                => 'Remove',
+    'img_filename'              => 'File name or URL',
+    'img_missing'               => 'File not found',
+    'img_close'                 => 'Close',
+    'img_prev'                  => 'Previous image',
+    'img_next'                  => 'Next image',
+    'img_count'                 => '%1$d / %2$d',
 
     // Block editor — JS alert strings (serialised as JSON into the page)
     'js_save_first'         => 'Save the page first — files are stored in the page folder.',
