@@ -528,8 +528,10 @@ final class Bootstrap
             // (block templates) or `page` (page templates); pass a page,
             // collection item or URL path to resolve elsewhere:
             // {{ item.extra.intro|markdown(item) }}. `markdown_to_html` is an alias.
+            // `format` = a markdown field's `format:` (inline | basic | full):
+            // {{ item.extra.intro|markdown(item, 'inline') }} (MarkdownFormat).
             // A `type: markdown` field arrives rendered (RichText): returned as is.
-            $markdown = function (array $context, mixed $markdown, mixed $base = null) use ($c): string {
+            $markdown = function (array $context, mixed $markdown, mixed $base = null, ?string $format = null) use ($c): string {
                 if ($markdown instanceof \Station0\Support\RichText) {
                     return $markdown->html;
                 }
@@ -541,7 +543,7 @@ final class Bootstrap
                     is_string($base) && $base !== ''                   => $base,
                     default                                            => null,
                 };
-                return $c->get(PageRenderer::class)->markdown($markdown, $path);
+                return $c->get(PageRenderer::class)->markdown($markdown, $path, \Station0\Support\MarkdownFormat::normalize($format));
             };
             // `type: markdown` values print their HTML unescaped: {{ fields.intro }}.
             $twig->getEnvironment()->getRuntime(\Twig\Runtime\EscaperRuntime::class)

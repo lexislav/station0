@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-18
+
+### Added
+- **`format:` on `type: markdown` fields** — what formatting the field
+  allows: `full` (default), `basic` (bold, italic,
+  strikethrough, quote, lists, link) or `inline` (bold, italic,
+  strikethrough, link). In page fields, block schemas and
+  `_collection.yaml`: `perex: { type: markdown, label: Perex, format: inline }`.
+  - The editor shows only those toolbar buttons; an image file dropped or
+    pasted into a field without images is ignored.
+  - Clean paste keeps only what the field allows (a pasted heading becomes
+    a paragraph); images are left out with a notice. A copy from a text
+    block is cleaned too.
+  - The rendered HTML follows the format whatever the stored Markdown
+    holds (hand edits, the Markdown tab, content saved before): headings,
+    list items, quotes, code blocks and table rows become paragraphs,
+    inline code plain text; images, rules and task-list boxes are left
+    out. No text is lost and the stored Markdown is never rewritten.
+  - The `markdown` filter takes the format for collection item fields:
+    `{{ item.extra.story|markdown(item, 'inline') }}`.
+
+### Changed
+- **`type: markdown` fields have no image button by default.** Pictures
+  belong in an `image` field or a gallery block (alt text, captions, sizes).
+  A field that should still take images into its text — upload, drop,
+  paste, as in 0.33–0.42 — needs `images: true` (with `format: full`, the
+  default): `story: { type: markdown, label: Story, images: true }`. Images
+  already stored in such a field keep rendering without it; only the editor
+  changes. Clean paste into a field without images leaves them out with a
+  notice.
+
+### Fixed
+- **The link button of the Markdown editors shows its icon.** The admin's
+  `button.link` style emptied ToastUI's toolbar button of the same class
+  (in the text block's "more" menu it was a blank square).
+
 ## [0.42.1] - 2026-12-17
 
 ### Security

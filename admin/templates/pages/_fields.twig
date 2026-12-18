@@ -109,10 +109,12 @@
 
     {% elseif field.type == 'markdown' %}
         {# Rich text: the text-block editor (admin/assets/markdown-field.js)
-           over a hidden textarea that holds the Markdown. #}
+           over a hidden textarea that holds the Markdown; `format:` = which
+           toolbar (inline | basic | full, Station0\Support\MarkdownFormat),
+           `images: true` (full only) = the image button. #}
         <div class="field">
             <label>{{ field.label }}{{ _mark|raw }}</label>
-            <div class="md-field">
+            <div class="md-field" data-format="{{ field.format is defined and field.format is not iterable and (field.format ~ '')|trim|lower in ['inline', 'basic'] ? (field.format ~ '')|trim|lower : 'full' }}"{% if (field.format is not defined or field.format is iterable or (field.format ~ '')|trim|lower not in ['inline', 'basic']) and field.images is defined and (field.images is same as(true) or (field.images is not iterable and (field.images ~ '')|trim|lower in ['true', 'yes', 'on', '1'])) %} data-images{% endif %}>
                 <textarea data-field="{{ field.name }}" hidden{% if _req %} data-required{% endif %}>{{ _value ?? '' }}</textarea>
                 <div class="md-editor"></div>
             </div>

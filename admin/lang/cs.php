@@ -350,6 +350,7 @@ return [
     'paste_unsaved'     => 'Aby se vložené obrázky uložily, nejdřív uložte — vynecháno: {n}.',
     'paste_dropped'     => 'Obrázky, které nešlo zkopírovat (např. z Wordu): {n} — nahrajte je zvlášť.',
     'paste_remote'      => 'Obrázky, které dál vedou na jiný web: {n} — chcete-li je mít tady, stáhněte je a nahrajte.',
+    'paste_skipped'     => 'Vynechané obrázky: {n} — do tohoto pole obrázky nepatří.',
     'paste_error'       => 'Vložený obsah se nepodařilo vyčistit, vložil se jako prostý text.',
 
     // Uživatelé

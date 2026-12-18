@@ -244,11 +244,12 @@ final class MediaService
      * Walk schema-described data (a block, or a page's fields) and resolve every
      * `image` / `file` value — including those nested in list items — from a
      * bare page-local filename to its public /media/... URL. With $markdown
-     * (PageRenderer::richText()), `markdown` values go through it too.
+     * (PageRenderer::richText()), `markdown` values go through it too, with
+     * the field's `format:` (MarkdownFormat).
      *
      * @param array<string, mixed>          $data
      * @param list<array<string, mixed>>    $fields
-     * @param (\Closure(mixed, string): mixed)|null $markdown
+     * @param (\Closure(mixed, string, string): mixed)|null $markdown
      * @return array<string, mixed>
      */
     public function resolveFieldRefs(array $data, array $fields, string $pageUrlPath, ?\Closure $markdown = null): array
@@ -266,7 +267,7 @@ final class MediaService
             }
 
             if ($type === 'markdown' && $markdown !== null) {
-                $data[$name] = $markdown($data[$name], $pageUrlPath);
+                $data[$name] = $markdown($data[$name], $pageUrlPath, \Station0\Support\MarkdownFormat::of($field));
                 continue;
             }
 

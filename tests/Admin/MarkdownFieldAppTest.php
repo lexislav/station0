@@ -117,12 +117,72 @@ final class MarkdownFieldAppTest extends TestCase
     public function testPageFormShowsTheEditor(): void
     {
         $html = (string) $this->get($this->app(), '/admin/pages/about/edit')->getBody();
-        self::assertMatchesRegularExpression('#<div class="md-field">\s*<textarea data-field="intro" hidden data-required>\*\*Bold\*\* start#', $html);
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full">\s*<textarea data-field="intro" hidden data-required>\*\*Bold\*\* start#', $html);
         self::assertMatchesRegularExpression('#<textarea data-field="body" hidden>\#\# Inside#', $html, 'block field');
         self::assertMatchesRegularExpression('#<textarea data-subfield="text" rows="3" data-autogrow>\*first\*</textarea>#', $html, 'list rows: plain textarea');
         self::assertStringContainsString('/assets/markdown-field.js?v=', $html);
         self::assertStringContainsString('Station0Markdown.init(document, markdownOpts)', $html);
         self::assertStringContainsString('Station0Markdown.init(blockEl, markdownOpts)', $html, 'new blocks');
+    }
+
+    public function testFormatRestrictsTheEditorAndTheRenderedHtml(): void
+    {
+        $app = $this->app(function (TestSite $site): void {
+            $site->write('site/templates/news.twig', '<div id="perex">{{ fields.perex }}</div><pre id="src">{{ fields.perex.markdown }}</pre>'
+                . '<div id="short">{{ fields.short }}</div>{{ content|raw }}'
+                . '<div id="story">{{ collection_item("products", "chair").extra.story|markdown(format: "inline") }}</div>');
+            $site->write('site/templates/news.blocks.yaml', <<<'YAML'
+                fields:
+                  perex: { type: markdown, label: Perex, format: inline }
+                  short: { type: markdown, label: Short, format: Basic }
+                  odd:   { type: markdown, label: Odd, format: [inline] }
+                  pics:  { type: markdown, label: Pics, images: true }
+                  nopic: { type: markdown, label: No pics, format: inline, images: true }
+                  off:   { type: markdown, label: Off, images: "false" }
+                YAML);
+            $site->write('site/templates/blocks/note/schema.yaml', "label: Note\nfields:\n  body: { type: markdown, label: Body, format: inline }\n");
+            $site->write('site/templates/blocks/note/template.twig', '<aside id="note">{{ block.body }}</aside>');
+            $site->write('site/content/pages/news/news.txt', <<<'TXT'
+                Title: News
+                Status: published
+                Perex: |
+                  ## Hand-written **heading**
+
+                  Text ![team](team.jpg) and [link](https://example.com).
+
+                  - one
+                Short: |
+                  # Head
+
+                  - one
+                ---
+                - type: note
+                  body: "## Inside ![x](x.png)"
+                TXT);
+            $site->write('site/content/collections/products/_collection.yaml', "label: Products\nfields:\n  story: { type: markdown, label: Story, format: inline }\n");
+            $site->write('site/content/collections/products/chair/item.txt', "Title: Chair\nStatus: published\nStory: |\n  # Old **story**\n---\n");
+        });
+
+        $html = (string) $this->get($app, '/news')->getBody();
+        self::assertSame("<p>Hand-written <strong>heading</strong></p>\n<p>Text  and <a href=\"https://example.com\">link</a>.</p>\n<p>one</p>\n",
+            self::between($html, 'perex'));
+        self::assertStringContainsString('## Hand-written **heading**', self::between($html, 'src', 'pre'), 'source unchanged');
+        self::assertSame("<p>Head</p>\n<ul>\n<li>one</li>\n</ul>\n", self::between($html, 'short'), 'basic keeps lists');
+        self::assertStringContainsString('<aside id="note"><p>Inside </p>', $html, 'block field');
+        self::assertSame("<p>Old <strong>story</strong></p>\n", self::between($html, 'story'), '|markdown(format: …)');
+
+        $form = (string) $this->get($this->reboot(), '/admin/pages/news/edit')->getBody();
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="inline">\s*<textarea data-field="perex"#', $form);
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="basic">\s*<textarea data-field="short"#', $form);
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full">\s*<textarea data-field="odd"#', $form, 'invalid ⇒ full, no images');
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full" data-images>\s*<textarea data-field="pics"#', $form);
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="inline">\s*<textarea data-field="nopic"#', $form, 'images only with full');
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full">\s*<textarea data-field="off"#', $form);
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="inline">\s*<textarea data-field="body" hidden>\#\# Inside#', $form, 'block field');
+        self::assertStringContainsString('"skipped":"', $form, 'paste message for left-out images');
+
+        $item = (string) $this->get($this->reboot(), '/admin/collections/products/chair/edit')->getBody();
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="inline">\s*<textarea id="f-story"#', $item);
     }
 
     public function testSaveStoresMarkdownAndChecksRequiredWhenPublishing(): void
@@ -147,7 +207,7 @@ final class MarkdownFieldAppTest extends TestCase
         $app  = $this->app();
         $form = '/admin/collections/products/chair/edit';
         $html = (string) $this->get($app, $form)->getBody();
-        self::assertMatchesRegularExpression('#<div class="md-field">\s*<textarea id="f-story" name="story" hidden>Old \*\*story\*\*</textarea>#', $html);
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full">\s*<textarea id="f-story" name="story" hidden>Old \*\*story\*\*</textarea>#', $html);
         self::assertStringContainsString('/assets/vendor/toastui-editor-all.min.js', $html);
         self::assertStringContainsString('/assets/markdown-field.js?v=', $html);
 

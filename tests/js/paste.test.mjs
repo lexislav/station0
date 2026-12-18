@@ -24,3 +24,8 @@ test('notices list what happened to images', () => {
     const i18n = { stored: '{n} saved', remote: '{n} remote', failed: '{n} failed' };
     assert.deepEqual(Array.from(messages({ stored: 2, failed: 0, unsaved: 1, dropped: 0, remote: 3 }, i18n)), ["2 saved", "3 remote"]);
 });
+
+test('a field without images says how many it left out', () => {
+    const i18n = { skipped: '{n} left out' };
+    assert.deepEqual(Array.from(messages({ stored: 0, failed: 0, unsaved: 0, dropped: 0, remote: 0, skipped: 2 }, i18n)), ["2 left out"]);
+});

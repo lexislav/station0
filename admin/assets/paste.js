@@ -17,21 +17,32 @@
  * Station0Paste.editor(toastEditor, rootEl, opts) / .textarea(el, opts)
  * opts: { adminPath, csrf: {nameKey, name, valueKey, value},
  *         upload: {url, fields} | null (null = not saved yet),
- *         i18n: {stored, failed, unsaved, remote, dropped, error, busy} with {n} }
+ *         format: 'full' | 'basic' | 'inline', images: false — a `markdown`
+ *                 field that takes no images or less than a text block; the
+ *                 server drops what it does not allow, images are not
+ *                 uploaded (counted as `skipped`), and a copy from another
+ *                 ToastUI editor is cleaned too. Unset = a text block,
+ *         i18n: {stored, failed, unsaved, remote, dropped, skipped, error, busy} with {n} }
  */
 (function () {
     'use strict';
 
     const MIME_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
 
-    function clipboardHtml(e) {
+    function clipboardHtml(e, opts) {
         const dt = e.clipboardData;
         if (!dt || e.s0Paste) return null;
         const html = dt.getData('text/html');
-        if (!html || /data-pm-slice/.test(html)) return null;
+        // A copy from a ToastUI editor is left to ToastUI — unless this field
+        // allows less than the editor it came from may have had.
+        if (!html || (/data-pm-slice/.test(html) && !restricted(opts))) return null;
         const hasImage = Array.from(dt.files || []).some(f => f.type.startsWith('image/'));
         if (hasImage && parse(html).body.textContent.trim() === '') return null;
         return html;
+    }
+
+    function restricted(opts) {
+        return opts.images === false;
     }
 
     function parse(html) {
@@ -62,6 +73,7 @@
             .filter(img => /^(data|blob):/i.test((img.getAttribute('src') || '').trim()));
         const upload = uploader(opts);
         for (const img of imgs) {
+            if (restricted(opts)) { img.remove(); counts.skipped++; continue; }
             if (!upload) { img.remove(); counts.unsaved++; continue; }
             let stored = null;
             try {
@@ -76,23 +88,28 @@
     }
 
     async function convert(html, opts) {
-        const counts = { stored: 0, failed: 0, unsaved: 0 };
+        const counts = { stored: 0, failed: 0, unsaved: 0, skipped: 0 };
         const doc = parse(html);
         if (await storeImages(doc, opts, counts)) html = '<!DOCTYPE html>' + doc.documentElement.outerHTML;
 
         const fd = new FormData();
         fd.append('html', html);
+        if (restricted(opts)) { fd.append('format', opts.format || 'full'); fd.append('images', '0'); }
         fd.append(opts.csrf.nameKey, opts.csrf.name);
         fd.append(opts.csrf.valueKey, opts.csrf.value);
         const res = await fetch(opts.adminPath + '/paste', { method: 'POST', body: fd, credentials: 'same-origin' });
         if (!res.ok) throw new Error('paste ' + res.status);
         const out = await res.json();
-        out.counts = Object.assign(counts, { remote: out.remoteImages || 0, dropped: out.droppedImages || 0 });
+        out.counts = Object.assign(counts, {
+            remote: out.remoteImages || 0,
+            dropped: out.droppedImages || 0,
+            skipped: counts.skipped + (out.skippedImages || 0)
+        });
         return out;
     }
 
     function messages(counts, i18n) {
-        return ['stored', 'failed', 'unsaved', 'dropped', 'remote']
+        return ['stored', 'failed', 'unsaved', 'dropped', 'remote', 'skipped']
             .filter(k => counts[k] > 0 && i18n[k])
             .map(k => i18n[k].replace('{n}', counts[k]));
     }
@@ -128,7 +145,7 @@
 
     /** One paste: take it over, convert, hand the result to insert(). */
     function handle(e, anchor, opts, insert) {
-        const html = clipboardHtml(e);
+        const html = clipboardHtml(e, opts);
         if (html === null) return;
         e.preventDefault();
         e.stopPropagation();

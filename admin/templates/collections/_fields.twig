@@ -31,10 +31,11 @@
             </div>
 
         {% elseif ftype == 'markdown' %}
-            {# Rich text: ToastUI over the posted textarea (admin/assets/markdown-field.js). #}
+            {# Rich text: ToastUI over the posted textarea (admin/assets/markdown-field.js);
+               `format:` = which toolbar (inline | basic | full). #}
             <div class="field">
                 <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>
-                <div class="md-field">
+                <div class="md-field" data-format="{{ field.format is defined and field.format is not iterable and (field.format ~ '')|trim|lower in ['inline', 'basic'] ? (field.format ~ '')|trim|lower : 'full' }}"{% if (field.format is not defined or field.format is iterable or (field.format ~ '')|trim|lower not in ['inline', 'basic']) and field.images is defined and (field.images is same as(true) or (field.images is not iterable and (field.images ~ '')|trim|lower in ['true', 'yes', 'on', '1'])) %} data-images{% endif %}>
                     <textarea id="f-{{ fname }}" name="{{ fname }}" hidden{% if _req %} data-required{% endif %}>{{ fvalue is iterable ? '' : fvalue }}</textarea>
                     <div class="md-editor"></div>
                 </div>
