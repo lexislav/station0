@@ -378,7 +378,9 @@ const i18n = {{ {
     uploadNetwork:  t.js_upload_network,
     selectImages:   t.js_select_images,
     moved:          t.block_moved,
-    listItemDrag:   t.list_item_drag
+    listItemDrag:   t.list_item_drag,
+    listMdEmpty:    t.list_md_empty,
+    listMdEdit:     t.list_md_edit
 }|json_encode|raw }};
 </script>
 <script nonce="{{ csp_nonce() }}">
@@ -745,6 +747,14 @@ const i18n = {{ {
     function reqAttr(sf) { return sf.required === true ? ' data-required' : ''; }
     function reqMark(sf) { return sf.required === true ? ` <abbr class="req-mark" title="${escHtml(reqHint)}">*</abbr>` : ''; }
 
+    // `.md-field` attributes of a markdown sub-field (same rule as mdAttrs() in _fields.twig)
+    function mdAttrs(sf) {
+        const f = typeof sf.format === 'string' ? sf.format.trim().toLowerCase() : '';
+        const format = ['inline', 'basic'].includes(f) ? f : 'full';
+        const img = sf.images === true || ['true', 'yes', 'on', '1'].includes(String(sf.images ?? '').trim().toLowerCase());
+        return `data-format="${format}"` + (format === 'full' && img ? ' data-images' : '');
+    }
+
     function createListItem(itemFields) {
         const div = document.createElement('div');
         div.className = 'list-item';
@@ -777,7 +787,13 @@ const i18n = {{ {
             } else if (sf.type === 'select') {
                 html += `<div class="field${widthClass(sf)}"><label>${escHtml(sf.label ?? sf.name)}${reqMark(sf)}</label>`
                       + `<select data-subfield="${escHtml(sf.name)}"${reqAttr(sf)}>${selectOptionsHtml(sf)}</select></div>`;
-            } else if (sf.type === 'textarea' || sf.type === 'markdown') {
+            } else if (sf.type === 'markdown') {
+                // Lazy rich text (_fields.twig): Station0Markdown.init() after the row is inserted.
+                html += `<div class="field field--md${widthClass(sf)}"><label>${escHtml(sf.label ?? sf.name)}${reqMark(sf)}</label>`
+                      + `<div class="md-field" ${mdAttrs(sf)} data-lazy data-empty="${escHtml(i18n.listMdEmpty)}" data-edit="${escHtml(i18n.listMdEdit)}">`
+                      + `<textarea data-subfield="${escHtml(sf.name)}" hidden${reqAttr(sf)}></textarea>`
+                      + `<div class="md-editor"></div></div></div>`;
+            } else if (sf.type === 'textarea') {
                 html += `<div class="field${widthClass(sf)}"><label>${sf.label}${reqMark(sf)}</label>`
                       + `<textarea data-subfield="${sf.name}" rows="3" data-autogrow${reqAttr(sf)}></textarea></div>`;
             } else {
@@ -789,6 +805,8 @@ const i18n = {{ {
               + `<button type="button" class="btn btn-sm list-item-remove">✕ Remove</button>`
               + `</div>`;
         div.innerHTML = html;
+        // Markdown sub-fields: preview now, editor on first focus (works detached).
+        if (window.Station0Markdown) Station0Markdown.init(div, markdownOpts);
         return div;
     }
 
@@ -1022,7 +1040,12 @@ const i18n = {{ {
             listEl.insertBefore(createListItem(subFields), e.target);
             return;
         }
-        if (e.target.matches('.list-item-remove')) { e.target.closest('.list-item').remove(); return; }
+        if (e.target.matches('.list-item-remove')) {
+            const row = e.target.closest('.list-item');
+            if (window.Station0Markdown) Station0Markdown.destroy(row);
+            row.remove();
+            return;
+        }
 
         // Upload button (top-level image field) → trigger hidden file input
         if (e.target.matches('.upload-trigger')) {

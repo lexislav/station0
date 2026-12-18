@@ -119,10 +119,72 @@ final class MarkdownFieldAppTest extends TestCase
         $html = (string) $this->get($this->app(), '/admin/pages/about/edit')->getBody();
         self::assertMatchesRegularExpression('#<div class="md-field" data-format="full">\s*<textarea data-field="intro" hidden data-required>\*\*Bold\*\* start#', $html);
         self::assertMatchesRegularExpression('#<textarea data-field="body" hidden>\#\# Inside#', $html, 'block field');
-        self::assertMatchesRegularExpression('#<textarea data-subfield="text" rows="3" data-autogrow>\*first\*</textarea>#', $html, 'list rows: plain textarea');
+        self::assertMatchesRegularExpression('#<div class="md-field" data-format="full" data-lazy data-empty="[^"]+" data-edit="[^"]+">\s*<textarea data-subfield="text" hidden>\*first\*</textarea>\s*<div class="md-editor"></div>#', $html, 'list rows: lazy editor');
         self::assertStringContainsString('/assets/markdown-field.js?v=', $html);
         self::assertStringContainsString('Station0Markdown.init(document, markdownOpts)', $html);
         self::assertStringContainsString('Station0Markdown.init(blockEl, markdownOpts)', $html, 'new blocks');
+    }
+
+    public function testListSubFieldsGetALazyEditorAndKeepTheirValues(): void
+    {
+        $app = $this->app(function (TestSite $site): void {
+            $site->write('site/templates/faq.twig', '{% for q in fields.items %}<dt>{{ q.question }}</dt><dd>{{ q.answer }}</dd><em>{{ q.note }}</em>{% endfor %}');
+            $site->write('site/templates/faq.blocks.yaml', <<<'YAML'
+                fields:
+                  items:
+                    type: list
+                    label: Questions
+                    item:
+                      question: { type: text, label: Question }
+                      answer:   { type: markdown, label: Answer, format: basic, required: true }
+                      note:     { type: markdown, label: Note, images: true }
+                YAML);
+            $site->write('site/content/pages/faq/faq.txt', <<<'TXT'
+                Title: FAQ
+                Status: published
+                Items:
+                  - question: One
+                    answer: "**First** answer"
+                    note: ""
+                  - question: Two
+                    answer: "- a\n- b"
+                ---
+                TXT);
+        });
+        $form = '/admin/pages/faq/edit';
+        $html = (string) $this->get($app, $form)->getBody();
+
+        // Server-rendered rows: the format / images of the sub-field, lazy, required kept.
+        self::assertSame(2, preg_match_all('#<div class="md-field" data-format="basic" data-lazy [^>]*>\s*<textarea data-subfield="answer" hidden data-required>#', $html));
+        self::assertSame(2, preg_match_all('#<div class="md-field" data-format="full" data-images data-lazy [^>]*>\s*<textarea data-subfield="note" hidden>#', $html));
+        self::assertStringContainsString('data-empty="Empty — click to write"', $html);
+        self::assertDoesNotMatchRegularExpression('#data-subfield="(answer|note)" rows=#', $html, 'no plain textarea');
+        // JS-built rows: the same markup from the item fields (format, images), init + destroy.
+        self::assertStringContainsString('&quot;format&quot;&#x3A;&quot;basic&quot;', $html);
+        self::assertStringContainsString('&quot;images&quot;&#x3A;true', $html);
+        self::assertStringContainsString("} else if (sf.type === 'markdown') {", $html);
+        self::assertStringContainsString('${mdAttrs(sf)} data-lazy', $html);
+        self::assertStringContainsString('Station0Markdown.init(div, markdownOpts)', $html, 'new rows');
+        self::assertStringContainsString('Station0Markdown.destroy(row);', $html, 'removed rows');
+
+        // Reordered rows post in their new order (collectFields() reads the textareas).
+        $res = $this->post($app, '/admin/pages/faq/update', [
+            'title' => 'FAQ', 'slug' => 'faq', 'template' => 'faq', 'visibility_status' => 'published',
+            'fields' => json_encode(['items' => [
+                ['question' => 'Two', 'answer' => "- a\n- b", 'note' => '*n*'],
+                ['question' => 'One', 'answer' => '**First** answer', 'note' => ''],
+            ]]),
+        ], $form);
+        self::assertSame(302, $res->getStatusCode());
+        $page = (string) $this->get($this->reboot(), '/faq')->getBody();
+        self::assertMatchesRegularExpression('#<dt>Two</dt><dd><ul>\s*<li>a</li>\s*<li>b</li>\s*</ul>\s*</dd><em><p><em>n</em></p>\s*</em><dt>One</dt><dd><p><strong>First</strong> answer</p>#', $page);
+
+        // Publishing with an empty required markdown sub-field is refused.
+        $res = $this->post($this->reboot(), '/admin/pages/faq/update', [
+            'title' => 'FAQ', 'slug' => 'faq', 'template' => 'faq', 'visibility_status' => 'published',
+            'fields' => json_encode(['items' => [['question' => 'Q', 'answer' => " \n"]]]),
+        ], $form);
+        self::assertSame(422, $res->getStatusCode());
     }
 
     public function testFormatRestrictsTheEditorAndTheRenderedHtml(): void

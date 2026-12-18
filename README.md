@@ -554,9 +554,14 @@ fields:
 - **Collections:** item fields stay raw in `item.extra` — print them with
   `{{ item.extra.story|markdown(item) }}` (with a format:
   `|markdown(item, 'inline')`, see below).
-- **List rows** (`item:` sub-fields) get a plain multi-line textarea, no
-  editor; the value is rendered all the same. `textarea` sub-fields are
-  multi-line too (until 0.32 they were one-line inputs).
+- **List rows** (`item:` sub-fields) *(≥ 0.44.2)* get the same editor,
+  with the sub-field's `format:` / `images:`. Each row first shows a light
+  preview of its text; the editor is built when the editor clicks or tabs
+  into it, so a list of many rows stays quick. Rows keep their text when
+  dragged, moved with the arrow keys or removed. A markdown sub-field
+  without `width:` takes a row of its own. (Until 0.44.1 a plain textarea.)
+  `textarea` sub-fields are multi-line (until 0.32 they were one-line
+  inputs).
 - **Search** indexes the text without Markdown syntax; `required: true`
   counts an empty or whitespace-only text as missing.
 

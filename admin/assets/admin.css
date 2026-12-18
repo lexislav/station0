@@ -854,6 +854,8 @@ td.row-links > * + * { margin-left: var(--s-3); }
 }
 .list-item .field { flex: 1; min-width: 140px; margin: 0; }
 .list-item .field--img { flex: 0 0 auto; min-width: 0; }
+/* Rich text takes a row of its own unless the schema gives it a `width:` */
+.list-item .field--md:not(.w-1-4, .w-1-3, .w-1-2, .w-2-3, .w-3-4) { flex: 1 1 100%; }
 /* `width:` on list sub-fields — share of the row (gap .5rem) */
 .list-item .field.w-1-4 { flex: 0 1 calc(25% - .5rem); }
 .list-item .field.w-1-3 { flex: 0 1 calc(33.333% - .5rem); }
@@ -975,6 +977,27 @@ td.row-links > * + * { margin-left: var(--s-3); }
 .md-field:not(.is-ready) textarea[hidden] { display: block; width: 100%; min-height: 6rem; }
 .md-field:not(.is-ready) .md-editor { display: none; }
 .field.req-missing .md-editor { border-color: var(--danger); }
+/* List sub-fields (data-lazy): a light preview until the first focus / click
+   builds the editor (markdown-field.js), so long lists stay light. */
+.md-field.is-lazy textarea[hidden] { display: none; }
+.md-field .md-preview {
+    min-height: 2.6rem;
+    max-height: 6.2rem;
+    overflow: hidden;
+    padding: var(--s-2) var(--s-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--text-sm);
+    line-height: 1.45;
+    cursor: text;
+}
+.md-field .md-preview.is-empty { color: var(--text-subtle); font-style: italic; }
+.md-field .md-preview:hover { border-color: var(--text-subtle); }
+.md-field .md-preview:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.field.req-missing .md-preview { border-color: var(--danger); }
+.list-item .md-field { width: 100%; }
 
 :is(.block-editor, .md-editor) .toastui-editor-defaultUI {
     border: none;
