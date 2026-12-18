@@ -1038,6 +1038,38 @@ td.row-links > * + * { margin-left: var(--s-3); }
 .img-lightbox-next { right: var(--s-4); top: 50%; transform: translateY(-50%); }
 .img-lightbox-prev[hidden], .img-lightbox-next[hidden] { display: none; }
 
+/* Image defaults panel (0.49, `_media.yaml`, image-field.js) */
+.img-lightbox.has-panel[open] { gap: var(--s-6); }
+.img-lightbox.has-panel .img-lightbox-img { max-width: calc(100vw - 8rem - 320px - var(--s-6)); }
+.img-lightbox.has-panel .img-lightbox-next { right: calc(320px + var(--s-8) + var(--s-4)); }
+.img-lightbox-panel {
+    flex: 0 0 320px;
+    box-sizing: border-box;
+    max-height: calc(100vh - 3rem);
+    overflow: auto;
+    display: flex; flex-direction: column; gap: var(--s-3);
+    padding: var(--s-4) var(--s-4) var(--s-3);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+}
+.img-lightbox-panel[hidden] { display: none; }
+.img-lightbox-panel.is-loading { opacity: .6; }
+.img-lightbox-panel-title { margin: 0; font-size: var(--text-lg); }
+.img-lightbox-panel-hint { margin: 0; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.45; }
+.img-lightbox-field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--text-sm); font-weight: 500; }
+.img-lightbox-field input, .img-lightbox-field textarea { width: 100%; box-sizing: border-box; font-weight: 400; }
+.img-lightbox-field textarea { resize: vertical; }
+.img-lightbox-panel-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.img-lightbox-status { margin: 0; min-height: 1.2em; color: var(--text-muted); font-size: var(--text-xs); }
+.img-lightbox-status.is-error { color: var(--danger); }
+@media (max-width: 760px) {
+    .img-lightbox.has-panel[open] { flex-direction: column; justify-content: flex-start; overflow: auto; }
+    .img-lightbox.has-panel .img-lightbox-img { max-width: calc(100vw - 4rem); max-height: 50vh; }
+    .img-lightbox.has-panel .img-lightbox-next { right: var(--s-4); }
+    .img-lightbox-panel { flex: none; width: 100%; max-height: none; }
+}
+
 /* ── Gallery multi-upload ──────────────────────────────────────────────── */
 .gallery-uploader {
     display: flex; align-items: center; justify-content: center; gap: .4rem;

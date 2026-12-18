@@ -475,6 +475,7 @@ Route middleware:
 | `Session` | `src/Support/Session.php` | Lazily started PHP session (see "Sessions & HTTP caching") |
 | `PageCache` | `src/Service/PageCache.php` | Cache-Control / Last-Modified / 304 of public pages |
 | `MediaService` | `src/Service/MediaService.php` | Page-local asset storage + ref resolution; also serves collection assets via `_collections/` prefix |
+| `MediaMeta` | `src/Service/MediaMeta.php` | Per-file image defaults (`_media.yaml`: alt, title, caption, copyright per language), admin editor + prefill, Twig `image_meta()` |
 | `UploadRules` | `src/Service/UploadRules.php` | Upload limits: site-wide `media` config, field `max_size` / `accept` looked up by the posted field id, chunk size, admin display |
 | `UploadChunks` | `src/Service/UploadChunks.php` | Chunked admin uploads: append in order, resume offset, assemble, prune |
 | `AssetController` | `src/Controller/AssetController.php` | Serves `/media/{path:.+}` and `/thumb/{spec}/{sig}/{path:.+}` |
@@ -1190,6 +1191,32 @@ rejected files are listed, left alone, exit 1).
 content file is the `*.txt` in the page dir. When a dir still holds several,
 `ContentRepository::contentFileIn()` picks the one named after a template
 (`paths.templates`), then `page.txt`, and logs a warning.
+
+**Image defaults (0.49):** `Service\MediaMeta` (container; MediaService,
+Languages, Logger) — `_media.yaml` per content dir (page / collection item
+folder), file name ⇒ `alt` / `title` / `caption` / `copyright` (`KEYS`),
+a string = every language, a map = per language code (no cross-language
+fallback), `copyright` shared (`SHARED`). `locate($url)` (`/media/…` ⇒ dir
++ file via `resolveAsset()`), `forUrl()` / `forFile($dir, $file, $lang)`
+(current language), `allLanguages()`, `save()` (one language, empty =
+removed, entry / file dropped when empty, keys in `KEYS` order, values
+whitespace-collapsed ≤ `MAX_LENGTH`, flock in the temp dir + tmp + rename,
+broken YAML ⇒ RuntimeException, never overwritten; on read ignored + one
+warning), `forget()` / `rename()`, static `merge($defaults, $own)`. Not an
+asset extension ⇒ never served, not in `filesForPage()`; travels with the
+folder. Admin `MediaMetaController` `GET|POST {adminPath}/media-meta`
+(`url`, `lang`, `values[…]`; access = `canPage` / `canCollection` of the
+owner from the URL; JSON `file`, `languages`, `shared`, `values`,
+`defaults`, `lang`, `saved`). `_image_field_script.twig` passes `meta`
+{url, lang = editLang, csrf}; `image-field.js` lightbox `.img-lightbox-panel`
+(`.has-panel`), `prefill(el, url)` (exported, awaited by edit.twig before
+the filename caption) fills EMPTY targets — list row `[data-subfield=alt…]`,
+single field `<name>_alt` (`[data-field]` / `[name]` in the block / form),
+lazy markdown only before its editor exists, hidden / readonly / inert
+never — after upload, a typed name (`change`), Save, *Fill empty fields*.
+Twig `image_meta(src, own)` function + filter (own non-empty values win).
+Reference `docs/media.md`. Tests: `tests/Service/MediaMetaTest.php`,
+`tests/Admin/MediaMetaAppTest.php`, `tests/js/image-field.test.mjs`.
 
 **Stored references are page-relative.** Image fields and markdown image links
 hold a bare filename (`team-photo.jpg`), not a URL. `PageRenderer` resolves

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-18
+
+### Added
+- Image defaults per file (`_media.yaml`): a file's alt text, title,
+  caption and copyright, stored once in the folder that holds it (page or
+  collection item), per language (copyright shared). Edited in the image
+  field's **Enlarge** view (panel next to the image, in the form's
+  language; `GET|POST {adminPath}/media-meta`, access as for the owner).
+  Uploading a file, typing its name, saving the defaults or **Fill empty
+  fields** fill the usage's EMPTY fields from them — gallery rows by
+  sub-field name (`alt`, `title`, `caption`, `copyright`), a single image
+  field `hero` by `hero_alt` … next to it; the defaults come before the
+  caption made from the file name. Templates may fall back to them:
+  `image_meta(src, own)` / `src|image_meta(own)` (own non-empty values
+  win). The file travels with its folder, is never served and not listed
+  among the page's files; a broken one is ignored and never overwritten.
+
 ## [0.48.0] - 2026-12-18
 
 ### Added
@@ -2272,6 +2289,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.49.0]: https://github.com/lexislav/station0/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/lexislav/station0/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/lexislav/station0/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/lexislav/station0/compare/v0.45.1...v0.46.0

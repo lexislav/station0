@@ -334,6 +334,13 @@ gallery rows have the same button and ← / → step through the gallery.
 Content still stores the bare file name. See
 [docs/media.md](docs/media.md#the-image-field-in-the-admin-046).
 
+**Image defaults** *(0.49)*: a file's alt text, title, caption and
+copyright can be stored once, per language, in a `_media.yaml` next to it
+(edited in the **Enlarge** view). They fill empty fields where the file is
+used (gallery `alt` / `caption` sub-fields, `hero_alt` next to `hero`), and
+templates may fall back to them: `{% set m = img.src|image_meta(img) %}`.
+See [docs/media.md](docs/media.md#image-defaults-per-file-_mediayaml-049).
+
 SVG uploads are **sanitized**: scripts, `on*` handlers, `<foreignObject>` and
 other embeds, links that are not `#fragment` or a raster `data:image/…`, and
 external `url()` / `@import` are removed before the file is stored. A file

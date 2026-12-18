@@ -6,12 +6,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const window = {};
+const window = { location: { origin: 'https://site.test' } };
 const document = { addEventListener() {} };
 vm.runInNewContext(readFileSync(new URL('../../admin/assets/image-field.js', import.meta.url), 'utf8'),
     { window, document, Promise, Math, String, parseInt, Array, Event: class {} });
 const F = window.Station0ImageField;
-const { resolveUrl, metaText, isImageFile } = F._pure;
+const { resolveUrl, metaText, isImageFile, mediaPath, fillOne } = F._pure;
 
 test('a bare name resolves under the media folder', () => {
     assert.equal(resolveUrl('hero.jpg', '/media/about'), '/media/about/hero.jpg');
@@ -50,4 +50,51 @@ test('init is idempotent and keeps strings when only upload is passed', () => {
     const after = calls;
     w.Station0ImageField.init({ upload: () => null });
     assert.equal(calls, after, 'listeners added once');
+});
+
+test('defaults (0.49): only /media paths of this site are looked up', () => {
+    assert.equal(mediaPath('/media/about/team.jpg'), '/media/about/team.jpg');
+    assert.equal(mediaPath('/media/about/team.jpg?v=2'), '/media/about/team.jpg');
+    assert.equal(mediaPath('https://site.test/media/~/a.png'), '/media/~/a.png');
+    assert.equal(mediaPath('https://cdn.example.test/media/a.png'), '');
+    assert.equal(mediaPath('blob:https://site.test/123'), '');
+    assert.equal(mediaPath('/thumb/400x0/abc/about/team.jpg'), '');
+});
+
+function input(props) {
+    const events = [];
+    return Object.assign({
+        value: '', readOnly: false, disabled: false, type: 'text',
+        closest: () => null,
+        dispatchEvent(e) { events.push(e); },
+        events
+    }, props);
+}
+
+test('defaults (0.49): only empty, editable inputs are filled', () => {
+    const empty = input();
+    assert.equal(fillOne(empty, 'The team'), true);
+    assert.equal(empty.value, 'The team');
+    assert.equal(empty.events.length, 2, 'input + change');
+
+    const typed = input({ value: 'Mine' });
+    assert.equal(fillOne(typed, 'The team'), false);
+    assert.equal(typed.value, 'Mine');
+
+    assert.equal(fillOne(input({ readOnly: true }), 'x'), false);
+    assert.equal(fillOne(input({ type: 'hidden' }), 'x'), false);
+    assert.equal(fillOne(input({ closest: s => (s === '[inert]' ? {} : null) }), 'x'), false);
+    assert.equal(fillOne(input(), ''), false, 'nothing to fill with');
+});
+
+test('defaults (0.49): a Markdown field is filled only before its editor is built', () => {
+    const ready = { classList: { contains: c => c === 'is-ready' } };
+    assert.equal(fillOne(input({ type: 'textarea', closest: s => (s === '.md-field' ? ready : null) }), 'x'), false);
+
+    const preview = { textContent: '', classList: { remove() {} } };
+    const lazy = { classList: { contains: () => false }, querySelector: () => preview };
+    const ta = input({ type: 'textarea', closest: s => (s === '.md-field' ? lazy : null) });
+    assert.equal(fillOne(ta, 'Spring'), true);
+    assert.equal(ta.value, 'Spring');
+    assert.equal(preview.textContent, 'Spring');
 });

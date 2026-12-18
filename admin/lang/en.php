@@ -302,6 +302,18 @@ return [
     'img_prev'                  => 'Previous image',
     'img_next'                  => 'Next image',
     'img_count'                 => '%1$d / %2$d',
+    'img_meta_title'            => 'Defaults for this file',
+    'img_meta_hint'             => 'Stored with the file (_media.yaml) and filled into empty fields wherever it is used.',
+    'img_meta_alt'              => 'Alt text',
+    'img_meta_title_field'      => 'Title',
+    'img_meta_caption'          => 'Caption',
+    'img_meta_copyright'        => 'Copyright',
+    'img_meta_save'             => 'Save defaults',
+    'img_meta_apply'            => 'Fill empty fields',
+    'img_meta_saved'            => 'Saved.',
+    'img_meta_filled'           => 'Filled fields: %d.',
+    'img_meta_nothing'          => 'No empty field to fill here.',
+    'img_meta_error'            => 'Could not save the defaults.',
 
     // Block editor — JS alert strings (serialised as JSON into the page)
     'js_save_first'         => 'Save the page first — files are stored in the page folder.',

@@ -3,8 +3,9 @@
  *
  *   Station0ImageField.init({
  *       upload: (file, fileInput, onProgress) => Promise<{filename, url, preview?, thumb?, size?, sizeLabel?, width?, height?} | null>,
- *       i18n:   {close, prev, next, count, missing},
- *       formatSize: bytes => '245 kB'          // optional (default: kB / MB / GB like upload.js)
+ *       i18n:   {close, prev, next, count, missing, meta*},
+ *       formatSize: bytes => '245 kB',         // optional (default: kB / MB / GB like upload.js)
+ *       meta:   {url: '/admin/media-meta', lang: 'en' | '', csrf: {nameKey, valueKey, name, value}}  // optional (0.49)
  *   })
  *
  * Delegated on `document`, so fields added later (blocks, list rows) work
@@ -18,11 +19,18 @@
  * - Lightbox: Enlarge, a double click on the preview, or `.img-thumb-zoom`
  *   on a list row thumb (`.img-thumb-upload`). In a list, ← / → step through
  *   the list's images. One `<dialog class="img-lightbox">`, built on first use.
+ * - Image defaults (0.49, `opts.meta`): the lightbox edits the file's
+ *   `_media.yaml` entry (alt, title, caption, copyright — Service\MediaMeta)
+ *   in the editor's language; picking a file (upload, typed name) and saving
+ *   the defaults fill the usage's EMPTY fields with them: list rows by
+ *   sub-field name (`alt`, `title`, `caption`, `copyright`), a single field
+ *   by `<field>_alt` … next to it. Values already there are never replaced.
  */
 (function (window, document) {
     'use strict';
 
-    var opts = { upload: null, i18n: {}, formatSize: null };
+    var opts = { upload: null, i18n: {}, formatSize: null, meta: null };
+    var KEYS = ['alt', 'title', 'caption', 'copyright'];
     var started = false;
 
     function t(key, fallback) { return (opts.i18n && opts.i18n[key]) || fallback; }
@@ -165,8 +173,98 @@
             }
             p.input.value = res.filename;
             fire(p.input);
-            return res;
+            return Promise.resolve(prefill(field, res.url)).then(function () { return res; });
         });
+    }
+
+    // ── Image defaults (`_media.yaml`) ─────────────────────────────────────
+
+    /** `/media/…` path of a URL (other hosts, blobs: ''). */
+    function mediaPath(url) {
+        var m = /^(?:https?:\/\/[^\/]+)?(\/media\/[^?#]+)/i.exec(String(url || ''));
+        if (!m) return '';
+        if (/^https?:/i.test(url) && url.indexOf(window.location.origin + '/') !== 0) return '';
+        return m[1];
+    }
+
+    function metaGet(url) {
+        var path = mediaPath(url);
+        if (!opts.meta || !path) return Promise.resolve(null);
+        var q = '?url=' + encodeURIComponent(path) + (opts.meta.lang ? '&lang=' + encodeURIComponent(opts.meta.lang) : '');
+        return fetch(opts.meta.url + q, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : null; }, function () { return null; });
+    }
+
+    function metaSave(url, values) {
+        var fd = new FormData();
+        fd.append('url', mediaPath(url));
+        fd.append('lang', opts.meta.lang || '');
+        KEYS.forEach(function (k) { if (k in values) fd.append('values[' + k + ']', values[k]); });
+        var c = opts.meta.csrf || {};
+        if (c.nameKey) { fd.append(c.nameKey, c.name); fd.append(c.valueKey, c.value); }
+        return fetch(opts.meta.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            .then(function (r) { return r.json().then(function (j) { return r.ok ? j : Promise.reject(j); }); });
+    }
+
+    /**
+     * The inputs of one usage that take defaults: {alt: el, …}. `el` = a
+     * list row's thumb (`.img-thumb-upload`, its `.list-item`) or an
+     * `.img-field` (siblings `<name>_alt` … in the same block / form).
+     */
+    function targetsFor(el) {
+        var out = {};
+        var row = el.closest('.list-item');
+        if (row && el.closest('.img-thumb-upload')) {
+            KEYS.forEach(function (k) {
+                var input = row.querySelector('[data-subfield="' + k + '"]');
+                if (input && input.closest('.list-item') === row) out[k] = input;
+            });
+            return out;
+        }
+        var field = el.closest('.img-field');
+        var input = field && field.querySelector('.img-field-name');
+        if (!input) return out;
+        var name = input.dataset.field || input.getAttribute('name') || '';
+        if (!name) return out;
+        var scope = field.closest('[data-block-id], .block-item') || field.closest('form') || document;
+        KEYS.forEach(function (k) {
+            var n = name + '_' + k;
+            var t = scope.querySelector('[data-field="' + n + '"], [name="' + n + '"]');
+            if (t) out[k] = t;
+        });
+        return out;
+    }
+
+    /** Set an empty input (plain, or the textarea of a lazy Markdown field). */
+    function fillOne(input, value) {
+        if (!value || String(input.value || '').trim() !== '' || input.readOnly || input.disabled || input.closest('[inert]')) return false;
+        var md = input.closest('.md-field');
+        if (md) {
+            if (md.classList.contains('is-ready')) return false;   // a live editor owns the value
+            var prev = md.querySelector(':scope > .md-preview');
+            if (prev) { prev.textContent = value; prev.classList.remove('is-empty'); }
+        } else if (input.type === 'hidden') {
+            return false;
+        }
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+    }
+
+    /** Fill the empty fields of `el`'s usage from the defaults of `url`. */
+    function fillFrom(el, defaults) {
+        var n = 0;
+        var targets = targetsFor(el);
+        KEYS.forEach(function (k) { if (targets[k] && fillOne(targets[k], defaults && defaults[k])) n++; });
+        return n;
+    }
+
+    function prefill(el, url) {
+        if (!opts.meta || !el) return Promise.resolve(0);
+        var targets = targetsFor(el);
+        if (!Object.keys(targets).length) return Promise.resolve(0);
+        return metaGet(url).then(function (json) { return json ? fillFrom(el, json.defaults) : 0; });
     }
 
     // ── Lightbox ───────────────────────────────────────────────────────────
@@ -184,6 +282,16 @@
             '<figure class="img-lightbox-figure"><img class="img-lightbox-img" alt="">'
             + '<figcaption class="img-lightbox-caption"><span class="img-lightbox-name"></span>'
             + '<span class="img-lightbox-meta"></span><span class="img-lightbox-count"></span></figcaption></figure>'
+            + '<form class="img-lightbox-panel" hidden novalidate>'
+            + '<h2 class="img-lightbox-panel-title"></h2><p class="img-lightbox-panel-hint"></p>'
+            + KEYS.map(function (k) {
+                return '<label class="img-lightbox-field"><span data-label="' + k + '"></span>'
+                    + (k === 'caption' ? '<textarea class="input" rows="3" name="' + k + '"></textarea>' : '<input class="input" type="text" name="' + k + '">')
+                    + '</label>';
+            }).join('')
+            + '<div class="img-lightbox-panel-actions"><button type="submit" class="btn btn-sm primary img-lightbox-save"></button>'
+            + '<button type="button" class="btn btn-sm img-lightbox-apply"></button></div>'
+            + '<p class="img-lightbox-status" role="status" aria-live="polite"></p></form>'
             + '<button type="button" class="img-lightbox-close"></button>'
             + '<button type="button" class="img-lightbox-prev"></button>'
             + '<button type="button" class="img-lightbox-next"></button>';
@@ -198,7 +306,23 @@
         next.addEventListener('click', function () { step(1); });
         // A click on the backdrop (the dialog itself, outside the figure) closes it.
         box.addEventListener('click', function (e) { if (e.target === box) box.close(); });
+        var panel = box.querySelector('.img-lightbox-panel');
+        panel.querySelector('.img-lightbox-panel-title').textContent = t('metaTitle', 'Defaults for this file');
+        panel.querySelector('.img-lightbox-panel-hint').textContent = t('metaHint', 'Filled into empty fields wherever this file is used.');
+        KEYS.forEach(function (k) {
+            panel.querySelector('[data-label="' + k + '"]').textContent = t('meta_' + k, k);
+        });
+        panel.querySelector('.img-lightbox-save').textContent = t('metaSave', 'Save defaults');
+        panel.querySelector('.img-lightbox-apply').textContent = t('metaApply', 'Fill empty fields');
+        panel.addEventListener('submit', function (e) { e.preventDefault(); saveMeta(); });
+        panel.querySelector('.img-lightbox-apply').addEventListener('click', function () {
+            var it = items[index];
+            if (!it) return;
+            var n = fillFrom(it.el, readPanel());
+            status(n ? t('metaFilled', 'Filled: %d').replace('%d', n) : t('metaNothing', 'No empty field to fill.'));
+        });
         box.addEventListener('keydown', function (e) {
+            if (e.target.closest && e.target.closest('.img-lightbox-panel')) return;
             if (e.key === 'ArrowLeft')  { e.preventDefault(); step(-1); }
             if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
         });
@@ -225,6 +349,59 @@
         box.querySelector('.img-lightbox-next').hidden = !many;
         img.alt = it.name;
         img.src = it.url;
+        loadMeta(it);
+    }
+
+    function readPanel() {
+        var panel = box.querySelector('.img-lightbox-panel');
+        var out = {};
+        KEYS.forEach(function (k) { out[k] = panel.elements[k].value.trim(); });
+        return out;
+    }
+
+    function status(text, bad) {
+        var el = box.querySelector('.img-lightbox-status');
+        el.textContent = text || '';
+        el.classList.toggle('is-error', !!bad);
+    }
+
+    var loading = 0;
+    function loadMeta(it) {
+        var panel = box.querySelector('.img-lightbox-panel');
+        var my = ++loading;
+        status('');
+        if (!opts.meta || !mediaPath(it.url)) { panel.hidden = true; box.classList.remove('has-panel'); return; }
+        panel.hidden = false;
+        box.classList.add('has-panel');
+        panel.classList.add('is-loading');
+        KEYS.forEach(function (k) { panel.elements[k].value = ''; panel.elements[k].disabled = true; });
+        metaGet(it.url).then(function (json) {
+            if (my !== loading) return;
+            panel.classList.remove('is-loading');
+            if (!json) { panel.hidden = true; box.classList.remove('has-panel'); return; }
+            var lang = json.lang ? ' (' + String(json.lang).toUpperCase() + ')' : '';
+            var shared = json.shared || [];
+            KEYS.forEach(function (k) {
+                panel.elements[k].value = (json.defaults && json.defaults[k]) || '';
+                panel.elements[k].disabled = false;
+                panel.querySelector('[data-label="' + k + '"]').textContent = t('meta_' + k, k)
+                    + (json.languages && json.languages.length > 1 && shared.indexOf(k) === -1 ? lang : '');
+            });
+        });
+    }
+
+    function saveMeta() {
+        var it = items[index];
+        if (!it || !opts.meta) return;
+        var btn = box.querySelector('.img-lightbox-save');
+        var values = readPanel();
+        btn.disabled = true;
+        metaSave(it.url, values).then(function () {
+            var n = fillFrom(it.el, values);
+            status(t('metaSaved', 'Saved.') + (n ? ' ' + t('metaFilled', 'Filled: %d').replace('%d', n) : ''));
+        }, function (err) {
+            status((err && err.error) || t('metaError', 'Could not save.'), true);
+        }).then(function () { btn.disabled = false; });
     }
 
     function step(d) {
@@ -312,6 +489,14 @@
             }
         });
 
+        // A typed / pasted name (committed): fill empty fields from its defaults.
+        document.addEventListener('change', function (e) {
+            if (firing || !e.target.matches('.img-field-name')) return;
+            var field = e.target.closest('.img-field');
+            var url = field && resolveUrl(e.target.value, field.dataset.mediaBase || '');
+            if (url) prefill(field, url);
+        });
+
         document.addEventListener('input', function (e) {
             if (!firing && e.target.matches('.img-field-name')) {
                 var field = e.target.closest('.img-field');
@@ -359,11 +544,13 @@
             if (o.upload) opts.upload = o.upload;
             if (o.i18n) opts.i18n = o.i18n;
             if (o.formatSize) opts.formatSize = o.formatSize;
+            if (o.meta) opts.meta = o.meta;
             start();
         },
         open: open,
         upload: upload,
         clear: clearField,
-        _pure: { resolveUrl: resolveUrl, metaText: metaText, isImageFile: isImageFile }
+        prefill: prefill,
+        _pure: { resolveUrl: resolveUrl, metaText: metaText, isImageFile: isImageFile, mediaPath: mediaPath, targetsFor: targetsFor, fillOne: fillOne }
     };
 })(window, document);

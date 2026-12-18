@@ -945,6 +945,8 @@ const i18n = {{ {
         if (prog) prog.remove();
         imgWrap.classList.remove('uploading');
 
+        // The file's own defaults (`_media.yaml`) first, then the caption from its name.
+        if (window.Station0ImageField && imgWrap) await Station0ImageField.prefill(imgWrap, result.url);
         const captionInput = row.querySelector('[data-subfield="caption"]');
         if (captionInput && !captionInput.value) {
             captionInput.value = filenameToCaption(result.filename);
@@ -1213,6 +1215,8 @@ const i18n = {{ {
                 }
                 img.src = result.thumb;
                 img.alt = result.filename;
+                // The file's own defaults (`_media.yaml`) first, then the caption from its name.
+                if (window.Station0ImageField) await Station0ImageField.prefill(wrap, result.url);
                 // Auto-fill caption from filename if field exists and is empty
                 const captionInput = e.target.closest('.list-item')?.querySelector('[data-subfield="caption"]');
                 if (captionInput && !captionInput.value) {
