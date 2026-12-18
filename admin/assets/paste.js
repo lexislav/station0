@@ -17,8 +17,8 @@
  * Station0Paste.editor(toastEditor, rootEl, opts) / .textarea(el, opts)
  * opts: { adminPath, csrf: {nameKey, name, valueKey, value},
  *         upload: {url, fields} | null (null = not saved yet),
- *         format: 'full' | 'basic' | 'inline', images: false — a `markdown`
- *                 field that takes no images or less than a text block; the
+ *         format: 'full' | 'basic' | 'inline', images: false, tools: [...] — a
+ *                 target that takes no images or less than a text block; the
  *                 server drops what it does not allow, images are not
  *                 uploaded (counted as `skipped`), and a copy from another
  *                 ToastUI editor is cleaned too. Unset = a text block,
@@ -50,7 +50,13 @@
         return html;
     }
 
+    /** The target allows less than a text block: the server restricts the result. */
     function restricted(opts) {
+        return opts.images === false || !!opts.tools;
+    }
+
+    /** The target takes no images. */
+    function noImages(opts) {
         return opts.images === false;
     }
 
@@ -82,13 +88,13 @@
             .filter(img => /^(data|blob):/i.test((img.getAttribute('src') || '').trim()));
         const upload = uploader(opts);
         for (const img of imgs) {
-            if (restricted(opts) && opts.split) {
+            if (noImages(opts) && opts.split) {
                 // Not for the text, maybe for an image block: uploaded only on "Split into blocks".
                 pending.push(img.getAttribute('src').trim());
                 img.setAttribute('src', PENDING + (pending.length - 1));
                 continue;
             }
-            if (restricted(opts)) { img.remove(); counts.skipped++; continue; }
+            if (noImages(opts)) { img.remove(); counts.skipped++; continue; }
             if (!upload) { img.remove(); counts.unsaved++; continue; }
             let stored = null;
             try {
@@ -110,7 +116,11 @@
 
         const fd = new FormData();
         fd.append('html', html);
-        if (restricted(opts)) { fd.append('format', opts.format || 'full'); fd.append('images', '0'); }
+        if (restricted(opts)) {
+            fd.append('format', opts.format || 'full');
+            fd.append('images', noImages(opts) ? '0' : '1');
+            if (opts.tools) fd.append('tools', [].concat(opts.tools).join(' '));
+        }
         if (opts.split) fd.append('segments', '1');
         fd.append(opts.csrf.nameKey, opts.csrf.name);
         fd.append(opts.csrf.valueKey, opts.csrf.value);
@@ -240,7 +250,7 @@
             } });
         }
         const urls = remoteUrls(out.markdown);
-        if (urls.length && opts.import && opts.upload && !restricted(opts)) {
+        if (urls.length && opts.import && opts.upload && !noImages(opts)) {
             list.push({ label: say(i18n, 'import', urls.length), run: async (btn, box) => {
                 const done = await importImages(urls, opts, null);
                 const map = {};

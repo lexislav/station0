@@ -477,6 +477,26 @@ wins, so `images: false` there turns them off again):
 `type: markdown` fields have their own switch, `images: true` on the field
 (see *Rich-text fields*).
 
+**Format and buttons of text blocks** *(≥ 0.48)* — the same `format:` and
+`tools:` as a markdown field (see *Rich-text fields*), for a magazine that
+needs neither tables, task lists nor code blocks:
+
+```yaml
+# site/templates/article.blocks.yaml
+textBlock:
+  tools: [heading, bold, italic, link, quote, ul, ol]
+```
+
+```php
+// site/config.php — the site default
+'textBlock' => ['tools' => ['heading', 'bold', 'italic', 'link', 'quote', 'ul', 'ol']],
+```
+
+The manifest wins over the config key by key (`format`, `tools`, `images`).
+The text block's toolbar, its clean paste and the rendered page follow the
+set; `image` also needs `images: true`. Without either, a text block keeps
+the full toolbar.
+
 ## Editor layout: tabs, side column, widths, instructions
 
 The same manifest arranges the page form. All keys are optional:
@@ -591,13 +611,31 @@ fields:
 | `basic` | bold, italic, strikethrough, inline code, quote, bullet / numbered list, indent, link | no |
 | `inline` | bold, italic, strikethrough, inline code *(≥ 0.43.1)*, link (paragraphs and line breaks) | no |
 
-The three formats are **fixed sets**: a field can't drop single buttons
-from its format, so a perex with only bold, italic and link isn't possible
-yet — `inline` always adds strikethrough and inline code. The same goes for
-the text block, which always has the `full` toolbar (only `textBlock:
-{images}` changes it). A per-button choice is planned. Until then, site
-CSS can neutralize markup a design has no place for, e.g.
-`.lead s { text-decoration: none }` (the editor still offers the button).
+**Single buttons** *(≥ 0.48)* — `tools:` keeps only the listed buttons of
+the format, for a perex with bold, italic and link and nothing else:
+
+```yaml
+fields:
+  perex: { type: markdown, label: Perex, format: inline, tools: [bold, italic, link] }
+```
+
+Names: `heading` (the text style menu), `bold`, `italic`, `strike`,
+`code`, `quote`, `ul`, `ol`, `task`, `indent`, `outdent`, `table`, `link`,
+`codeblock`, `hr`, `image`. The list **narrows the format, never widens
+it** (`format: inline, tools: [heading]` has no text style menu), unknown
+names are ignored, and an empty or all-unknown list means no option. Toolbar
+groups left empty disappear with their separator. `image` also needs
+`images: true`.
+
+Rendering and clean paste follow the same set, so markup the toolbar
+doesn't offer never shows up on the site: `~~gone~~` renders as `gone`,
+`` `code` `` as plain `code`, an unlisted list kind or quote is unwrapped,
+headings, code blocks and table rows become paragraphs, rules and task-list
+boxes go — and with `tools:`, stored images render only when `image` is
+listed. The stored Markdown is never changed. Collection items:
+`{{ item.extra.perex|markdown(item, 'inline', ['bold', 'italic', 'link']) }}`.
+The `text` block takes the same choice in `textBlock:` (see *Images in
+text blocks*).
 
 **Images are off by default** *(≥ 0.43)*: a picture is better placed in an
 `image` field or a gallery block, which have alt text, captions and sizes.

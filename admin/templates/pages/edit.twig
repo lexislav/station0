@@ -471,11 +471,15 @@ const i18n = {{ {
     // Without it an image file dropped or pasted into the editor is ignored
     // and clean paste leaves images out; stored images still render.
     const textImages = {{ (textImages ?? false) ? 'true' : 'false' }};
+    // Its format and toolbar buttons: `textBlock: {format, tools}` in the
+    // manifest, else the site config (0.48); render and clean paste follow.
+    const textFormat = {{ (textBlock.format ?? 'full')|json_encode|raw }};
+    const textTools = {{ (textBlock.tools ?? null)|json_encode|raw }};
 
     // Heading picker labels of the shared editor (markdown-field.js).
     const editorI18n = {{ { style: t.md_text_style, paragraph: t.md_paragraph, heading: t.md_heading }|json_encode|raw }};
 
-    // Text blocks: the shared editor (Station0Markdown.create), full format.
+    // Text blocks: the shared editor (Station0Markdown.create).
     function initTextEditor(blockEl) {
         const editorDiv = blockEl.querySelector('.block-editor');
         const textarea  = blockEl.querySelector('[data-field="body"]');
@@ -488,7 +492,8 @@ const i18n = {{ {
         const actions = header && header.querySelector('.block-actions');
         editors[id] = Station0Markdown.create(editorDiv, {
             value: textarea.value,
-            format: 'full',
+            format: textFormat,
+            tools: textTools,
             images: textImages,
             minHeight: '160px',
             dark: editorDark,
@@ -754,7 +759,9 @@ const i18n = {{ {
         const f = typeof sf.format === 'string' ? sf.format.trim().toLowerCase() : '';
         const format = ['inline', 'basic'].includes(f) ? f : 'full';
         const img = sf.images === true || ['true', 'yes', 'on', '1'].includes(String(sf.images ?? '').trim().toLowerCase());
-        return `data-format="${format}"` + (format === 'full' && img ? ' data-images' : '');
+        const tools = Station0Markdown.toolsOf(sf.tools);
+        return `data-format="${format}"` + (tools ? ` data-tools="${tools.join(' ')}"` : '')
+            + (format === 'full' && img && (!tools || tools.includes('image')) ? ' data-images' : '');
     }
 
     function createListItem(itemFields) {

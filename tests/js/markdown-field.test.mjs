@@ -9,7 +9,7 @@ import vm from 'node:vm';
 
 const window = {};
 vm.runInNewContext(readFileSync(new URL('../../admin/assets/markdown-field.js', import.meta.url), 'utf8'), { window });
-const { toolbar, levelOfLine, lineWithLevel, labelOf, moveIndex, headingPicker, LEVELS, I18N } = window.Station0Markdown._pure;
+const { toolbar, toolsOf, TOOLS, levelOfLine, lineWithLevel, labelOf, moveIndex, headingPicker, LEVELS, I18N } = window.Station0Markdown._pure;
 
 // ── A DOM just big enough for the picker ─────────────────────────────────
 class El {
@@ -70,6 +70,20 @@ test('basic and inline follow the field format', () => {
     assert.ok(!toolbar('inline', true).flat().includes('image'), 'images only in full');
     assert.ok(!toolbar('basic', true).flat().includes('image'));
     assert.deepEqual(toolbar('nonsense'), toolbar('full'), 'unknown ⇒ full');
+});
+
+test('tools narrow the toolbar and drop empty groups', () => {
+    assert.deepEqual(JSON.parse(JSON.stringify(toolbar('inline', false, ['bold', 'italic', 'link']))), [['bold', 'italic'], ['link']]);
+    assert.deepEqual(JSON.parse(JSON.stringify(toolbar('inline', false, 'link bold'))), [['bold'], ['link']], 'a string list');
+    assert.deepEqual(JSON.parse(JSON.stringify(toolbar('inline', false, ['heading', 'table', 'bold']))), [['bold']], 'never widens');
+    assert.deepEqual(toolbar('full', false, ['nope']), toolbar('full'), 'nothing valid = no option');
+    const mag = toolbar('full', false, ['heading', 'bold', 'italic', 'link', 'quote', 'ul', 'ol']);
+    assert.deepEqual(JSON.parse(JSON.stringify(mag)), [['heading', 'bold', 'italic'], ['quote'], ['ul', 'ol'], ['link']]);
+    assert.ok(!toolbar('full', true, ['bold', 'link']).flat().includes('image'), 'image must be listed');
+    assert.ok(toolbar('full', true, ['bold', 'image', 'link']).flat().includes('image'));
+    assert.equal(toolsOf(['Bold', 'x', 'bold']).join(), 'bold');
+    assert.equal(toolsOf(null), null);
+    assert.equal(TOOLS.length, 16);
 });
 
 test('toolbar() returns a copy', () => {

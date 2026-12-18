@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Service;
 
 use Station0\Support\FieldSchema;
+use Station0\Support\MarkdownFormat;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
@@ -56,14 +57,36 @@ final class TemplateBlocks
     /** Tab id kept for the plugin / SEO tab of the edit form. */
     public const SEO_TAB = 'seo';
 
-    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool}> */
+    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null}> */
     private array $resolved = [];
 
     public function __construct(
         private readonly string $templatesPath,
         private readonly BlockRegistry $blocks,
         private readonly bool $textImages = false,
+        private readonly string $textFormat = MarkdownFormat::FULL,
+        /** @var list<string>|null */
+        private readonly ?array $textTools = null,
     ) {}
+
+    /**
+     * The text block's editor on pages of $template: `format` (MarkdownFormat,
+     * default full), `tools` (the toolbar buttons, null = every one of the
+     * format) and `images` (textImages()). `textBlock: {format, tools}` in the
+     * manifest wins over `"textBlock" => [...]` in the config, key by key.
+     * The render and clean paste of text blocks follow the same set (0.48).
+     *
+     * @return array{format: string, tools: list<string>|null, images: bool}
+     */
+    public function textBlock(string $template): array
+    {
+        $r = $this->resolve($template);
+        return [
+            'format' => $r['textFormat'] ?? $this->textFormat,
+            'tools'  => $r['textTools'] ?? $this->textTools,
+            'images' => $r['textImages'] ?? $this->textImages,
+        ];
+    }
 
     /**
      * Whether the text block's editor on pages of $template offers images
@@ -261,7 +284,7 @@ final class TemplateBlocks
         return ['tabs' => $out, 'meta' => $meta, 'seo' => $seo];
     }
 
-    /** @return array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool} */
+    /** @return array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null} */
     private function resolve(string $template): array
     {
         if (isset($this->resolved[$template])) {
@@ -308,13 +331,17 @@ final class TemplateBlocks
             $fields[]   = $field;
         }
 
+        $text = is_array($manifest['textBlock'] ?? null) ? $manifest['textBlock'] : [];
+
         return $this->resolved[$template] = [
             'allowed' => $allowed,
             'default' => $default,
             'fields'  => $fields,
             'builder' => ($manifest['blocks'] ?? true) !== false,
             'tabs'    => $manifest['tabs'] ?? null,
-            'textImages' => self::flag(is_array($manifest['textBlock'] ?? null) ? ($manifest['textBlock']['images'] ?? null) : null),
+            'textImages' => self::flag($text['images'] ?? null),
+            'textFormat' => isset($text['format']) ? MarkdownFormat::normalize($text['format']) : null,
+            'textTools'  => MarkdownFormat::normalizeTools($text['tools'] ?? null),
         ];
     }
 

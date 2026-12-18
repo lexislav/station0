@@ -8,6 +8,9 @@
  * Station0Markdown.create(holder, opts) → ToastUI Editor in `holder`:
  *   opts.value         — initial Markdown
  *   opts.format        — full | basic | inline (Station0\Support\MarkdownFormat)
+ *   opts.tools         — the toolbar buttons (list / 'bold italic link'): narrows
+ *                        the format's toolbar, never widens it; unknown names
+ *                        ignored, none valid = no option (0.48)
  *   opts.images        — image button + dropped / pasted image files (full only)
  *   opts.minHeight     — CSS height, default 120px
  *   opts.dark()        — true ⇒ ToastUI dark theme
@@ -26,10 +29,12 @@
  * block; basic = bold, italic, strike, code · quote · lists · link; inline =
  * bold, italic, strike, code · link. Without images an image file dropped or
  * pasted into the editor is ignored; clean paste gets the format and drops
- * what it does not allow.
+ * what it does not allow. `tools` keeps only the listed buttons (empty
+ * groups and their separators go); `image` still needs images. Clean paste
+ * then gets format + tools and the server drops the rest the same way.
  *
  * `type: markdown` fields — markup (pages/_fields.twig, collections/_fields.twig):
- *   <div class="md-field" data-format="full|basic|inline" [data-images]><textarea hidden …>markdown</textarea><div class="md-editor"></div></div>
+ *   <div class="md-field" data-format="full|basic|inline" [data-tools="bold italic link"] [data-images]><textarea hidden …>markdown</textarea><div class="md-editor"></div></div>
  * Station0Markdown.init(root, opts) — every not yet initialized .md-field
  *   under root (document by default; skips <template> content), with
  *   opts.dark / upload / paste / i18n as above. Every change writes the
@@ -65,18 +70,36 @@
 
     const I18N = { style: 'Text style', paragraph: 'Paragraph', heading: 'Heading %d' };
 
+    // Every button name `tools:` may list (Station0\Support\MarkdownFormat::TOOLS).
+    const TOOLS = ['heading', 'bold', 'italic', 'strike', 'hr', 'quote', 'ul', 'ol', 'task',
+                   'indent', 'outdent', 'table', 'image', 'link', 'code', 'codeblock'];
+
     function formatOf(value) {
         const f = String(value || '').trim().toLowerCase();
         return TOOLBARS[f] ? f : 'full';
     }
 
-    /** Toolbar groups (item names) of a format; images only in `full`. */
-    function toolbar(format, images) {
-        const groups = TOOLBARS[formatOf(format)].map(g => g.slice());
+    /** A `tools:` value (list or 'a b' / 'a,b') → known names in TOOLS order; null = no option. */
+    function toolsOf(value) {
+        if (typeof value === 'string') value = value.split(/[\s,]+/);
+        if (!Array.isArray(value)) return null;
+        const names = value.filter(v => typeof v === 'string').map(v => v.trim().toLowerCase());
+        const out = TOOLS.filter(t => names.includes(t));
+        return out.length ? out : null;
+    }
+
+    /**
+     * Toolbar groups (item names) of a format; images only in `full`; `tools`
+     * keeps only the listed buttons and drops the groups left empty.
+     */
+    function toolbar(format, images, tools) {
+        let groups = TOOLBARS[formatOf(format)].map(g => g.slice());
         if (images && formatOf(format) === 'full') {
             const g = groups.find(x => x.includes('link'));
             g.splice(g.indexOf('link'), 0, 'image');
         }
+        const only = toolsOf(tools);
+        if (only) groups = groups.map(g => g.filter(n => only.includes(n))).filter(g => g.length);
         return groups;
     }
 
@@ -261,13 +284,14 @@
     function create(holder, opts) {
         opts = opts || {};
         const format = formatOf(opts.format);
-        const images = format === 'full' && !!opts.images;
+        const tools = toolsOf(opts.tools);
+        const images = format === 'full' && !!opts.images && (!tools || tools.includes('image'));
         const i18n = Object.assign({}, I18N, opts.i18n || {});
         const doc = holder.ownerDocument || document;
 
         let editor = null;
         let picker = null;
-        const items = toolbar(format, images).map(group => group.map(name => {
+        const items = toolbar(format, images, tools).map(group => group.map(name => {
             if (name !== 'heading') return name;
             picker = headingPicker(doc, i18n, {
                 current: () => (editor ? currentLevel(editor) : 0),
@@ -310,8 +334,8 @@
         }
 
         if (window.Station0Paste && opts.paste) {
-            Station0Paste.editor(editor, holder, images ? opts.paste
-                : Object.assign({}, opts.paste, { format, images: false }));
+            Station0Paste.editor(editor, holder, images && !tools ? opts.paste
+                : Object.assign({}, opts.paste, { format, images, tools }));
         }
 
         // The Markdown / WYSIWYG switch: moved next to the block's own actions.
@@ -347,6 +371,7 @@
         const editor = create(holder, {
             value: ta.value,
             format: box.dataset.format,
+            tools: box.dataset.tools || null,
             images: box.hasAttribute('data-images'),
             minHeight: '120px',
             dark: opts.dark,
@@ -430,8 +455,8 @@
     }
 
     window.Station0Markdown = {
-        create, remove, init, activate, destroy, toolbar, syncTheme,
+        create, remove, init, activate, destroy, toolbar, toolsOf, syncTheme,
         // Pure helpers + the picker, for tests (tests/js/markdown-field.test.mjs, markdown-lazy.test.mjs).
-        _pure: { formatOf, toolbar, levelOfLine, lineWithLevel, labelOf, moveIndex, headingPicker, previewText, LEVELS, I18N }
+        _pure: { formatOf, toolsOf, toolbar, TOOLS, levelOfLine, lineWithLevel, labelOf, moveIndex, headingPicker, previewText, LEVELS, I18N }
     };
 })();

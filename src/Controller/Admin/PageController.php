@@ -1495,6 +1495,7 @@ final class PageController
             'pasteTargets'    => self::pasteTargets($blockTypes, $structureLocked),
             'builder'       => $this->templateBlocks->builderEnabled($page->template),
             'textImages'    => $this->templateBlocks->textImages($page->template),
+            'textBlock'     => $this->templateBlocks->textBlock($page->template),
             'pageFields'    => $this->fieldOptions->resolveFields($fields),
             'fieldLayout'   => $this->templateBlocks->layout($page->template),
             'fieldValues'   => $this->pageFields->values($page, $fields),
