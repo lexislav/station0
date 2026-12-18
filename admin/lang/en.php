@@ -276,6 +276,8 @@ return [
     'block_drag'                => 'Drag to reorder, or use the arrow keys',
     'block_moved'               => 'Moved to position %1$d of %2$d',
     'list_item_drag'            => 'Drag to reorder, or use the arrow keys',
+    'list_md_empty'             => 'Empty — click to write',
+    'list_md_edit'              => 'Click to edit',
     'block_upload'              => 'Upload',
     'block_upload_image_ph'     => "Upload\nimage",
     'block_file_clear'          => '× Clear',

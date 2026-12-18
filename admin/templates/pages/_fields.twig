@@ -31,6 +31,12 @@
 {% macro upHint(up, t) -%}
     <small class="field-limit">{{ t.upload_limit|replace({'{max}': up.maxLabel}) }}{% if up.accept %} · .{{ up.accept|join(', .') }}{% endif %}</small>
 {%- endmacro %}
+{#- `.md-field` attributes of a markdown field: `format:` (inline | basic |
+    full, Station0\Support\MarkdownFormat), `images: true` (full only). -#}
+{% macro mdAttrs(field) -%}
+    {%- set _f = field.format is defined and field.format is not iterable and (field.format ~ '')|trim|lower in ['inline', 'basic'] ? (field.format ~ '')|trim|lower : 'full' -%}
+    data-format="{{ _f }}"{% if _f == 'full' and field.images is defined and (field.images is same as(true) or (field.images is not iterable and (field.images ~ '')|trim|lower in ['true', 'yes', 'on', '1'])) %} data-images{% endif %}
+{%- endmacro %}
 {% set _lock = lockShared ?? false %}
 {% set _noReq = ignoreRequired ?? false %}
 {% for field in fields %}
@@ -114,7 +120,7 @@
            `images: true` (full only) = the image button. #}
         <div class="field">
             <label>{{ field.label }}{{ _mark|raw }}</label>
-            <div class="md-field" data-format="{{ field.format is defined and field.format is not iterable and (field.format ~ '')|trim|lower in ['inline', 'basic'] ? (field.format ~ '')|trim|lower : 'full' }}"{% if (field.format is not defined or field.format is iterable or (field.format ~ '')|trim|lower not in ['inline', 'basic']) and field.images is defined and (field.images is same as(true) or (field.images is not iterable and (field.images ~ '')|trim|lower in ['true', 'yes', 'on', '1'])) %} data-images{% endif %}>
+            <div class="md-field" {{ _self.mdAttrs(field) }}>
                 <textarea data-field="{{ field.name }}" hidden{% if _req %} data-required{% endif %}>{{ _value ?? '' }}</textarea>
                 <div class="md-editor"></div>
             </div>
@@ -184,7 +190,7 @@
                             {% set _subReq = not _noReq and not _subShared and subfield.required is defined and subfield.required is same as(true) %}
                             {% set _subMark = _subReq ? ' <abbr class="req-mark" title="' ~ t.field_required_hint|e('html_attr') ~ '">*</abbr>' : '' %}
                             {% set _sw = subfield.width is defined and subfield.width is not iterable ? (subfield.width ~ '')|trim|replace({'/': '-'}) : '' %}
-                            <div class="field{% if subfield.type == 'image' %} field--img{% endif %}{% if _sw in ['1-2', '1-3', '2-3', '1-4', '3-4'] %} w-{{ _sw }}{% endif %}{% if _subShared %} field-shared{% endif %}"
+                            <div class="field{% if subfield.type == 'image' %} field--img{% elseif subfield.type == 'markdown' %} field--md{% endif %}{% if _sw in ['1-2', '1-3', '2-3', '1-4', '3-4'] %} w-{{ _sw }}{% endif %}{% if _subShared %} field-shared{% endif %}"
                                  {% if _subShared %}inert title="{{ t.lang_shared_field }}"{% endif %}>
                                 {% if subfield.type == 'image' %}
                                     {% set _fname = attribute(item, subfield.name)|default('') %}
@@ -229,8 +235,15 @@
                                             current: attribute(item, subfield.name) ?? ''
                                         } %}
                                     </select>
-                                {% elseif subfield.type in ['textarea', 'markdown'] %}
-                                    {# Several lines; list rows get no rich-text editor (plain Markdown). #}
+                                {% elseif subfield.type == 'markdown' %}
+                                    {# Rich text, built lazily: a preview until the first focus / click
+                                       (data-lazy, admin/assets/markdown-field.js), so long lists stay light. #}
+                                    <label>{{ subfield.label }}{{ _subMark|raw }}</label>
+                                    <div class="md-field" {{ _self.mdAttrs(subfield) }} data-lazy data-empty="{{ t.list_md_empty }}" data-edit="{{ t.list_md_edit }}">
+                                        <textarea data-subfield="{{ subfield.name }}" hidden{% if _subReq %} data-required{% endif %}>{{ attribute(item, subfield.name)|default('') }}</textarea>
+                                        <div class="md-editor"></div>
+                                    </div>
+                                {% elseif subfield.type == 'textarea' %}
                                     <label>{{ subfield.label }}{{ _subMark|raw }}</label>
                                     <textarea data-subfield="{{ subfield.name }}" rows="3" data-autogrow{% if _subReq %} data-required{% endif %}>{{ attribute(item, subfield.name)|default('') }}</textarea>
                                 {% else %}

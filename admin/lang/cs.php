@@ -332,6 +332,8 @@ return [
     'block_drag'                => 'Přetažením změníte pořadí, nebo použijte šipky',
     'block_moved'               => 'Přesunuto na pozici %1$d z %2$d',
     'list_item_drag'            => 'Přetažením změníte pořadí, nebo použijte šipky',
+    'list_md_empty'             => 'Prázdné — kliknutím začnete psát',
+    'list_md_edit'              => 'Kliknutím upravíte',
     'block_upload'              => 'Nahrát',
     'block_upload_image_ph'     => "Nahrát\nobrázek",
     'block_file_clear'          => '× Smazat',
