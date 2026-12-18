@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.44.2] - 2026-12-18
+
+### Changed
+- **`type: markdown` sub-fields of a list get the rich-text editor** — in
+  rows rendered with the page and in rows added with "+ Add item", with the
+  sub-field's `format:` / `images:`. A row shows a light preview of its
+  text until it is clicked or tabbed into; only then is its editor built,
+  so lists of many rows stay quick. Dragged rows (and rows moved with the
+  arrow keys) keep their editor and text; a removed row's editor is torn
+  down. Without `width:` such a sub-field takes a row of its own. Until now
+  these were plain textareas; stored content is unchanged.
+
 ## [0.44.1] - 2026-12-18
 
 ### Fixed
@@ -2145,6 +2157,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.44.2]: https://github.com/lexislav/station0/compare/v0.44.1...v0.44.2
 [0.44.1]: https://github.com/lexislav/station0/compare/v0.44.0...v0.44.1
 [0.44.0]: https://github.com/lexislav/station0/compare/v0.43.2...v0.44.0
 [0.43.2]: https://github.com/lexislav/station0/compare/v0.43.1...v0.43.2

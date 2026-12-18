@@ -566,7 +566,17 @@ treats `[hidden]` like `type=hidden`. Render: `PageRenderer::resolveFields()`
 block data, `PageFields::resolved()` (renderer injected), SEO `Markdown`
 blocks; Twig safe class (`EscaperRuntime::addSafeClass`, Bootstrap), the
 `markdown` filter returns `RichText::$html`. Collection items keep raw
-`extra`. List sub-fields (`textarea` / `markdown`) = plain textarea.
+`extra`. List sub-fields: `textarea` = plain textarea; `markdown`
+(0.44.2) = `.md-field[data-lazy]` (`_fields.twig` macro `mdAttrs()`,
+`createListItem()` / `mdAttrs()` in edit.twig, `.field--md` = own row
+unless `width:`) — `markdown-field.js` `lazy()` puts a `.md-preview`
+(`previewText()`, `data-empty` / `data-edit` = `list_md_*`) and builds the
+editor on `mousedown` (default prevented, else the caret stays in the last
+editor) / `focus`, caret via `moveCursorToEnd(true)` after a tick;
+`init(div)` in `createListItem()` (works detached), `destroy(row)` before
+`.list-item-remove`; SortableJS moves the node, so editors survive.
+Tests: `MarkdownFieldAppTest`, `tests/js/markdown-lazy.test.mjs` via
+`MarkdownLazyJsTest`.
 SearchIndex: `markdownText()`. **`format:` (0.43)** `inline | basic | full`
 (default; unknown ⇒ full) — `Support\MarkdownFormat` (`of()`,
 `normalize()`, `allowsImages($field)` = full + `images: true` (the
