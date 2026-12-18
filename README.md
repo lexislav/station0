@@ -812,6 +812,40 @@ title:
   `php vendor/bin/console collections:retitle [name…] [--dry-run]` (in
   `editable` mode only items without a title of their own).
 
+## Collection list columns (≥ 0.47)
+
+The admin list of a collection's items shows title, status and sort. A
+`list:` key in `_collection.yaml` picks other columns and a default order:
+
+```yaml
+# site/content/collections/banners/_collection.yaml
+label: Banners
+fields:
+  position: { type: select, label: Position, options: { top: Top bar, side: Sidebar } }
+list:
+  columns: [title, position, publishAt, expireAt, status]
+  sort: -publishAt                 # "-" = descending; omitted = Sort, then title
+```
+
+- **Columns:** the collection's own fields, or the built-ins `title`,
+  `slug`, `status`, `sort`, `publishAt`, `expireAt`, `updated` (case does
+  not matter). `title` is always the first column. Unknown names and `info`
+  fields are left out. A field named like a built-in (`status`) is the
+  field.
+- **Dict form** for one column: `{field: position, label: Placement,
+  sortable: false, align: right}`.
+- **Cells** follow the field type: a select shows its option labels (a
+  stored value that is no longer an option is marked "not found"), dates
+  the date and time, a boolean ✓, a colour a swatch, an image a thumbnail,
+  a file its name, textarea / markdown the first 80 characters as plain
+  text, a list its row count.
+- **Sorting:** with `list:` every column header sorts (click again for
+  the other direction, `?sort=position&dir=desc` in the URL). Empty values
+  go last either way; selects sort by label, ties by title. Sorting only
+  changes the view — it never writes `Sort:`. `sortable: false` turns it
+  off for one column.
+- Without `list:` the list stays as it was (no sort links).
+
 ## Menu groups (admin menu tabs)
 
 Collections and page subtrees can be grouped into their own tab in the admin

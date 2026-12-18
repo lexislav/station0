@@ -13,6 +13,7 @@ use Station0\Service\CollectionItem;
 use Station0\Service\CollectionRepository;
 use Station0\Service\FieldOptions;
 use Station0\Service\FileCache;
+use Station0\Service\ListColumns;
 use Station0\Service\Languages;
 use Station0\Service\MediaService;
 use Station0\Service\ThumbService;
@@ -122,12 +123,27 @@ final class CollectionController
         $schema = $this->collections->schema($name);
         $items  = $this->collections->in('')->items($name, true);
 
+        // Columns + order (`list:` in _collection.yaml); the order is a view only.
+        $list    = new ListColumns($this->fieldOptions, fn (object $i): ?int => CollectionRepository::mtimeOf($i) ?: null);
+        $spec    = $list->columns($schema['list'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), 'item');
+        $rows    = $list->rows($items, $spec['columns']);
+        $query   = $request->getQueryParams();
+        $asked   = is_string($query['sort'] ?? null) ? $list->sortOf($query['sort'], $spec['columns'], is_string($query['dir'] ?? null) ? $query['dir'] : 'asc') : null;
+        $sort    = $asked ?? $spec['sort'];
+        if ($sort !== null) {
+            $rows = $list->sort($rows, $sort['key'], $sort['dir']);
+        }
+
         return $this->twig->render($response, '@admin/collections/items.twig', [
             ...$this->navContext($name),
             'collectionName'  => $name,
             'collectionLabel' => $schema['label'] ?? $this->labelFromName($name),
             'schema'          => $schema,
             'items'           => $items,
+            'columns'         => $spec['columns'],
+            'rows'            => $rows,
+            'sort'            => $sort,
+            'defaultSort'     => $spec['sort'],
             'csrf'            => $this->csrfFields($request),
         ]);
     }

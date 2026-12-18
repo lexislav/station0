@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-18
+
+### Added
+- **Columns and sorting in the collection item list.** `list:` in
+  `_collection.yaml` picks the columns of the admin list — the
+  collection's own fields and the built-ins `title`, `slug`, `status`,
+  `sort`, `publishAt`, `expireAt`, `updated` — and a default order
+  (`sort: -publishAt`). Cells follow the field type (select labels, dates,
+  ✓, colour swatches, thumbnails, short plain text); every header sorts
+  (`?sort=…&dir=…`, empty values last, a view only — `Sort:` is never
+  written). Without `list:` the list is unchanged. The column logic
+  (`Service\ListColumns`, `@admin/_list_cell.twig`) works for pages too,
+  for stream records later.
+
 ## [0.46.0] - 2026-12-18
 
 ### Added
@@ -2235,6 +2249,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.47.0]: https://github.com/lexislav/station0/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/lexislav/station0/compare/v0.45.1...v0.46.0
 [0.45.1]: https://github.com/lexislav/station0/compare/v0.45.0...v0.45.1
 [0.45.0]: https://github.com/lexislav/station0/compare/v0.44.3...v0.45.0
