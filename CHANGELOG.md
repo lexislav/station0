@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-18
+
 ### Added
 - **Paste as blocks.** An article (text with photos) pasted into an empty
   text block of the page builder can be split with **Split into blocks**
@@ -2195,6 +2197,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.45.0]: https://github.com/lexislav/station0/compare/v0.44.3...v0.45.0
 [0.44.3]: https://github.com/lexislav/station0/compare/v0.44.2...v0.44.3
 [0.44.2]: https://github.com/lexislav/station0/compare/v0.44.1...v0.44.2
 [0.44.1]: https://github.com/lexislav/station0/compare/v0.44.0...v0.44.1
