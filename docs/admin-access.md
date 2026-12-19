@@ -162,19 +162,19 @@ every route — the form only follows it:
   entry in review stays in review when they save it again (it can be taken
   back with *Save draft*). `force_overwrite`, the template switch and
   translations follow the same rule.
+- **Propose changes to their own live entries** *(≥ 0.57)* — see
+  [Pending revisions](#pending-revisions--057) below. Live content they
+  did not create opens **read-only**, without save or delete buttons.
 - **Never**: reorder, drag & drop moves, *Move to position…* (403 for any
   `/pages/reorder`), rename the slug of a page with sub-pages they don't
-  own, delete or edit live / archived content (the form opens **read-only**,
-  without save or delete buttons), edit `_media.yaml` defaults of others'
-  files, settings, Users, redirects, plugin pages for `editor`, tasks
-  without `roles: [contributor]`.
+  own, delete or directly change live / archived content, edit
+  `_media.yaml` defaults (live data) of live entries or of others' files,
+  settings, Users, redirects, plugin pages for `editor`, tasks without
+  `roles: [contributor]`.
 - **Others' drafts are hidden**: other people's drafts and entries in
   review are left out of the Structure tree, stream records, the item
   lists and the quick search, their edit form is 403 and their preview
   on the public site a 404. Live content stays visible (read-only).
-
-Pending revisions of live content (a contributor proposing a change to a
-published page) are not part of this — `TODO/content-pending-revisions.md`.
 
 ### Review
 
@@ -202,6 +202,60 @@ e-mail). They may also simply save it with any status.
 'on' => ['page.submitted:/blog'],
 ```
 
+### Pending revisions *(≥ 0.57)*
+
+A contributor can keep **their own published pages and items** up to date
+without taking them offline. On an entry they created (`CreatedBy:`) that
+is live or archived in some language, the form opens normally and a save
+does not touch the live file: it stores a **proposed change** (a pending
+revision) next to it. The live version stays on the site, unchanged, until
+an editor publishes the change.
+
+- **What a revision holds:** the text the form edits — title, meta title,
+  page fields (template and plugin fields), body; for items the title,
+  fields and body. Slug, template, sort, status and dates are never part
+  of it (those inputs are not shown), so publishing can't move, retemplate
+  or unpublish anything.
+- **Author:** *Save draft* keeps the proposal to themselves, *Submit for
+  review* sends it (reviewers get the e-mail *Change waiting for review*).
+  Their form always opens the proposal, with a card *Proposed change* and
+  *Discard my proposal*. Required fields are checked on submit. Uploads
+  are allowed: files go next to the entry and stay unlinked until the
+  change is published. Image defaults (`_media.yaml`) stay the editors'.
+- **Reviewer:** the edit form shows the live version and above it the
+  card with a **field-by-field diff** (words removed / added) and
+  *Publish changes*, *Return to author* (optional note; the proposal is
+  kept as a draft with the note, the author gets an e-mail) and *Discard
+  proposal*. Publishing lays the proposal over the current live entry and
+  saves it once — structure and visibility stay as they are live — then
+  deletes the proposal; events `page.saved` + `page.approved` (items:
+  `collection.item.saved` + `.approved`), each with `revision: true`.
+  Returning fires `page.returned`, submitting `page.submitted`, also with
+  `revision: true`.
+- **Conflicts** (`ContentVersion`): a proposal remembers the version of the
+  live file it started from. When the live file changed since (an editor
+  saved it, a deploy), the card warns, and *Publish changes* is refused with
+  a *Publish anyway* button (publishing replaces those changes). It is also
+  refused when the proposal changed after the reviewer opened it. Two tabs
+  of the author's own proposal conflict like any edit form (409,
+  *Overwrite anyway*).
+- **Queue:** proposals waiting for review are listed in *Waiting for review*
+  next to entries in review (tag *change*, count in the sidebar); the
+  author's own proposals appear in *My drafts*.
+- **Languages:** each language has its own proposal; publishing one
+  writes only that language's file (a proposal on a translation not
+  written yet creates it).
+- **Storage:** `page.pending.txt` next to `page.txt` (translations
+  `page.pending.en.txt`; items `item.pending.txt` /
+  `item.pending.en.txt`) — the same front matter format plus
+  `RevisionState` (draft | pending), `RevisionBy`, `RevisionAt`,
+  `RevisionBase` and `ReviewNote`. It travels with the folder (rename,
+  move, delete) and sits in backups / git with the content. It is never a
+  content file: the content index, search, relations, the sitemap and
+  `llms.txt` don't see it, `/media` answers 404 for it, and an upload never
+  takes its name. Don't edit it by hand while it waits; delete it to drop
+  a proposal.
+
 ### Stored keys
 
 | Key | Where | Meaning |
@@ -209,6 +263,7 @@ e-mail). They may also simply save it with any status.
 | `Status: pending` | page / item file, per language | in review |
 | `CreatedBy: 7` | default file only (shared, never translated) | account id of the creator |
 | `ReviewNote: …` | the language file that was returned | the reviewer's note; cleared on the next submit / publish |
+| `*.pending.txt` *(0.57)* | next to the live file, per language | a proposed change (see Pending revisions) |
 
 Both keys are reserved page-field names and not editable in the form.
 

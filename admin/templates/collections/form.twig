@@ -15,6 +15,8 @@
 {% import '@admin/_review.twig' as review %}
 {% set contributor = contributor ?? false %}
 {% set readOnly = readOnly ?? false %}
+{# 0.57: a contributor proposing a change to their own live item — the form edits the pending revision. #}
+{% set revising = revising ?? false %}
 {% set editUrl = isNew ? '' : app.adminPath ~ '/collections/' ~ collectionName ~ '/' ~ item.slug ~ '/edit' %}
 {% set itemsUrl = app.adminPath ~ '/collections/' ~ collectionName %}
 
@@ -60,6 +62,7 @@
         {% if errorKey ?? false %}<p class="error" role="alert">{{ attribute(t, errorKey) }}</p>{% endif %}
         {% include '@admin/_required_missing.twig' %}
         {{ review.notices(item, contributor, reviewer ?? false, readOnly, isNew or (editLang and not item.translated), t) }}
+        {% include '@admin/_revision.twig' with {reviewer: reviewer ?? false} %}
 
         {% if not isNew %}
             {% include '@admin/pages/_language_tabs.twig' with {page: item, editKey: '', editUrl: editUrl, kind: 'item', editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
@@ -147,7 +150,7 @@
             contributor: contributor,
         } only %}
 
-        {% if not editLang %}{# slug / sort: default language only #}
+        {% if not editLang and not revising %}{# slug / sort: default language only; never in a proposal #}
         <fieldset class="edit-card" id="item-address">
             <legend>{{ t.collections_card_item }}</legend>
             <div class="field">
@@ -178,7 +181,7 @@
 
         {% if not isNew %}
         <div class="edit-info">
-            {% if readOnly %}
+            {% if readOnly or revising %}
             {% elseif editLang and item.translated %}
                 <button type="submit" class="link danger" form="delete-translation-form">{{ t.lang_delete_translation }}</button>
             {% elseif not editLang %}
@@ -197,6 +200,15 @@
 </div>
 {% endif %}
 </div>{# /.edit-page #}
+
+{% if revisionAction ?? false %}
+{# Revision actions (_revision.twig buttons, form="revision-form"): CollectionController::revision(). #}
+<form method="post" action="{{ revisionAction }}" id="revision-form" hidden>
+    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+    <input type="hidden" name="revision_version" value="{{ revision.version ?? '' }}">
+</form>
+{% endif %}
 
 {% if not isNew and editLang and item.translated %}
 <form method="post" id="delete-translation-form" hidden

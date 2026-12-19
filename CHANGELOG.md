@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-19
+
+### Added
+- **Pending revisions — contributors propose changes to their own live
+  content.** On a published (or archived) page or collection item they
+  created, a contributor's save no longer gets a 403: it stores a
+  *proposed change* next to the live file (`page.pending.txt`,
+  `page.pending.en.txt`, `item.pending.txt`, …) and the live version stays
+  on the site, unchanged. The author's form opens the proposal (*Save
+  draft* / *Submit for review*, *Discard my proposal*); slug, template,
+  sort, status and dates are not part of it.
+- **Reviewing a change:** the edit form shows editors a card with a
+  field-by-field, word-level diff against the live version and *Publish
+  changes* (one save of the live file, structure and visibility kept),
+  *Return to author* (with a note; the proposal is kept) and *Discard
+  proposal*. Publishing is refused when the live file changed since the
+  proposal began or the proposal changed since the editor opened it
+  (*Publish anyway*). Proposals waiting for review are listed in *Waiting
+  for review* (tag *change*) and counted in the sidebar; the author's in
+  *My drafts*. E-mails *Change waiting for review* / *Change published* /
+  *Change returned*; events `page.submitted|approved|returned` and
+  `collection.item.…` carry `revision: true`.
+- Each language has its own proposal. Uploads into a revised entry are
+  allowed (the files stay unlinked until published).
+- `<button data-confirm="…">` asks before that one submit (admin.js).
+
+### Changed
+- Proposal files are never content: the content index skips
+  `*.pending.txt` when picking a page folder's content file, `/media`
+  answers 404 for them (pages and items, all languages), and item uploads
+  never take an `item.*.txt` name. Search, relations, the sitemap and
+  `llms.txt` don't see them.
+
 ## [0.56.0] - 2026-12-19
 
 ### Changed
@@ -2447,6 +2480,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.57.0]: https://github.com/lexislav/station0/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/lexislav/station0/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/lexislav/station0/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/lexislav/station0/compare/v0.53.0...v0.54.0

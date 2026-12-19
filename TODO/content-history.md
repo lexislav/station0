@@ -4,7 +4,7 @@ status: open
 priority: low
 area: content
 created: 2026-10-27
-related: [src/Support/ContentVersion.php, src/Service/ContentRepository.php, src/Service/CollectionRepository.php]
+related: [src/Support/ContentDiff.php, src/Support/ContentVersion.php, src/Service/ContentRepository.php, src/Service/CollectionRepository.php]
 ---
 
 ## Problem
@@ -32,7 +32,9 @@ advantage to claim. Low priority: developers already get history from git.
   rest of which shipped in 0.44.1): the 409 notice says *that* the file
   changed, not *what*. With the version the form was opened with in the
   history, show a field-by-field diff of theirs vs. yours (title, fields,
-  blocks) next to *Overwrite* / *Reload*.
+  blocks) next to *Overwrite* / *Reload*. The diff exists since 0.57:
+  `Support\ContentDiff` + `diffRows()` in Page/CollectionController (the
+  pending-revision review) — reuse it here.
 
 ## Done when
 - Tests: save keeps the previous version, retention prunes, restore writes

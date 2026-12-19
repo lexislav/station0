@@ -364,8 +364,42 @@ events `page.submitted|approved|returned` / `collection.item.…` (payload +
 `#review-card`, `review_note`, `#read-only-tag`), `_visibility_fields.twig`
 `contributor` (no status / dates), `pages/list.twig` `noReorder`, dashboard
 `#review-queue` / `#my-drafts` (`ReviewQueue`), sidebar `#review-count`
-(Twig `review_count()`). Reference: `docs/admin-access.md` "Contributors
-and review". Tests: `tests/Admin/ContributorAppTest.php`,
+(Twig `review_count()`).
+Pending revisions (0.57): `Support\Revision` — `fileFor($contentFile,
+$lang)` = `page.pending.txt` / `page.pending.en.txt` / `item.pending…`,
+`isRevisionFile()`, `read()` (meta, body, `state` draft | pending, `by`,
+`at`, `base` = ContentVersion of the live file it began from, `note`),
+`write()`, `mark()` (return), `delete()`. Repositories: `revisionFile()`,
+`revision()`, `saveRevision($entry, $state, $by, $base, $note)` (title,
+metatitle, extra minus SHARED_KEYS — translation also minus `translate:
+false` fields —, body), `withRevision($live)` (clone with the text laid
+over; structure / visibility / shared keys live), `deleteRevision()`.
+`ContentRights::mayRevisePage/Item()` = restricted ∧ owns ∧ not editable;
+`mayUploadPagePath()` / `mayUploadItemRef()` (Upload + Paste closures;
+MediaMeta write stays `mayEdit…`). Controllers: `update()` /
+`updateTranslation()` ⇒ `saveRevision()` for a reviser (base_version vs
+the revision file, else the live file; submit checks required fields;
+`page.submitted` + `revision: true`); `editForm()` opens the revision for
+its author; `revisionData()` ⇒ `revising`, `revision` {state, at, note,
+version, stale, diff}, `revisionAction`; `POST {adminPath}/pages/{path}/revision`
+/ `collections/{name}/{slug}/revision` (`revision_action` publish |
+force-publish | return | discard; publish checks `revision_version` +
+`base`, ⇒ `?revision=conflict`; save of `withRevision()` + delete, events
+`*.saved` + `*.approved`); notices `?revision=` (`REVISION_NOTICES`).
+`Support\ContentDiff::rows($before, $after)` (key ⇒ [label, value], word
+diff `words()`, `text()`), `diffRows()` in both controllers (fields by
+schema label, other extra keys, blocks `revision_block` / item body).
+Template `@admin/_revision.twig` (`#revision`, `#revision-publish`,
+`#revision-return`, `#revision-discard`, `#revision-force`,
+`.revision-diff`) + hidden `#revision-form`; `revising` hides the address
+card / template select / delete. Invisible: `ContentIndex::pickContentFile()`
+skips revision files, `MediaService` refuses them (`CONTENT_SOURCE_PATTERN`
+`item(\.x)*\.txt`, page `<base>(\.x)+\.txt` + `isRevisionFile()`).
+`ReviewQueue` rows `revision: true` (status = state, url `#revision`),
+`ReviewNotice` `email_revision_*` when `revision`. admin.js: a submit
+button's own `data-confirm`. Reference: `docs/admin-access.md` "Contributors
+and review" / "Pending revisions". Tests: `tests/Admin/ContributorAppTest.php`,
+`tests/Admin/RevisionAppTest.php`, `tests/Support/ContentDiffTest.php`,
 `tests/Support/RolesTest.php`, `tests/Support/VisibilityTest.php`.
 
 **Mail (0.36):** `Service\MailerService` — SMTP when `mail.host` ≠
@@ -554,6 +588,8 @@ Route middleware:
 | `ContentRights` | `src/Service/ContentRights.php` | Contributor rules (0.52): `mayPublish()`, `restricted()`, own = `CreatedBy:` + every language version draft / pending; `maySeePage/Item`, `mayEditPage/Item(Ref)`, `mayEditSubtree`, `mayPreviewPath`, `statusFor($action, $posted)`, `transition()` |
 | `ReviewQueue` | `src/Service/ReviewQueue.php` | Entries in review (all languages) the user may open, own drafts of a contributor — dashboard + sidebar count |
 | `ReviewNotice` | `src/Service/ReviewNotice.php` | Review e-mails: reviewers on submit, the author on publish / return; never throws |
+| `Revision` | `src/Support/Revision.php` | Pending revisions (0.57): `*.pending[.lang].txt` next to the live file — name, read, write, mark, delete |
+| `ContentDiff` | `src/Support/ContentDiff.php` | Field-by-field comparison of two versions (rows, word diff) — revision review |
 | `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` ⊃ `contributor` (`INCLUDES`); `mayPublish()` = editor or above, or no contributor role: `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |
 | `ClientIp` | `src/Support/ClientIp.php` | Client address / https behind trusted proxies (config `proxy`: `trusted` auto \| `*` \| CIDRs, `ipHeader`, `protoHeader`); `fromRequest()`, `isPrivate()`, `forwardHeaderOf()` |
 | `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins |

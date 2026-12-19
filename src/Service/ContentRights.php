@@ -21,7 +21,10 @@ use Station0\Support\Visibility;
  *    language version of it is published / archived — i.e. draft or pending;
  *  - saves them as `draft` or `pending` (submitted for review), never with
  *    a schedule; publishing, returning, archiving, reordering the tree and
- *    every change to live content stay with editors.
+ *    every change to live content stay with editors;
+ *  - proposes changes to the text of their own live entries as a pending
+ *    revision (0.57, Support\Revision): saved next to the live file, live
+ *    content unchanged until an editor publishes it.
  *
  * Content without `CreatedBy:` (created before 0.52, by hand, by a task) is
  * nobody's own. Hooks and tasks writing through the repositories are not
@@ -113,6 +116,29 @@ final class ContentRights
         return $page !== null && $this->mayEditPage($page);
     }
 
+    /**
+     * A contributor's own page that is (in some language) live or archived:
+     * they may propose a change to its text as a pending revision (0.57,
+     * Support\Revision) — the live file stays as it is.
+     */
+    public function mayRevisePage(Page $page): bool
+    {
+        return $this->restricted() && $this->owns($page->createdBy) && !$this->mayEditPage($page);
+    }
+
+    /**
+     * May upload files next to the page (and paste-import into it): editable,
+     * or revisable — a revision's new files stay unlinked until published.
+     */
+    public function mayUploadPagePath(string $urlPath): bool
+    {
+        if ($this->mayPublish()) {
+            return true;
+        }
+        $page = $this->pages?->in('')->find('/' . trim($urlPath, '/'));
+        return $page !== null && ($this->mayEditPage($page) || $this->mayRevisePage($page));
+    }
+
     /** The page and every page below it (rename and delete touch the subtree). */
     public function mayEditSubtree(Page $page): bool
     {
@@ -194,6 +220,22 @@ final class ContentRights
         }
         $item = $slug === '' ? null : $this->collections?->in('')->find($collection, $slug);
         return $item !== null && $this->mayEditItem($item);
+    }
+
+    /** A contributor's own item that is live / archived in some language: revisable (0.57). */
+    public function mayReviseItem(CollectionItem $item): bool
+    {
+        return $this->restricted() && $this->owns($item->createdBy) && !$this->mayEditItem($item);
+    }
+
+    /** May upload into the item's folder: editable or revisable. */
+    public function mayUploadItemRef(string $collection, string $slug): bool
+    {
+        if ($this->mayPublish()) {
+            return true;
+        }
+        $item = $slug === '' ? null : $this->collections?->in('')->find($collection, $slug);
+        return $item !== null && ($this->mayEditItem($item) || $this->mayReviseItem($item));
     }
 
     /** @return list<CollectionItem> */

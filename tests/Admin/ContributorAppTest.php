@@ -225,8 +225,12 @@ final class ContributorAppTest extends TestCase
         self::assertStringContainsString('Status: pending', $en);
         self::assertStringNotContainsString('CreatedBy', $en, 'the author is shared: default file only');
         self::assertContains('page.submitted', $this->eventNames());
-        // One published language version makes the whole page an editor's.
-        self::assertSame(403, $this->post($this->writer(), '/admin/pages/blog/live/update', ['title' => 'Live CS', 'slug' => 'live'])->getStatusCode());
+        // One published language version makes the whole page an editor's:
+        // the author's save becomes a pending revision (0.57), the file stays.
+        $cs  = $this->file('pages/blog/live/page.txt');
+        self::assertSame(302, $this->post($this->writer(), '/admin/pages/blog/live/update', ['title' => 'Live CS changed', 'slug' => 'live'])->getStatusCode());
+        self::assertSame($cs, $this->file('pages/blog/live/page.txt'));
+        self::assertStringContainsString('Title: Live CS changed', $this->file('pages/blog/live/page.pending.txt'));
         self::assertSame(403, $this->post($this->writer(), '/admin/pages/blog/live/delete?lang=en', [])->getStatusCode());
         self::assertFileExists($this->site->dir . '/site/content/pages/blog/live/page.en.txt');
     }
@@ -323,9 +327,16 @@ final class ContributorAppTest extends TestCase
     public function testOwnContentIsReadOnlyOnceAnEditorPublishedIt(): void
     {
         $this->site(prepare: fn ($s) => $s->write('site/content/pages/blog/mine/page.txt', "Title: Mine\nStatus: published\nCreatedBy: 1\n---\nMine\n"));
-        self::assertSame(403, $this->post($this->writer(), '/admin/pages/blog/mine/update', ['title' => 'Changed', 'slug' => 'mine'])->getStatusCode());
+        // A save is a proposed change (0.57, RevisionAppTest), never a write of the live file.
+        $live = $this->file('pages/blog/mine/page.txt');
+        self::assertSame(302, $this->post($this->writer(), '/admin/pages/blog/mine/update', ['title' => 'Changed', 'slug' => 'renamed'])->getStatusCode());
+        self::assertSame($live, $this->file('pages/blog/mine/page.txt'));
+        self::assertDirectoryDoesNotExist($this->site->dir . '/site/content/pages/blog/renamed');
         self::assertSame(403, $this->post($this->writer(), '/admin/pages/blog/mine/delete', [])->getStatusCode());
-        self::assertStringContainsString('id="read-only-tag"', (string) $this->get($this->writer(), '/admin/pages/blog/mine/edit')->getBody());
+        $html = (string) $this->get($this->writer(), '/admin/pages/blog/mine/edit')->getBody();
+        self::assertStringNotContainsString('id="read-only-tag"', $html);
+        self::assertStringContainsString('id="revision"', $html);
+        self::assertStringNotContainsString('form="delete-page-form"', $html);
     }
 
     // ── Other people's drafts are hidden ───────────────────────────────────

@@ -18,7 +18,7 @@
     {% else %}
         <ul class="review-queue">
             {% for e in reviewQueue %}
-                <li><a href="{{ e.url }}">{{ e.title }}</a>{% if e.lang %} <span class="badge-lang">{{ e.lang|upper }}</span>{% endif %} <span class="cell-sub">{{ e.context }}</span></li>
+                <li><a href="{{ e.url }}">{{ e.title }}</a>{% if e.lang %} <span class="badge-lang">{{ e.lang|upper }}</span>{% endif %}{% if e.revision ?? false %} <span class="tag hidden revision-tag">{{ t.revision_tag }}</span>{% endif %} <span class="cell-sub">{{ e.context }}</span></li>
             {% endfor %}
         </ul>
     {% endif %}
@@ -34,6 +34,7 @@
             {% for e in myDrafts %}
                 <li>
                     <a href="{{ e.url }}">{{ e.title }}</a>{% if e.lang %} <span class="badge-lang">{{ e.lang|upper }}</span>{% endif %}
+                    {% if e.revision ?? false %}<span class="tag hidden revision-tag">{{ t.revision_tag }}</span>{% endif %}
                     {% if e.status == 'pending' %}<span class="tag pending">{{ t.pages_status_pending }}</span>
                     {% elseif e.note %}<span class="tag planned" title="{{ e.note }}">{{ t.review_returned_tag }}</span>
                     {% else %}<span class="tag">{{ t.pages_status_draft }}</span>{% endif %}

@@ -63,8 +63,10 @@ final class ReviewNotice
             }
 
             $site    = $this->siteName !== '' ? $this->siteName : 'Station0';
-            $subject = sprintf($this->t('email_review_' . $kind . '_subject'), $title) . ' – ' . $site;
-            $body    = '<p>' . htmlspecialchars(sprintf($this->t('email_review_' . $kind . '_intro'), $title, $actor)) . '</p>';
+            // A pending revision of live content (0.57) has its own wording.
+            $prefix  = !empty($payload['revision']) ? 'email_revision_' : 'email_review_';
+            $subject = sprintf($this->t($prefix . $kind . '_subject'), $title) . ' – ' . $site;
+            $body    = '<p>' . htmlspecialchars(sprintf($this->t($prefix . $kind . '_intro'), $title, $actor)) . '</p>';
             $note    = trim((string) ($payload['note'] ?? ''));
             if ($kind === 'returned' && $note !== '') {
                 $body .= '<p><strong>' . htmlspecialchars($this->t('email_review_note')) . '</strong><br>'

@@ -1269,9 +1269,10 @@ final class Bootstrap
         $container->set(UploadController::class, fn ($c) => new UploadController(
             $c->get(MediaService::class),
             $c->get(ThumbService::class),
-            // Files belong to the page / item: group roles + (contributor) own drafts only.
+            // Files belong to the page / item: group roles + (contributor) own drafts,
+            // or own live entries being revised (the new files stay unlinked until published).
             fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path)
-                && $c->get(\Station0\Service\ContentRights::class)->mayEditPagePath($path),
+                && $c->get(\Station0\Service\ContentRights::class)->mayUploadPagePath($path),
             $c->get(\Station0\Service\UploadRules::class),
             // Chunked uploads (admin/assets/upload.js), assembled here, then
             // moved next to the page — abandoned ones pruned after a day.
@@ -1279,7 +1280,7 @@ final class Bootstrap
             $c->get(ContentRepository::class),
             fn (): string => (string) (($c->get('admin.user'))()['id'] ?? ''),
             fn (string $name, string $slug = ''): bool => $c->get(NavGroups::class)->canAccessCollection($name)
-                && $c->get(\Station0\Service\ContentRights::class)->mayEditItemRef($name, $slug),
+                && $c->get(\Station0\Service\ContentRights::class)->mayUploadItemRef($name, $slug),
         ));
 
         // Clean paste + import of a paste's remote images (`admin.pasteImport`,
@@ -1294,9 +1295,9 @@ final class Bootstrap
             $c->get(ContentRepository::class),
             $c->get(ThumbService::class),
             fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path)
-                && $c->get(\Station0\Service\ContentRights::class)->mayEditPagePath($path),
+                && $c->get(\Station0\Service\ContentRights::class)->mayUploadPagePath($path),
             fn (string $name, string $slug = ''): bool => $c->get(NavGroups::class)->canAccessCollection($name)
-                && $c->get(\Station0\Service\ContentRights::class)->mayEditItemRef($name, $slug),
+                && $c->get(\Station0\Service\ContentRights::class)->mayUploadItemRef($name, $slug),
         ));
 
         $container->set(CollectionController::class, fn ($c) => new CollectionController(
@@ -1494,6 +1495,8 @@ final class Bootstrap
                 $authed->get('/pages/{path:.+}/edit', [AdminPageController::class, 'editForm'])->setName('admin.pages.edit');
                 $authed->post('/pages/{path:.+}/update', [AdminPageController::class, 'update'])->setName('admin.pages.update');
                 $authed->post('/pages/{path:.+}/delete', [AdminPageController::class, 'delete'])->setName('admin.pages.delete');
+                // Pending revisions (0.57): publish / return / discard (ContentRights in the controller).
+                $authed->post('/pages/{path:.+}/revision', [AdminPageController::class, 'revision'])->setName('admin.pages.revision');
 
                 $authed->post('/upload', [UploadController::class, 'store'])->setName('admin.upload');
                 $authed->post('/upload-collection', [UploadController::class, 'storeCollection'])->setName('admin.upload-collection');
@@ -1511,6 +1514,7 @@ final class Bootstrap
                 $authed->get('/collections/{name}/{slug}/edit', [CollectionController::class, 'editForm'])->setName('admin.collections.edit');
                 $authed->post('/collections/{name}/{slug}/update', [CollectionController::class, 'update'])->setName('admin.collections.update');
                 $authed->post('/collections/{name}/{slug}/delete', [CollectionController::class, 'delete'])->setName('admin.collections.delete');
+                $authed->post('/collections/{name}/{slug}/revision', [CollectionController::class, 'revision'])->setName('admin.collections.revision');
 
                 $authed->get('/tasks', [TaskController::class, 'index'])->setName('admin.tasks.index');
                 $authed->get('/tasks/{name}', [TaskController::class, 'show'])->setName('admin.tasks.show');

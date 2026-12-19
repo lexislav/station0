@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Service;
 
 use Psr\Http\Message\UploadedFileInterface;
+use Station0\Support\Revision;
 use Station0\Support\ByteSize;
 use Station0\Support\Slug;
 use Station0\Support\SvgSanitizer;
@@ -78,8 +79,13 @@ final class MediaService
     public const ROOT_TOKEN       = '~';
     public const COLLECTIONS_TOKEN = '_collections';
 
-    /** A collection item's content source — `item.txt` and its translations (`item.en.txt`), any case; never a servable asset. */
-    private const CONTENT_SOURCE_PATTERN = '/^item(\.[a-z0-9-]+)?\.txt$/i';
+    /**
+     * A collection item's content source — `item.txt`, its translations
+     * (`item.en.txt`) and pending revisions (`item.pending.txt`,
+     * `item.pending.en.txt`, Support\Revision), any case; never a servable
+     * asset, never an upload name.
+     */
+    private const CONTENT_SOURCE_PATTERN = '/^item(\.[a-z0-9-]+)*\.txt$/i';
 
     public function __construct(
         private readonly ContentRepository $content,
@@ -470,9 +476,14 @@ final class MediaService
             && realpath($full) === realpath($page->filePath)) {
             return null;
         }
-        // …nor one of its translations (`page.en.txt`, see Languages) — same leak.
+        // …nor one of its translations (`page.en.txt`, see Languages) or a
+        // pending revision (`page.pending.txt`, `page.pending.en.txt`, see
+        // Support\Revision) — same leak.
         if ($page !== null && $page->filePath !== ''
-            && preg_match('/^' . preg_quote(basename($page->filePath, '.txt'), '/') . '\.[a-z0-9-]+\.txt$/i', $file)) {
+            && preg_match('/^' . preg_quote(basename($page->filePath, '.txt'), '/') . '(\.[a-z0-9-]+)+\.txt$/i', $file)) {
+            return null;
+        }
+        if (Revision::isRevisionFile($file)) {
             return null;
         }
 
