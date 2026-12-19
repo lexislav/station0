@@ -8,7 +8,7 @@ related: [admin/assets/chips.js, admin/templates/pages/_fields.twig, admin/templ
 ---
 
 ## Problem
-Since 0.53 a `select` with `multiple: true` has a filtering type-ahead
+Since 0.54 a `select` with `multiple: true` has a filtering type-ahead
 picker (`chips.js`). A single `select` is still a native `<select>`: with
 dozens of options (`options_from: pages`, a long collection) the editor
 finds an option only by its first letters.

@@ -10,7 +10,7 @@ related: [src/Support/Placeholders.php, src/Service/CollectionRepository.php, do
 ## Problem
 `{field}` in a collection's `title:` (and in `option_label`) is the stored
 value: a select gives its slug / path (`news`), a multiple select its
-values joined with ", " (`news, how-to`, 0.53) — not the labels the
+values joined with ", " (`news, how-to`, 0.54) — not the labels the
 editor picked (*News, How-to*).
 
 ## Why it matters / why deferred

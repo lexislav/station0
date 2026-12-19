@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.53.0] - 2026-12-19
+## [0.54.0] - 2026-12-19
 
 ### Added
 - **Type-ahead picker for `select` + `multiple: true`**: the "+ Add…" field
@@ -2410,6 +2410,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.54.0]: https://github.com/lexislav/station0/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/lexislav/station0/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/lexislav/station0/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/lexislav/station0/compare/v0.50.0...v0.51.0

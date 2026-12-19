@@ -743,7 +743,7 @@ renders them through `admin/templates/_select_options.twig` (server) and
   `@admin/_multi_select.twig` + `admin/assets/chips.js` (delegated; page /
   block forms: `collectFields()` reads `.chip-select[data-multi-field]` via
   `Station0Chips.values()`; collection forms post `name[]` + empty `name`
-  marker, `CollectionController::extractExtraFields()`). Picker (0.53):
+  marker, `CollectionController::extractExtraFields()`). Picker (0.54):
   `chips.js` hides the native `select.chip-add` (no-JS fallback, source of
   the options + labels) and adds `.chip-combo` = `input.chip-input`
   (`role=combobox`, `aria-activedescendant`) + `.chip-listbox` (groups =

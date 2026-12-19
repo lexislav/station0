@@ -757,7 +757,7 @@ several categories, tags, sizes. The editor sees one field: the picked
 options as chips (× removes one) and a "+ Add…" list with the rest. Chips
 keep the order they were picked in; there are no rows and nothing to drag.
 
-*(≥ 0.53)* "+ Add…" is a type-ahead field: typing filters the options
+*(≥ 0.54)* "+ Add…" is a type-ahead field: typing filters the options
 (case and diacritics don't matter — `cest` finds *Cestování*; labels that
 start with the text come first; option groups stay as headings), ↓ / ↑ move
 through the list, Enter adds, Esc closes it and Backspace in the empty field
@@ -801,7 +801,7 @@ list on the next save. Templates then iterate values (`slug`) instead of rows
 
 In a collection's computed title (`title: "{name} ({categories})"`) a
 multiple select gives its values joined with ", " — the stored values
-(`news, how-to`), not the option labels *(≥ 0.53)*.
+(`news, how-to`), not the option labels *(≥ 0.54)*.
 
 ## Select options from pages
 
