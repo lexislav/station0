@@ -10,7 +10,7 @@ use Station0\Support\Visibility;
 /**
  * What the signed-in admin account may do with content beyond "may open it"
  * (that is NavGroups: group / page / collection roles) — the one guard every
- * content controller asks, so a route cannot forget it (0.51).
+ * content controller asks, so a route cannot forget it (0.52).
  *
  * Editors and above (Roles::mayPublish()) are unrestricted. A contributor:
  *
@@ -23,7 +23,7 @@ use Station0\Support\Visibility;
  *    a schedule; publishing, returning, archiving, reordering the tree and
  *    every change to live content stay with editors.
  *
- * Content without `CreatedBy:` (created before 0.51, by hand, by a task) is
+ * Content without `CreatedBy:` (created before 0.52, by hand, by a task) is
  * nobody's own. Hooks and tasks writing through the repositories are not
  * restricted — this guards admin requests only.
  */

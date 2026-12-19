@@ -1707,7 +1707,7 @@ html.show-original .orig-ref {
 .upload-item progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .upload-item-pct { font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: var(--text-xs); min-width: 3.5em; text-align: right; }
 
-/* ── Review workflow (0.51): contributor drafts, editor approves ── */
+/* ── Review workflow (0.52): contributor drafts, editor approves ── */
 .review-card { display: grid; gap: var(--s-3); padding: var(--s-4); margin-block: var(--s-3); border-left: 3px solid var(--accent); }
 .review-card p { margin: 0; }
 .review-actions { display: flex; gap: var(--s-2); flex-wrap: wrap; }

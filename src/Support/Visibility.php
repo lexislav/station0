@@ -11,7 +11,7 @@ namespace Station0\Support;
  *
  *   Publication — is the URL reachable?
  *     Status:    draft | pending | published | archived   (legacy `Published: true|false`)
- *                pending (0.51) = submitted for review: not live, like a draft
+ *                pending (0.52) = submitted for review: not live, like a draft
  *     PublishAt: a published entry is "scheduled" until then
  *     ExpireAt:  a published entry is "expired" from then on
  *

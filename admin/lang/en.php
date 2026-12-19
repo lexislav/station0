@@ -648,7 +648,7 @@ return [
     'used_by' => 'Used by',
     'used_by_hidden' => 'Content you cannot open',
     'used_by_delete_warning' => '%d pages or items point here — their links will stop working.',
-    // Contributor role + review workflow (0.51)
+    // Contributor role + review workflow (0.52)
     'role_contributor' => 'Contributor',
     'visibility_status_pending' => 'In review',
     'pages_status_pending' => 'in review',

@@ -250,7 +250,7 @@ Publication and listing are separate (station0 ≥ 0.9, full reference in
 [docs/visibility.md](docs/visibility.md)):
 
 ```
-Status: published          # draft | published | archived (legacy: Published: true|false)
+Status: published          # draft | pending | published | archived (legacy: Published: true|false)
 PublishAt: 2026-06-01 09:00
 ExpireAt: 2026-09-30 23:59 # archived / expired → 410 Gone
 Listing: nav-hidden        # listed | nav-hidden | unlisted
@@ -968,12 +968,20 @@ in other forms. Details: [docs/admin-access.md](docs/admin-access.md).
 | `admin` | everything: site settings, plugin settings, tasks without `roles`, every account |
 | `chief-editor` | what an editor may, plus **Users** (create and delete editors, chief editors and members — never admins), clearing the search log, every kind of redirect rule (patterns, regex, force) and the 404 log's bulk actions |
 | `editor` | content, collections, uploads, plugin pages and tasks for `editor` |
+| `contributor` *(≥ 0.52)* | writes new pages and collection items as drafts and **submits them for review**; edits and deletes only own entries that are not live; never publishes, reorders or sees other people's drafts ([details](docs/admin-access.md#contributors-and-review--052)) |
 | `member` | no admin — public-site sign-in only ([Members-only access](#members-only-access)) |
 
-Roles form a ladder, `admin` ⊃ `chief-editor` ⊃ `editor`: whatever is open to
-a role is open to the roles above it — `roles: [editor]` on a task or a menu
-group, a plugin page for `editor`, and `admin.roles` (`['admin', 'editor']`
-lets chief editors in too). Code: `Station0\Support\Roles`.
+Roles form a ladder, `admin` ⊃ `chief-editor` ⊃ `editor` ⊃ `contributor`:
+whatever is open to a role is open to the roles above it — `roles: [editor]`
+on a task or a menu group, a plugin page for `editor`, and `admin.roles`
+(`['admin', 'editor']` lets chief editors in too, but not contributors: a
+site with its own list adds `contributor`). Code: `Station0\Support\Roles`.
+
+**Review** *(≥ 0.52)*: a contributor's *Submit for review* sets `Status:
+pending` (in review — never live); editors see it under *Waiting for review*
+on the dashboard (count in the sidebar), get an e-mail, and *Publish* it or
+*Return to author* with a note (e-mail to the author). Events
+`page.submitted|approved|returned` (+ `collection.item.…`) for tasks.
 
 **Users** can also mail an account a one-time link instead of handing out a
 password *(≥ 0.28)*: "send link" in the list (admin accounts: set a new
@@ -1127,7 +1135,7 @@ per account. The same from the command line:
 ## CLI (via skeleton)
 
 ```bash
-php vendor/bin/console user:create <username> <email> [role]   # role: admin | chief-editor | editor | member
+php vendor/bin/console user:create <username> <email> [role]   # role: admin | chief-editor | editor | contributor | member
 php vendor/bin/console user:reset-password <email>
 php vendor/bin/console user:2fa-reset <user|email|id>   # turn two-factor sign-in off (lost phone)
 php vendor/bin/console cache:clear              # also marks content as changed for the content index

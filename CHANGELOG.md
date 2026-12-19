@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-19
+
+### Added
+- **Role `contributor`** (below `editor`): writes new pages and collection
+  items as drafts and **submits them for review**; it never publishes.
+  Assignable on **Users** (chief editors too) and with `console user:create
+  … contributor`. The default `admin.roles` lets contributors in; a site
+  with its own `admin.roles` list must add `contributor`.
+- **State `pending` (in review)**: `Status: pending` is not live anywhere
+  (404, listings, navigation, queries, search, sitemap, `llms.txt`,
+  IndexNow), ignores `PublishAt` / `ExpireAt` like a draft, and checks
+  required fields when submitted. Badge *In review*, a stream-records and
+  quick-search state.
+- **Review buttons**: contributors get *Save draft* / *Submit for review*
+  (no status or schedule inputs); editors and above get *Publish* and
+  *Return to author* with an optional note (`ReviewNote:`, shown to the
+  author) on an entry in review.
+- **Contributor limits, enforced on the server** (`Service\ContentRights`)
+  for every route: a contributor edits, deletes, uploads into and edits
+  image defaults of only **their own** entries (`CreatedBy:`, written on
+  create — content without it belongs to nobody) while every language
+  version is a draft or in review; live and archived content opens
+  read-only; reorder / move / *Move to position…* are refused (403); a
+  posted status, schedule, `force_overwrite` or template switch can't make
+  anything live. Other people's drafts and entries in review are hidden
+  from contributors (tree, stream records, item lists, quick search, edit
+  form 403, preview 404).
+- **Review queue**: *Waiting for review* on the dashboard and a count on
+  the sidebar's Dashboard link for editors and above (entries they may
+  open, per language); *My drafts* for contributors.
+- **E-mails** to reviewers on submit and to the author on publish / return
+  (after the response, never break a save), and events `page.submitted`,
+  `page.approved`, `page.returned` + `collection.item.submitted|approved|
+  returned` for tasks and plugins (payload + `by`, `created_by`, `note`).
+
 ## [0.51.0] - 2026-12-19
 
 ### Added
@@ -2335,6 +2370,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.52.0]: https://github.com/lexislav/station0/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/lexislav/station0/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/lexislav/station0/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/lexislav/station0/compare/v0.48.0...v0.49.0

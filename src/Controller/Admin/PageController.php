@@ -65,7 +65,7 @@ final class PageController
         private ?StreamRecords $streamRecords = null,
         /** Where pages moved / renamed in the admin went (a save to an old address says so). */
         private readonly ?PageMoves $moves = null,
-        /** Contributor rules (0.51): own drafts only, no publishing; null = unrestricted. */
+        /** Contributor rules (0.52): own drafts only, no publishing; null = unrestricted. */
         private readonly ?ContentRights $rights = null,
     ) {}
 

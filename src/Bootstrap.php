@@ -465,7 +465,7 @@ final class Bootstrap
             ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 // Entries waiting for review (sidebar badge): editors and
-                // above only, 0 for a contributor (0.51, ReviewQueue).
+                // above only, 0 for a contributor (0.52, ReviewQueue).
                 'review_count',
                 fn (): int => $c->get(\Station0\Service\ContentRights::class)->mayPublish()
                     && (($c->get('admin.user'))()['id'] ?? null) !== null
@@ -843,7 +843,7 @@ final class Bootstrap
         $container->set(Members::class, fn ($c) => new Members($c->get(PDO::class), fn () => $c->get(Auth::class), $roles));
         // Roles that enter the admin; a role that includes a listed one is in
         // too (['admin', 'editor'] lets chief editors in) — Support\Roles.
-        // Contributors (0.51) are in by default; a site's own list names them.
+        // Contributors (0.52) are in by default; a site's own list names them.
         $adminRoles = \Station0\Support\Roles::expand(
             array_values(array_map('strval', (array) ($config['admin']['roles'] ?? ['admin', 'chief-editor', 'editor', 'contributor']))),
             $roles,
@@ -1016,7 +1016,7 @@ final class Bootstrap
             $auth  = $c->get(Auth::class);
             return $masks !== [] && $auth->isLoggedIn() && $auth->hasAnyRole(...$masks);
         });
-        // Contributor rules (0.51): own drafts only, no publishing — every
+        // Contributor rules (0.52): own drafts only, no publishing — every
         // content controller asks this one guard.
         $container->set(\Station0\Service\ContentRights::class, fn ($c) => new \Station0\Service\ContentRights(
             fn (): array => ($c->get('admin.user'))(),
@@ -1098,7 +1098,7 @@ final class Bootstrap
             self::twoFactorIssuer($config),
         ));
 
-        // Review workflow (0.51): the queue (dashboard, sidebar count) and its e-mails.
+        // Review workflow (0.52): the queue (dashboard, sidebar count) and its e-mails.
         $container->set(\Station0\Service\ReviewQueue::class, fn ($c) => new \Station0\Service\ReviewQueue(
             $c->get(ContentRepository::class),
             $c->get(CollectionRepository::class),
@@ -1358,7 +1358,7 @@ final class Bootstrap
             $events = new Events($c->get(Logger::class));
             $plugins->subscribe($events);
             $events->on('*', fn (array $payload, string $event) => $c->get(TaskHooks::class)->dispatch($event, $payload));
-            // Review e-mails (0.51): reviewers on submit, the author on publish / return.
+            // Review e-mails (0.52): reviewers on submit, the author on publish / return.
             $notice = function (array $payload, string $event) use ($c): void {
                 $send = fn () => $c->get(\Station0\Service\ReviewNotice::class)->send($event, $payload);
                 PHP_SAPI === 'cli'

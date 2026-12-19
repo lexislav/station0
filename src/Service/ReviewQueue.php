@@ -7,7 +7,7 @@ namespace Station0\Service;
 use Station0\Support\Visibility;
 
 /**
- * The review workflow's lists (0.51): entries waiting for review (`Status:
+ * The review workflow's lists (0.52): entries waiting for review (`Status:
  * pending`) for editors, and a contributor's own drafts. Pages and
  * collection items in every language, front matter only (ContentIndex), so
  * the sidebar count is cheap; memoized per request.

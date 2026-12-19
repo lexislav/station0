@@ -63,7 +63,7 @@ final class Page
     public string $status;
 
     /**
-     * `CreatedBy:` — id of the admin account that created the page (0.51;
+     * `CreatedBy:` — id of the admin account that created the page (0.52;
      * shared by every language, never edited). Null for content created
      * before, by hand or by a task: nobody's own (see ContentRights).
      */

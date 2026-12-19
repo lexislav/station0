@@ -9,7 +9,7 @@ Station0 (≥ 0.9) decides who sees a page along two independent axes:
 
 ```
 Title: Summer exhibition
-Status: published          # draft | published | archived
+Status: published          # draft | pending | published | archived
 PublishAt: 2026-06-01 09:00
 ExpireAt: 2026-09-30 23:59
 PublishedAt: 2026-06-01    # date shown to readers / used for sorting
@@ -22,7 +22,7 @@ All keys are optional. Keys are case-insensitive.
 
 | Key | Values | Default |
 |---|---|---|
-| `Status` | `draft`, `published`, `archived` | taken from `Published` (`true` → published, `false` → draft) |
+| `Status` | `draft`, `pending` *(≥ 0.52)*, `published`, `archived` | taken from `Published` (`true` → published, `false` → draft) |
 | `PublishAt` | `Y-m-d H:i` | — |
 | `ExpireAt` | `Y-m-d H:i` | — |
 | `PublishedAt` | `Y-m-d H:i` or `Y-m-d` | — |
@@ -37,12 +37,15 @@ A page's **own state** is computed on every request:
 | Status | PublishAt | ExpireAt | State | Public response |
 |---|---|---|---|---|
 | `draft` | ignored | ignored | draft | 404 |
+| `pending` *(≥ 0.52)* | ignored | ignored | pending (in review) | 404 |
 | `archived` | ignored | ignored | archived | **410 Gone** |
 | `published` | in the future | | scheduled | 404 |
 | `published` | none or past | none or in the future | **live** | 200 |
 | `published` | none or past | past | expired | **410 Gone** |
 
-- A draft stays a draft whatever its dates say. Scheduling means "published, with a future `PublishAt`".
+- A draft stays a draft whatever its dates say; so does an entry in review (`pending`,
+  set by a contributor's *Submit for review* — [docs/admin-access.md](admin-access.md#contributors-and-review--052)).
+  Scheduling means "published, with a future `PublishAt`".
 - **410 Gone** tells search engines that the page was removed on purpose. If the site has
   `site/templates/410.twig`, that template renders the response; otherwise `404.twig` renders it with status 410.
   Both get `status` and `urlPath`.
@@ -114,7 +117,7 @@ the moment — usually a public page view — so with no traffic it comes late, 
 {% for p in child_pages(page.urlPath, true) %}…{% endfor %}   {# incl. unlisted #}
 
 {# page properties #}
-{{ page.status }}      {# draft | published | archived #}
+{{ page.status }}      {# draft | pending | published | archived #}
 {{ page.state }}       {# live | scheduled | expired | draft | archived | hidden #}
 {{ page.isLive }}  {{ page.inNav }}  {{ page.isListed }}  {{ page.listing }}
 {{ page.publishAt }}  {{ page.expireAt }}  {{ page.publishedAt }}

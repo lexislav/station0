@@ -1,6 +1,7 @@
 {#- Required fields (pages/edit.twig, collections/form.twig): inputs marked
     `data-required` by the field partials get the HTML `required` attribute
-    only while the status is Published — drafts and archived entries save
+    only while the status is Published or In review (or Submit / Publish
+    was clicked) — drafts and archived entries save
     incomplete, like the server check (Station0\Support\RequiredFields).
     What the browser cannot check — hidden (gallery image, the textarea of a
     markdown field) and read-only (file) inputs, list row counts (`.list-field[data-min]`), chips of a
@@ -12,7 +13,30 @@
         const status = document.getElementById('visibility-status');
         const msgRequired = {{ t.field_required_hint|json_encode|raw }};
         const msgMin = {{ t.required_min|json_encode|raw }};
-        const publishing = () => !status || status.value === 'published';
+        // Review buttons (0.52, `@admin/_review.twig`, name="review"): Save
+        // draft / Return to author save incomplete, Submit / Publish check —
+        // the clicked button decides before the browser validates. Without
+        // one the status does: Published, or In review (server: RequiredFields).
+        let intent = null;
+        // A contributor's form has no status select: the stored status counts
+        // (Cmd+S submits without a button and keeps it — ContentRights).
+        const own = document.getElementById('visibility-contributor');
+        const publishing = () => intent !== null
+            ? intent === 'submit' || intent === 'publish'
+            : status ? status.value === 'published' || status.value === 'pending'
+            : own ? own.dataset.status === 'pending' : true;
+        form.addEventListener('click', e => {
+            const btn = e.target.closest && e.target.closest('button[name="review"]');
+            if (!btn || btn.form !== form) return;
+            intent = btn.value;
+            sync();
+        }, true);
+        // Buttons outside the form (`form="…"`) are not its descendants.
+        document.querySelectorAll('button[name="review"][form]').forEach(btn => btn.addEventListener('click', () => {
+            if (btn.form !== form) return;
+            intent = btn.value;
+            sync();
+        }));
         function sync() {
             const on = publishing();
             form.querySelectorAll('[data-required]').forEach(el => {
@@ -20,7 +44,7 @@
                 el.required = on && !el.closest('[inert]');
             });
         }
-        if (status) status.addEventListener('change', sync);
+        if (status) status.addEventListener('change', () => { intent = null; sync(); });
         // New blocks and list rows bring their own data-required inputs.
         new MutationObserver(sync).observe(form, { childList: true, subtree: true });
         sync();

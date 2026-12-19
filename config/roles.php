@@ -10,7 +10,7 @@ return [
     // the search log and every kind of redirect rule.
     'chief-editor' => Role::SUPER_EDITOR,
     'editor' => Role::EDITOR,
-    // Contributor (0.51): writes own drafts and submits them for review;
+    // Contributor (0.52): writes own drafts and submits them for review;
     // an editor or above publishes or returns them.
     'contributor' => Role::CONTRIBUTOR,
     // Public-site accounts (members-only access) — no admin access, see `admin.roles`.

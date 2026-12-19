@@ -16,7 +16,7 @@ use Station0\Support\Events;
 use Station0\Tests\Plugin\BootsApp;
 
 /**
- * Role `contributor` (0.51): writes own drafts and submits them for review,
+ * Role `contributor` (0.52): writes own drafts and submits them for review,
  * never makes anything live by any route; an editor publishes or returns.
  */
 final class ContributorAppTest extends TestCase
@@ -178,8 +178,14 @@ final class ContributorAppTest extends TestCase
         self::assertStringContainsString('name="review" value="draft"', $html);
         self::assertStringContainsString('<span class="sidebar-user-role">Contributor</span>', $html);
 
+        // No status select: the client-side required check follows the
+        // clicked button, else the stored status (Save draft saves incomplete).
+        self::assertStringContainsString('id="visibility-contributor" data-status="draft"', $html);
+        self::assertStringContainsString("button[name=\"review\"]", $html);
+
         $new = (string) $this->get($this->writer(), '/admin/pages/new?parent=/blog')->getBody();
         self::assertStringContainsString('Submit for review', $new);
+        self::assertStringContainsString('id="visibility-contributor" data-status="draft"', $new);
     }
 
     public function testInReviewStaysOutOfSitemapSearchAndNavigation(): void

@@ -377,7 +377,7 @@ a.badge-group:hover { background: var(--surface-hover); }
 {% block title %}{{ currentView == 'group' ? group.label : (currentView == 'streams' ? t.nav_streams : t.pages_title) }} · {{ app.name }}{% endblock %}
 
 {% block body %}
-{% if noReorder ?? false %}{# A contributor (0.51): the tree's order and places are editors' (reorder ⇒ 403). #}
+{% if noReorder ?? false %}{# A contributor (0.52): the tree's order and places are editors' (reorder ⇒ 403). #}
 <style nonce="{{ csp_nonce() }}">.page-row .drag-handle:not(.home-icon):not(.locked-icon), .stream-records-list .drag-handle, .move-to-position { visibility: hidden; }</style>
 {% endif %}
 {% set isGroup = currentView == 'group' %}

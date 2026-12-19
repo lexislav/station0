@@ -47,7 +47,7 @@ final class CollectionController
          * @var (\Closure(string, string, string): list<array<string, mixed>>)|null
          */
         private readonly ?\Closure $usedBy = null,
-        /** Contributor rules (0.51): own drafts only, no publishing; null = unrestricted. */
+        /** Contributor rules (0.52): own drafts only, no publishing; null = unrestricted. */
         private readonly ?ContentRights $rights = null,
     ) {}
 

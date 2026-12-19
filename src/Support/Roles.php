@@ -18,7 +18,7 @@ namespace Station0\Support;
  * and every kind of redirect rule. Site settings, plugin settings and tasks
  * without `roles` stay with admins.
  *
- * The contributor (0.51) writes but never publishes: own drafts only, sent
+ * The contributor (0.52) writes but never publishes: own drafts only, sent
  * for review; an editor or above publishes or returns them
  * ({@see mayPublish()}, Service\ContentRights).
  */

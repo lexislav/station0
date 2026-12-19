@@ -40,7 +40,7 @@ final class DashboardController
             ],
             'pageCount' => count($pages),
             'widgets' => $widgets,
-            // Review workflow (0.51): editors see the queue, contributors their drafts.
+            // Review workflow (0.52): editors see the queue, contributors their drafts.
             'reviewQueue' => $this->reviews !== null && $this->rights !== null && $this->rights->mayPublish()
                 ? $this->reviews->pending() : null,
             'myDrafts'    => $this->reviews !== null && $this->rights !== null && $this->rights->restricted()

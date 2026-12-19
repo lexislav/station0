@@ -1,6 +1,6 @@
 {# Visibility inputs for a page or collection item (see Station0\Support\Visibility::fromForm()).
    Usage: {% include '@admin/_visibility_fields.twig' with {entry: page, isPage: true, isNew: false} only %}
-   `contributor: true` (0.51): no status / schedule inputs — the Save draft /
+   `contributor: true` (0.52): no status / schedule inputs — the Save draft /
    Submit for review buttons decide (ContentRights::statusFor()). #}
 {% set contributor = contributor|default(false) %}
 {% set dt = 'Y-m-d\\TH:i' %}
@@ -15,7 +15,7 @@
         {% if not isNew %}<small class="muted">{{ t.visibility_current }}</small> {% include '@admin/_visibility_status.twig' with {entry: entry} only %}{% endif %}
     </legend>
     {% if contributor %}
-    <p class="hint" id="visibility-contributor">{{ t.review_contributor_hint }}</p>
+    <p class="hint" id="visibility-contributor" data-status="{{ isNew ? 'draft' : entry.status }}">{{ t.review_contributor_hint }}</p>
     {% else %}
     <div class="row">
         <div class="field">

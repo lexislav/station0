@@ -639,7 +639,7 @@ return [
     'used_by' => 'Používá se v',
     'used_by_hidden' => 'Obsah, ke kterému nemáte přístup',
     'used_by_delete_warning' => 'Odkazuje sem %d stránek nebo položek — jejich odkazy přestanou fungovat.',
-    // Contributor role + review workflow (0.51)
+    // Contributor role + review workflow (0.52)
     'role_contributor' => 'Přispěvatel',
     'visibility_status_pending' => 'Ke schválení',
     'pages_status_pending' => 'ke schválení',

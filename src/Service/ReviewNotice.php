@@ -9,7 +9,7 @@ use Psr\Log\LoggerInterface;
 use Station0\Support\Roles;
 
 /**
- * E-mails of the review workflow (0.51), sent for the content events the
+ * E-mails of the review workflow (0.52), sent for the content events the
  * admin controllers dispatch:
  *
  *   page.submitted / collection.item.submitted ⇒ every reviewer (an active
