@@ -570,7 +570,8 @@ on every server of one site (set the env, or deploy the file).
   rename or move also the old URLs — of the page and of its subpages — and
   the old parent; after a translated slug change (`previous_public_path`)
   the translation's old URL.
-- `page.deleted` / `page.translation.deleted`: the URLs the page had just
+- `page.deleted` / `page.translation.deleted`: the URLs the page (and,
+  for a page delete, its sub-pages, which go with it) had just
   before the delete (the plugin notes them when the delete request comes
   in), so the engine sees the 404, plus the parent listing.
 - Scheduled publishing: core's `visibility.changed` event (a `PublishAt` /

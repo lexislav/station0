@@ -333,6 +333,7 @@ return [
     'page_updated' => 'Upraveno',
     'page_delete' => 'Smazat stránku',
     'page_delete_confirm' => 'Smazat %s i její soubory? Nelze vrátit.',
+    'page_delete_subpages' => 'Smažou se i podstránky pod ní: %d.',
     'page_no_content_fields' => 'Tato šablona nemá žádná obsahová pole.',
     'page_fields'                  => 'Údaje stránky',
     'page_fields_hint'             => 'Pevná pole šablony „%s“.',

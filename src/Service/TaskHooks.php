@@ -22,7 +22,7 @@ use Station0\Support\Events;
  *
  *   page.saved               path, title, template, created (bool), previous_path (after a rename)
  *   page.moved               path, previous_path
- *   page.deleted             path, title, template
+ *   page.deleted             path, title, template, subpages (deleted with it)
  *   collection.item.saved    collection, slug, title, created (bool), previous_slug (after a rename)
  *   collection.item.deleted  collection, slug, title
  *

@@ -495,7 +495,7 @@ everything. The event names and payloads are the ones task hooks use:
 |---|---|
 | `page.saved` | `path`, `title`, `template`, `status`, `created`, `previous_path` (renamed) |
 | `page.moved` | `path`, `previous_path` |
-| `page.deleted` | `path`, `title`, `template`, `status` |
+| `page.deleted` | `path`, `title`, `template`, `status`, `subpages` (folder paths of the sub-pages deleted with it, ≥ 0.56), `live`, `public_paths`, `on_delete` (≥ 0.53) |
 | `page.translation.deleted` | `path`, `title`, `template`, `status`, `lang` |
 | `visibility.changed` | `pages` (list of `path`, `lang`, `transition` = `publish` / `expire`, `at`), `items` (`collection`, `slug`, `lang`, `transition`, `at`) — scheduled `PublishAt` / `ExpireAt` that passed; fired by `VisibilityHorizon` in the first request after the moment, public requests included |
 | `collection.item.saved` | `collection`, `slug`, `title`, `created`, `previous_slug` (renamed) |

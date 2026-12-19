@@ -738,7 +738,12 @@ final class ContentRepository
         $this->index->pagesChanged($newDir);
     }
 
-    /** Delete page by URL path. Returns true on success. */
+    /**
+     * Delete a page by URL path with its whole subtree: the folder goes with
+     * its translations, files and every sub-page below it (a sub-page
+     * without its parent would stay on disk, unreachable). The homepage
+     * folder is the pages root: only its own files go. True on success.
+     */
     public function delete(string $urlPath): bool
     {
         $page = $this->find($urlPath);
@@ -746,31 +751,118 @@ final class ContentRepository
             return false;
         }
 
-        $deleted = @unlink($page->filePath);
-        $this->forgetDir(dirname($page->filePath));
-
-        if ($deleted) {
-            $dir = dirname($page->filePath);
-            if ($dir !== rtrim($this->pagesDir, '/') && is_dir($dir)) {
-                // Remove sibling files (page-local assets), but never sub-directories
-                // — those belong to child pages.
-                foreach (glob($dir . '/*') ?: [] as $entry) {
-                    if (is_file($entry)) {
-                        @unlink($entry);
-                    }
-                }
-                $remaining = array_filter(
-                    glob($dir . '/{*,.*}', GLOB_BRACE) ?: [],
-                    fn (string $f) => !in_array(basename($f), ['.', '..', '.DS_Store'], true),
-                );
-                if (empty($remaining)) {
-                    @rmdir($dir);
-                }
-            }
+        $dir = dirname($page->filePath);
+        $this->forgetDir($dir);
+        if ($dir === rtrim($this->pagesDir, '/')) {
+            $deleted = @unlink($page->filePath);
+            $this->index->pagesChanged($dir);
+            return $deleted;
         }
-        $this->index->pagesChanged(dirname($page->filePath));
+
+        $deleted = self::removeTree($dir);
+        $this->index->pagesChanged($dir);
 
         return $deleted;
+    }
+
+    /**
+     * Folder paths (URL form) of every sub-page below $urlPath, depth-first,
+     * from the index (no content file read) — what delete() also removes.
+     *
+     * @return list<string>
+     */
+    public function subtreePaths(string|Page $page): array
+    {
+        $page = $page instanceof Page ? $page : $this->find($page);
+        if ($page === null || !$page->filePath) {
+            return [];
+        }
+        $out  = [];
+        $walk = function (string $dir, string $url) use (&$walk, &$out): void {
+            foreach ($this->index->pageChildDirs($dir) as $child) {
+                $path  = ($url === '/' ? '' : $url) . '/' . basename($child);
+                $out[] = $path;
+                $walk($child, $path);
+            }
+        };
+        $walk(dirname($page->filePath), $page->urlPath);
+        return $out;
+    }
+
+    /**
+     * Folders under the pages root that are no page (no `*.txt`) but hold
+     * pages further down — unreachable on the site and in the admin (left by
+     * deletes before 0.56, or by hand). Topmost such folders only, with the
+     * number of content folders below each.
+     *
+     * @return list<array{path: string, dir: string, pages: int}>
+     */
+    public function orphans(): array
+    {
+        $root = rtrim($this->pagesDir, '/');
+        $out  = [];
+        $scan = function (string $dir) use (&$scan, &$out, $root): void {
+            foreach (glob($dir . '/*', GLOB_ONLYDIR) ?: [] as $sub) {
+                if (is_link($sub)) {
+                    continue;
+                }
+                if (glob($sub . '/*.txt') ?: []) {
+                    $scan($sub);
+                    continue;
+                }
+                $pages = self::countContentDirs($sub);
+                if ($pages > 0) {
+                    $out[] = ['path' => substr($sub, strlen($root)), 'dir' => $sub, 'pages' => $pages];
+                }
+            }
+        };
+        $scan($root);
+        return $out;
+    }
+
+    /** Remove an orphaned folder found by orphans() (path as it gives it). */
+    public function deleteOrphan(string $path): bool
+    {
+        $root = rtrim($this->pagesDir, '/');
+        $dir  = $root . '/' . trim($path, '/');
+        $real = realpath($dir);
+        if ($path === '' || trim($path, '/') === '' || $real === false || !str_starts_with($real, (realpath($root) ?: $root) . '/')
+            || (glob($dir . '/*.txt') ?: [])) {
+            return false;
+        }
+        $this->forgetDir($dir);
+        $ok = self::removeTree($dir);
+        $this->index->pagesChanged($dir);
+        return $ok;
+    }
+
+    private static function countContentDirs(string $dir): int
+    {
+        $n = 0;
+        foreach (glob($dir . '/*', GLOB_ONLYDIR) ?: [] as $sub) {
+            if (!is_link($sub)) {
+                $n += (glob($sub . '/*.txt') ? 1 : 0) + self::countContentDirs($sub);
+            }
+        }
+        return $n;
+    }
+
+    /** rm -r without following symlinks (a link is removed, never entered). */
+    private static function removeTree(string $dir): bool
+    {
+        if (is_link($dir) || !is_dir($dir)) {
+            return @unlink($dir);
+        }
+        $items = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        $ok = true;
+        foreach ($items as $item) {
+            /** @var \SplFileInfo $item */
+            $ok = ($item->isDir() && !$item->isLink() ? @rmdir($item->getPathname()) : @unlink($item->getPathname())) && $ok;
+        }
+        return @rmdir($dir) && $ok;
     }
 
     /** File modification time for a URL path (used for cache invalidation). */

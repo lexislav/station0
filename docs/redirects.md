@@ -191,7 +191,7 @@ how many rules lead into the page, and offers:
 
 - **Redirect to the parent** — one rule `/page/{path*}` → `/parent` (301,
   marked `auto`, note *Deleted in admin by …*): the page's address and
-  every address below it (sub-pages stop answering with their parent) go to
+  every address below it (the sub-pages are deleted with the page) go to
   the parent page; the homepage for a top-level page. Rules whose local
   target was the page or anything under it now point to the parent too, so
   there is no chain (an alias `/old` → `/page` becomes `/old` → `/parent`).

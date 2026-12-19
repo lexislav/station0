@@ -168,11 +168,15 @@ final class IndexNow
                 return;
             }
             $urls = [];
+            // A page delete takes its sub-pages too (a translation: that file only).
+            $paths = $lang === null ? [$path, ...$this->pages->subtreePaths($path)] : [$path];
             foreach ($this->codes() as $code) {
                 if ($lang === null || $code === $lang || ($code === '' && $lang === $this->languages->default())) {
-                    $page = $this->pages->in($code)->find($path);
-                    if ($page !== null && $this->seo->indexable($page)) {
-                        $urls[] = $this->seo->url($page);
+                    foreach ($paths as $one) {
+                        $page = $this->pages->in($code)->find($one);
+                        if ($page !== null && $this->seo->indexable($page)) {
+                            $urls[] = $this->seo->url($page);
+                        }
                     }
                 }
             }
