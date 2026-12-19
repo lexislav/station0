@@ -421,6 +421,54 @@ switch ($command) {
         echo ($dryRun ? '[dry] ' : '') . "Hotovo: vyčištěno {$cleaned} SVG, neplatných {$rejected}.\n";
         exit($rejected > 0 ? 1 : 0);
 
+    case 'assets:shrink':
+        // Image shrinking (`media.shrink`, 0.51) for files already stored —
+        // the same code as the background jobs of uploads. Leftover upload
+        // jobs run first. One process decodes at a time (shared lock).
+        $dryRun = in_array('--dry-run', $args, true);
+        $shrink = \Station0\Bootstrap::imageShrink($config, null, $logger);
+        $settings = $shrink->siteSettings();
+        if (!$dryRun && $shrink->pending() > 0) {
+            echo "Fronta po nahrání: " . $shrink->drain(true) . " obrázk(ů)\n";
+        }
+        if ($settings === null) {
+            fwrite(STDERR, "Zmenšování není zapnuté: nastavte \"media\" => [\"shrink\" => true] (nebo pole s maxWidth / maxHeight) v site/config.php.\n");
+            exit(1);
+        }
+        echo "Rámeček {$settings['maxWidth']}×{$settings['maxHeight']} px" . ($dryRun ? ' (zkouška, nic se nemění)' : '') . "\n";
+        $counts = ['shrunk' => 0, 'kept' => 0, 'skipped' => 0, 'failed' => 0];
+        $saved  = 0;
+        $shrink->withLock(function () use ($config, $shrink, $settings, $dryRun, &$counts, &$saved): void {
+            foreach ([$config['paths']['content'] . '/pages', $config['paths']['content'] . '/collections'] as $root) {
+                if (!is_dir($root)) {
+                    continue;
+                }
+                $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+                foreach ($files as $file) {
+                    $ext = strtolower($file->getExtension());
+                    if (!$file->isFile() || !in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true) || str_starts_with($file->getFilename(), '.')) {
+                        continue;
+                    }
+                    $rel = substr($file->getPathname(), strlen($config['paths']['content']) + 1);
+                    $r   = $shrink->process($file->getPathname(), $settings, $dryRun);
+                    $counts[$r['status']]++;
+                    if ($r['status'] === 'shrunk') {
+                        $saved += $r['bytes'] - $r['newBytes'];
+                        echo ($dryRun ? '[dry] ' : '') . "{$rel}: {$r['width']}×{$r['height']} → {$r['newWidth']}×{$r['newHeight']}"
+                            . ($dryRun ? '' : ', ' . \Station0\Support\ByteSize::format($r['bytes']) . ' → ' . \Station0\Support\ByteSize::format($r['newBytes'])) . "\n";
+                    } elseif ($r['status'] === 'failed' || $r['reason'] === 'too-large') {
+                        echo "{$rel}: ponechán ({$r['reason']})\n";
+                    }
+                }
+            }
+        });
+        echo ($dryRun ? '[dry] ' : '') . "Hotovo: zmenšeno {$counts['shrunk']}, ponecháno {$counts['kept']}, přeskočeno {$counts['skipped']}, chyb {$counts['failed']}"
+            . ($dryRun ? '' : ', ušetřeno ' . \Station0\Support\ByteSize::format(max(0, $saved))) . ".\n";
+        if (!$dryRun) {
+            $shrink->drain();
+        }
+        exit($counts['failed'] > 0 ? 1 : 0);
+
     case 'collections:retitle':
         // Recompute the titles of existing items after adding or changing a
         // `title` pattern in _collection.yaml (items otherwise update when
@@ -691,6 +739,7 @@ switch ($command) {
         echo "  thumbs:warm [baseUrl]         Předgeneruje náhledy všech publikovaných stránek (běžící server)\n";
         echo "  assets:relink [--dry-run]     Převede absolutní /media/... odkazy na page-local názvy\n";
         echo "  assets:sanitize-svg [--dry-run]  Vyčistí uložená SVG (skripty, on* atributy, externí odkazy)\n";
+        echo "  assets:shrink [--dry-run]        Zmenší uložené obrázky podle media.shrink (a dokončí frontu po nahrání)\n";
         echo "  collections:retitle [name…] [--dry-run]  Přepočítá titulky položek podle vzoru title v _collection.yaml\n";
         echo "  fields:check [--template=a,b] [--collection=c]  Vypíše publikované stránky / položky s nevyplněnými povinnými poli\n";
         echo "  mail:test <email>             Pošle testovací e-mail s nastavením webu (MAIL_*) a vypíše výsledek\n";

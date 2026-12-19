@@ -326,6 +326,15 @@ Uploads show progress and can be cancelled. `/media` streams files and
 answers `Range` requests, so videos seek. Details:
 [docs/media.md](docs/media.md).
 
+**Shrinking uploads** *(0.51, off by default)*: `'media' => ['shrink' =>
+true]` (or `['maxWidth' => 2560, 'maxHeight' => 2560, 'quality' => 85]`)
+shrinks uploaded JPEG / PNG / WebP images larger than the box **after**
+the upload has answered — one at a time, same file name, format and mtime,
+orientation applied, never upscaled, GIF / SVG untouched; anything that
+fails keeps the original. Per field: `shrink: false` / `shrink: {maxWidth:
+4000}`. Stored files: `php vendor/bin/console assets:shrink [--dry-run]`.
+Details: [docs/media.md](docs/media.md#shrinking-uploaded-images-051).
+
 **Image field** *(0.46)*: in the admin an `image` field is a drop zone
 when empty; filled, it shows an uncropped preview with the file's size and
 pixel dimensions, **Replace / Enlarge / Remove**, and *File not found* when
@@ -1127,6 +1136,7 @@ php vendor/bin/console relations:rebuild          # re-read every content file i
 php vendor/bin/console sqlite:check [--days=7] [--since=…]  # does WAL work on this storage? SQLite errors in app.log since the journal switch
 php vendor/bin/console assets:relink [--dry-run]
 php vendor/bin/console assets:sanitize-svg [--dry-run]   # clean stored SVGs
+php vendor/bin/console assets:shrink [--dry-run]         # shrink stored images (media.shrink, 0.51)
 php vendor/bin/console thumbs:warm [baseUrl]      # pre-generate thumbnails (server must run)
 php vendor/bin/console thumbs:clear
 php vendor/bin/console collections:retitle [name…] [--dry-run]   # recompute computed titles
