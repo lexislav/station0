@@ -213,8 +213,19 @@ char carried for quotes / one-letter words); `text()` = plain string.
 `MarkdownConverter` stays plain — paste, others), language =
 `Languages::current()` closure, cache key `:t<signature>`; Twig `|typo` →
 `PageRenderer::typo()`. Never inserts spaces except fr punctuation.
+Opt-out (0.55): `Typography::allows($field)` (`typography: false` | off |
+no | 0) ⇒ `MediaService::resolveFieldRefs()` passes it as the 5th arg of
+the markdown closure ⇒ `richText()` / `markdown()` / `toHtml()` `bool
+$typography` (block + manifest fields, list sub-fields; `_collection.yaml`
+fields stay raw); text blocks `textBlock: {typography: false}` (manifest,
+config default, `TemplateBlocks::textBlock()['typography']`, ctor
+`$textTypography`, render key `:x….n`); Twig `|markdown(…, typography:
+false)` (6th param, `Typography::flag()`). Render key also `:s` +
+`BlockRegistry::signature()` (block `schema.yaml` names + mtimes), so a
+schema edit (format / tools / typography) needs no cache:clear. No page
+switch (`TODO/content-typography-page-switch.md`).
 Reference: `docs/typography.md`. Tests: `tests/Support/TypographyTest.php`,
-`tests/Routing/TypographyAppTest.php`.
+`tests/Routing/TypographyAppTest.php`, `TypographyOptOutAppTest.php`.
 
 **Sessions & HTTP caching (0.15.5):** `Support\Session` (container) — no
 `session_start()` per request; `configure()` in `createApp()` (name, cookie

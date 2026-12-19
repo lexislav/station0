@@ -61,13 +61,30 @@ final class TemplateBlocksTest extends TestCase
         $this->fx->addTemplate('junk', "textBlock: { tools: [nope] }\n");
 
         $plain = $this->make();
-        self::assertSame(['format' => 'full', 'tools' => null, 'images' => false], $plain->textBlock('page'));
-        self::assertSame(['format' => 'basic', 'tools' => ['bold', 'link'], 'images' => false], $plain->textBlock('mag'));
+        self::assertSame(['format' => 'full', 'tools' => null, 'images' => false, 'typography' => true], $plain->textBlock('page'));
+        self::assertSame(['format' => 'basic', 'tools' => ['bold', 'link'], 'images' => false, 'typography' => true], $plain->textBlock('mag'));
 
         $site = new TemplateBlocks($this->fx->templatesPath, $this->fx->registry(), true, 'inline', ['bold']);
-        self::assertSame(['format' => 'inline', 'tools' => ['bold'], 'images' => true], $site->textBlock('page'), 'site config');
-        self::assertSame(['format' => 'basic', 'tools' => ['bold', 'link'], 'images' => true], $site->textBlock('mag'), 'the manifest wins, key by key');
+        self::assertSame(['format' => 'inline', 'tools' => ['bold'], 'images' => true, 'typography' => true], $site->textBlock('page'), 'site config');
+        self::assertSame(['format' => 'basic', 'tools' => ['bold', 'link'], 'images' => true, 'typography' => true], $site->textBlock('mag'), 'the manifest wins, key by key');
         self::assertSame(['bold'], $site->textBlock('junk')['tools'], 'nothing valid ⇒ the site default');
+    }
+
+    // ─── Text block typography (0.55) ───
+
+    public function testTextBlockTypographyFromManifestOrConfig(): void
+    {
+        $this->fx->addTemplate('page');
+        $this->fx->addTemplate('figures', "textBlock: { typography: false }\n");
+        $this->fx->addTemplate('prose', "textBlock: { typography: on }\n");
+
+        $plain = $this->make();
+        self::assertTrue($plain->textBlock('page')['typography'], 'default: on');
+        self::assertFalse($plain->textBlock('figures')['typography']);
+
+        $site = new TemplateBlocks($this->fx->templatesPath, $this->fx->registry(), false, 'full', null, false);
+        self::assertFalse($site->textBlock('page')['typography'], 'site config');
+        self::assertTrue($site->textBlock('prose')['typography'], 'the manifest wins');
     }
 
     // ─── Allow-list ───

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-19
+
+### Added
+- **Typography opt-out** (`docs/typography.md` → "Turning it off for some
+  text"): `typography: false` on a `markdown` field (block `schema.yaml`,
+  template manifest `fields:`, list sub-fields) renders that field without
+  the site's typography; `textBlock: { typography: false }` in a template
+  manifest (or `"textBlock" => ["typography" => false]` in the config) does
+  it for the template's `text` blocks; `{{ text|markdown(typography: false) }}`
+  for one filter call. The rest of the page is still typeset; stored
+  content is never changed.
+
+### Fixed
+- The page render cache now follows the block schemas (file names and
+  times): editing a block `schema.yaml` (a markdown field's `format:`,
+  `tools:` or `typography:`) shows on the next request without
+  `console cache:clear`.
+
 ## [0.54.0] - 2026-12-19
 
 ### Added
@@ -2410,6 +2428,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.55.0]: https://github.com/lexislav/station0/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/lexislav/station0/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/lexislav/station0/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/lexislav/station0/compare/v0.51.0...v0.52.0

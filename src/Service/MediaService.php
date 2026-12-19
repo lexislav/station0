@@ -288,7 +288,8 @@ final class MediaService
 
             if ($type === 'markdown' && $markdown !== null) {
                 $data[$name] = $markdown($data[$name], $pageUrlPath,
-                    \Station0\Support\MarkdownFormat::of($field), \Station0\Support\MarkdownFormat::tools($field));
+                    \Station0\Support\MarkdownFormat::of($field), \Station0\Support\MarkdownFormat::tools($field),
+                    \Station0\Support\Typography::allows($field));
                 continue;
             }
 

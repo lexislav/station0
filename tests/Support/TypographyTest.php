@@ -100,4 +100,14 @@ final class TypographyTest extends TestCase
         self::assertNotSame($t->signature(''), $this->typo('cs')->signature(''));
         self::assertNull(Typography::fromConfig(['typography' => 'xx']));             // unknown language, no options
     }
+
+    public function testFieldSwitch(): void
+    {
+        self::assertTrue(Typography::allows([]));
+        self::assertTrue(Typography::allows(['typography' => true]));
+        self::assertTrue(Typography::allows(['typography' => 'maybe']));   // not a switch
+        foreach ([false, 'false', 'off', 'no', 0, '0'] as $off) {
+            self::assertFalse(Typography::allows(['typography' => $off]), var_export($off, true));
+        }
+    }
 }

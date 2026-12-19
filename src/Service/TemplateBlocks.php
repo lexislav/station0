@@ -31,6 +31,7 @@ use Symfony\Component\Yaml\Yaml;
  *   textBlock:            # the built-in text block's editor (≥ 0.43.1)
  *     images: true        #   image button, upload, drop and paste (default: off,
  *                         #   or the site's "textBlock" => ["images" => …])
+ *     typography: false   #   render text blocks without typography (≥ 0.55)
  *   list:                 # columns of the stream records panel when this is a
  *     columns: [title, category, publishedAt, status]   # stream's child template (≥ 0.50,
  *     sort: -publishedAt  #   Service\ListColumns; see listColumns())
@@ -61,7 +62,7 @@ final class TemplateBlocks
     /** Tab id kept for the plugin / SEO tab of the edit form. */
     public const SEO_TAB = 'seo';
 
-    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, list: ?array<string, mixed>}> */
+    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, textTypography: ?bool, list: ?array<string, mixed>}> */
     private array $resolved = [];
 
     public function __construct(
@@ -71,6 +72,8 @@ final class TemplateBlocks
         private readonly string $textFormat = MarkdownFormat::FULL,
         /** @var list<string>|null */
         private readonly ?array $textTools = null,
+        /** Typography in text blocks (config `textBlock.typography`, 0.55). */
+        private readonly bool $textTypography = true,
     ) {}
 
     /**
@@ -80,15 +83,19 @@ final class TemplateBlocks
      * manifest wins over `"textBlock" => [...]` in the config, key by key.
      * The render and clean paste of text blocks follow the same set (0.48).
      *
-     * @return array{format: string, tools: list<string>|null, images: bool}
+     * `typography: false` (0.55) renders the text blocks without the site's
+     * typography (config `typography`), the manifest again winning.
+     *
+     * @return array{format: string, tools: list<string>|null, images: bool, typography: bool}
      */
     public function textBlock(string $template): array
     {
         $r = $this->resolve($template);
         return [
-            'format' => $r['textFormat'] ?? $this->textFormat,
-            'tools'  => $r['textTools'] ?? $this->textTools,
-            'images' => $r['textImages'] ?? $this->textImages,
+            'format'     => $r['textFormat'] ?? $this->textFormat,
+            'tools'      => $r['textTools'] ?? $this->textTools,
+            'images'     => $r['textImages'] ?? $this->textImages,
+            'typography' => $r['textTypography'] ?? $this->textTypography,
         ];
     }
 
@@ -358,6 +365,7 @@ final class TemplateBlocks
             'textImages' => self::flag($text['images'] ?? null),
             'textFormat' => isset($text['format']) ? MarkdownFormat::normalize($text['format']) : null,
             'textTools'  => MarkdownFormat::normalizeTools($text['tools'] ?? null),
+            'textTypography' => self::flag($text['typography'] ?? null),
             'list'       => is_array($manifest['list'] ?? null) ? $manifest['list'] : null,
         ];
     }
