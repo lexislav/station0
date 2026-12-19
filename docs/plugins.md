@@ -50,6 +50,7 @@ Bundled plugins:
 | `redirects` | Redirect manager: automatic redirects on slug change / move, rules, 404 log ([redirects.md](redirects.md)) |
 | `seo` | Head tags, sitemap, robots.txt with an AI policy, llms.txt, Markdown versions, IndexNow ([seo.md](seo.md)) |
 | `analytics` | Cookieless visitor statistics: Traffic page, dashboard widget, page panel ([analytics.md](analytics.md)) |
+| `feed` | RSS / Atom feeds of streams, autodiscovery, `feeds()` ([feed.md](feed.md)) |
 
 ## Writing a plugin
 
