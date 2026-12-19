@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-19
+
+### Added
+- **Shrinking uploaded images** (off by default): `'media' => ['shrink' =>
+  true]` or a map (`maxWidth` / `maxHeight` 2560, `quality` 85,
+  `webpQuality` 80, `onlySmaller` true, `maxPixels` 50 MP) shrinks uploaded
+  JPEG, PNG and WebP images larger than the box. The upload stores the
+  original and answers as before; the shrink runs **after the response**
+  (`fastcgi_finish_request`, else a flush), one image at a time under a
+  lock, from a job queue in `writable/cache/media-shrink/` that the next
+  admin page or the console finishes if a process stopped. Same file name,
+  format and modification time (content references, `|thumb` URLs and
+  cached pages stay valid); EXIF orientation applied, PNG / WebP
+  transparency and a JPEG's ICC profile kept, never upscaled, GIF / SVG /
+  animated images untouched, an image within the box left byte-identical,
+  the result kept only when smaller. Anything that fails (too large to
+  decode, broken file) keeps the original and logs a line — never an error
+  for the editor.
+- An `image` field may set `shrink: false` (keep originals), `shrink:
+  {maxWidth: 4000}` (own box) or `shrink: true` (on for that field only).
+  `file` fields are never shrunk.
+- `php vendor/bin/console assets:shrink [--dry-run]` shrinks stored images
+  of pages and collection items with the site settings (same code and lock
+  as the upload jobs; finishes queued jobs first).
+
+### Changed
+- With shrinking on and no `media.maxImageSize`, the default image upload
+  cap is 20 MB instead of 8 MB.
+
 ## [0.50.0] - 2026-12-18
 
 ### Added
@@ -2306,6 +2335,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.51.0]: https://github.com/lexislav/station0/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/lexislav/station0/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/lexislav/station0/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/lexislav/station0/compare/v0.47.0...v0.48.0
