@@ -55,8 +55,11 @@ final class UploadRules
         ?CollectionRepository $collections = null,
     ): self {
         $media = is_array($config['media'] ?? null) ? $config['media'] : [];
+        // Shrinking on (0.51) ⇒ camera photos may come in larger: the stored
+        // copy ends up small. An explicit `maxImageSize` always wins.
+        $image = ImageShrink::settings($media['shrink'] ?? null) !== null ? ImageShrink::UPLOAD_CAP : self::DEFAULT_IMAGE;
         return new self(
-            ByteSize::parse($media['maxImageSize'] ?? null) ?? self::DEFAULT_IMAGE,
+            ByteSize::parse($media['maxImageSize'] ?? null) ?? $image,
             ByteSize::parse($media['maxSize'] ?? null) ?? self::DEFAULT_FILE,
             ByteSize::parse($media['chunkSize'] ?? null) ?? self::DEFAULT_CHUNK,
             $templates,
@@ -130,11 +133,17 @@ final class UploadRules
             // Nothing usable left (typos, forbidden types) ⇒ no own restriction.
             $accept = $list !== [] ? $list : null;
         }
-        return [
+        $rule = [
             'kind'   => $type,
             'max'    => ByteSize::parse($field['max_size'] ?? null),
             'accept' => $accept,
         ];
+        // Image shrinking per field (0.51): the raw `shrink:` value, read by
+        // ImageShrink::settings() (false = keep originals, a map = own box).
+        if ($type === 'image' && array_key_exists('shrink', $field)) {
+            $rule['shrink'] = $field['shrink'];
+        }
+        return $rule;
     }
 
     /** `.JPEG` ⇒ `jpg`: how accept lists and stored extensions are compared. */

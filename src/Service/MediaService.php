@@ -88,6 +88,12 @@ final class MediaService
         /** Site-wide caps (`media.maxImageSize` / `media.maxSize`, UploadRules). */
         private readonly int $maxImage = self::MAX_BYTES,
         private readonly int $maxFile = self::MAX_BYTES_DOCUMENT,
+        /**
+         * Called with the stored path and the upload's rule after an image is
+         * stored (ImageShrink::queue(), 0.51); a failure there never fails the upload.
+         * @var (\Closure(string, ?array): void)|null
+         */
+        private readonly ?\Closure $stored = null,
     ) {}
 
     // ─── Upload ───
@@ -111,11 +117,25 @@ final class MediaService
         $name = $this->resolveFilename($targetDir, $clientName, $ext);
 
         $file->moveTo($targetDir . '/' . $name);
+        $this->afterStore($targetDir . '/' . $name, $mime, $rule);
 
         return [
             'filename' => $name,
             'url'      => $this->urlFor($pageUrlPath, $name),
         ];
+    }
+
+    /** Hand a stored image to the `stored` hook (shrinking); never fails the upload. */
+    private function afterStore(string $path, string $mime, ?array $rule): void
+    {
+        if ($this->stored === null || !isset(self::ALLOWED_MIME[$mime])) {
+            return;
+        }
+        try {
+            ($this->stored)($path, $rule);
+        } catch (\Throwable) {
+            // The original is stored; shrinking is an extra.
+        }
     }
 
     /**
@@ -328,6 +348,7 @@ final class MediaService
         }
 
         $file->moveTo($targetDir . '/' . $name);
+        $this->afterStore($targetDir . '/' . $name, $mime, $rule);
 
         return [
             'filename' => $name,

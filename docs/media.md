@@ -167,6 +167,85 @@ Content saves do not check file sizes: a filename typed or copied into a
 field is stored as it is. The limits guard what reaches the disk through
 the admin.
 
+## Shrinking uploaded images (0.51)
+
+Off by default: an uploaded image is stored exactly as it arrived, and
+visitors get small versions through `|thumb`. A site that would rather not
+keep 24-megapixel originals (disk, backups, slow thumbnails on shared
+hosting) turns shrinking on:
+
+```php
+'media' => [
+    'shrink' => true,              // = the defaults below
+    // or
+    'shrink' => [
+        'maxWidth'    => 2560,     // box the image must fit (px); 0 = no limit on that side
+        'maxHeight'   => 2560,
+        'quality'     => 85,       // JPEG
+        'webpQuality' => 80,       // WebP
+        'onlySmaller' => true,     // keep the result only when the file got smaller
+        'maxPixels'   => 50000000, // larger sources are left alone (decoding cost)
+    ],
+],
+```
+
+What happens:
+
+- **The upload is not affected.** The original is stored and answered as
+  before (the admin shows its size and pixel dimensions); a small job file
+  goes to `writable/cache/media-shrink/`. After the response
+  (`fastcgi_finish_request` under PHP-FPM, else a flush) the same PHP
+  process shrinks it.
+- **One at a time.** The jobs run under one lock: ten photos dropped into a
+  gallery are shrunk one after another by whichever request got the lock;
+  the others just leave their job. Jobs left behind by a process that
+  stopped (time limit, crash) are finished after the next admin page, or by
+  `console assets:shrink`; a job that failed three times is dropped.
+- **Only JPEG, PNG and WebP** larger than the box. GIF, SVG and animated
+  PNG / WebP are never touched; an image within the box stays
+  byte-for-byte the same. Never upscales. The aspect ratio is kept.
+- **Same file name, same format, same modification time**: content stores
+  the bare file name, so nothing in the content changes, and `|thumb` URLs
+  (signed with the file's mtime) and cached pages keep working. The new
+  file is written next to the old one (a dot file) and renamed over it.
+- A JPEG's **EXIF orientation** is applied to the pixels (the file is
+  upright afterwards); its **ICC colour profile** is kept. Other metadata
+  (EXIF camera data, GPS, copyright tags) is not — keep credits in the
+  image defaults (`_media.yaml`) or fields. PNG and WebP **transparency**
+  is kept.
+- **Failures never reach the editor.** A source above `maxPixels`, too
+  large to decode within the memory limit (raised up to 512 MB, as for
+  thumbnails), or broken stays as it is, with a line in
+  `writable/logs/app.log` (`Image shrink: …`). A successful shrink logs its
+  sizes at info level.
+- **Upload cap:** with shrinking on and no `maxImageSize` set, the default
+  image cap is **20 MB** instead of 8 MB (camera photos fit; the stored
+  copy ends up small). An explicit `maxImageSize` always wins. The cap
+  stays because a file is first stored whole, and a shrink that cannot
+  decode it keeps it.
+
+**Per field:** an `image` field may set `shrink:` — `false` keeps that
+field's originals (a print-quality download), a map changes the box for
+it (`shrink: {maxWidth: 4000}`), `true` turns shrinking on for that field
+alone on a site that has it off. `file` fields are never shrunk, even when
+they hold an image. Uploads without a field (text editor, paste, the
+**Files** card) follow the site setting.
+
+**WebP:** shrinking keeps the format. Converting to WebP would change the
+file name after the upload has answered, while the editor's form (and
+maybe other pages) already hold the old name. For WebP to visitors use
+`'thumbs' => ['format' => 'webp']`: every `|thumb` is converted, the
+originals stay as they are.
+
+**Existing files:** `php vendor/bin/console assets:shrink --dry-run` lists
+what would be shrunk (pages and collection items, site settings — not the
+per-field ones), then without `--dry-run` it does it (and first finishes
+any queued upload jobs). Same code, same lock as the background jobs.
+The console does not know which field a stored file belongs to, so it
+ignores per-field `shrink:` — files of a `shrink: false` field are shrunk
+too if they are larger than the site box. Run it on sites without such
+fields, or move those files aside first.
+
 ## Large files: chunked uploads
 
 PHP refuses a request above `upload_max_filesize` / `post_max_size` (often

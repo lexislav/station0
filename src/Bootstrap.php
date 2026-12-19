@@ -1188,7 +1188,10 @@ final class Bootstrap
             $config['paths']['content'] . '/collections',
             $c->get(\Station0\Service\UploadRules::class)->maxImage,
             $c->get(\Station0\Service\UploadRules::class)->maxFile,
+            // Optional shrinking (`media.shrink`, 0.51): queued here, done after the response.
+            fn (string $path, ?array $rule) => $c->get(\Station0\Service\ImageShrink::class)->queue($path, $rule),
         ));
+        $container->set(\Station0\Service\ImageShrink::class, fn ($c) => self::imageShrink($config, $c->get(\Station0\Support\AfterResponse::class), $c->get(Logger::class)));
 
         // Per-file image defaults (`_media.yaml`, 0.49): admin image field
         // editor + prefill, Twig `image_meta()` / `|image_meta`.
@@ -1388,7 +1391,7 @@ final class Bootstrap
 
         $app->get('/', [PageController::class, 'home'])->setName('home')->add($pageAccess);
 
-        $app->group($adminPath, function ($group) use ($roleMiddleware, $plugins, $roles, $logger, $searchLog) {
+        $app->group($adminPath, function ($group) use ($roleMiddleware, $plugins, $roles, $logger, $searchLog, $container) {
             $group->get('/setup', [SetupController::class, 'showSetup'])->setName('admin.setup');
             $group->post('/setup', [SetupController::class, 'setup']);
             $group->get('/login', [AuthController::class, 'showLogin'])->setName('admin.login');
@@ -1493,6 +1496,12 @@ final class Bootstrap
                     }
                     $authed->group('/' . $name, $item['routes'])->add($roleMiddleware($item['role']));
                 }
+            })->add(function ($request, $handler) use ($container) {
+                // Image shrink jobs a stopped process left behind (0.51):
+                // finished after this signed-in admin response. One glob when idle.
+                $response = $handler->handle($request);
+                $container->get(\Station0\Service\ImageShrink::class)->resume();
+                return $response;
             })->add(AuthMiddleware::class);
         });
 
@@ -1867,6 +1876,22 @@ final class Bootstrap
      * config still naming `public/uploads` doesn't bring back a `public/`
      * folder on a site whose web root is `www/`.
      */
+    /**
+     * Image shrinking (`media.shrink`, 0.51) — shared by the container and
+     * `console assets:shrink` (no AfterResponse there: jobs run at once).
+     */
+    public static function imageShrink(array $config, ?\Station0\Support\AfterResponse $after, ?\Psr\Log\LoggerInterface $logger): \Station0\Service\ImageShrink
+    {
+        $media = is_array($config['media'] ?? null) ? $config['media'] : [];
+        return new \Station0\Service\ImageShrink(
+            \Station0\Service\ImageShrink::settings($media['shrink'] ?? null),
+            $config['paths']['shrinkQueue'] ?? $config['paths']['cache'] . '/media-shrink',
+            $config['paths']['content'],
+            $after,
+            $logger,
+        );
+    }
+
     public static function preparePaths(array $config): array
     {
         $config['paths']['public'] = self::publicDir($config);

@@ -4,7 +4,7 @@ status: open
 priority: low
 area: media
 created: 2026-12-13
-related: [docs/media.md, src/Service/UploadRules.php, src/Service/UploadChunks.php, admin/assets/upload.js, admin/assets/paste.js, TODO/media-upload-resize.md]
+related: [docs/media.md, src/Service/UploadRules.php, src/Service/UploadChunks.php, admin/assets/upload.js, admin/assets/paste.js, src/Service/ImageShrink.php]
 ---
 
 ## Problem
@@ -35,10 +35,9 @@ None blocks the use case (videos / archives into fields); each is an
 improvement for edge cases or very busy sites.
 
 ## Proposed fix
-See the numbered items; each is independent. Keep the image shrinking
-design (`TODO/media-upload-resize.md`) compatible: it runs inside
-`MediaService::checkUpload()` after the size check, on assembled chunk
-files too.
+See the numbered items; each is independent. Image shrinking (0.51,
+`ImageShrink`) hooks in after the file is stored, so chunked uploads
+are covered already.
 
 ## Done when
 Each item is implemented with a test, or dropped with a note here.

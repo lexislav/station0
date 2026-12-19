@@ -1192,6 +1192,31 @@ content file is the `*.txt` in the page dir. When a dir still holds several,
 `ContentRepository::contentFileIn()` picks the one named after a template
 (`paths.templates`), then `page.txt`, and logs a warning.
 
+**Image shrinking (0.51, reference `docs/media.md`):** off unless config
+`media.shrink` (`true` | map `maxWidth` `maxHeight` `quality` `webpQuality`
+`onlySmaller` `maxPixels`, `ImageShrink::DEFAULTS`) or a field's `shrink:`
+(`false` | `true` | map, carried as `rule['shrink']` by
+`UploadRules::ruleOf()`, image fields only; `file` fields never) —
+`ImageShrink::settings($site, $field)`. `MediaService` ctor `$stored`
+closure (Bootstrap ⇒ `ImageShrink::queue($path, $rule)`) after an image is
+moved into place (never fails the upload) ⇒ job `{cache}/media-shrink/<sha1
+rel>.json` (`path` relative to `paths.content`, settings, `attempts`) +
+`AfterResponse::defer(drain)` once per instance. `drain($wait)`: non-blocking
+`flock` on `.lock` (one decoder), oldest job first, `attempts` written before
+the work (`MAX_ATTEMPTS` 3 ⇒ dropped + warning), re-checked after unlock.
+`resume()` = admin group middleware after the response (one glob).
+`process($path, $settings, $dryRun)`: JPEG / PNG / WebP, not animated
+(`isAnimated()`: APNG `acTL`, WebP VP8X flag), `ThumbService::plan()` box
+(no upscale, within ⇒ `kept` byte-identical), `maxPixels` + memory guard
+(512 MB) ⇒ `skipped` + warning, decode, EXIF orientation baked, alpha kept,
+JPEG ICC APP2 copied, dot tmp next to the file, `onlySmaller`, unchanged
+size / mtime re-checked, perms + **mtime kept** (`|thumb` signatures),
+rename; never throws. Format / name never change (WebP = `thumbs.format`).
+`UploadRules::fromConfig()`: on + no `maxImageSize` ⇒ `UPLOAD_CAP` 20 MB.
+`Bootstrap::imageShrink()` shared with `console assets:shrink [--dry-run]`
+(queue first, walk under the lock, exit 1 on failures). Tests:
+`tests/Service/ImageShrinkTest.php`, `tests/Admin/ImageShrinkAppTest.php`.
+
 **Image defaults (0.49):** `Service\MediaMeta` (container; MediaService,
 Languages, Logger) — `_media.yaml` per content dir (page / collection item
 folder), file name ⇒ `alt` / `title` / `caption` / `copyright` (`KEYS`),
