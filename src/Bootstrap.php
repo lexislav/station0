@@ -566,8 +566,10 @@ final class Bootstrap
             // `format` = a markdown field's `format:` (inline | basic | full):
             // {{ item.extra.intro|markdown(item, 'inline') }} (MarkdownFormat);
             // `tools` narrows it: |markdown(item, 'inline', ['bold', 'italic', 'link']).
+            // `typography: false` (0.55) skips the site's typography for this call:
+            // {{ block.figures|markdown(typography: false) }}.
             // A `type: markdown` field arrives rendered (RichText): returned as is.
-            $markdown = function (array $context, mixed $markdown, mixed $base = null, ?string $format = null, mixed $tools = null) use ($c): string {
+            $markdown = function (array $context, mixed $markdown, mixed $base = null, ?string $format = null, mixed $tools = null, mixed $typography = true) use ($c): string {
                 if ($markdown instanceof \Station0\Support\RichText) {
                     return $markdown->html;
                 }
@@ -580,7 +582,8 @@ final class Bootstrap
                     default                                            => null,
                 };
                 return $c->get(PageRenderer::class)->markdown($markdown, $path, \Station0\Support\MarkdownFormat::normalize($format),
-                    \Station0\Support\MarkdownFormat::normalizeTools($tools));
+                    \Station0\Support\MarkdownFormat::normalizeTools($tools),
+                    \Station0\Support\Typography::flag($typography) !== false);
             };
             // `type: markdown` values print their HTML unescaped: {{ fields.intro }}.
             $twig->getEnvironment()->getRuntime(\Twig\Runtime\EscaperRuntime::class)
@@ -756,6 +759,8 @@ final class Bootstrap
             // Its format / toolbar buttons (0.48), site default.
             \Station0\Support\MarkdownFormat::normalize($config['textBlock']['format'] ?? null),
             \Station0\Support\MarkdownFormat::normalizeTools($config['textBlock']['tools'] ?? null),
+            // Typography in text blocks (0.55), site default.
+            \Station0\Support\Typography::flag($config['textBlock']['typography'] ?? null) !== false,
         ));
 
         // Plugin page fields (Registrar::pageFields()), saved with the page.

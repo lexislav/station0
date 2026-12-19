@@ -39,6 +39,26 @@ final class BlockRegistry
         return $this->schemas[$type];
     }
 
+    /**
+     * Short hash of every block schema's name + mtime: part of the page render
+     * cache key, so a schema switch that changes the output (a markdown
+     * field's `format:` / `tools:` / `typography:`) is seen without a
+     * cache:clear. One glob + stat per render.
+     */
+    public function signature(): string
+    {
+        if ($this->signature === null) {
+            $parts = [];
+            foreach (glob($this->blocksPath . '/*/schema.yaml') ?: [] as $file) {
+                $parts[] = basename(dirname($file)) . '@' . (int) @filemtime($file);
+            }
+            $this->signature = $parts === [] ? '' : substr(sha1(implode('|', $parts)), 0, 8);
+        }
+        return $this->signature;
+    }
+
+    private ?string $signature = null;
+
     public function exists(string $type): bool
     {
         return file_exists($this->blocksPath . '/' . $type . '/template.twig');

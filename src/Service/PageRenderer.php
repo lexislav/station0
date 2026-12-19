@@ -66,10 +66,11 @@ final class PageRenderer
          */
         private readonly ?\Closure $language = null,
         /**
-         * The text block's `format` / `tools` on pages of a template
-         * (TemplateBlocks::textBlock()); null = full, every tool.
+         * The text block's `format` / `tools` / `typography` on pages of a
+         * template (TemplateBlocks::textBlock()); null = full, every tool,
+         * typography on.
          *
-         * @var (\Closure(string): array{format: string, tools: list<string>|null})|null
+         * @var (\Closure(string): array{format: string, tools: list<string>|null, typography?: bool})|null
          */
         private readonly ?\Closure $textBlock = null,
     ) {}
@@ -92,8 +93,15 @@ final class PageRenderer
             . ($this->variant !== null ? ':' . ($this->variant)() : '')
             . ($this->typography !== null ? ':t' . $this->typography->signature($this->language()) : '');
         $text = $this->textBlockOf($page->template);
-        if ($text['format'] !== MarkdownFormat::FULL || $text['tools'] !== null) {
-            $key .= ':x' . $text['format'] . '.' . implode(',', $text['tools'] ?? []);
+        if ($text['format'] !== MarkdownFormat::FULL || $text['tools'] !== null || !$text['typography']) {
+            $key .= ':x' . $text['format'] . '.' . implode(',', $text['tools'] ?? [])
+                . ($text['typography'] ? '' : '.n');
+        }
+        // Block schemas decide how their fields render (format, tools,
+        // typography): a schema edit is a new key, no cache:clear needed.
+        $schemas = $this->blocks->signature();
+        if ($schemas !== '') {
+            $key .= ':s' . $schemas;
         }
         $hit = $this->cache->get($key);
         if ($hit !== null) {
@@ -133,17 +141,18 @@ final class PageRenderer
         return [['type' => 'text', 'body' => $body]];
     }
 
-    /** @return array{format: string, tools: list<string>|null} */
+    /** @return array{format: string, tools: list<string>|null, typography: bool} */
     private function textBlockOf(string $template): array
     {
         $spec = $this->textBlock !== null && $template !== '' ? ($this->textBlock)($template) : null;
         return [
-            'format' => MarkdownFormat::normalize($spec['format'] ?? null),
-            'tools'  => MarkdownFormat::normalizeTools($spec['tools'] ?? null),
+            'format'     => MarkdownFormat::normalize($spec['format'] ?? null),
+            'tools'      => MarkdownFormat::normalizeTools($spec['tools'] ?? null),
+            'typography' => ($spec['typography'] ?? true) !== false,
         ];
     }
 
-    /** @param array{format: string, tools: list<string>|null}|null $text */
+    /** @param array{format: string, tools: list<string>|null, typography: bool}|null $text */
     private function renderBody(string $body, string $pageUrlPath, ?array $text = null): string
     {
         $html = '';
@@ -155,7 +164,7 @@ final class PageRenderer
 
     /**
      * @param array<string, mixed> $block
-     * @param array{format: string, tools: list<string>|null}|null $text
+     * @param array{format: string, tools: list<string>|null, typography: bool}|null $text
      */
     private function renderBlock(array $block, string $pageUrlPath, ?array $text = null): string
     {
@@ -163,7 +172,7 @@ final class PageRenderer
 
         if ($type === 'text') {
             return $this->markdown((string) ($block['body'] ?? ''), $pageUrlPath,
-                $text['format'] ?? MarkdownFormat::FULL, $text['tools'] ?? null);
+                $text['format'] ?? MarkdownFormat::FULL, $text['tools'] ?? null, $text['typography'] ?? true);
         }
 
         if ($this->blocks->exists($type)) {
@@ -181,16 +190,18 @@ final class PageRenderer
      *
      * $format = a `markdown` field's `format:` (MarkdownFormat), $tools its
      * `tools:` list: what they do not allow is rendered as text; `full` without
-     * tools (default) renders everything.
+     * tools (default) renders everything. $typography false = no typography
+     * (a field's `typography: false`, `|markdown(typography: false)`), even
+     * when it is on for the language.
      *
      * @param list<string>|null $tools
      */
-    public function markdown(string $markdown, ?string $pageUrlPath = null, string $format = MarkdownFormat::FULL, ?array $tools = null): string
+    public function markdown(string $markdown, ?string $pageUrlPath = null, string $format = MarkdownFormat::FULL, ?array $tools = null, bool $typography = true): string
     {
         if ($pageUrlPath !== null) {
             $markdown = $this->rewriteMarkdownAssets($markdown, $pageUrlPath);
         }
-        return $this->thumbnailImages($this->toHtml($markdown, MarkdownFormat::normalize($format), $tools));
+        return $this->thumbnailImages($this->toHtml($markdown, MarkdownFormat::normalize($format), $tools, $typography));
     }
 
     /**
@@ -198,10 +209,10 @@ final class PageRenderer
      * the language and the field's format applied to the parsed document.
      */
     /** @param list<string>|null $tools */
-    private function toHtml(string $markdown, string $format = MarkdownFormat::FULL, ?array $tools = null): string
+    private function toHtml(string $markdown, string $format = MarkdownFormat::FULL, ?array $tools = null, bool $typography = true): string
     {
         $lang  = $this->language();
-        $typo  = $this->typography !== null && $this->typography->rules($lang) !== null;
+        $typo  = $typography && $this->typography !== null && $this->typography->rules($lang) !== null;
         if (!$typo && $format === MarkdownFormat::FULL && $tools === null) {
             return $this->converter->convert($markdown)->getContent();
         }
@@ -229,7 +240,7 @@ final class PageRenderer
      * `{% if fields.intro %}` stays false for an empty field.
      */
     /** @param list<string>|null $tools */
-    public function richText(mixed $markdown, ?string $pageUrlPath = null, string $format = MarkdownFormat::FULL, ?array $tools = null): RichText|string
+    public function richText(mixed $markdown, ?string $pageUrlPath = null, string $format = MarkdownFormat::FULL, ?array $tools = null, bool $typography = true): RichText|string
     {
         if ($markdown instanceof RichText) {
             return $markdown;
@@ -238,12 +249,13 @@ final class PageRenderer
         if (trim($markdown) === '') {
             return '';
         }
-        return new RichText($markdown, $this->markdown($markdown, $pageUrlPath, $format, $tools));
+        return new RichText($markdown, $this->markdown($markdown, $pageUrlPath, $format, $tools, $typography));
     }
 
     /**
      * Schema-described values (a block, page fields) for a template: `image` /
-     * `file` refs → /media URLs, `markdown` fields → RichText.
+     * `file` refs → /media URLs, `markdown` fields → RichText (a field's
+     * `format:` / `tools:` / `typography: false` applied).
      *
      * @param array<string, mixed>       $data
      * @param list<array<string, mixed>> $fields

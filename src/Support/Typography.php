@@ -159,6 +159,28 @@ final class Typography
         return $this->rules[$lang] ?? $this->rules[substr($lang, 0, 2)] ?? null;
     }
 
+    /**
+     * Whether a field definition lets typography touch its rendered text:
+     * `typography: false` (also `off`, `no`, `0`) in a block schema, template
+     * manifest or list sub-field opts the field out (0.55). Absent / anything
+     * else = on.
+     *
+     * @param array<string, mixed> $field
+     */
+    public static function allows(array $field): bool
+    {
+        return self::flag($field['typography'] ?? null) !== false;
+    }
+
+    /** true / false from a config or YAML switch, null when not a switch. */
+    public static function flag(mixed $raw): ?bool
+    {
+        if (is_bool($raw)) {
+            return $raw;
+        }
+        return is_scalar($raw) ? filter_var($raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) : null;
+    }
+
     /** Short hash of a language's rules, part of render cache keys ('' = off). */
     public function signature(string $lang): string
     {

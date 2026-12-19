@@ -41,6 +41,48 @@ saves render with them anyway).
 Language = the request's language (multilingual sites), else the configured one.
 Rendered HTML is cached; typography costs nothing on a cached page.
 
+## Turning it off for some text *(≥ 0.55)*
+
+Some text must stay exactly as typed — a table of figures, part numbers,
+code-like text outside backticks, button labels. Typography can be switched
+off for one field, the text blocks of a template, or one filter call; the
+rest of the page is still typeset.
+
+- **A field** — `typography: false` on a `markdown` field in a block
+  `schema.yaml`, in a template manifest (`<template>.blocks.yaml`
+  `fields:`) or on a list sub-field:
+
+  ```yaml
+  # site/templates/blocks/specs/schema.yaml
+  fields:
+    note:    { type: markdown, label: Note }                       # typeset
+    figures: { type: markdown, label: Figures, typography: false }  # as typed
+  ```
+
+  `{{ block.figures }}` / `{{ fields.figures }}` then print the HTML without
+  typography. `false`, `off`, `no` and `0` all switch it off.
+- **Text blocks** — `textBlock: { typography: false }` in a template
+  manifest renders the `text` blocks of that template's pages without it;
+  `"textBlock" => ["typography" => false]` in `site/config.php` is the
+  site default (the manifest wins). There is no switch per single text
+  block: the admin stores a text block as its Markdown only. For a single
+  untypeset piece, use a block type with a `markdown` field marked
+  `typography: false`.
+- **One filter call** — `{{ block.code|markdown(typography: false) }}`
+  (named argument; the positional `base`, `format`, `tools` keep working:
+  `|markdown(item, 'inline', null, false)`). Text a template passes through
+  `|markdown` is not described by a schema, so a block's `textarea` printed
+  with `|markdown` needs this argument, and so do collection item fields
+  (`{{ item.extra.figures|markdown(item, typography: false) }}`):
+  `_collection.yaml` fields are not rendered by Station0, so
+  `typography: false` there has no effect.
+
+`|typo` needs no switch: leave it out where text must stay as typed.
+Stored content is never rewritten, so a switch can be turned on or off at
+any time. Editing a block schema or a manifest is picked up without
+`cache:clear`: the render cache key follows the block schemas' file times
+and the text block settings.
+
 ## Rules
 
 | Option | Default | What it does |
@@ -88,3 +130,5 @@ not in the table needs its own options (at least `quotes`) to be used.
   dates are.
 - Text printed by block templates without `|markdown` or `|typo` is not
   touched.
+- There is no page-wide switch (front matter); use the field, text block or
+  filter switches above.
