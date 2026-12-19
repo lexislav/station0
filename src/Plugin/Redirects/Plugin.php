@@ -43,6 +43,8 @@ final class Plugin extends BasePlugin
         return [
             'auto'      => true,                                    // rule on slug change / move
             'askOnMove' => true,                                    // drag & drop move: ask the editor first
+            'askOnDelete' => true,                                  // deleting a live page: ask what its URL does
+            'onDelete'  => 'parent',                                // parent | gone | keep: the offered (or, not asking, applied) choice
             'log404'    => true,                                    // record misses
             'ignore404' => self::IGNORE404,                         // globs never logged
             'maxAge'    => 3600,                                    // Cache-Control of 301 / 308
@@ -59,6 +61,10 @@ final class Plugin extends BasePlugin
         }
         $config['auto']      = (bool) $config['auto'];
         $config['askOnMove'] = (bool) $config['askOnMove'];
+        $config['askOnDelete'] = (bool) $config['askOnDelete'];
+        if (!in_array($config['onDelete'], Store::DELETE_CHOICES, true)) {
+            throw new \InvalidArgumentException('onDelete must be one of ' . implode(', ', Store::DELETE_CHOICES));
+        }
         $config['log404']    = (bool) $config['log404'];
         $config['ignore404'] = array_values(array_map('strval', $config['ignore404']));
         $config['maxAge']    = max(0, (int) $config['maxAge']);
@@ -148,11 +154,38 @@ final class Plugin extends BasePlugin
             $r->twigGlobal('redirects_on_move', $options['askOnMove'] ? 'ask' : 'auto');
         }
 
+        // ── Deleted pages ─────────────────────────────────────────────────
+        // A live page's delete asks (askOnDelete) what its URL does; the
+        // answer comes as `on_delete` in the event. None posted (scripts,
+        // tree without JS) = `onDelete` when not asking, else keep.
+        $r->on('page.deleted', function (array $event) use ($r, $options): void {
+            if (!($event['live'] ?? false) || !is_string($event['path'] ?? null)) {
+                return;
+            }
+            $choice = (string) ($event['on_delete'] ?? '');
+            if (!in_array($choice, Store::DELETE_CHOICES, true)) {
+                $choice = $options['askOnDelete'] ? 'keep' : $options['onDelete'];
+            }
+            if ($choice === 'keep') {
+                return;
+            }
+            $email = ($r->get('admin.user'))()['email'] ?? '';
+            $note  = 'Deleted in admin' . ($email !== '' ? ' by ' . $email : '');
+            self::recordDelete($r, $event['path'], (array) ($event['public_paths'] ?? []), $choice, $note);
+        });
+        $r->twigGlobal('redirects_on_delete', [
+            'ask'     => $options['askOnDelete'],
+            'default' => $options['onDelete'],
+        ]);
+
         // ── Admin ─────────────────────────────────────────────────────────
         // Settings → Plugins → redirects; a key set in site/config.php wins (read-only).
         $r->settings([
             'countAll'  => ['type' => 'boolean', 'label' => 'redirects_setting_count_all', 'help' => 'redirects_setting_count_all_help', 'default' => true],
             'askOnMove' => ['type' => 'boolean', 'label' => 'redirects_setting_ask_on_move', 'help' => 'redirects_setting_ask_on_move_help', 'default' => true],
+            'askOnDelete' => ['type' => 'boolean', 'label' => 'redirects_setting_ask_on_delete', 'help' => 'redirects_setting_ask_on_delete_help', 'default' => true],
+            'onDelete'  => ['type' => 'select', 'label' => 'redirects_setting_on_delete', 'help' => 'redirects_setting_on_delete_help', 'default' => 'parent',
+                'options' => ['parent' => 'redirects_delete_parent', 'gone' => 'redirects_delete_gone', 'keep' => 'redirects_delete_keep']],
         ], 'admin', 'redirects_settings');
         $r->templates('redirects', __DIR__ . '/templates');
         $r->translations(['en' => require __DIR__ . '/lang/en.php', 'cs' => require __DIR__ . '/lang/cs.php']);
@@ -161,6 +194,7 @@ final class Plugin extends BasePlugin
             $group->get('', [AdminController::class, 'index']);
             $group->post('/rules', [AdminController::class, 'save']);
             $group->post('/rules/{id}/delete', [AdminController::class, 'delete']);
+            $group->get('/delete-info', [AdminController::class, 'deleteInfo']);
             $group->get('/404', [AdminController::class, 'log']);
             $group->get('/404/export', [AdminController::class, 'export']);
             $group->post('/404/ignore', [AdminController::class, 'ignore']);
@@ -237,6 +271,36 @@ final class Plugin extends BasePlugin
             }
         }
         return $out;
+    }
+
+    /**
+     * Rules for a deleted page: the neutral one on its folder path, then per
+     * language the `lang` rules — a rule of its own only where the public
+     * path differs from the folder path (translated slugs), retargeting in
+     * every language. The parent in a language = the nearest ancestor that
+     * exists there (its public path), else the homepage.
+     *
+     * @param array<string, string> $publicPaths code ⇒ public path (page.deleted)
+     */
+    public static function recordDelete(Registrar $r, string $path, array $publicPaths, string $choice, string $note): void
+    {
+        $store  = $r->get(Store::class);
+        $parent = Rules::normalizePath(dirname(Rules::normalizePath($path)));
+        $store->recordDelete($path, $parent, $choice, $note);
+        foreach ($publicPaths as $code => $public) {
+            if (!is_string($code) || !is_string($public) || $public === '') {
+                continue;
+            }
+            $repo  = $r->get(ContentRepository::class)->in($code);
+            $at    = $parent;
+            $found = null;
+            while ($found === null && $at !== '/') {
+                $found = $repo->find($at);
+                $at    = $found === null ? Rules::normalizePath(dirname($at)) : $at;
+            }
+            $target = $found?->publicPath ?? '/';
+            $store->recordDelete($public, $target, $choice, $note, $code, Rules::normalizePath($public) !== Rules::normalizePath($path));
+        }
     }
 
     /** Sources no rule may take: the admin, thumbnails, member sign-in, site actions, plugin files (`/robots.txt`). */

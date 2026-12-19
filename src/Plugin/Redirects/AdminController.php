@@ -458,6 +458,42 @@ final class AdminController
 
     // ── Helpers ──────────────────────────────────────────────────────────
 
+    /**
+     * For the page delete dialog (`?path=` folder path): whether to ask (the
+     * page is live in some language — drafts never had a public URL), the
+     * parent the subtree would redirect to and how many rules point into the
+     * page (neutral + every language's `lang` rules) — the ones a delete
+     * retargets.
+     */
+    public function deleteInfo(Request $request, Response $response): Response
+    {
+        $path = Rules::normalizePath((string) ($request->getQueryParams()['path'] ?? ''));
+        $page = $path !== '/' ? $this->pages->find($path) : null;
+        if ($page === null) {
+            return $this->json($response, ['ask' => false, 'live' => false, 'incoming' => 0, 'parent' => null])
+                ->withHeader('Cache-Control', 'private, no-store');
+        }
+        $live     = $page->isLive();
+        $incoming = count($this->store->pointingInto($path));
+        foreach ($this->languages?->codes() ?? [] as $code) {
+            if ($this->languages->isDefault($code)) {
+                continue;
+            }
+            $own   = $this->pages->in($code)->find($path);
+            $live  = $live || ($own !== null && $own->isLive());
+            $shown = $own ?? $this->pages->in($code, true)->find($path);
+            if ($shown !== null) {
+                $incoming += count($this->store->pointingInto($shown->publicPath, $code));
+            }
+        }
+        return $this->json($response, [
+            'ask'      => $live,
+            'live'     => $live,
+            'incoming' => $incoming,
+            'parent'   => Rules::normalizePath(dirname($path)),
+        ])->withHeader('Cache-Control', 'private, no-store');
+    }
+
     private function t(string $key, array $params = []): string
     {
         return $this->translate !== null ? ($this->translate)($key, $params) : strtr($key, $params);

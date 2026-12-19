@@ -1,0 +1,28 @@
+{#
+  Redirects plugin (askOnDelete): deleting a live page asks what its address
+  does. Forms with `data-page-delete="<folder path>"` open it (admin.js →
+  page-delete.js); the answer is posted as `on_delete` (parent | gone | keep)
+  and reaches the `page.deleted` event. Without the plugin nothing here renders.
+#}
+{% set ask = redirects_on_delete ?? null %}
+{% if ask and ask.ask %}
+{% set choices = ['keep', 'gone', 'parent'] %}
+<dialog id="delete-redirect-dialog" class="choice-dialog" aria-labelledby="delete-redirect-title"
+        data-info-url="{{ app.adminPath }}/redirects/delete-info">
+    <form method="dialog">
+        <h2 id="delete-redirect-title">{{ t.redirects_delete_title }}</h2>
+        <p data-delete-confirm></p>
+        <p data-delete-text data-template="{{ t.redirects_delete_text }}"></p>
+        <p data-delete-incoming hidden data-one="{{ t.redirects_delete_incoming_one }}" data-many="{{ t.redirects_delete_incoming_many }}"></p>
+        <p class="choice-hint">{{ t.redirects_delete_hint }}</p>
+        <div class="choice-actions">
+            <button type="submit" value="cancel" class="btn">{{ t.redirects_delete_cancel }}</button>
+            {% for c in choices %}
+            <button type="submit" value="{{ c }}" class="btn{{ c == ask.default ? ' primary' }}"
+                    data-delete-choice="{{ c }}"{% if c == ask.default %} autofocus{% endif %}>{{ attribute(t, 'redirects_delete_' ~ c) }}</button>
+            {% endfor %}
+        </div>
+    </form>
+</dialog>
+<script src="{{ app.adminPath }}/assets/page-delete.js?v={{ app.assetVersion }}"></script>
+{% endif %}

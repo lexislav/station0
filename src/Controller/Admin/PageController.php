@@ -1514,10 +1514,17 @@ final class PageController
         $back    = $parent !== null && $this->groups?->groupOfPage($parent->urlPath) !== null
             ? $this->navContext($parent)['cancelUrl']
             : $this->adminPath . '/pages';
+        // What the page's public URLs were, read before the files go: a
+        // listener (redirects) may add rules for them.
+        $urls    = $page !== null ? $this->deletedUrls($page, $urlPath) : [];
         $deleted = $this->content->delete($urlPath);
         $this->cache->flush();
         if ($deleted && $page !== null) {
-            $this->events?->dispatch('page.deleted', $this->pagePayload($page, $urlPath));
+            $this->events?->dispatch('page.deleted', $this->pagePayload($page, $urlPath) + $urls + [
+                // The editor's answer to a plugin's delete question (e.g. the
+                // redirects plugin: parent | gone | keep); '' = none posted.
+                'on_delete' => preg_match('/^[a-z0-9-]{1,32}$/', (string) ($data['on_delete'] ?? '')) ? (string) $data['on_delete'] : '',
+            ]);
         }
         return $response->withStatus(302)->withHeader('Location', $back);
     }
@@ -1531,6 +1538,31 @@ final class PageController
         $editKey = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
         return $response->withStatus(303)->withHeader('Location', $this->adminPath . '/pages/' . $editKey . '/edit?'
             . ($lang !== null ? 'lang=' . rawurlencode($lang) . '&' : '') . 'conflict=delete');
+    }
+
+    /**
+     * `live` (the page was live in some language) and `public_paths` (code ⇒
+     * public path in every other language the page resolves in, translated
+     * slugs included) of a page about to be deleted.
+     *
+     * @return array{live: bool, public_paths: array<string, string>}
+     */
+    private function deletedUrls(Page $page, string $urlPath): array
+    {
+        $live  = $page->isLive();
+        $paths = [];
+        foreach ($this->languages?->codes() ?? [] as $code) {
+            if ($this->languages->isDefault($code)) {
+                continue;
+            }
+            $own = $this->content->in($code)->find($urlPath);
+            $live = $live || ($own !== null && $own->isLive());
+            $shown = $own ?? $this->content->in($code, true)->find($urlPath);
+            if ($shown !== null) {
+                $paths[$code] = $shown->publicPath;
+            }
+        }
+        return ['live' => $live, 'public_paths' => $paths];
     }
 
     // ─── Helpers ───

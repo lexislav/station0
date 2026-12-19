@@ -179,4 +179,80 @@ final class StoreTest extends TestCase
         self::assertCount(2, $result['errors']);
         self::assertSame(['/exists → /x', '/index.php → /about', '/2019/05/post.html → /blog/post', '/old-shop → 410'], $this->rules($store));
     }
+
+    public function testDeleteToParentAddsASubtreeRuleAndRetargetsIncomingRules(): void
+    {
+        $store = $this->store();
+        $store->save(['from' => '/alias', 'to' => '/shop/chair']);
+        $store->save(['from' => '/deep', 'to' => '/shop/chair/spec?x=1']);
+        $store->save(['from' => '/older/{path*}', 'to' => '/shop/chair/{path}', 'auto' => '2026-01-01']);
+        $store->save(['from' => '/gone-alias', 'to' => '/shop/chair', 'status' => 302]);
+        $store->save(['from' => '/shop', 'to' => '/shop/chair']);   // shadowed by the live parent
+        $store->save(['from' => '/elsewhere', 'to' => '/shop/chairs']);
+        $store->save(['from' => '/en-alias', 'to' => '/shop/chair', 'lang' => 'en']);
+        self::assertCount(5, $store->pointingInto('/shop/chair'));
+
+        $store->recordDelete('/shop/chair', '/shop', 'parent', 'Deleted');
+        self::assertSame([
+            '/alias → /shop',
+            '/deep → /shop',
+            '/older/{path*} → /shop',
+            '/gone-alias → /shop',
+            '/elsewhere → /shop/chairs',
+            '/en-alias → /shop/chair',   // another language's rule: untouched
+            '/shop/chair/{path*} → /shop',
+        ], $this->rules($store));
+
+        $matcher = $this->store()->matcher();
+        self::assertSame('/shop', $matcher->match('/shop/chair')['location']);
+        self::assertSame('/shop', $matcher->match('/shop/chair/spec/a')['location']);
+        self::assertSame(301, $matcher->match('/shop/chair')['status']);
+        self::assertSame('/shop', $matcher->match('/older/x')['location']);
+        self::assertSame(302, $matcher->match('/gone-alias')['status']);
+        self::assertSame('Deleted', $store->load()['rules'][6]['note']);
+        self::assertNotNull($store->load()['rules'][6]['auto']);
+    }
+
+    public function testDeleteAsGoneMakesTheSubtreeAndIncomingRules410(): void
+    {
+        $store = $this->store();
+        $store->save(['from' => '/alias', 'to' => '/shop/chair']);
+        $store->save(['from' => '/older/{path*}', 'to' => '/shop/chair/{path}']);
+        $store->save(['from' => '/other', 'to' => '/about']);
+
+        $store->recordDelete('/shop/chair', '/shop', 'gone');
+        self::assertSame(['/alias → 410', '/older/{path*} → 410', '/other → /about', '/shop/chair/{path*} → 410'], $this->rules($store));
+        $matcher = $this->store()->matcher();
+        self::assertSame(410, $matcher->match('/shop/chair')['status']);
+        self::assertSame(410, $matcher->match('/shop/chair/a/b')['status']);
+        self::assertNull($matcher->match('/shop/chair/a')['location']);
+    }
+
+    public function testDeleteKeepChangesNothing(): void
+    {
+        $store = $this->store();
+        $store->save(['from' => '/alias', 'to' => '/shop/chair']);
+        $before = (string) file_get_contents($this->dir . '/_redirects.yaml');
+        $store->recordDelete('/shop/chair', '/shop', 'keep');
+        $store->recordDelete('/shop/chair', '/shop', 'bogus');
+        self::assertSame($before, (string) file_get_contents($this->dir . '/_redirects.yaml'));
+    }
+
+    public function testDeleteInALanguageTouchesOnlyItsRules(): void
+    {
+        $store = $this->store();
+        $store->save(['from' => '/company', 'to' => '/about-us/team', 'lang' => 'en']);
+        $store->save(['from' => '/firma', 'to' => '/about-us/team']);   // neutral: folder paths
+
+        $store->recordDelete('/about-us/team', '/about-us', 'parent', '', 'en');
+        $rules = $store->load()['rules'];
+        self::assertSame(['/company → /about-us', '/firma → /about-us/team', '/about-us/team/{path*} → /about-us'], $this->rules($store));
+        self::assertSame('en', $rules[2]['lang']);
+
+        // Retarget only: the neutral rule already covers that URL.
+        $store->save(['from' => '/crew', 'to' => '/o-nas/tym', 'lang' => 'en']);
+        $store->recordDelete('/o-nas/tym', '/o-nas', 'gone', '', 'en', false);
+        self::assertSame('/crew → 410', $this->rules($store)[3]);
+        self::assertCount(4, $store->load()['rules']);
+    }
 }

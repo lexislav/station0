@@ -507,7 +507,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                             <a href="{{ adminPath }}/pages/{{ editPath }}/edit">{{ t.pages_edit }}</a>
                             {% if not isRoot %}
                             <form method="post" action="{{ adminPath }}/pages/{{ editPath }}/delete"
-                                  data-confirm="Delete {{ p.urlPath }}?">
+                                  data-confirm="{{ t.page_delete_confirm|format(p.urlPath) }}" data-page-delete="{{ p.urlPath }}">
                                 <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
                                 <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
                                 <button type="submit" class="danger">{{ t.pages_delete }}</button>
@@ -748,7 +748,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                                                 <a href="{{ app.adminPath }}/pages/{{ cEdit }}/edit">{{ t.pages_edit }}</a>
                                                 {% if mode == 'custom' %}<button type="button" class="move-to-position" data-slug="{{ cp.slug }}">{{ t.records_move_to }}</button>{% endif %}
                                                 <form method="post" action="{{ app.adminPath }}/pages/{{ cEdit }}/delete"
-                                                      data-confirm="Delete {{ cp.urlPath }}?">
+                                                      data-confirm="{{ t.page_delete_confirm|format(cp.urlPath) }}" data-page-delete="{{ cp.urlPath }}">
                                                     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
                                                     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
                                                     <button type="submit" class="danger">{{ t.pages_delete }}</button>
@@ -831,6 +831,7 @@ a.badge-group:hover { background: var(--surface-hover); }
 })();
 </script>
 {% endif %}
+{% include '@admin/pages/_delete_redirect_dialog.twig' %}
 {% set askRedirectOnMove = (redirects_on_move ?? '') == 'ask' %}
 {% if askRedirectOnMove %}
 {# Redirects plugin (askOnMove): a page dragged to another parent asks first. #}
