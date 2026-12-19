@@ -6,6 +6,7 @@ namespace Station0\Service;
 
 use Psr\Log\LoggerInterface;
 use Station0\Support\FrontMatter;
+use Station0\Support\Revision;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
@@ -884,11 +885,16 @@ final class ContentIndex
      * named after an existing template (`<name>.twig`) wins, then `page.txt`,
      * then the first alphabetically — never just whichever sorts first, so a
      * stray `a.txt` cannot replace the page. The clash is logged once per dir.
-     * Translation files (`page.en.txt`) are never content files.
+     * Translation files (`page.en.txt`) and pending revisions are never
+     * content files.
      */
     private function pickContentFile(string $dir): ?string
     {
-        $files = array_values(array_filter(glob($dir . '/*.txt') ?: [], 'is_file'));
+        // Pending revisions (`page.pending.txt`, Support\Revision) are never content.
+        $files = array_values(array_filter(
+            glob($dir . '/*.txt') ?: [],
+            static fn (string $f): bool => is_file($f) && !Revision::isRevisionFile($f),
+        ));
         if ($this->languages !== null && $this->languages->enabled()) {
             $files = array_values(array_filter($files, fn (string $f) => !$this->languages->isTranslationFile($f)));
         }

@@ -8,6 +8,7 @@ use Station0\Support\BlockMerge;
 use Station0\Support\FieldSchema;
 use Station0\Support\FrontMatter;
 use Station0\Support\Placeholders;
+use Station0\Support\Revision;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
 use Symfony\Component\Yaml\Yaml;
@@ -438,6 +439,86 @@ final class CollectionRepository
         if (!in_array($item->lang, $item->translations, true)) {
             $item->translations[] = $item->lang;
         }
+    }
+
+    // ─────────────────── Pending revisions (0.57, Support\Revision) ───────────────────
+
+    private function translationLang(CollectionItem $item): string
+    {
+        return $item->lang !== '' && $this->languages !== null && !$this->languages->isDefault($item->lang) ? $item->lang : '';
+    }
+
+    /** Where the revision of $item in its language is kept (`item.pending[.en].txt`). */
+    public function revisionFile(CollectionItem $item): string
+    {
+        return Revision::fileFor($item->filePath, $this->translationLang($item));
+    }
+
+    /** The stored revision of $item in its language (see Revision::read()); null when none. */
+    public function revision(CollectionItem $item): ?array
+    {
+        return $item->filePath === '' ? null : Revision::read($this->revisionFile($item));
+    }
+
+    /** Store the item's text (title, fields, body) as its revision; nothing live changes. */
+    public function saveRevision(CollectionItem $item, string $state, ?int $by, string $base, ?string $note = null): void
+    {
+        if ($item->filePath === '' || !is_file($item->filePath)) {
+            throw new \RuntimeException('No live item to revise.');
+        }
+        $shared = $this->revisionSharedKeys($item);
+        $fields = ['Title' => $item->title];
+        foreach ($item->extra as $k => $v) {
+            if (!isset($shared[strtolower((string) $k)])) {
+                $fields[ucfirst((string) $k)] = $v;
+            }
+        }
+        Revision::write($this->revisionFile($item), $state, $by, $base, $note, $fields, $item->body);
+    }
+
+    /** The live $item with its revision laid over it (title, fields, body); null when none. */
+    public function withRevision(CollectionItem $item, ?array $revision = null): ?CollectionItem
+    {
+        $revision ??= $this->revision($item);
+        if ($revision === null) {
+            return null;
+        }
+        $meta     = $revision['meta'];
+        $shared   = $this->revisionSharedKeys($item);
+        $reserved = array_diff(self::RESERVED_KEYS, $this->claimedVisibilityKeys($item->collection));
+        $copy     = clone $item;
+        $title    = trim((string) (is_scalar($meta['title'] ?? null) ? $meta['title'] : ''));
+        $copy->title = $title !== '' ? $title : $item->title;
+        $extra = [];
+        foreach ($meta as $key => $value) {
+            $key = (string) $key;
+            if (!isset($shared[$key]) && !in_array($key, $reserved, true) && !in_array($key, Revision::KEYS, true)) {
+                $extra[$key] = $value;
+            }
+        }
+        foreach ($item->extra as $key => $value) {
+            if (isset($shared[strtolower((string) $key)])) {
+                $extra[$key] = $value;
+            }
+        }
+        $copy->extra = $extra;
+        $copy->body  = $revision['body'];
+        return $copy;
+    }
+
+    public function deleteRevision(CollectionItem $item): bool
+    {
+        return $item->filePath !== '' && Revision::delete($this->revisionFile($item));
+    }
+
+    /** @return array<string, true> */
+    private function revisionSharedKeys(CollectionItem $item): array
+    {
+        $keys = self::SHARED_KEYS;
+        if ($this->translationLang($item) !== '') {
+            $keys = [...$keys, ...$this->sharedFields($item->collection)];
+        }
+        return array_fill_keys($keys, true);
     }
 
     /** Remove one translation of an item. True when a file was deleted. */

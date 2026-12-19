@@ -14,7 +14,8 @@ use Station0\Support\Visibility;
  *
  * Rows: kind (page | item), title, url (edit form), status, lang ('' =
  * default), note (ReviewNote), context (page path / collection label),
- * createdBy.
+ * createdBy; `revision` for a pending revision of a live entry (0.57,
+ * Support\Revision — status = its state, draft | pending).
  */
 final class ReviewQueue
 {
@@ -90,11 +91,28 @@ final class ReviewQueue
         $out = [];
         foreach ($codes as $code) {
             $langArg = $code !== '' ? '?lang=' . rawurlencode($code) : '';
-            foreach ($this->pages->in($code)->all() as $page) {
+            $pages = $this->pages->in($code, true);
+            foreach ($pages->all() as $page) {
+                $editKey = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
+                // A pending revision (0.57) of the live page, also of a translation not written yet.
+                if (($rev = $pages->revision($page)) !== null) {
+                    $out[] = [
+                        'kind'      => 'page',
+                        'title'     => self::revisionTitle($rev, $page->title),
+                        'url'       => $this->adminPath . '/pages/' . $editKey . '/edit' . $langArg . '#revision',
+                        'status'    => $rev['state'],
+                        'revision'  => true,
+                        'lang'      => $code,
+                        'note'      => $rev['note'],
+                        'context'   => $page->urlPath,
+                        'path'      => $page->urlPath,
+                        'createdBy' => $page->createdBy,
+                        'updated'   => $rev['at'],
+                    ];
+                }
                 if ($code !== '' && !$page->translated) {
                     continue;
                 }
-                $editKey = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
                 $out[] = [
                     'kind'      => 'page',
                     'title'     => $page->title,
@@ -110,14 +128,31 @@ final class ReviewQueue
             }
             foreach ($this->collections->names() as $name) {
                 $label = $this->collections->schema($name)['label'] ?? $name;
-                foreach ($this->collections->in($code)->items($name, true) as $item) {
+                $items = $this->collections->in($code, true);
+                foreach ($items->items($name, true) as $item) {
+                    $itemUrl = $this->adminPath . '/collections/' . rawurlencode($name) . '/' . rawurlencode($item->slug) . '/edit' . $langArg;
+                    if (($rev = $items->revision($item)) !== null) {
+                        $out[] = [
+                            'kind'       => 'item',
+                            'title'      => self::revisionTitle($rev, $item->title),
+                            'url'        => $itemUrl . '#revision',
+                            'status'     => $rev['state'],
+                            'revision'   => true,
+                            'lang'       => $code,
+                            'note'       => $rev['note'],
+                            'context'    => is_string($label) ? $label : $name,
+                            'collection' => $name,
+                            'createdBy'  => $item->createdBy,
+                            'updated'    => $rev['at'],
+                        ];
+                    }
                     if ($code !== '' && !$item->translated) {
                         continue;
                     }
                     $out[] = [
                         'kind'       => 'item',
                         'title'      => $item->title,
-                        'url'        => $this->adminPath . '/collections/' . rawurlencode($name) . '/' . rawurlencode($item->slug) . '/edit' . $langArg,
+                        'url'        => $itemUrl,
                         'status'     => $item->status,
                         'lang'       => $code,
                         'note'       => $item->reviewNote,
@@ -130,5 +165,12 @@ final class ReviewQueue
             }
         }
         return $this->entries = $out;
+    }
+
+    /** @param array{meta: array<string, mixed>} $revision */
+    private static function revisionTitle(array $revision, string $fallback): string
+    {
+        $title = $revision['meta']['title'] ?? null;
+        return is_scalar($title) && trim((string) $title) !== '' ? trim((string) $title) : $fallback;
     }
 }

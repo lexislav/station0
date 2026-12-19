@@ -8,6 +8,7 @@ use Psr\Log\LoggerInterface;
 use Station0\Support\BlockMerge;
 use Station0\Support\FrontMatter;
 use Station0\Support\PageOrder;
+use Station0\Support\Revision;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
 
@@ -627,6 +628,98 @@ final class ContentRepository
         if (!in_array($page->lang, $page->translations, true)) {
             $page->translations[] = $page->lang;
         }
+    }
+
+    // ─────────────────── Pending revisions (0.57, Support\Revision) ───────────────────
+
+    /** The language $page was read in when it is a translation, else ''. */
+    private function translationLang(Page $page): string
+    {
+        return $page->lang !== '' && $this->languages !== null && !$this->languages->isDefault($page->lang) ? $page->lang : '';
+    }
+
+    /** Where the revision of $page in its language is kept (`page.pending[.en].txt`). */
+    public function revisionFile(Page $page): string
+    {
+        return Revision::fileFor($page->filePath, $this->translationLang($page));
+    }
+
+    /** The stored revision of $page in its language (see Revision::read()); null when none. */
+    public function revision(Page $page): ?array
+    {
+        return $page->filePath === '' ? null : Revision::read($this->revisionFile($page));
+    }
+
+    /**
+     * Store the text of $page (as the form left it) as its revision: title,
+     * metatitle, page fields (no structure keys; a translation also without
+     * `translate: false` fields) and body. Nothing live changes.
+     */
+    public function saveRevision(Page $page, string $state, ?int $by, string $base, ?string $note = null): void
+    {
+        if ($page->filePath === '' || !is_file($page->filePath)) {
+            throw new \RuntimeException('No live page to revise.');
+        }
+        $shared = $this->revisionSharedKeys($page);
+        $fields = ['Title' => $page->title, 'Metatitle' => $page->metatitle];
+        foreach ($page->extra as $k => $v) {
+            if (!isset($shared[strtolower((string) $k)])) {
+                $fields[ucfirst((string) $k)] = $v;
+            }
+        }
+        Revision::write($this->revisionFile($page), $state, $by, $base, $note, $fields, $page->body);
+    }
+
+    /**
+     * The live $page with its revision laid over it (title, metatitle,
+     * fields, body); structure, visibility and shared keys stay live.
+     * Null when there is no revision. Saving the result publishes it.
+     */
+    public function withRevision(Page $page, ?array $revision = null): ?Page
+    {
+        $revision ??= $this->revision($page);
+        if ($revision === null) {
+            return null;
+        }
+        $meta   = $revision['meta'];
+        $shared = $this->revisionSharedKeys($page);
+        $copy   = clone $page;
+        $title  = trim((string) (is_scalar($meta['title'] ?? null) ? $meta['title'] : ''));
+        $copy->title     = $title !== '' ? $title : $page->title;
+        $copy->metatitle = isset($meta['metatitle']) && is_scalar($meta['metatitle']) && trim((string) $meta['metatitle']) !== ''
+            ? trim((string) $meta['metatitle']) : null;
+        $extra = [];
+        foreach ($meta as $key => $value) {
+            $key = (string) $key;
+            if (!isset($shared[$key]) && $key !== 'slug' && !in_array($key, self::RESERVED_KEYS, true)
+                && !in_array($key, Revision::KEYS, true)) {
+                $extra[$key] = $value;
+            }
+        }
+        foreach ($page->extra as $key => $value) {
+            if (isset($shared[strtolower((string) $key)])) {
+                $extra[$key] = $value;
+            }
+        }
+        $copy->extra = $extra;
+        $copy->body  = $revision['body'];
+        return $copy;
+    }
+
+    /** Remove the revision of $page in its language. True when a file was deleted. */
+    public function deleteRevision(Page $page): bool
+    {
+        return $page->filePath !== '' && Revision::delete($this->revisionFile($page));
+    }
+
+    /** @return array<string, true> keys a revision never carries: structure, and a translation's shared fields */
+    private function revisionSharedKeys(Page $page): array
+    {
+        $keys = self::SHARED_KEYS;
+        if ($this->translationLang($page) !== '') {
+            $keys = [...$keys, ...$this->sharedFieldsOf($page->template)];
+        }
+        return array_fill_keys($keys, true);
     }
 
     /** Remove one translation of a page. True when a file was deleted. */

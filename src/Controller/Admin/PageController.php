@@ -31,6 +31,8 @@ use Station0\Support\RequiredFields;
 use Station0\Support\PageOrder;
 use Station0\Support\PageTemplates;
 use Station0\Support\ContentVersion;
+use Station0\Support\ContentDiff;
+use Station0\Support\Revision;
 use Station0\Service\PageMoves;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
@@ -185,7 +187,8 @@ final class PageController
         return [
             'contributor' => $this->restricted(),
             'reviewer'    => $this->rights !== null && !$this->restricted(),
-            'readOnly'    => !$this->mayEdit($page),
+            // Their own live page is not read-only to its author: a save proposes a revision.
+            'readOnly'    => !$this->mayEdit($page) && !($this->rights?->mayRevisePage($page) ?? false),
         ];
     }
 
@@ -1010,6 +1013,11 @@ final class PageController
             return $this->forbidden($response);
         }
 
+        // Its author's own live page: the form opens their pending revision (0.57).
+        if ($this->rights?->mayRevisePage($page) && ($proposed = $this->content->withRevision($page)) !== null) {
+            $page = $proposed;
+        }
+
         // `?from=default` on a translation: the form starts from the default
         // text (nothing is stored until it is saved).
         $extra = [];
@@ -1036,6 +1044,11 @@ final class PageController
         // A delete refused because the page changed since its form was opened.
         if (($request->getQueryParams()['conflict'] ?? '') === 'delete') {
             $extra['deleteConflict'] = true;
+        }
+        // After a revision action (published, returned, discarded, conflict, gone).
+        $notice = (string) ($request->getQueryParams()['revision'] ?? '');
+        if (in_array($notice, self::REVISION_NOTICES, true)) {
+            $extra['revisionNotice'] = $notice;
         }
 
         return $this->renderEditForm($request, $response, $page, $lang, $extra);
@@ -1073,8 +1086,10 @@ final class PageController
             'csrf'               => $this->csrfFields($request),
             ...$this->navContext($parentPage, $page->urlPath),
             ...$this->languageData($lang),
-            // Optimistic locking: the version of the file this form edits.
-            'baseVersion'        => ContentVersion::of($this->versionedFile($page, $lang)),
+            // Optimistic locking: the version of the file this form edits
+            // (a revising contributor's: their revision, once there is one).
+            'baseVersion'        => ContentVersion::of($this->formFile($page, $lang)),
+            ...$this->revisionData($page, $lang),
             'reloadUrl'          => $this->adminPath . '/pages/' . $editKey . '/edit' . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
             'pageFiles'          => $this->media?->filesForPage($page) ?? [],
             'usedBy'             => $this->usedByRows('page', $page->urlPath, $lang),
@@ -1278,6 +1293,10 @@ final class PageController
         if ($page === null) {
             return $response->withStatus(404);
         }
+        // Their own live page: a contributor's save is a pending revision (0.57).
+        if ($movedFrom === null && $this->rights?->mayRevisePage($page)) {
+            return $this->saveRevision($request, $response, $page, null);
+        }
         // A contributor changes only their own unpublished pages.
         if (!$this->mayEdit($page)) {
             return $this->forbidden($response);
@@ -1382,6 +1401,9 @@ final class PageController
         if ($page === null) {
             return $response->withStatus(404);
         }
+        if ($movedFrom === null && $this->rights?->mayRevisePage($page)) {
+            return $this->saveRevision($request, $response, $page, $lang);
+        }
         if (!$this->mayEdit($page)) {
             return $this->forbidden($response);
         }
@@ -1471,6 +1493,257 @@ final class PageController
             $this->pageFields->definitions($template),
             static fn (array $f): bool => ($f['translate'] ?? true) !== false,
         ));
+    }
+
+    // ─── Pending revisions (0.57, Support\Revision) ───
+
+    /** `?revision=` notices of the edit form after a revision action. */
+    private const REVISION_NOTICES = ['published', 'returned', 'discarded', 'conflict', 'gone'];
+
+    /** The file this form's save compares base_version with: a revising contributor's revision, else the live one. */
+    private function formFile(Page $page, ?string $lang): ?string
+    {
+        if ($this->rights?->mayRevisePage($page)) {
+            $file = $this->content->revisionFile($page);
+            if (is_file($file)) {
+                return $file;
+            }
+        }
+        return $this->versionedFile($page, $lang);
+    }
+
+    /**
+     * A contributor saves their own live page: the posted text (title,
+     * metatitle, page and plugin fields, body) becomes its revision —
+     * `review=submit` ⇒ waiting for review, `draft` ⇒ not submitted, none
+     * (Cmd+S) ⇒ as it was. Slug, template, status and dates are not theirs
+     * to change here. Nothing live is written.
+     */
+    private function saveRevision(Request $request, Response $response, Page $live, ?string $lang): Response
+    {
+        $data     = (array) $request->getParsedBody();
+        $revision = $this->content->revision($live);
+        $page     = $revision !== null ? $this->content->withRevision($live, $revision) : clone $live;
+
+        $page->title     = trim((string) ($data['title'] ?? $page->title)) ?: $live->title;
+        $page->body      = (string) ($data['body'] ?? $page->body);
+        if ($lang !== null && array_key_exists('body', $data) && ($default = $this->defaultBody($page)) !== null) {
+            $page->body = BlockMerge::align($default, $page->body, $this->blockFieldsOf());
+        }
+        $page->metatitle = trim((string) ($data['metatitle'] ?? '')) ?: null;
+        $this->pageFields->apply($page, $this->postedFields($data), $lang !== null ? $this->translatableFields($page->template) : null);
+        $this->pluginFields?->apply($page, $this->postedFields($data), $lang !== null);
+
+        // Two tabs of the same proposal, or one opened before the page changed.
+        if (ContentVersion::conflicts($data, $revision['file'] ?? $this->versionedFile($live, $lang))) {
+            return $this->conflictForm($request, $response, $page, $lang, $data);
+        }
+
+        $action = (string) ($data['review'] ?? '');
+        $state  = match ($action) {
+            'submit' => Revision::PENDING,
+            'draft'  => Revision::DRAFT,
+            default  => $revision['state'] ?? Revision::DRAFT,
+        };
+        if ($state === Revision::PENDING) {
+            $missing = $this->requiredMissing($page, $lang);
+            if ($missing !== []) {
+                return $this->renderEditForm($request, $response->withStatus(422), $page, $lang, [
+                    'requiredMissing' => $missing,
+                ] + self::postedVersion($data));
+            }
+        }
+
+        $this->content->saveRevision(
+            $page,
+            $state,
+            $this->rights?->userId(),
+            // The live version the change started from: publishing checks it (ContentVersion).
+            $revision['base'] ?? ContentVersion::of($this->versionedFile($live, $lang)),
+            // A return note stays with the draft it asked for; submitting clears it.
+            $state === Revision::PENDING ? null : ($revision['note'] ?? null),
+        );
+        if ($state === Revision::PENDING && ($revision['state'] ?? null) !== Revision::PENDING) {
+            $this->events?->dispatch('page.submitted', $this->pagePayload($page, $page->urlPath) + [
+                'revision'   => true,
+                'by'         => $this->rights?->userId(),
+                'created_by' => $page->createdBy,
+                'note'       => null,
+            ]);
+        }
+
+        return $response->withStatus(302)->withHeader('Location', $this->editUrl($page->urlPath, $lang) . '#revision');
+    }
+
+    /**
+     * `POST /pages/{path}/revision` (`?lang=`): `revision_action` =
+     * publish (editors: the revision over the live page, one save, events
+     * `page.saved` + `page.approved`), force-publish (the same past a
+     * conflict), return (editors: back to its author as a draft, with
+     * `review_note`), discard (editors, or its author). Publishing checks
+     * that the live file is still the one the revision started from and the
+     * revision the one the editor looked at (`revision_version`).
+     */
+    public function revision(Request $request, Response $response, array $args): Response
+    {
+        $urlPath = $this->argsToUrlPath($args);
+        $lang    = $this->editLang($request);
+        $live    = $this->findFor($urlPath, $lang);
+        if ($live === null) {
+            return $response->withStatus(404);
+        }
+        if (!$this->mayOpen($live->urlPath)) {
+            return $this->forbidden($response);
+        }
+        $data     = (array) $request->getParsedBody();
+        $action   = (string) ($data['revision_action'] ?? '');
+        $revision = $this->content->revision($live);
+        $back     = fn (string $notice): Response => $response->withStatus(303)
+            ->withHeader('Location', $this->editUrl($live->urlPath, $lang, ['revision' => $notice]) . '#revision');
+
+        $reviewer = $this->rights === null || !$this->rights->restricted();
+        $author   = $this->rights !== null && $this->rights->mayRevisePage($live);
+        if (!$reviewer && !($author && $action === 'discard')) {
+            return $this->forbidden($response);
+        }
+        if ($revision === null) {
+            return $back('gone');
+        }
+
+        $payload = $this->pagePayload($live, $live->urlPath) + [
+            'revision'   => true,
+            'by'         => $this->rights?->userId(),
+            'created_by' => $live->createdBy,
+        ];
+        switch ($action) {
+            case 'discard':
+                $this->content->deleteRevision($live);
+                return $back('discarded');
+
+            case 'return':
+                $note = trim(preg_replace('/\s+/u', ' ', (string) ($data['review_note'] ?? '')) ?? '');
+                $note = $note !== '' ? mb_substr($note, 0, 2000) : null;
+                Revision::mark($revision['file'], Revision::DRAFT, $note);
+                $this->events?->dispatch('page.returned', ['note' => $note] + $payload);
+                return $back('returned');
+
+            case 'publish':
+            case 'force-publish':
+                $seen = trim((string) ($data['revision_version'] ?? ''));
+                if ($action === 'publish' && (
+                    ($seen !== '' && !hash_equals(ContentVersion::of($revision['file']), $seen))
+                    || ($revision['base'] !== '' && !hash_equals(ContentVersion::of($this->versionedFile($live, $lang)), $revision['base']))
+                )) {
+                    return $back('conflict');
+                }
+                $page = $this->content->withRevision($live, $revision);
+                $this->content->save($page);
+                $this->content->deleteRevision($live);
+                $this->cache->flush();
+                $this->events?->dispatch('page.saved', $this->pagePayload($page, $page->urlPath) + ['created' => false, 'revision' => true]
+                    + ($lang !== null ? ['public_path' => $page->publicPath, 'translation_created' => !$live->translated] : []));
+                $this->events?->dispatch('page.approved', ['title' => $page->title, 'note' => null] + $payload);
+                return $back('published');
+        }
+        return $response->withStatus(400);
+    }
+
+    /**
+     * The revision part of the edit form: whether the signed-in contributor
+     * edits a revision (`revising`), the stored revision (state, note, date,
+     * whether the live page changed since it began — `stale`, its version
+     * for the publish check) with a field-by-field diff against the live
+     * page, and where its actions post. Only for its author and reviewers.
+     *
+     * @return array<string, mixed>
+     */
+    private function revisionData(Page $page, ?string $lang): array
+    {
+        if ($this->rights === null || $page->filePath === '') {
+            return [];
+        }
+        $live = $this->findFor($page->urlPath, $lang);
+        if ($live === null) {
+            return [];
+        }
+        $revising = $this->rights->mayRevisePage($live);
+        $revision = $this->content->revision($live);
+        if (!$revising && ($revision === null || $this->restricted())) {
+            return [];
+        }
+        $data = [
+            'revising'       => $revising,
+            ...($revising ? ['availableTemplates' => []] : []),
+            'revision'       => null,
+            'revisionAction' => $this->adminPath . '/pages/' . ($live->urlPath === '/' ? '~' : ltrim($live->urlPath, '/'))
+                . '/revision' . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
+        ];
+        if ($revision !== null) {
+            $proposed = $this->content->withRevision($live, $revision);
+            $data['revision'] = [
+                'state'   => $revision['state'],
+                'at'      => $revision['at'],
+                'note'    => $revision['note'],
+                'version' => ContentVersion::of($revision['file']),
+                'stale'   => $revision['base'] !== ''
+                    && !hash_equals(ContentVersion::of($this->versionedFile($live, $lang)), $revision['base']),
+                'diff'    => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($proposed, $lang)),
+            ];
+        }
+        return $data;
+    }
+
+    /**
+     * A page flattened for ContentDiff: title, metatitle, the fields the
+     * form edits (template + plugin fields, labelled), other stored keys,
+     * then the body block by block.
+     *
+     * @return array<string, array{0: string, 1: mixed}>
+     */
+    private function diffRows(Page $page, ?string $lang): array
+    {
+        $t    = (array) ($this->twig->getEnvironment()->getGlobals()['t'] ?? []);
+        $rows = [
+            'title'     => [(string) ($t['page_field_title'] ?? 'Title'), $page->title],
+            'metatitle' => [(string) ($t['page_field_metatitle'] ?? 'Meta title'), $page->metatitle],
+        ];
+        $fields = [
+            ...($lang === null ? $this->pageFields->definitions($page->template) : $this->translatableFields($page->template)),
+            ...($this->pluginFields?->definitionsFor($page, $lang !== null) ?? []),
+        ];
+        foreach ($fields as $field) {
+            if (FieldSchema::isDisplay($field)) {
+                continue;
+            }
+            $key = strtolower((string) ($field['name'] ?? ''));
+            $rows['f:' . $key] = [
+                (string) ($field['label'] ?? $key) ?: $key,
+                $page->extra[$key] ?? null,
+                ($field['type'] ?? '') === 'markdown' ? 'markdown' : 'text',
+            ];
+        }
+        foreach ($page->extra as $key => $value) {
+            $rows['f:' . strtolower((string) $key)] ??= [(string) $key, $value];
+        }
+        $types = $this->blockTypeData($page->template)[1];
+        foreach ($this->renderer->parseBlocks($page->body) as $i => $block) {
+            $type  = (string) ($block['type'] ?? 'text');
+            $value = array_diff_key((array) $block, ['type' => true]);
+            $rows['b:' . $i] = [
+                sprintf((string) ($t['revision_block'] ?? 'Block %d · %s'), $i + 1, (string) ($types[$type]['label'] ?? $type)),
+                count($value) === 1 ? reset($value) : $value,
+                $type === 'text' ? 'markdown' : 'block',
+            ];
+        }
+        return $rows;
+    }
+
+    /** The page's edit form URL in $lang, with query parameters. */
+    private function editUrl(string $urlPath, ?string $lang, array $query = []): string
+    {
+        $query = ($lang !== null ? ['lang' => $lang] : []) + $query;
+        return $this->adminPath . '/pages/' . ($urlPath === '/' ? '~' : ltrim($urlPath, '/')) . '/edit'
+            . ($query !== [] ? '?' . http_build_query($query) : '');
     }
 
     // ─── Delete ───

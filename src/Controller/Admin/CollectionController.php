@@ -19,6 +19,8 @@ use Station0\Service\MediaService;
 use Station0\Service\ThumbService;
 use Station0\Support\Events;
 use Station0\Support\ContentVersion;
+use Station0\Support\ContentDiff;
+use Station0\Support\Revision;
 use Station0\Service\TemplateBlocks;
 use Station0\Support\FieldSchema;
 use Station0\Service\RequiredCheck;
@@ -251,6 +253,11 @@ final class CollectionController
         if ($this->rights !== null && !$this->rights->maySeeItem($item)) {
             return $this->forbidden($response);
         }
+        // Its author's own live item: the form opens their pending revision (0.57).
+        $live = $item;
+        if ($this->rights?->mayReviseItem($item) && ($proposed = $this->repoFor($lang)->withRevision($item)) !== null) {
+            $item = $proposed;
+        }
 
         $schema = $this->collections->schema($name);
 
@@ -281,6 +288,8 @@ final class CollectionController
             ...$this->versionContext($item, $lang),
             'usedBy'          => $this->usedByRows($name, $item->slug, $lang),
             ...$this->reviewData($item),
+            ...$this->revisionData($live, $lang),
+            'revisionNotice'  => in_array($notice = (string) ($request->getQueryParams()['revision'] ?? ''), self::REVISION_NOTICES, true) ? $notice : null,
         ]);
     }
 
@@ -317,8 +326,12 @@ final class CollectionController
     /** `baseVersion` + `reloadUrl` for the edit form; a conflict re-render keeps the posted base. */
     private function versionContext(CollectionItem $item, ?string $lang, ?string $base = null): array
     {
+        $file = $this->versionedFile($item, $lang);
+        if ($this->rights?->mayReviseItem($item) && is_file($revisionFile = $this->repoFor($lang)->revisionFile($item))) {
+            $file = $revisionFile;
+        }
         return [
-            'baseVersion' => $base ?? ContentVersion::of($this->versionedFile($item, $lang)),
+            'baseVersion' => $base ?? ContentVersion::of($file),
             'reloadUrl'   => $this->adminPath . '/collections/' . $item->collection . '/' . $item->slug . '/edit'
                 . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
         ];
@@ -340,6 +353,10 @@ final class CollectionController
         $item = $this->collections->in('')->find($name, $slug);
         if ($item === null) {
             return $response->withStatus(404);
+        }
+        // Their own live item: a contributor's save is a pending revision (0.57).
+        if ($this->rights?->mayReviseItem($item)) {
+            return $this->saveRevision($request, $response, $item, null);
         }
         if (!$this->mayEdit($item)) {
             return $this->forbidden($response);
@@ -397,6 +414,9 @@ final class CollectionController
         if ($item === null) {
             return $response->withStatus(404);
         }
+        if ($this->rights?->mayReviseItem($item)) {
+            return $this->saveRevision($request, $response, $item, $lang);
+        }
         if (!$this->mayEdit($item)) {
             return $this->forbidden($response);
         }
@@ -437,6 +457,201 @@ final class CollectionController
             'Location',
             $this->adminPath . '/collections/' . $name . '/' . $item->slug . '/edit?lang=' . rawurlencode($lang),
         );
+    }
+
+    // ─── Pending revisions (0.57, Support\Revision) ───
+
+    private const REVISION_NOTICES = ['published', 'returned', 'discarded', 'conflict', 'gone'];
+
+    /**
+     * A contributor saves their own live item: title, fields and body become
+     * its revision (`review=submit` ⇒ waiting for review, `draft` ⇒ not
+     * submitted, none ⇒ as it was). Slug, sort, status and dates stay live.
+     */
+    private function saveRevision(Request $request, Response $response, CollectionItem $live, ?string $lang): Response
+    {
+        $repo     = $this->repoFor($lang);
+        $data     = (array) $request->getParsedBody();
+        $revision = $repo->revision($live);
+        $item     = $revision !== null ? $repo->withRevision($live, $revision) : clone $live;
+        $schema   = $this->collections->schema($live->collection);
+
+        $item->title = trim((string) ($data['title'] ?? $item->title));
+        $item->body  = trim((string) ($data['body'] ?? ''));
+        $shared      = $lang !== null ? array_flip($this->collections->sharedFields($live->collection)) : [];
+        foreach ($this->extractExtraFields($data, $schema) as $key => $value) {
+            if (!isset($shared[strtolower((string) $key)])) {
+                $item->extra[$key] = $value;
+            }
+        }
+
+        if (ContentVersion::conflicts($data, $revision['file'] ?? $this->versionedFile($live, $lang))) {
+            return $this->invalidForm($request, $response, $item, false, null, $lang, (string) $data['base_version']);
+        }
+        $errorKey = $this->resolveTitle($item);
+        $state    = match ((string) ($data['review'] ?? '')) {
+            'submit' => Revision::PENDING,
+            'draft'  => Revision::DRAFT,
+            default  => $revision['state'] ?? Revision::DRAFT,
+        };
+        $missing = $state === Revision::PENDING ? $this->requiredMissing($item, $lang !== null) : [];
+        if ($errorKey !== null || $missing !== []) {
+            return $this->invalidForm($request, $response, $item, false, $errorKey, $lang, self::postedBase($data), $missing);
+        }
+
+        $repo->saveRevision(
+            $item,
+            $state,
+            $this->rights?->userId(),
+            $revision['base'] ?? ContentVersion::of($this->versionedFile($live, $lang)),
+            $state === Revision::PENDING ? null : ($revision['note'] ?? null),
+        );
+        if ($state === Revision::PENDING && ($revision['state'] ?? null) !== Revision::PENDING) {
+            $this->events?->dispatch('collection.item.submitted', [
+                'collection' => $item->collection, 'slug' => $item->slug, 'title' => $item->title,
+                'status' => $live->status, 'revision' => true, 'by' => $this->rights?->userId(),
+                'created_by' => $item->createdBy, 'note' => null,
+            ] + ($lang !== null ? ['lang' => $lang] : []));
+        }
+        return $response->withStatus(302)->withHeader('Location', $this->itemEditUrl($item->collection, $item->slug, $lang) . '#revision');
+    }
+
+    /**
+     * `POST /collections/{name}/{slug}/revision` (`?lang=`): publish,
+     * force-publish, return (editors) or discard (editors, or the author) —
+     * see PageController::revision().
+     */
+    public function revision(Request $request, Response $response, array $args): Response
+    {
+        $name = (string) ($args['name'] ?? '');
+        if (!$this->canAccess($name)) {
+            return $this->forbidden($response);
+        }
+        $slug = (string) ($args['slug'] ?? '');
+        $lang = $this->editLang($request);
+        $repo = $this->repoFor($lang);
+        $live = $repo->find($name, $slug);
+        if ($live === null) {
+            return $response->withStatus(404);
+        }
+        $data     = (array) $request->getParsedBody();
+        $action   = (string) ($data['revision_action'] ?? '');
+        $revision = $repo->revision($live);
+        $back     = fn (string $notice): Response => $response->withStatus(303)
+            ->withHeader('Location', $this->itemEditUrl($name, $slug, $lang, ['revision' => $notice]) . '#revision');
+
+        $reviewer = $this->rights === null || !$this->rights->restricted();
+        $author   = $this->rights !== null && $this->rights->mayReviseItem($live);
+        if (!$reviewer && !($author && $action === 'discard')) {
+            return $this->forbidden($response);
+        }
+        if ($revision === null) {
+            return $back('gone');
+        }
+        $payload = [
+            'collection' => $name, 'slug' => $slug, 'title' => $live->title, 'status' => $live->status,
+            'revision' => true, 'by' => $this->rights?->userId(), 'created_by' => $live->createdBy,
+        ] + ($lang !== null ? ['lang' => $lang] : []);
+
+        switch ($action) {
+            case 'discard':
+                $repo->deleteRevision($live);
+                return $back('discarded');
+
+            case 'return':
+                $note = trim(preg_replace('/\s+/u', ' ', (string) ($data['review_note'] ?? '')) ?? '');
+                $note = $note !== '' ? mb_substr($note, 0, 2000) : null;
+                Revision::mark($revision['file'], Revision::DRAFT, $note);
+                $this->events?->dispatch('collection.item.returned', ['note' => $note] + $payload);
+                return $back('returned');
+
+            case 'publish':
+            case 'force-publish':
+                $seen = trim((string) ($data['revision_version'] ?? ''));
+                if ($action === 'publish' && (
+                    ($seen !== '' && !hash_equals(ContentVersion::of($revision['file']), $seen))
+                    || ($revision['base'] !== '' && !hash_equals(ContentVersion::of($this->versionedFile($live, $lang)), $revision['base']))
+                )) {
+                    return $back('conflict');
+                }
+                $item = $repo->withRevision($live, $revision);
+                $lang !== null ? $repo->saveTranslation($item) : $repo->save($item);
+                $repo->deleteRevision($live);
+                $this->cache->flush();
+                $this->events?->dispatch('collection.item.saved', [
+                    'collection' => $name, 'slug' => $slug, 'title' => $item->title, 'created' => false, 'revision' => true,
+                ] + ($lang !== null ? ['lang' => $lang, 'translation_created' => !$live->translated] : []));
+                $this->events?->dispatch('collection.item.approved', ['title' => $item->title, 'note' => null] + $payload);
+                return $back('published');
+        }
+        return $response->withStatus(400);
+    }
+
+    /**
+     * Revision part of the item form (see PageController::revisionData()).
+     *
+     * @return array<string, mixed>
+     */
+    private function revisionData(CollectionItem $live, ?string $lang): array
+    {
+        if ($this->rights === null || $live->filePath === '') {
+            return [];
+        }
+        $repo     = $this->repoFor($lang);
+        $revising = $this->rights->mayReviseItem($live);
+        $revision = $repo->revision($live);
+        if (!$revising && ($revision === null || $this->rights->restricted())) {
+            return [];
+        }
+        $data = [
+            'revising'       => $revising,
+            'revision'       => null,
+            'revisionAction' => $this->adminPath . '/collections/' . rawurlencode($live->collection) . '/' . rawurlencode($live->slug)
+                . '/revision' . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
+        ];
+        if ($revision !== null) {
+            $proposed = $repo->withRevision($live, $revision);
+            $data['revision'] = [
+                'state'   => $revision['state'],
+                'at'      => $revision['at'],
+                'note'    => $revision['note'],
+                'version' => ContentVersion::of($revision['file']),
+                'stale'   => $revision['base'] !== ''
+                    && !hash_equals(ContentVersion::of($this->versionedFile($live, $lang)), $revision['base']),
+                'diff'    => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($proposed, $lang)),
+            ];
+        }
+        return $data;
+    }
+
+    /** @return array<string, array{0: string, 1: mixed}> */
+    private function diffRows(CollectionItem $item, ?string $lang): array
+    {
+        $t      = (array) ($this->twig->getEnvironment()->getGlobals()['t'] ?? []);
+        $shared = $lang !== null ? array_flip($this->collections->sharedFields($item->collection)) : [];
+        $rows   = ['title' => [(string) ($t['page_field_title'] ?? 'Title'), $item->title]];
+        foreach (FieldSchema::normalize($this->collections->schema($item->collection)['fields'] ?? []) as $field) {
+            $key = strtolower((string) ($field['name'] ?? ''));
+            if (FieldSchema::isDisplay($field) || isset($shared[$key])) {
+                continue;
+            }
+            $rows['f:' . $key] = [
+                (string) ($field['label'] ?? $key) ?: $key,
+                $item->extra[$key] ?? null,
+                ($field['type'] ?? '') === 'markdown' ? 'markdown' : 'text',
+            ];
+        }
+        foreach ($item->extra as $key => $value) {
+            $rows['f:' . strtolower((string) $key)] ??= [(string) $key, $value];
+        }
+        $rows['body'] = [(string) ($t['revision_body'] ?? 'Text'), $item->body, 'markdown'];
+        return $rows;
+    }
+
+    private function itemEditUrl(string $name, string $slug, ?string $lang, array $query = []): string
+    {
+        $query = ($lang !== null ? ['lang' => $lang] : []) + $query;
+        return $this->adminPath . '/collections/' . $name . '/' . $slug . '/edit' . ($query !== [] ? '?' . http_build_query($query) : '');
     }
 
     // ─── Delete ───
@@ -542,7 +757,7 @@ final class CollectionController
         return [
             'contributor' => $restricted,
             'reviewer'    => $this->rights !== null && !$restricted,
-            'readOnly'    => $item !== null && !$this->mayEdit($item),
+            'readOnly'    => $item !== null && !$this->mayEdit($item) && !($this->rights?->mayReviseItem($item) ?? false),
         ];
     }
 
@@ -702,6 +917,7 @@ final class CollectionController
             ...($isNew ? [] : $this->versionContext($item, $lang, $base !== '' ? $base : null)),
             'usedBy'          => $isNew ? [] : $this->usedByRows($name, $item->slug, $lang),
             ...$this->reviewData(null),
+            ...($isNew || ($live = $this->repoFor($lang)->find($name, $item->slug)) === null ? [] : $this->revisionData($live, $lang)),
         ]);
     }
 
