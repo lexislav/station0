@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-19
+
+### Changed
+- **Deleting a page deletes its sub-pages too.** Until now only the page's
+  own files went: its sub-pages stayed on disk, invisible in the admin and
+  answering 404, and came back if a page was created at the same address
+  again. The page folder now goes with everything in it (translations,
+  files, every sub-page below; symlinks are removed, never followed). The
+  delete confirm in the tree, stream records and edit form says how many
+  sub-pages go with it. Site tasks calling `$task->pages()->delete()` get
+  the same.
+- `page.deleted` carries `subpages` (folder paths of the sub-pages deleted
+  with it); the SEO plugin's IndexNow submits their URLs too.
+
+### Added
+- `console pages:orphans [--delete]` lists (removes) folders left behind by
+  earlier deletes — page folders without a content file that still hold
+  pages. Exit 1 while there are any.
+
 ## [0.55.0] - 2026-12-19
 
 ### Added
@@ -2428,6 +2447,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.56.0]: https://github.com/lexislav/station0/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/lexislav/station0/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/lexislav/station0/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/lexislav/station0/compare/v0.52.0...v0.53.0

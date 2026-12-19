@@ -261,6 +261,7 @@ return [
     'page_updated' => 'Updated',
     'page_delete' => 'Delete page',
     'page_delete_confirm' => 'Delete %s and its files? This cannot be undone.',
+    'page_delete_subpages' => 'The sub-pages below it go too: %d.',
     'page_no_content_fields' => 'This template has no content fields.',
     'page_fields'                 => 'Page details',
     'page_fields_hint'            => 'Fixed fields of the “%s” template.',

@@ -518,6 +518,31 @@ switch ($command) {
         }
         break;
 
+    case 'pages:orphans':
+        // Folders without a content file that still hold pages: unreachable
+        // on the site and in the admin (deletes before 0.56 left sub-pages
+        // behind). --delete removes them, with everything inside.
+        $container = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
+        $pagesRepo = $container->get(ContentRepository::class);
+        $orphans   = $pagesRepo->orphans();
+        if ($orphans === []) {
+            echo "Žádné osiřelé podstránky.\n";
+            break;
+        }
+        $remove = in_array('--delete', $args, true);
+        foreach ($orphans as $o) {
+            $ok = !$remove || $pagesRepo->deleteOrphan($o['path']);
+            printf("%s %s  (stránek: %d)%s\n", $remove ? ($ok ? 'smazáno' : 'NESMAZÁNO') : '-', $o['path'], $o['pages'], $remove && !$ok ? ' — zkontrolujte práva' : '');
+        }
+        if ($remove) {
+            \Station0\Service\ContentIndex::bumpVersion($config['paths']['cache']);
+            $container->get(\Station0\Service\FileCache::class)->flush();
+        } else {
+            echo "Nedostupné z webu ani z administrace. Smazat: php vendor/bin/console pages:orphans --delete\n";
+            exit(1);
+        }
+        break;
+
     case 'fields:check':
         // Published pages / collection items whose `required` fields are
         // empty (content from before a field became required, written by
@@ -741,6 +766,7 @@ switch ($command) {
         echo "  assets:sanitize-svg [--dry-run]  Vyčistí uložená SVG (skripty, on* atributy, externí odkazy)\n";
         echo "  assets:shrink [--dry-run]        Zmenší uložené obrázky podle media.shrink (a dokončí frontu po nahrání)\n";
         echo "  collections:retitle [name…] [--dry-run]  Přepočítá titulky položek podle vzoru title v _collection.yaml\n";
+        echo "  pages:orphans [--delete]      Vypíše (smaže) složky s nedostupnými podstránkami bez nadřazené stránky\n";
         echo "  fields:check [--template=a,b] [--collection=c]  Vypíše publikované stránky / položky s nevyplněnými povinnými poli\n";
         echo "  mail:test <email>             Pošle testovací e-mail s nastavením webu (MAIL_*) a vypíše výsledek\n";
         echo "  task:list                     Vypíše úlohy webu (site/tasks/*.php)\n";

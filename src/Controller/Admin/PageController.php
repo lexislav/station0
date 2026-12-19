@@ -390,6 +390,7 @@ final class PageController
                 'page'    => $page,
                 'mtime'   => $page->updated ? null : $this->content->indexedMtime($page),
                 'version' => $rec['mode'] === PageOrder::CUSTOM ? ContentVersion::of($page->filePath) : null,
+                'subtreeCount' => count($this->content->subtreePaths($page)),
             ];
         }
         // Positions in the stream's full custom order (for "Move to position").
@@ -709,6 +710,8 @@ final class PageController
             'mtime'      => $page->updated ? null : $this->content->indexedMtime($page),
             // Posted back with a drag & drop (reorder's optimistic locking).
             'version'    => ContentVersion::of($page->filePath),
+            // Sub-pages a delete removes with it (the confirm says so).
+            'subtreeCount' => $page->urlPath === '/' ? 0 : count($this->content->subtreePaths($page)),
         ];
         if ($isStream) {
             $records = $this->content->records($page->urlPath);
@@ -1075,6 +1078,7 @@ final class PageController
             'reloadUrl'          => $this->adminPath . '/pages/' . $editKey . '/edit' . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
             'pageFiles'          => $this->media?->filesForPage($page) ?? [],
             'usedBy'             => $this->usedByRows('page', $page->urlPath, $lang),
+            'subtreeCount'       => $lang === null && $page->urlPath !== '/' ? count($this->content->subtreePaths($page)) : 0,
             'original'           => $lang !== null ? $this->originalValues($page) : null,
             ...$this->reviewData($page),
             ...$extra,
@@ -1517,6 +1521,8 @@ final class PageController
         // What the page's public URLs were, read before the files go: a
         // listener (redirects) may add rules for them.
         $urls    = $page !== null ? $this->deletedUrls($page, $urlPath) : [];
+        // Sub-pages go with it (folder paths, depth-first).
+        $urls['subpages'] = $page !== null ? $this->content->subtreePaths($urlPath) : [];
         $deleted = $this->content->delete($urlPath);
         $this->cache->flush();
         if ($deleted && $page !== null) {
