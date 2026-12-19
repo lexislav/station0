@@ -1328,8 +1328,15 @@ references stay page-local.
 walks every page and replaces `/media/{this-page-path}/file.ext` → `file.ext`.
 Cross-page references (`/media/other-page/...`) are left intact.
 
-When deleting a page, `ContentRepository::delete()` removes sibling asset
-files but never sub-directories (those belong to child pages).
+Deleting a page (0.56): `ContentRepository::delete()` removes the page's
+folder with everything in it — translations, assets and every sub-page
+(`removeTree()`: no symlink followed); the homepage folder is the pages
+root, so only its own file goes. `subtreePaths($page)` (index only) =
+the sub-pages it takes: `page.deleted` payload `subpages`, the confirm
+`page_delete_subpages` (tree / records `subtreeCount`, edit form), the
+SEO IndexNow snapshot. Before 0.56 sub-pages stayed on disk unreachable:
+`orphans()` / `deleteOrphan()` ⇒ console `pages:orphans [--delete]`
+(exit 1 while any). Tests: `tests/Admin/DeleteSubtreeAppTest.php`.
 
 ### Thumbnails (`ThumbService`)
 
@@ -2039,8 +2046,8 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   self-redirect dropped) or 410; + `/path/{path*}` → parent | 410 (`auto`).
   Per language: `lang` rule from the public path when it differs from the
   folder path (parent = nearest ancestor found `in($code)`, else `/`), else
-  retarget only. Sub-page folders stay on disk but stop answering, so the
-  subtree rule covers them. Twig global `redirects_on_delete` {ask,
+  retarget only. The sub-pages are deleted with the page (0.56), so the
+  subtree rule covers their URLs. Twig global `redirects_on_delete` {ask,
   default} ⇒ `@admin/pages/_delete_redirect_dialog.twig`
   (`#delete-redirect-dialog`, list.twig + edit.twig) + `admin/assets/page-delete.js`
   (`Station0PageDelete.ask(form)`, called by admin.js for

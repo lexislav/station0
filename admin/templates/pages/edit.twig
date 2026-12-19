@@ -366,7 +366,7 @@
 {% elseif mode == 'edit' and not editLang and page.urlPath != '/' %}
 <form method="post" id="delete-page-form" hidden
       action="{{ app.adminPath }}/pages/{{ editKey }}/delete" data-page-delete="{{ page.urlPath }}"
-      data-confirm="{{ (t.page_delete_confirm|format(page.urlPath) ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : '')) }}">
+      data-confirm="{{ (t.page_delete_confirm|format(page.urlPath) ~ ((subtreeCount ?? 0) > 0 ? ' ' ~ t.page_delete_subpages|format(subtreeCount)) ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : '')) }}">
     <input type="hidden" name="base_version" value="{{ baseVersion }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
