@@ -1,8 +1,10 @@
 {#-
   A `select` with `multiple: true` (Station0\Support\FieldSchema::isMultiple()):
   the picked options as chips (× removes one), one native <select> below adds
-  the next. Behaviour: admin/assets/chips.js (delegated, so blocks added later
-  work too). Chips keep the order they were picked in.
+  the next. admin/assets/chips.js replaces that <select> by a type-ahead
+  combobox (filter by folded label, keyboard, live announcements); without
+  JS the native <select> is the picker. Delegated / observed, so blocks
+  added later work too. Chips keep the order they were picked in.
 
   Params:
     field    — normalized field with resolved options (FieldOptions)
@@ -26,7 +28,9 @@
 <div class="chip-select" data-multi-field="{{ field.name }}"
      {%- if postName ?? false %} data-post-name="{{ postName }}"{% endif %}
      {%- if (min ?? 0) > 0 %} data-min="{{ min }}"{% endif %}
-     data-remove-label="{{ t.chip_remove }}">
+     data-remove-label="{{ t.chip_remove }}" data-add-label="{{ t.chip_add }}"
+     data-added-label="{{ t.chip_added }}" data-removed-label="{{ t.chip_removed }}"
+     data-count-label="{{ t.chip_count }}" data-none-label="{{ t.chip_none }}" data-all-label="{{ t.chip_all }}">
     {% if postName ?? false %}<input type="hidden" name="{{ postName }}" value="">{% endif %}
     <ul class="chip-list" aria-label="{{ field.label ?? field.name }}">
         {% for v in _vals %}

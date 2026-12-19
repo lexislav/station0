@@ -257,7 +257,10 @@
         var empty = false;
         var out = tpl.replace(/\{([a-zA-Z0-9_-]+)\}/g, function (_, key) {
             var v = values[key.toLowerCase()];
-            v = v == null ? '' : String(v).trim();
+            // A multiple select: its non-empty values joined with ", ".
+            v = Array.isArray(v)
+                ? v.map(function (x) { return String(x).trim(); }).filter(function (x) { return x !== ''; }).join(', ')
+                : (v == null ? '' : String(v).trim());
             if (v === '') empty = true;
             return v;
         }).replace(/\s+/g, ' ');
@@ -272,9 +275,21 @@
         var v = { collection: box.dataset.collection };
         var slug = document.getElementById('f-slug');
         v.slug = slug ? slug.value.trim() : '';
+        var lists = {};
         Array.prototype.forEach.call(form.elements, function (el) {
             if (!el.name || el.name === 'title') return;
-            v[el.name.toLowerCase()] = el.type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value;
+            var name = el.name.toLowerCase();
+            if (name.slice(-2) === '[]') {
+                // Chips of a multiple select (`name[]`), in chip order.
+                name = name.slice(0, -2);
+                (lists[name] = lists[name] || []).push(el.value);
+                return;
+            }
+            v[name] = el.type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value;
+        });
+        // A multiple select also posts an empty `name` marker: the chips win.
+        form.querySelectorAll('.chip-select[data-post-name]').forEach(function (box) {
+            v[box.dataset.postName.toLowerCase()] = lists[box.dataset.postName.toLowerCase()] || [];
         });
         return v;
     }
