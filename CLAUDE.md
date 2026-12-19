@@ -743,7 +743,20 @@ renders them through `admin/templates/_select_options.twig` (server) and
   `@admin/_multi_select.twig` + `admin/assets/chips.js` (delegated; page /
   block forms: `collectFields()` reads `.chip-select[data-multi-field]` via
   `Station0Chips.values()`; collection forms post `name[]` + empty `name`
-  marker, `CollectionController::extractExtraFields()`). `required` / `min`
+  marker, `CollectionController::extractExtraFields()`). Picker (0.53):
+  `chips.js` hides the native `select.chip-add` (no-JS fallback, source of
+  the options + labels) and adds `.chip-combo` = `input.chip-input`
+  (`role=combobox`, `aria-activedescendant`) + `.chip-listbox` (groups =
+  `role=group` + `.chip-group`), `.chip-live` (polite, strings in
+  `data-*-label` of `_multi_select.twig`, lang `chip_*`); boxes added later
+  via a MutationObserver (`Station0Chips.enhance()`); filter input events
+  stop at the input (no dirty flag). Pure part `_pure` (`fold()`,
+  `matches()`, `filter()` — prefix matches first per group, `move()`,
+  `Picker` state machine: Enter adds / never submits, Esc closes then
+  clears, Backspace in the empty input removes the last chip), tests
+  `tests/js/chips.test.mjs` via `ChipsJsTest`. `Placeholders::fill()`: a
+  list of scalars = values joined with ", " (JS mirror in
+  `collections/form.twig` reads `name[]` chips). `required` / `min`
   count values (`RequiredFields`, client `.chip-select[data-min]`).
   `PageFields`, `BlockRegistry::fieldDefault()` (list), `RelationIndex`,
   `StreamRecords` filters (any value) and `ContentQuery` `where` handle it.

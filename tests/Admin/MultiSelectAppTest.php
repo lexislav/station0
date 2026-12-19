@@ -49,6 +49,13 @@ final class MultiSelectAppTest extends TestCase
                 fields:
                   cats: { type: select, label: Categories, multiple: true, min: 2, options_from: collection:cats }
                 YAML);
+            $site->write('site/content/collections/kits/_collection.yaml', <<<'YAML'
+                label: Kits
+                title: "{name} ({cats})"
+                fields:
+                  name: { type: text, label: Name }
+                  cats: { type: select, label: Categories, multiple: true, options_from: collection:cats }
+                YAML);
             @mkdir($site->dir . '/site/content/collections/products/chair', 0775, true);
             $site->write('site/content/collections/products/chair/item.txt', "Title: Chair\nStatus: draft\n---\n");
             $site->write('site/content/pages/blog/page.txt', "Title: Blog\nStatus: published\nAllowedChildTemplates: page\n---\n");
@@ -77,6 +84,36 @@ final class MultiSelectAppTest extends TestCase
 
         $old = (string) $this->get($this->reboot(), '/admin/pages/blog/old/edit')->getBody();
         self::assertStringContainsString('data-value="books"', $old, 'the old row shape is read');
+    }
+
+    public function testTypeAheadPickerMarkupKeepsTheNativeFallback(): void
+    {
+        $html = (string) $this->get($this->app(), '/admin/pages/blog/one/edit')->getBody();
+        // Strings for chips.js (combobox placeholder, live announcements).
+        self::assertMatchesRegularExpression('/class="chip-select" data-multi-field="cats"[^>]*'
+            . 'data-add-label="\+ Add…"[^>]*data-added-label="Added %s"[^>]*data-removed-label="Removed %s"[^>]*'
+            . 'data-count-label="Options available: %d"[^>]*data-none-label="No matching option"[^>]*data-all-label="Every option is picked"/', $html);
+        // The no-JS picker: a native select with an accessible name, no inline handlers (CSP).
+        self::assertMatchesRegularExpression('/<select class="chip-add" aria-label="\+ Add… — Categories">\s*<option value="">\+ Add…<\/option>/', $html);
+        self::assertDoesNotMatchRegularExpression('/<div class="chip-select"[^>]*\son[a-z]+=/', $html);
+        self::assertMatchesRegularExpression('/<script src="[^"]*\/assets\/chips\.js\?v=[^"]+"><\/script>/', $html);
+
+        $coll = (string) $this->get($this->reboot(), '/admin/collections/products/chair/edit')->getBody();
+        self::assertStringContainsString('<select class="chip-add" id="f-cats"', $coll, 'label for= target (chips.js moves the id to its input)');
+    }
+
+    public function testComputedTitleJoinsTheValuesOfAMultipleSelect(): void
+    {
+        $app = $this->app();
+        $res = $this->post($app, '/admin/collections/kits/create',
+            ['title' => '', 'slug' => '', 'name' => 'Starter', 'cats' => ['music', 'film'], 'visibility_status' => 'draft'],
+            '/admin/collections/kits/new');
+        self::assertSame(302, $res->getStatusCode(), (string) $res->getBody());
+        $item = $this->file('collections/kits/starter-music-film/item.txt');
+        self::assertStringContainsString('Title: Starter (music, film)', $item);
+
+        $form = (string) $this->get($this->reboot(), '/admin/collections/kits/starter-music-film/edit')->getBody();
+        self::assertStringContainsString("name.slice(-2) === '[]'", $form, 'the JS mirror reads chips as a list');
     }
 
     public function testSaveStoresAYamlListAndChecksTheCountWhenPublishing(): void

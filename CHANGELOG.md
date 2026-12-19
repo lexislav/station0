@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Type-ahead picker for `select` + `multiple: true`**: the "+ Add…" field
+  filters the options as you type (case and diacritics ignored, labels
+  starting with the text first, option groups kept as headings), ↓ / ↑ /
+  Page keys, Enter adds, Esc closes, Backspace in the empty field removes
+  the last chip; matches and added / removed chips are announced to screen
+  readers (ARIA combobox). Without JS the native drop-down stays. Blocks
+  added later get it too; typing a filter doesn't mark the form changed.
+
+### Changed
+- **Computed titles / `option_label`**: a list value (a multiple select)
+  fills its placeholder with the values joined with ", " instead of
+  nothing (`{name} ({categories})` → `Kit (news, how-to)`); the title
+  preview of the item form does the same.
+
 ## [0.53.0] - 2026-12-19
 
 ### Added

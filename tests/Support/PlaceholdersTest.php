@@ -31,9 +31,18 @@ final class PlaceholdersTest extends TestCase
     public function testMissingAndNonScalarValuesCountAsEmpty(): void
     {
         self::assertSame('Jan', Placeholders::fill('{name} {surname}', ['name' => 'Jan']));
-        self::assertSame('Jan', Placeholders::fill('{name} {tags}', ['name' => 'Jan', 'tags' => ['a']]));
+        self::assertSame('Jan', Placeholders::fill('{name} {tags}', ['name' => 'Jan', 'tags' => ['a' => 'b']]));
+        self::assertSame('Jan', Placeholders::fill('{name} {rows}', ['name' => 'Jan', 'rows' => [['cat' => 'x']]]));
         self::assertSame('', Placeholders::fill('{name} - {surname}', []));
         self::assertSame('true', Placeholders::fill('{flag}', ['flag' => true]));
+    }
+
+    public function testAListOfScalarsIsJoinedWithCommas(): void
+    {
+        self::assertSame('Chair (film, music)', Placeholders::fill('{title} ({cats})', ['title' => 'Chair', 'cats' => ['film', ' music ']]));
+        self::assertSame('a, 2, true', Placeholders::fill('{v}', ['v' => ['a', '', 2, null, true]]), 'empty values skipped');
+        self::assertSame('Chair', Placeholders::fill('{title} ({cats})', ['title' => 'Chair', 'cats' => []]), 'empty list = empty');
+        self::assertSame('Chair – x', Placeholders::fill('{title} – {cats}', ['title' => 'Chair', 'cats' => ['', 'x', ['nested']]]));
     }
 
     /** @dataProvider separatorCases */
