@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-19
+
 ### Added
 - **Type-ahead picker for `select` + `multiple: true`**: the "+ Add…" field
   filters the options as you type (case and diacritics ignored, labels
