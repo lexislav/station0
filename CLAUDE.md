@@ -2027,6 +2027,45 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   rules, rollup, Traffic in server mode; `BootsAnalytics` keeps the
   container + optional Store clock); bench `WriteBenchTest` (`--group bench`).
 
+## Feeds (bundled plugin `feed`, 0.58)
+
+Reference: `docs/feed.md`. Code: `src/Plugin/Feed/`. Off unless
+`'plugins' => ['feed' => [...]]`.
+
+- **`Feeds`** (service): `definitions()` per current language (memo) —
+  `feeds: auto` = live streams (`ContentQuery::pages(deep)` with
+  `allowedChildTemplates`) at `<stream>/feed.xml` (`defaultPath()`), or the
+  configured list (`Plugin::feedList()`: `source` path(s), `path`,
+  `template`, `deep`, `limit`, `format`, `title` / `description` string or
+  lang map, `fullContent`; source not live ⇒ no feed); `site` adds
+  `/feed.xml` over every feed's sources. `match($path)` (prefix already
+  stripped; translated slugs via `resolvePublicPath()` of the folder part —
+  LanguageMiddleware leaves `…/feed.xml` untranslated), `url()`
+  (`publicPathOf()` + `Languages::url()`), `linksFor($page)` (home = all,
+  else feeds whose source is the page or an ancestor), `entries()` =
+  `ContentQuery::pages(parent, date-desc, limit)` anonymous (live, listed
+  unless `includeUnlisted`, members-only out), several sources merged by
+  `PageOrder::sort()`. `document($def, $signedIn)`: signature (def, lang,
+  base, flushedAt, options, each entry path + index mtime + title) ⇒ ETag,
+  FileCache key `feed:<sha1>` (not for signed-in), Last-Modified = max
+  entry mtime / date / flushedAt. Entry: `PageRenderer::render()` (summary
+  fallback, `fullContent` + `absolutize()`), summary fields (`Text::fromMarkdown`
+  of `Seo\Text`), image fields / first `<img>` (`/thumb` ⇒ `/media`),
+  page-local raster only, `mediaRequiresMember` skipped.
+- **`Xml`**: `rss()` (atom:link self, content:encoded CDATA — `]]>` split,
+  dc:creator, enclosure + media:content) / `atom()` (feed author = site
+  name, summary text, content html escaped, enclosure link); `esc()` drops
+  characters XML 1.0 forbids.
+- **Plugin:** routes `/{file}` + `/{dir:.+}/{file}` (GET + HEAD; file names
+  = `feed.xml` + configured basenames), `VisibilityHorizon::check()`
+  first, unknown ⇒ `Plugins::resolveNotFound()` else plain 404;
+  `notModified()` (If-None-Match wins); `public, max-age=300`, signed-in
+  ⇒ `private, no-store`. `reservePaths(Closure)` = existing feed paths
+  only. `head()` autodiscovery (no preview / non-200), Twig `feeds(page)`,
+  settings `limit` / `fullContent` (admin), console `feed:list` /
+  `feed:show`. Lang `src/Plugin/Feed/lang/`.
+- **Tests:** `tests/Plugin/Feed/FeedAppTest.php`.
+
 ## Redirect manager (bundled plugin `redirects`)
 
 Reference: `docs/redirects.md`. Code: `src/Plugin/Redirects/`. Off unless

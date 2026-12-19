@@ -1114,6 +1114,16 @@ campaigns, devices, click-to-filter, CSV), a dashboard widget and a panel
 on each page. Data lives in `writable/analytics.sqlite`. See
 [docs/analytics.md](docs/analytics.md) (with privacy-policy texts).
 
+### Feeds (`'feed' => []`)
+
+*(0.58)* RSS 2.0 / Atom feeds: every live stream gets `<stream>/feed.xml`
+(per language under its prefix), `/feed.xml` lists the newest entries of
+all of them. Entries are what an anonymous visitor may see — live, listed,
+never members-only — newest first, with summary (or full text), author and
+image. `<link rel="alternate">` autodiscovery through `{{ head_tags() }}`,
+Twig `feeds(page)`, ETag / 304. Own feeds (source, template, path, format)
+in the options. See [docs/feed.md](docs/feed.md).
+
 ## Multilingual sites
 
 `'languages' => ['cs' => […], 'en' => […]]` (two or more) turns it on: the
@@ -1166,6 +1176,7 @@ php vendor/bin/console plugins:list               # enabled plugins, their comma
 php vendor/bin/console redirects:test <url>       # redirects plugin: also list|add|import|compile|404
 php vendor/bin/console seo:sitemap                # seo plugin: also seo:robots, seo:llms [--full] [--lang=…]
 php vendor/bin/console seo:indexnow [path…|--all] [--dry-run]   # submit URLs to IndexNow
+php vendor/bin/console feed:list                  # feed plugin: also feed:show <path> [--lang=…]
 php vendor/bin/console analytics:stats [--period=7d]   # analytics plugin: also rollup|export|purge
 ```
 
@@ -1177,7 +1188,7 @@ bin/console        CLI binary (exposed via composer bin)
 config/roles.php   Role definitions
 src/               PHP source (namespace Station0\)
 src/Plugin/        Plugin API and bundled plugins
-docs/              Reference docs (routing, visibility, multilingual, plugins, redirects, seo, analytics, editor-paste)
+docs/              Reference docs (routing, visibility, multilingual, plugins, redirects, seo, analytics, feed, editor-paste)
 ```
 
 ## License

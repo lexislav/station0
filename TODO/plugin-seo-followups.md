@@ -48,8 +48,8 @@ reviewable. Pick them up one at a time, as sites ask for them.
 - A `seo` Twig global with the resolved values (title, description, image,
   canonical, robots) for templates that want their own markup.
 - Option `head: false` turns the automatic output off.
-- Optional extras: `theme-color`, favicon / `apple-touch-icon` links, and
-  an RSS/Atom `<link rel="alternate">` once feeds exist.
+- Optional extras: `theme-color`, favicon / `apple-touch-icon` links
+  (feed `<link rel="alternate">`: the `feed` plugin, 0.58).
 
 **Sitemap**
 
