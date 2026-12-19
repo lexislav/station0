@@ -25,6 +25,8 @@ final class SearchController
         private readonly ContentSearch $search,
         private readonly \Closure $canCollection,
         private readonly ?\Closure $canPage = null,
+        /** @var (\Closure(object): bool)|null page / item shown (ContentRights) */
+        private readonly ?\Closure $visible = null,
     ) {}
 
     public function search(Request $request, Response $response): Response
@@ -34,7 +36,7 @@ final class SearchController
         $body  = [
             'query'     => $query,
             'available' => $index->available(),
-            'results'   => $query === '' ? [] : $this->search->admin($query, $this->canCollection, self::LIMIT, $this->canPage),
+            'results'   => $query === '' ? [] : $this->search->admin($query, $this->canCollection, self::LIMIT, $this->canPage, $this->visible),
         ];
         $response->getBody()->write((string) json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG));
         return $response

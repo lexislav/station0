@@ -25,6 +25,7 @@ use Station0\Service\RequiredCheck;
 use Station0\Support\RequiredFields;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
+use Station0\Service\ContentRights;
 
 final class CollectionController
 {
@@ -46,6 +47,8 @@ final class CollectionController
          * @var (\Closure(string, string, string): list<array<string, mixed>>)|null
          */
         private readonly ?\Closure $usedBy = null,
+        /** Contributor rules (0.51): own drafts only, no publishing; null = unrestricted. */
+        private readonly ?ContentRights $rights = null,
     ) {}
 
     // ─── Languages ───
@@ -122,6 +125,10 @@ final class CollectionController
         }
         $schema = $this->collections->schema($name);
         $items  = $this->collections->in('')->items($name, true);
+        // A contributor does not see other people's drafts / entries in review.
+        if ($this->rights !== null && $this->rights->restricted()) {
+            $items = array_values(array_filter($items, fn (CollectionItem $i): bool => $this->rights->maySeeItem($i)));
+        }
 
         // Columns + order (`list:` in _collection.yaml); the order is a view only.
         $list    = new ListColumns($this->fieldOptions, fn (object $i): ?int => CollectionRepository::mtimeOf($i) ?: null);
@@ -167,6 +174,7 @@ final class CollectionController
             'fieldLayout'     => TemplateBlocks::arrange($schema['tabs'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), true, false),
             'item'            => null,
             ...$this->titleContext($name, null),
+            ...$this->reviewData(null),
             'csrf'            => $this->csrfFields($request),
         ]);
     }
@@ -211,6 +219,8 @@ final class CollectionController
         if ($errorKey !== null || $missing !== []) {
             return $this->invalidForm($request, $response, $item, true, $errorKey, missing: $missing);
         }
+        // Who created it: a contributor's "own" content (ContentRights).
+        $item->createdBy = $this->rights?->userId();
 
         $filePath = rtrim($this->collections->itemDir($name, $slug), '/') . '/item.txt';
         $this->collections->save($item, $filePath);
@@ -218,6 +228,7 @@ final class CollectionController
         $this->events?->dispatch('collection.item.saved', [
             'collection' => $name, 'slug' => $slug, 'title' => $item->title, 'created' => true,
         ]);
+        $this->dispatchReview($item, Visibility::DRAFT);
 
         return $this->redirectToItems($response, $name);
     }
@@ -236,6 +247,9 @@ final class CollectionController
         $item = $this->repoFor($lang)->find($name, $slug);
         if ($item === null) {
             return $response->withStatus(404);
+        }
+        if ($this->rights !== null && !$this->rights->maySeeItem($item)) {
+            return $this->forbidden($response);
         }
 
         $schema = $this->collections->schema($name);
@@ -266,6 +280,7 @@ final class CollectionController
             'csrf'            => $this->csrfFields($request),
             ...$this->versionContext($item, $lang),
             'usedBy'          => $this->usedByRows($name, $item->slug, $lang),
+            ...$this->reviewData($item),
         ]);
     }
 
@@ -326,6 +341,10 @@ final class CollectionController
         if ($item === null) {
             return $response->withStatus(404);
         }
+        if (!$this->mayEdit($item)) {
+            return $this->forbidden($response);
+        }
+        $before = $item->status;
 
         $data = (array) $request->getParsedBody();
 
@@ -361,6 +380,7 @@ final class CollectionController
         $this->events?->dispatch('collection.item.saved', [
             'collection' => $name, 'slug' => $item->slug, 'title' => $item->title, 'created' => false,
         ] + ($item->slug !== $slug ? ['previous_slug' => $slug] : []));
+        $this->dispatchReview($item, $before);
 
         return $this->redirectToItems($response, $name);
     }
@@ -377,7 +397,12 @@ final class CollectionController
         if ($item === null) {
             return $response->withStatus(404);
         }
+        if (!$this->mayEdit($item)) {
+            return $this->forbidden($response);
+        }
         $created = !$item->translated;
+        // A translation not written yet has the default's status: it starts as a draft.
+        $before  = $item->translated ? $item->status : Visibility::DRAFT;
         $data    = (array) $request->getParsedBody();
         $schema  = $this->collections->schema($name);
 
@@ -406,6 +431,7 @@ final class CollectionController
             'collection' => $name, 'slug' => $item->slug, 'title' => $item->title, 'created' => false,
             'lang' => $lang, 'translation_created' => $created,
         ]);
+        $this->dispatchReview($item, $before, ['lang' => $lang]);
 
         return $response->withStatus(302)->withHeader(
             'Location',
@@ -422,6 +448,10 @@ final class CollectionController
             return $this->forbidden($response);
         }
         $slug = (string) ($args['slug'] ?? '');
+        // A contributor deletes only their own unpublished item.
+        if ($this->rights !== null && !$this->rights->mayEditItemRef($name, $slug)) {
+            return $this->forbidden($response);
+        }
 
         $data = (array) $request->getParsedBody();
 
@@ -473,6 +503,48 @@ final class CollectionController
     }
 
     // ─── Helpers ───
+
+    /** May this user change the item (save, rename, delete, upload)? */
+    private function mayEdit(CollectionItem $item): bool
+    {
+        return $this->rights === null || $this->rights->mayEditItem($item);
+    }
+
+    /** "Return to author" stores the editor's note; submitting or publishing clears it. */
+    private function applyReviewNote(CollectionItem $item, array $data, string $before): void
+    {
+        if (($data['review'] ?? '') === 'return' && $this->rights !== null && !$this->rights->restricted()) {
+            $note = trim(preg_replace('/\s+/u', ' ', (string) ($data['review_note'] ?? '')) ?? '');
+            $item->reviewNote = $note !== '' ? mb_substr($note, 0, 2000) : null;
+        } elseif ($item->status !== Visibility::DRAFT || $before === Visibility::PENDING) {
+            $item->reviewNote = null;
+        }
+    }
+
+    /** `collection.item.submitted` / `.approved` / `.returned` for a save from $before. */
+    private function dispatchReview(CollectionItem $item, string $before, array $extra = []): void
+    {
+        $kind = $this->rights?->transition($before, $item->status);
+        if ($kind === null) {
+            return;
+        }
+        $this->events?->dispatch('collection.item.' . $kind, [
+            'collection' => $item->collection, 'slug' => $item->slug, 'title' => $item->title,
+            'status' => $item->status, 'by' => $this->rights->userId(), 'created_by' => $item->createdBy,
+            'note' => $item->reviewNote,
+        ] + $extra);
+    }
+
+    /** Edit-form flags of the review workflow (null = new item). */
+    private function reviewData(?CollectionItem $item): array
+    {
+        $restricted = $this->rights !== null && $this->rights->restricted();
+        return [
+            'contributor' => $restricted,
+            'reviewer'    => $this->rights !== null && !$restricted,
+            'readOnly'    => $item !== null && !$this->mayEdit($item),
+        ];
+    }
 
     private function canAccess(string $name): bool
     {
@@ -561,8 +633,21 @@ final class CollectionController
      */
     private function applyVisibility(CollectionItem $item, array $data): ?string
     {
+        $before = $item->status;
         $v = Visibility::fromForm($data, $item->status);
+        if ($this->rights !== null) {
+            // The `review` button decides (ContentRights::statusFor()); a
+            // contributor's save never schedules.
+            $v['status'] = $this->rights->statusFor(
+                (string) ($data['review'] ?? ''),
+                $this->rights->restricted() ? $item->status : ($v['status'] ?? $item->status),
+            );
+            if ($this->rights->restricted()) {
+                unset($v['publishAt'], $v['expireAt']);
+            }
+        }
         $item->status = $v['status'] ?? $item->status;
+        $this->applyReviewNote($item, $data, $before);
         if (array_key_exists('publishAt', $v)) {
             $item->publishAt = $v['publishAt'];
         }
@@ -616,6 +701,7 @@ final class CollectionController
             'csrf'            => $this->csrfFields($request),
             ...($isNew ? [] : $this->versionContext($item, $lang, $base !== '' ? $base : null)),
             'usedBy'          => $isNew ? [] : $this->usedByRows($name, $item->slug, $lang),
+            ...$this->reviewData(null),
         ]);
     }
 

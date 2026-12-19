@@ -1,5 +1,8 @@
 {# Visibility inputs for a page or collection item (see Station0\Support\Visibility::fromForm()).
-   Usage: {% include '@admin/_visibility_fields.twig' with {entry: page, isPage: true, isNew: false} only %} #}
+   Usage: {% include '@admin/_visibility_fields.twig' with {entry: page, isPage: true, isNew: false} only %}
+   `contributor: true` (0.51): no status / schedule inputs — the Save draft /
+   Submit for review buttons decide (ContentRights::statusFor()). #}
+{% set contributor = contributor|default(false) %}
 {% set dt = 'Y-m-d\\TH:i' %}
 {# Legacy pages schedule via a future PublishedAt; show it as "Publish at" so the next save makes it explicit. #}
 {% set publishAt = entry.publishAt %}
@@ -11,11 +14,14 @@
         {{ t.visibility_legend }}
         {% if not isNew %}<small class="muted">{{ t.visibility_current }}</small> {% include '@admin/_visibility_status.twig' with {entry: entry} only %}{% endif %}
     </legend>
+    {% if contributor %}
+    <p class="hint" id="visibility-contributor">{{ t.review_contributor_hint }}</p>
+    {% else %}
     <div class="row">
         <div class="field">
             <label for="visibility-status">{{ t.visibility_status }}</label>
             <select name="visibility_status" id="visibility-status">
-                {% for s in ['draft', 'published', 'archived'] %}
+                {% for s in ['draft', 'pending', 'published', 'archived'] %}
                     <option value="{{ s }}" {% if entry.status == s %}selected{% endif %}>{{ attribute(t, 'visibility_status_' ~ s) }}</option>
                 {% endfor %}
             </select>
@@ -32,6 +38,7 @@
         </div>
     </div>
     <p class="hint" id="visibility-draft-hint" hidden>{{ t.visibility_hint_draft_schedule }}</p>
+    {% endif %}
     {% if isPage %}
     <div class="row">
         {% if not translation|default(false) %}
@@ -61,6 +68,7 @@
     </div>
     {% endif %}
 </fieldset>
+{% if not contributor %}
 <script nonce="{{ csp_nonce() }}">
 (() => {
     const status = document.getElementById('visibility-status');
@@ -72,3 +80,4 @@
     sync();
 })();
 </script>
+{% endif %}

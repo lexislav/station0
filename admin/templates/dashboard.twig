@@ -10,5 +10,39 @@
     <li><a href="{{ app.adminPath }}/pages/new" class="card-action">{{ icons.icon('plus', 20) }} {{ t.dashboard_new_page }}</a></li>
     {% if user.isChief ?? user.isAdmin %}<li><a href="{{ app.adminPath }}/users" class="card-action">{{ t.dashboard_users }} →</a></li>{% endif %}
 </ul>
+{% if reviewQueue is not null and (reviewQueue is not empty or (myDrafts is null)) %}
+<section class="card review-widget" id="review-queue">
+    <h2>{{ t.review_queue_title }}{% if reviewQueue is not empty %} <span class="tag pending">{{ reviewQueue|length }}</span>{% endif %}</h2>
+    {% if reviewQueue is empty %}
+        <p class="muted">{{ t.review_queue_empty }}</p>
+    {% else %}
+        <ul class="review-queue">
+            {% for e in reviewQueue %}
+                <li><a href="{{ e.url }}">{{ e.title }}</a>{% if e.lang %} <span class="badge-lang">{{ e.lang|upper }}</span>{% endif %} <span class="cell-sub">{{ e.context }}</span></li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+</section>
+{% endif %}
+{% if myDrafts is not null %}
+<section class="card review-widget" id="my-drafts">
+    <h2>{{ t.review_mine_title }}</h2>
+    {% if myDrafts is empty %}
+        <p class="muted">{{ t.review_mine_empty }}</p>
+    {% else %}
+        <ul class="review-queue">
+            {% for e in myDrafts %}
+                <li>
+                    <a href="{{ e.url }}">{{ e.title }}</a>{% if e.lang %} <span class="badge-lang">{{ e.lang|upper }}</span>{% endif %}
+                    {% if e.status == 'pending' %}<span class="tag pending">{{ t.pages_status_pending }}</span>
+                    {% elseif e.note %}<span class="tag planned" title="{{ e.note }}">{{ t.review_returned_tag }}</span>
+                    {% else %}<span class="tag">{{ t.pages_status_draft }}</span>{% endif %}
+                    <span class="cell-sub">{{ e.context }}</span>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+</section>
+{% endif %}
 {% include '@admin/_plugin_widgets.twig' %}
 {% endblock %}

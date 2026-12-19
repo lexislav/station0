@@ -1,0 +1,48 @@
+{# Review workflow (0.51, Service\ContentRights) for the page and collection-item forms.
+   Macros:
+     buttons(entry, contributor, readOnly, disabled, t) — the header's save buttons
+     notices(entry, contributor, reviewer, readOnly, isNew, t) — notices + the reviewer's card
+   The buttons post `review` (draft | submit | publish | return); the server
+   decides the status from it. #}
+
+{% macro buttons(entry, contributor, readOnly, disabled, t) %}
+    {% if readOnly %}
+        <span class="tag subtle" id="read-only-tag">{{ t.review_read_only_tag }}</span>
+    {% elseif contributor %}
+        <button type="submit" class="btn" name="review" value="draft" id="save-btn" data-save-shortcut title="{{ t.page_save_shortcut }}"{{ disabled ? ' disabled' }}>{{ t.review_save_draft }}</button>
+        <button type="submit" class="btn primary" name="review" value="submit" id="submit-review-btn">{{ entry and entry.status == 'pending' ? t.review_resubmit : t.review_submit }}</button>
+    {% else %}
+        <button type="submit" class="btn primary" id="save-btn" data-save-shortcut title="{{ t.page_save_shortcut }}"{{ disabled ? ' disabled' }}>{{ t.page_save }}</button>
+    {% endif %}
+{% endmacro %}
+
+{% macro notices(entry, contributor, reviewer, readOnly, isNew, t) %}
+    {% if readOnly %}
+        <p class="notice review-read-only" role="status">{{ t.review_read_only }}</p>
+    {% endif %}
+    {% if not isNew and entry and entry.reviewNote and entry.status == 'draft' %}
+        <div class="notice review-returned" role="status">
+            <p><strong>{{ t.review_returned_title }}</strong></p>
+            <p class="review-note">{{ entry.reviewNote }}</p>
+        </div>
+    {% endif %}
+    {% if not isNew and entry and entry.status == 'pending' %}
+        {% if reviewer %}
+            <div class="card review-card" id="review-card">
+                <p><strong>{{ t.review_card_title }}</strong> {{ t.review_card_hint }}</p>
+                <div class="review-actions">
+                    <button type="submit" class="btn primary" name="review" value="publish" id="review-publish">{{ t.review_publish }}</button>
+                </div>
+                <div class="field">
+                    <label for="review-note">{{ t.review_note_label }} <small>{{ t.review_note_hint }}</small></label>
+                    <textarea name="review_note" id="review-note" rows="2"></textarea>
+                </div>
+                <div class="review-actions">
+                    <button type="submit" class="btn" name="review" value="return" id="review-return" formnovalidate>{{ t.review_return }}</button>
+                </div>
+            </div>
+        {% elseif contributor %}
+            <p class="notice review-pending" role="status">{{ t.review_pending_notice }}</p>
+        {% endif %}
+    {% endif %}
+{% endmacro %}

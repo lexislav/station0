@@ -464,6 +464,15 @@ final class Bootstrap
                 fn (): array => ($c->get('admin.user'))()
             ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                // Entries waiting for review (sidebar badge): editors and
+                // above only, 0 for a contributor (0.51, ReviewQueue).
+                'review_count',
+                fn (): int => $c->get(\Station0\Service\ContentRights::class)->mayPublish()
+                    && (($c->get('admin.user'))()['id'] ?? null) !== null
+                    ? $c->get(\Station0\Service\ReviewQueue::class)->pendingCount()
+                    : 0
+            ));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 // The admin CSP nonce: <script nonce="{{ csp_nonce() }}">. A
                 // function, not a global — globals freeze after the first render.
                 'csp_nonce',
@@ -834,8 +843,9 @@ final class Bootstrap
         $container->set(Members::class, fn ($c) => new Members($c->get(PDO::class), fn () => $c->get(Auth::class), $roles));
         // Roles that enter the admin; a role that includes a listed one is in
         // too (['admin', 'editor'] lets chief editors in) — Support\Roles.
+        // Contributors (0.51) are in by default; a site's own list names them.
         $adminRoles = \Station0\Support\Roles::expand(
-            array_values(array_map('strval', (array) ($config['admin']['roles'] ?? ['admin', 'chief-editor', 'editor']))),
+            array_values(array_map('strval', (array) ($config['admin']['roles'] ?? ['admin', 'chief-editor', 'editor', 'contributor']))),
             $roles,
         );
         $container->set(Visitor::class, fn ($c) => new Visitor(
@@ -1006,6 +1016,14 @@ final class Bootstrap
             $auth  = $c->get(Auth::class);
             return $masks !== [] && $auth->isLoggedIn() && $auth->hasAnyRole(...$masks);
         });
+        // Contributor rules (0.51): own drafts only, no publishing — every
+        // content controller asks this one guard.
+        $container->set(\Station0\Service\ContentRights::class, fn ($c) => new \Station0\Service\ContentRights(
+            fn (): array => ($c->get('admin.user'))(),
+            $roles,
+            $c->get(ContentRepository::class),
+            $c->get(CollectionRepository::class),
+        ));
         // The signed-in admin user, as plugin panel callbacks get it.
         $container->set('admin.user', fn ($c) => function () use ($c, $roles): array {
             $auth = $c->get(Auth::class);
@@ -1063,6 +1081,9 @@ final class Bootstrap
             $c->get(\Station0\Service\ContentSearch::class),
             fn (string $name): bool => $c->get(NavGroups::class)->canAccessCollection($name),
             fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path),
+            fn (object $entry): bool => $entry instanceof \Station0\Service\CollectionItem
+                ? $c->get(\Station0\Service\ContentRights::class)->maySeeItem($entry)
+                : $c->get(\Station0\Service\ContentRights::class)->maySeePage($entry),
         ));
 
         $container->set(\Station0\Controller\Admin\ProfileController::class, fn ($c) => new \Station0\Controller\Admin\ProfileController(
@@ -1077,11 +1098,40 @@ final class Bootstrap
             self::twoFactorIssuer($config),
         ));
 
+        // Review workflow (0.51): the queue (dashboard, sidebar count) and its e-mails.
+        $container->set(\Station0\Service\ReviewQueue::class, fn ($c) => new \Station0\Service\ReviewQueue(
+            $c->get(ContentRepository::class),
+            $c->get(CollectionRepository::class),
+            $config['adminPath'],
+            $c->get(Languages::class),
+            fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path),
+            fn (string $name): bool => $c->get(NavGroups::class)->canAccessCollection($name),
+        ));
+        $container->set(\Station0\Service\ReviewNotice::class, fn ($c) => new \Station0\Service\ReviewNotice(
+            $c->get(PDO::class),
+            $c->get(MailerService::class),
+            $roles,
+            $adminRoles,
+            // Another account's access (group / page / collection roles): NavGroups with its roles.
+            fn (array $held): NavGroups => new NavGroups(
+                $c->get(CollectionRepository::class),
+                fn (string $role): bool => \Station0\Support\Roles::allows($held, $role, $roles),
+                $c->get(ContentRepository::class),
+                $config['paths']['content'] . '/' . NavGroups::FILE,
+            ),
+            $c->get(Logger::class),
+            $c->get('lang'),
+            (string) ($config['name'] ?? ''),
+            rtrim((string) ($config['baseUrl'] ?? ''), '/') . $config['adminPath'],
+        ));
+
         $container->set(DashboardController::class, fn ($c) => new DashboardController(
             $c->get(Auth::class),
             $c->get(Twig::class),
             $c->get(ContentRepository::class),
-            $roles
+            $roles,
+            $c->get(\Station0\Service\ReviewQueue::class),
+            $c->get(\Station0\Service\ContentRights::class)
         ));
 
         // Public pages. Signed-in admins / editors may preview non-live pages;
@@ -1101,7 +1151,9 @@ final class Bootstrap
                 $auth = $c->get(Auth::class);
                 return $auth->isLoggedIn()
                     && $auth->hasAnyRole(...array_map(fn (string $r) => $roles[$r], $adminRoles))
-                    && ($urlPath === null || $c->get(NavGroups::class)->canAccessPage($urlPath));
+                    && ($urlPath === null || ($c->get(NavGroups::class)->canAccessPage($urlPath)
+                        // A contributor previews their own pages only.
+                        && $c->get(\Station0\Service\ContentRights::class)->mayPreviewPath($urlPath)));
             },
             $config['adminPath'],
             $c->get('lang'),
@@ -1140,6 +1192,7 @@ final class Bootstrap
             fn (string $kind, string $target, string $lang): array
                 => $c->get(\Station0\Service\ContentQuery::class)->usedBy($kind, $target, $lang),
             moves: new \Station0\Service\PageMoves(dirname((string) $config['paths']['cache']) . '/' . \Station0\Service\PageMoves::FILE),
+            rights: $c->get(\Station0\Service\ContentRights::class),
         ));
 
         $container->set(UserController::class, fn ($c) => new UserController(
@@ -1202,21 +1255,26 @@ final class Bootstrap
         ));
         $container->set(\Station0\Controller\Admin\MediaMetaController::class, fn ($c) => new \Station0\Controller\Admin\MediaMetaController(
             $c->get(\Station0\Service\MediaMeta::class),
-            fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path),
-            fn (string $name): bool => $c->get(NavGroups::class)->canAccessCollection($name),
+            fn (string $path, bool $write = false): bool => $c->get(NavGroups::class)->canAccessPage($path)
+                && (!$write || $c->get(\Station0\Service\ContentRights::class)->mayEditPagePath($path)),
+            fn (string $name, string $slug = '', bool $write = false): bool => $c->get(NavGroups::class)->canAccessCollection($name)
+                && (!$write || $c->get(\Station0\Service\ContentRights::class)->mayEditItemRef($name, $slug)),
         ));
 
         $container->set(UploadController::class, fn ($c) => new UploadController(
             $c->get(MediaService::class),
             $c->get(ThumbService::class),
-            fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path),
+            // Files belong to the page / item: group roles + (contributor) own drafts only.
+            fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path)
+                && $c->get(\Station0\Service\ContentRights::class)->mayEditPagePath($path),
             $c->get(\Station0\Service\UploadRules::class),
             // Chunked uploads (admin/assets/upload.js), assembled here, then
             // moved next to the page — abandoned ones pruned after a day.
             new \Station0\Service\UploadChunks($config['paths']['chunks'] ?? $config['paths']['cache'] . '/upload-chunks'),
             $c->get(ContentRepository::class),
             fn (): string => (string) (($c->get('admin.user'))()['id'] ?? ''),
-            fn (string $name): bool => $c->get(NavGroups::class)->canAccessCollection($name),
+            fn (string $name, string $slug = ''): bool => $c->get(NavGroups::class)->canAccessCollection($name)
+                && $c->get(\Station0\Service\ContentRights::class)->mayEditItemRef($name, $slug),
         ));
 
         // Clean paste + import of a paste's remote images (`admin.pasteImport`,
@@ -1230,8 +1288,10 @@ final class Bootstrap
             $c->get(\Station0\Service\UploadRules::class),
             $c->get(ContentRepository::class),
             $c->get(ThumbService::class),
-            fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path),
-            fn (string $name): bool => $c->get(NavGroups::class)->canAccessCollection($name),
+            fn (string $path): bool => $c->get(NavGroups::class)->canAccessPage($path)
+                && $c->get(\Station0\Service\ContentRights::class)->mayEditPagePath($path),
+            fn (string $name, string $slug = ''): bool => $c->get(NavGroups::class)->canAccessCollection($name)
+                && $c->get(\Station0\Service\ContentRights::class)->mayEditItemRef($name, $slug),
         ));
 
         $container->set(CollectionController::class, fn ($c) => new CollectionController(
@@ -1248,6 +1308,7 @@ final class Bootstrap
             $c->get(Languages::class),
             fn (string $kind, string $target, string $lang): array
                 => $c->get(\Station0\Service\ContentQuery::class)->usedBy($kind, $target, $lang),
+            $c->get(\Station0\Service\ContentRights::class),
         ));
 
         $container->set(ThumbService::class, fn ($c) => self::thumbService(
@@ -1297,6 +1358,18 @@ final class Bootstrap
             $events = new Events($c->get(Logger::class));
             $plugins->subscribe($events);
             $events->on('*', fn (array $payload, string $event) => $c->get(TaskHooks::class)->dispatch($event, $payload));
+            // Review e-mails (0.51): reviewers on submit, the author on publish / return.
+            $notice = function (array $payload, string $event) use ($c): void {
+                $send = fn () => $c->get(\Station0\Service\ReviewNotice::class)->send($event, $payload);
+                PHP_SAPI === 'cli'
+                    ? $send()
+                    : $c->get(\Station0\Support\AfterResponse::class)->defer($send);
+            };
+            foreach (['page', 'collection.item'] as $kind) {
+                foreach (\Station0\Service\ReviewNotice::KINDS as $what) {
+                    $events->on($kind . '.' . $what, $notice);
+                }
+            }
             return $events;
         });
 

@@ -59,8 +59,18 @@ final class Page
      */
     public ?string $childOrder = null;
 
-    /** Editorial status: draft | published | archived (see Visibility) */
+    /** Editorial status: draft | pending | published | archived (see Visibility) */
     public string $status;
+
+    /**
+     * `CreatedBy:` — id of the admin account that created the page (0.51;
+     * shared by every language, never edited). Null for content created
+     * before, by hand or by a task: nobody's own (see ContentRights).
+     */
+    public ?int $createdBy = null;
+
+    /** `ReviewNote:` — the reviewer's note when the page was returned to its author (per language). */
+    public ?string $reviewNote = null;
 
     /**
      * Body (Markdown or a YAML block list). Pages read through
@@ -143,7 +153,7 @@ final class Page
         return $this->status === Visibility::PUBLISHED;
     }
 
-    /** This page's own state, ignoring ancestors: draft | archived | scheduled | expired | live. */
+    /** This page's own state, ignoring ancestors: draft | pending | archived | scheduled | expired | live. */
     public function ownState(?int $now = null): string
     {
         return Visibility::state($this->status, $this->publishAt, $this->expireAt, $this->publishedAt, $now);

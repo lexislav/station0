@@ -727,7 +727,7 @@ switch ($command) {
             exit(is_int($exit) ? max(0, min(255, $exit)) : 0);
         }
         echo "Station0 console\n";
-        echo "  user:create <username> <email> [role]    Vytvoří uživatele (role: admin|chief-editor|editor|member)\n";
+        echo "  user:create <username> <email> [role]    Vytvoří uživatele (role: admin|chief-editor|editor|contributor|member)\n";
         echo "  user:reset-password <email>   Resetuje heslo\n";
         echo "  user:2fa-reset <user|email|id>   Vypne účtu dvoufázové přihlášení (ztracený telefon)\n";
         echo "  cache:clear                   Vyčistí cache obsahu (index obsahu se při dalším požadavku zkontroluje)\n";

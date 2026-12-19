@@ -24,10 +24,14 @@ namespace Station0\Support;
  */
 final class RequiredFields
 {
-    /** Status that makes required fields mandatory (scheduled = published + PublishAt). */
+    /**
+     * Status that makes required fields mandatory (scheduled = published +
+     * PublishAt); `pending` too — an entry is checked when it is submitted
+     * for review, not only when an editor publishes it.
+     */
     public static function applies(?string $status): bool
     {
-        return $status === 'published';
+        return $status === 'published' || $status === 'pending';
     }
 
     /** @param array<string, mixed> $field */

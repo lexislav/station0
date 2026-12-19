@@ -59,7 +59,7 @@ final class ContentRepository
     public const RESERVED_KEYS = [
         'title', 'metatitle', 'published', 'publishedat', 'author', 'updated', 'template', 'sort',
         'allowedchildtemplates', 'group', 'status', 'publishat', 'expireat', 'listing', 'cascade',
-        'childorder',
+        'childorder', 'createdby', 'reviewnote',
     ];
 
     /**
@@ -68,7 +68,7 @@ final class ContentRepository
      */
     public const SHARED_KEYS = [
         'template', 'sort', 'allowedchildtemplates', 'group', 'listing', 'cascade', 'access',
-        'childorder', 'roles',
+        'childorder', 'roles', 'createdby',
     ];
 
     /**
@@ -600,6 +600,7 @@ final class ContentRepository
             'PublishedAt' => $page->publishedAt,
             'Author'      => $page->author,
             'Updated'     => $page->updated,
+            'ReviewNote'  => $page->reviewNote,
         ];
         foreach ($page->extra as $k => $v) {
             if (!isset($shared[strtolower((string) $k)])) {
@@ -1105,6 +1106,9 @@ final class ContentRepository
             cascade:   filter_var($meta['cascade'] ?? 'true', FILTER_VALIDATE_BOOLEAN),
         );
         $mergeFrom = $translated ? $translation : null;
+        $page->createdBy  = self::userIdOf($meta['createdby'] ?? null);
+        $page->reviewNote = isset($meta['reviewnote']) && is_scalar($meta['reviewnote']) && trim((string) $meta['reviewnote']) !== ''
+            ? trim((string) $meta['reviewnote']) : null;
         $page->childOrder = isset($meta['childorder']) && is_string($meta['childorder']) && trim($meta['childorder']) !== ''
             ? trim($meta['childorder']) : null;
         $page->deferBody(fn (): string => $this->bodyOf($filePath, $mergeFrom));
@@ -1137,10 +1141,12 @@ final class ContentRepository
         $slug   = self::translatedSlugIn($tMeta);
         unset($tMeta['slug']);
 
-        // Status and its legacy mirror travel together.
+        // Status and its legacy mirror travel together; a review note belongs
+        // to the language it was written for.
         if (array_key_exists('status', $tMeta) || array_key_exists('published', $tMeta)) {
             unset($meta['status'], $meta['published']);
         }
+        unset($meta['reviewnote']);
         foreach ($tMeta as $key => $value) {
             if (!isset($shared[$key])) {
                 $meta[$key] = $value;
@@ -1293,6 +1299,8 @@ final class ContentRepository
             'AllowedChildTemplates' => $page->allowedChildTemplates ? implode(', ', $page->allowedChildTemplates) : null,
             'ChildOrder'  => PageOrder::normalize($page->childOrder),
             'Group'       => $page->group,
+            'CreatedBy'   => $page->createdBy !== null ? (string) $page->createdBy : null,
+            'ReviewNote'  => $page->reviewNote,
         ];
 
         foreach ($page->extra as $k => $v) {
@@ -1303,6 +1311,19 @@ final class ContentRepository
     }
 
     // ─────────────────── Helpers ───────────────────
+
+    /** A stored `CreatedBy:` value ⇒ positive user id, else null. */
+    public static function userIdOf(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value > 0 ? $value : null;
+        }
+        if (!is_string($value) || !ctype_digit(trim($value))) {
+            return null;
+        }
+        $id = (int) trim($value);
+        return $id > 0 ? $id : null;
+    }
 
     /** @return list<string> */
     private function parseTemplateList(string $raw): array

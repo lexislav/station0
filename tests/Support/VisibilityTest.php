@@ -36,6 +36,8 @@ final class VisibilityTest extends TestCase
         yield 'draft ignores schedule'       => [V::DRAFT, self::PAST, self::FUTURE, null, V::DRAFT];
         yield 'draft with future publish'    => [V::DRAFT, self::FUTURE, null, null, V::DRAFT];
         yield 'archived wins'                => [V::ARCHIVED, self::PAST, self::FUTURE, null, V::ARCHIVED];
+        yield 'pending ignores schedule'     => [V::PENDING, self::PAST, self::FUTURE, null, V::PENDING];
+        yield 'pending with future publish'  => [V::PENDING, self::FUTURE, null, null, V::PENDING];
         yield 'legacy future PublishedAt'    => [V::PUBLISHED, null, null, self::FUTURE, V::SCHEDULED];
         yield 'legacy past PublishedAt'      => [V::PUBLISHED, null, null, self::PAST, V::LIVE];
         yield 'PublishAt overrides legacy'   => [V::PUBLISHED, self::PAST, null, self::FUTURE, V::LIVE];
@@ -56,6 +58,8 @@ final class VisibilityTest extends TestCase
         self::assertSame(V::DRAFT, V::statusFromMeta(['published' => 'false']));
         self::assertSame(V::ARCHIVED, V::statusFromMeta(['status' => 'Archived', 'published' => 'false']));
         self::assertSame(V::DRAFT, V::statusFromMeta(['status' => 'draft', 'published' => 'true']));
+        self::assertSame(V::PENDING, V::statusFromMeta(['status' => 'Pending', 'published' => 'false']));
+        self::assertSame(['status' => V::PENDING], V::fromForm(['visibility_status' => 'pending'], V::DRAFT));
         // Unknown status falls back to the legacy flag.
         self::assertSame(V::DRAFT, V::statusFromMeta(['status' => 'bogus', 'published' => 'false']));
     }
@@ -81,6 +85,7 @@ final class VisibilityTest extends TestCase
         $now = self::now();
         self::assertNull(V::nextTransition(V::PUBLISHED, null, null, null, $now));
         self::assertNull(V::nextTransition(V::DRAFT, self::FUTURE, null, null, $now));
+        self::assertNull(V::nextTransition(V::PENDING, self::FUTURE, null, null, $now), 'a scheduled date in review publishes nothing');
         self::assertSame(strtotime(self::FUTURE), V::nextTransition(V::PUBLISHED, self::FUTURE, null, null, $now));
         self::assertSame(strtotime(self::FUTURE), V::nextTransition(V::PUBLISHED, self::PAST, self::FUTURE, null, $now));
         self::assertSame(strtotime(self::FUTURE), V::nextTransition(V::PUBLISHED, null, null, self::FUTURE, $now));
@@ -96,6 +101,7 @@ final class VisibilityTest extends TestCase
         self::assertSame(410, V::httpStatus(V::ARCHIVED));
         self::assertSame(404, V::httpStatus(V::DRAFT));
         self::assertSame(404, V::httpStatus(V::SCHEDULED));
+        self::assertSame(404, V::httpStatus(V::PENDING));
 
         self::assertNull(V::validate(self::PAST, self::FUTURE));
         self::assertNull(V::validate(null, self::PAST));

@@ -24,7 +24,7 @@ final class AuthMiddleware implements MiddlewareInterface
         private readonly Twig $twig,
         private readonly array $rolesMap,
         /** Role names allowed into the admin (config `admin.roles`). */
-        private readonly array $adminRoles = ['admin', 'chief-editor', 'editor'],
+        private readonly array $adminRoles = ['admin', 'chief-editor', 'editor', 'contributor'],
         /** `admin.require2fa`: accounts it applies to reach only their profile until 2FA is on. */
         private readonly ?TwoFactor $twoFactor = null,
     ) {}

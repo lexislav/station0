@@ -12,6 +12,9 @@
 {# Translation tab: the item in the default language, for "Show original" (@admin/_original.twig). #}
 {% set originalItem = editLang ? originalItem ?? null : null %}
 {% import '@admin/_original.twig' as orig %}
+{% import '@admin/_review.twig' as review %}
+{% set contributor = contributor ?? false %}
+{% set readOnly = readOnly ?? false %}
 {% set editUrl = isNew ? '' : app.adminPath ~ '/collections/' ~ collectionName ~ '/' ~ item.slug ~ '/edit' %}
 {% set itemsUrl = app.adminPath ~ '/collections/' ~ collectionName %}
 
@@ -39,7 +42,7 @@
         </nav>
         <div class="edit-actions">
             <a class="btn" href="{{ itemsUrl }}">{{ t.page_cancel }}</a>
-            <button type="submit" class="btn primary" id="save-btn" data-save-shortcut title="{{ t.page_save_shortcut }}">{{ t.page_save }}</button>
+            {{ review.buttons(isNew ? null : item, contributor, readOnly, false, t) }}
         </div>
     </header>
 
@@ -56,6 +59,7 @@
         {% endif %}
         {% if errorKey ?? false %}<p class="error" role="alert">{{ attribute(t, errorKey) }}</p>{% endif %}
         {% include '@admin/_required_missing.twig' %}
+        {{ review.notices(item, contributor, reviewer ?? false, readOnly, isNew or (editLang and not item.translated), t) }}
 
         {% if not isNew %}
             {% include '@admin/pages/_language_tabs.twig' with {page: item, editKey: '', editUrl: editUrl, kind: 'item', editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
@@ -140,6 +144,7 @@
             entry: item ?? {status: 'published', publishAt: null, expireAt: null},
             isPage: false,
             isNew: isNew or (editLang and not item.translated),
+            contributor: contributor,
         } only %}
 
         {% if not editLang %}{# slug / sort: default language only #}
@@ -173,7 +178,8 @@
 
         {% if not isNew %}
         <div class="edit-info">
-            {% if editLang and item.translated %}
+            {% if readOnly %}
+            {% elseif editLang and item.translated %}
                 <button type="submit" class="link danger" form="delete-translation-form">{{ t.lang_delete_translation }}</button>
             {% elseif not editLang %}
                 <button type="submit" class="link danger" form="delete-item-form">{{ t.collections_delete_item }}</button>

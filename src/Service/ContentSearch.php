@@ -133,10 +133,11 @@ final class ContentSearch
      *
      * @param (\Closure(string): bool)|null $canCollection group / own roles (NavGroups::canAccessCollection)
      * @param (\Closure(string): bool)|null $canPage       group / own roles (NavGroups::canAccessPage)
+     * @param (\Closure(object): bool)|null $visible      page / item shown (ContentRights: others' drafts hidden from a contributor)
      * @return list<array{kind: string, title: string, titleHtml: string, snippetHtml: string, url: string,
      *                    state: string, lang: string, context: string}>
      */
-    public function admin(string $query, ?\Closure $canCollection = null, int $limit = 20, ?\Closure $canPage = null): array
+    public function admin(string $query, ?\Closure $canCollection = null, int $limit = 20, ?\Closure $canPage = null, ?\Closure $visible = null): array
     {
         $out     = [];
         $allowed = [];
@@ -151,7 +152,7 @@ final class ContentSearch
                     continue;
                 }
                 $page = $this->pages->in($lang, true)->find($hit['path']);
-                if ($page === null) {
+                if ($page === null || ($visible !== null && !$visible($page))) {
                     continue;
                 }
                 $editKey = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
@@ -169,7 +170,7 @@ final class ContentSearch
                     continue;
                 }
                 $item = $this->collections->in($lang, true)->find($name, $hit['slug']);
-                if ($item === null) {
+                if ($item === null || ($visible !== null && !$visible($item))) {
                     continue;
                 }
                 $labels[$name] ??= is_string($this->collections->schema($name)['label'] ?? null)

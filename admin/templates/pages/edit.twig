@@ -17,6 +17,9 @@
 {# Translation tab: the default language's values for "Show original" (PageController::originalValues()). #}
 {% set original = editLang ? original ?? null : null %}
 {% import '@admin/_original.twig' as orig %}
+{% import '@admin/_review.twig' as review %}
+{% set contributor = contributor ?? false %}
+{% set readOnly = readOnly ?? false %}
 {# A re-render after a refused save (422) or a template switch: the form holds unsaved input, so Save starts enabled. #}
 {% set rerendered = (error ?? false) or (errorKey ?? false) or (requiredMissing ?? []) is not empty or (templateSwitched ?? false) or (movedFrom ?? false) %}
 {% set pluginSections = pluginFieldSections ?? [] %}
@@ -56,7 +59,7 @@
                 <a class="btn" href="{{ url(page, editLang) }}" target="_blank" rel="noopener" title="{{ t.page_preview }}"><span class="edit-preview-label">{{ t.page_preview }}</span> {{ icons.icon('external', 14) }}</a>
             {% endif %}
             <a class="btn" href="{{ cancelUrl|default(app.adminPath ~ '/pages') }}">{{ t.page_cancel }}</a>
-            <button type="submit" class="btn primary" id="save-btn" data-save-shortcut title="{{ t.page_save_shortcut }}" {% if not untranslated and not rerendered and not (structureAligned ?? false) %}disabled{% endif %}>{{ t.page_save }}</button>
+            {{ review.buttons(mode == 'edit' ? page : null, contributor, readOnly, not untranslated and not rerendered and not (structureAligned ?? false), t) }}
         </div>
     </header>
 
@@ -81,6 +84,7 @@
         {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
         {% if errorKey is defined and errorKey %}<p class="error" role="alert">{{ attribute(t, errorKey) }}</p>{% endif %}
         {% include '@admin/_required_missing.twig' %}
+        {{ review.notices(page, contributor, reviewer ?? false, readOnly, mode == 'new' or untranslated, t) }}
         {% if structureAligned ?? false %}<p class="notice" role="status">{{ t.lang_block_structure_aligned }}</p>{% endif %}
         {% if templateSwitched ?? false %}<p class="notice" role="status" id="template-switched">{{ t.template_switched|replace({'{template}': page.template}) }}</p>{% endif %}
 
@@ -234,7 +238,7 @@
 
     {# ── Meta column: publication, address & template, page info ──────── #}
     <aside class="edit-aside" aria-label="{{ t.page_meta }}">
-        {% include '@admin/_visibility_fields.twig' with {entry: page, isPage: true, isNew: mode == 'new' or untranslated, translation: editLang} only %}
+        {% include '@admin/_visibility_fields.twig' with {entry: page, isPage: true, isNew: mode == 'new' or untranslated, translation: editLang, contributor: contributor} only %}
 
         {% if not editLang %}
         <fieldset class="edit-card" id="page-address">
@@ -318,7 +322,8 @@
         {% if mode == 'edit' %}
         <div class="edit-info">
             {% if page.updated %}<p>{{ t.page_updated }} {{ page.updated matches '/^\\d{4}-\\d{2}-\\d{2}/' ? page.updated|date('j. n. Y H:i') : page.updated }}{% if page.author %} · {{ page.author }}{% endif %}</p>{% endif %}
-            {% if editLang and page.translated %}
+            {% if readOnly %}
+            {% elseif editLang and page.translated %}
                 <button type="submit" class="link danger" form="delete-translation-form">{{ t.lang_delete_translation }}</button>
             {% elseif not editLang and page.urlPath != '/' %}
                 <button type="submit" class="link danger" form="delete-page-form">{{ t.page_delete }}</button>
