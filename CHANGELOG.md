@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-19
+
 ### Added
 - **RSS / Atom feeds — bundled plugin `feed`** (`'plugins' => ['feed' =>
   []]`, off unless listed). Every live stream gets `<stream>/feed.xml`
@@ -2498,6 +2500,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.58.0]: https://github.com/lexislav/station0/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/lexislav/station0/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/lexislav/station0/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/lexislav/station0/compare/v0.54.0...v0.55.0
