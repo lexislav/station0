@@ -53,7 +53,7 @@
         <nav class="sidebar-nav">
             <div class="nav-section">
                 <div class="nav-heading">{{ t.nav_section_content }}</div>
-                <a data-nav="dashboard" href="{{ app.adminPath }}" title="{{ t.nav_dashboard }}">{{ icons.navIcon(null, 'dashboard') }}<span class="nav-label">{{ t.nav_dashboard }}</span></a>
+                <a data-nav="dashboard" href="{{ app.adminPath }}" title="{{ t.nav_dashboard }}">{{ icons.navIcon(null, 'dashboard') }}<span class="nav-label">{{ t.nav_dashboard }}</span>{% set _reviews = review_count() %}{% if _reviews > 0 %}<span class="sidebar-badge" id="review-count" title="{{ t.review_queue_count_title|format(_reviews) }}">{{ _reviews }}</span>{% endif %}</a>
                 <a data-nav="pages" href="{{ app.adminPath }}/pages" title="{{ t.nav_structure }}">{{ icons.navIcon(null, 'pages') }}<span class="nav-label">{{ t.nav_structure }}</span></a>
                 {% if has_streams() %}
                     <a data-nav="streams" href="{{ app.adminPath }}/pages?view=streams" title="{{ t.nav_streams }}">{{ icons.navIcon(null, 'streams') }}<span class="nav-label">{{ t.nav_streams }}</span></a>

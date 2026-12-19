@@ -32,7 +32,7 @@ use Station0\Support\Visibility;
 final class StreamRecords
 {
     public const PER_PAGE = [25, 50, 100];
-    public const STATES   = [Visibility::DRAFT, Visibility::SCHEDULED, Visibility::LIVE, Visibility::EXPIRED, Visibility::ARCHIVED];
+    public const STATES   = [Visibility::DRAFT, Visibility::PENDING, Visibility::SCHEDULED, Visibility::LIVE, Visibility::EXPIRED, Visibility::ARCHIVED];
 
     private ?\Transliterator $fold = null;
     private bool $foldTried = false;
@@ -41,7 +41,7 @@ final class StreamRecords
         private readonly ContentRepository $pages,
         private readonly TemplateBlocks $templates,
         private readonly FieldOptions $options = new FieldOptions(),
-        /** @var (\Closure(string): bool)|null records the user may open (NavGroups::canAccessPage); others are left out */
+        /** @var (\Closure(string, Page): bool)|null records the user may open (path + page: NavGroups::canAccessPage, ContentRights); others are left out */
         private readonly ?\Closure $canOpen = null,
         /** @var (\Closure(Page): ?int)|null mtime of a record for the `updated` column (index mtime) */
         private readonly ?\Closure $mtime = null,
@@ -69,7 +69,7 @@ final class StreamRecords
         $dir      = $reversed !== null && ($params['dir'] ?? '') === 'reversed' ? 'reversed' : 'defined';
         $all      = $this->pages->records($stream->urlPath, $dir === 'reversed' ? $reversed : null);
         if ($this->canOpen !== null) {
-            $all = array_values(array_filter($all, fn (Page $p): bool => ($this->canOpen)($p->urlPath)));
+            $all = array_values(array_filter($all, fn (Page $p): bool => ($this->canOpen)($p->urlPath, $p)));
         }
 
         $stateCounts = array_fill_keys(self::STATES, 0);

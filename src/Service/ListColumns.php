@@ -52,7 +52,7 @@ final class ListColumns
     public const DEFAULT_COLUMNS = ['title', 'status', 'sort'];
 
     /** Order of the status column, earliest first. */
-    public const STATE_ORDER = ['draft', 'scheduled', 'live', 'hidden', 'expired', 'archived'];
+    public const STATE_ORDER = ['draft', 'pending', 'scheduled', 'live', 'hidden', 'expired', 'archived'];
 
     /** Characters a long-text cell keeps. */
     public const TEXT_MAX = 80;

@@ -10,6 +10,8 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Views\Twig;
 use Station0\Plugin\TwigExtension as PluginTwigExtension;
 use Station0\Service\ContentRepository;
+use Station0\Service\ContentRights;
+use Station0\Service\ReviewQueue;
 
 final class DashboardController
 {
@@ -18,6 +20,8 @@ final class DashboardController
         private readonly Twig $twig,
         private readonly ContentRepository $content,
         private readonly array $rolesMap,
+        private readonly ?ReviewQueue $reviews = null,
+        private readonly ?ContentRights $rights = null,
     ) {}
 
     public function index(Request $request, Response $response): Response
@@ -36,6 +40,11 @@ final class DashboardController
             ],
             'pageCount' => count($pages),
             'widgets' => $widgets,
+            // Review workflow (0.52): editors see the queue, contributors their drafts.
+            'reviewQueue' => $this->reviews !== null && $this->rights !== null && $this->rights->mayPublish()
+                ? $this->reviews->pending() : null,
+            'myDrafts'    => $this->reviews !== null && $this->rights !== null && $this->rights->restricted()
+                ? $this->reviews->mine($this->rights->userId()) : null,
         ]);
     }
 }

@@ -42,8 +42,9 @@ final class RolesTest extends TestCase
     public function testAChiefEditorManagesEveryRoleButAdmin(): void
     {
         self::assertSame(array_keys($this->map), Roles::assignable(['admin'], $this->map));
-        self::assertSame(['chief-editor', 'editor', 'member'], Roles::assignable(['chief-editor'], $this->map));
+        self::assertSame(['chief-editor', 'editor', 'contributor', 'member'], Roles::assignable(['chief-editor'], $this->map));
         self::assertSame([], Roles::assignable(['editor'], $this->map));
+        self::assertSame([], Roles::assignable(['contributor'], $this->map));
         self::assertSame([], Roles::assignable(['member'], $this->map));
     }
 
@@ -52,5 +53,28 @@ final class RolesTest extends TestCase
         self::assertSame('admin', Roles::top(['editor', 'admin']));
         self::assertSame('chief-editor', Roles::top(['member', 'chief-editor']));
         self::assertNull(Roles::top(['member']));
+        self::assertSame('contributor', Roles::top(['member', 'contributor']));
+    }
+
+    public function testTheContributorSitsBelowTheEditor(): void
+    {
+        self::assertEqualsCanonicalizing(['contributor', 'editor', 'chief-editor', 'admin'], Roles::granting('contributor', $this->map));
+        self::assertTrue(Roles::allows(['editor'], 'contributor', $this->map));
+        self::assertFalse(Roles::allows(['contributor'], 'editor', $this->map));
+        // Listing the contributor lets everyone above in; listing the editor does not let contributors in.
+        self::assertEqualsCanonicalizing(['contributor', 'editor', 'chief-editor'], Roles::expand(['contributor'], $this->map));
+        self::assertEqualsCanonicalizing(['editor', 'chief-editor'], Roles::expand(['editor'], $this->map));
+    }
+
+    public function testOnlyEditorsAndAboveMayPublish(): void
+    {
+        self::assertTrue(Roles::mayPublish(['admin'], $this->map));
+        self::assertTrue(Roles::mayPublish(['chief-editor'], $this->map));
+        self::assertTrue(Roles::mayPublish(['editor'], $this->map));
+        self::assertTrue(Roles::mayPublish(['editor', 'contributor'], $this->map));
+        self::assertFalse(Roles::mayPublish(['contributor'], $this->map));
+        self::assertFalse(Roles::mayPublish(['contributor', 'member'], $this->map));
+        // Nobody signed in / scripts: unrestricted (the admin's own checks apply).
+        self::assertTrue(Roles::mayPublish([], $this->map));
     }
 }

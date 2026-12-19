@@ -56,9 +56,9 @@ final class PasteController
         private readonly ?UploadRules $rules = null,
         private readonly ?ContentRepository $content = null,
         private readonly ?ThumbService $thumbs = null,
-        /** @var (\Closure(string): bool)|null NavGroups::canAccessPage() */
+        /** @var (\Closure(string): bool)|null may change the page: NavGroups::canAccessPage() + ContentRights */
         private readonly ?\Closure $canPage = null,
-        /** @var (\Closure(string): bool)|null NavGroups::canAccessCollection() */
+        /** @var (\Closure(string, string): bool)|null may change the item (name, slug): NavGroups + ContentRights */
         private readonly ?\Closure $canCollection = null,
     ) {}
 
@@ -135,7 +135,7 @@ final class PasteController
             }
             $store = fn (UploadedFile $f): array => $this->media->storeForPage($pagePath, $f, $rule);
         } elseif ($coll !== '' && $slug !== '') {
-            if ($this->canCollection !== null && !($this->canCollection)($coll)) {
+            if ($this->canCollection !== null && !($this->canCollection)($coll, $slug)) {
                 return $this->json($response->withStatus(403), ['error' => 'Forbidden']);
             }
             $rule  = $field !== '' ? $this->rules?->forCollection($coll, $field) : null;

@@ -8,6 +8,8 @@
     <span class="tag planned" title="{{ t.pages_status_scheduled_title|format(entry.publishTime|date(fmt)) }}">{{ t.pages_status_scheduled }}</span>
 {% elseif state == 'expired' %}
     <span class="tag gone" title="{{ t.pages_status_expires_title|format(entry.expireTime|date(fmt)) }}">{{ t.pages_status_expired }}</span>
+{% elseif state == 'pending' %}
+    <span class="tag pending" title="{{ t.pages_status_pending_title }}">{{ t.pages_status_pending }}</span>
 {% elseif state == 'archived' %}
     <span class="tag gone">{{ t.pages_status_archived }}</span>
 {% elseif state == 'hidden' %}

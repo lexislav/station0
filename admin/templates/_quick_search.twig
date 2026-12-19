@@ -43,6 +43,7 @@
     };
     var STATES = {
         draft: ['', {{ t.pages_status_draft|json_encode|raw }}],
+        pending: ['pending', {{ t.pages_status_pending|json_encode|raw }}],
         scheduled: ['planned', {{ t.pages_status_scheduled|json_encode|raw }}],
         expired: ['gone', {{ t.pages_status_expired|json_encode|raw }}],
         archived: ['gone', {{ t.pages_status_archived|json_encode|raw }}],

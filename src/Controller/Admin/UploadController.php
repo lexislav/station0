@@ -36,14 +36,14 @@ final class UploadController
     public function __construct(
         private readonly MediaService $media,
         private readonly ?ThumbService $thumbs = null,
-        /** @var (\Closure(string): bool)|null NavGroups::canAccessPage() */
+        /** @var (\Closure(string): bool)|null may change the page: NavGroups::canAccessPage() + ContentRights */
         private readonly ?\Closure $canPage = null,
         private readonly ?UploadRules $rules = null,
         private readonly ?UploadChunks $chunks = null,
         private readonly ?ContentRepository $content = null,
         /** @var (\Closure(): string)|null id of the signed-in admin user (chunk owner) */
         private readonly ?\Closure $owner = null,
-        /** @var (\Closure(string): bool)|null NavGroups::canAccessCollection() */
+        /** @var (\Closure(string, string): bool)|null may change the item (name, slug): NavGroups::canAccessCollection() + ContentRights */
         private readonly ?\Closure $canCollection = null,
     ) {}
 
@@ -86,7 +86,7 @@ final class UploadController
         if ($collectionName === '' || $itemSlug === '') {
             return $this->json($response->withStatus(422), ['error' => 'collectionName and itemSlug are required']);
         }
-        if ($this->canCollection !== null && !($this->canCollection)($collectionName)) {
+        if ($this->canCollection !== null && !($this->canCollection)($collectionName, $itemSlug)) {
             return $this->json($response->withStatus(403), ['error' => 'Forbidden']);
         }
 

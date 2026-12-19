@@ -9,6 +9,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Csrf\Guard;
 use Slim\Views\Twig;
 use Station0\Service\BlockRegistry;
+use Station0\Service\ContentRights;
 use Station0\Service\ContentRepository;
 use Station0\Plugin\PluginFields;
 use Station0\Service\FieldOptions;
@@ -64,6 +65,8 @@ final class PageController
         private ?StreamRecords $streamRecords = null,
         /** Where pages moved / renamed in the admin went (a save to an old address says so). */
         private readonly ?PageMoves $moves = null,
+        /** Contributor rules (0.52): own drafts only, no publishing; null = unrestricted. */
+        private readonly ?ContentRights $rights = null,
     ) {}
 
     private ?RequiredCheck $requiredCheck = null;
@@ -103,6 +106,87 @@ final class PageController
     {
         // '*' never is a page slug, so only the parent chain decides.
         return $this->mayOpen(rtrim('/' . trim($parentUrl, '/'), '/') . '/*');
+    }
+
+    // ─── Contributor rules (ContentRights) ───
+
+    /** A contributor is signed in: own drafts only, no publishing. */
+    private function restricted(): bool
+    {
+        return $this->rights !== null && $this->rights->restricted();
+    }
+
+    /** Listed / openable for this user (others' drafts are hidden from a contributor). */
+    private function maySee(Page $page): bool
+    {
+        return $this->mayOpen($page->urlPath) && ($this->rights === null || $this->rights->maySeePage($page));
+    }
+
+    /** May this user change the page (save, rename, delete, upload)? */
+    private function mayEdit(Page $page): bool
+    {
+        return $this->rights === null || $this->rights->mayEditPage($page);
+    }
+
+    /**
+     * Status of a save from the posted `review` button and status select
+     * (ContentRights::statusFor()); a contributor's save never schedules —
+     * PublishAt / ExpireAt keep their stored values.
+     */
+    private function reviewedVisibility(array $data, string $current, array $visibility): array
+    {
+        if ($this->rights === null) {
+            return $visibility;
+        }
+        $action = (string) ($data['review'] ?? '');
+        // A contributor's posted status counts for nothing: the button and the stored status decide.
+        $visibility['status'] = $this->rights->statusFor(
+            $action,
+            $this->rights->restricted() ? $current : ($visibility['status'] ?? $current),
+        );
+        if ($this->rights->restricted()) {
+            unset($visibility['publishAt'], $visibility['expireAt']);
+        }
+        return $visibility;
+    }
+
+    /**
+     * Review note of a save: an editor's "Return to author" stores the
+     * posted note; submitting or publishing clears it.
+     */
+    private function applyReviewNote(Page $page, array $data, string $before): void
+    {
+        $action = (string) ($data['review'] ?? '');
+        if ($action === 'return' && !$this->restricted()) {
+            $note = trim(preg_replace('/\s+/u', ' ', (string) ($data['review_note'] ?? '')) ?? '');
+            $page->reviewNote = $note !== '' ? mb_substr($note, 0, 2000) : null;
+        } elseif ($page->status !== Visibility::DRAFT || $before === Visibility::PENDING) {
+            $page->reviewNote = null;
+        }
+    }
+
+    /** `page.submitted` / `page.approved` / `page.returned` for a save from $before to the page's status. */
+    private function dispatchReview(Page $page, string $before, array $payload): void
+    {
+        $kind = $this->rights?->transition($before, $page->status);
+        if ($kind === null) {
+            return;
+        }
+        $this->events?->dispatch('page.' . $kind, $payload + [
+            'by'          => $this->rights->userId(),
+            'created_by'  => $page->createdBy,
+            'note'        => $page->reviewNote,
+        ]);
+    }
+
+    /** Edit-form flags of the review workflow. */
+    private function reviewData(Page $page): array
+    {
+        return [
+            'contributor' => $this->restricted(),
+            'reviewer'    => $this->rights !== null && !$this->restricted(),
+            'readOnly'    => !$this->mayEdit($page),
+        ];
     }
 
     private function forbidden(Response $response): Response
@@ -192,6 +276,7 @@ final class PageController
             'activeStream'  => $streamParam,
             'activeNav'     => $activeNav,
             'rootOrder'     => $this->content->childOrderOf('/'),
+            'noReorder'     => $this->restricted(),
         ]);
     }
 
@@ -260,6 +345,7 @@ final class PageController
             'currentView'      => 'group',
             'activeStream'     => $target,
             'activeNav'        => 'group-' . $group['id'],
+            'noReorder'        => $this->restricted(),
         ]);
     }
 
@@ -277,7 +363,9 @@ final class PageController
             $this->content,
             $this->templateBlocks,
             $this->fieldOptions,
-            $this->groups !== null ? $this->groups->canAccessPage(...) : null,
+            $this->groups !== null || $this->restricted()
+                ? fn (string $path, ?Page $page = null): bool => $page !== null ? $this->maySee($page) : $this->mayOpen($path)
+                : null,
             // `updated` column: the page's Updated: value, else its index mtime (as the panel's Updated cell).
             fn (Page $p): ?int => ($p->updated !== null && $p->updated !== '' ? (strtotime($p->updated) ?: null) : null)
                 ?? $this->content->indexedMtime($p),
@@ -418,7 +506,8 @@ final class PageController
         // The target list (its order is written) and, for a move, the moved
         // subtree must be the user's to change.
         $denied = ['ok' => false, 'error' => 'You may not change these pages.', 'forbidden' => true];
-        if (!$this->mayCreateUnder($parentUrl)) {
+        // The tree's order and place are the live site's: editors only.
+        if (!$this->mayCreateUnder($parentUrl) || $this->restricted()) {
             return $this->jsonResponse($response, $denied, 403);
         }
 
@@ -671,7 +760,7 @@ final class PageController
      */
     private function accessibleTree(array $nodes): array
     {
-        if ($this->groups === null) {
+        if ($this->groups === null && !$this->restricted()) {
             return $nodes;
         }
         $out = [];
@@ -687,10 +776,10 @@ final class PageController
     /** @return array<string, mixed>|null */
     private function accessibleNode(array $node): ?array
     {
-        if ($this->groups === null) {
+        if ($this->groups === null && !$this->restricted()) {
             return $node;
         }
-        $open = $this->mayOpen($node['page']->urlPath);
+        $open = $this->maySee($node['page']);
         $node['children'] = $this->accessibleTree($node['children']);
         if ($node['isStream']) {
             if (!$open) {
@@ -698,7 +787,7 @@ final class PageController
             }
             $node['preview'] = array_values(array_filter(
                 $node['preview'],
-                fn (array $row): bool => $this->mayOpen($row['page']->urlPath),
+                fn (array $row): bool => $this->maySee($row['page']),
             ));
             return $node;
         }
@@ -751,6 +840,8 @@ final class PageController
             'selectedParent'     => $preselectedParent,
             'blocks'             => $this->seedBlocks($template),
             ...$this->editorData($page),
+            ...$this->reviewData($page),
+            'readOnly'           => false,
             'availableTemplates' => $availableTemplates,
             'csrf'               => $this->csrfFields($request),
             ...$this->navContext($parentPage),
@@ -814,7 +905,7 @@ final class PageController
         } catch (\RuntimeException $e) {
             $error = $e->getMessage();
         }
-        $visibility = Visibility::fromForm($data);
+        $visibility = $this->reviewedVisibility($data, Visibility::DRAFT, Visibility::fromForm($data));
         $errorKey   = Visibility::validate($visibility['publishAt'] ?? null, $visibility['expireAt'] ?? null);
 
         $draft = new Page(
@@ -848,6 +939,8 @@ final class PageController
                 'selectedParent'     => $parentUrl,
                 'blocks'             => $blocks,
                 ...$this->editorData($draft),
+                ...$this->reviewData($draft),
+                'readOnly'           => false,
                 'availableTemplates' => $this->availablePageTemplates($parentPage),
                 ...$vars,
                 'csrf'               => $this->csrfFields($request),
@@ -886,12 +979,15 @@ final class PageController
         $this->applyVisibility($page, $visibility);
         $this->pageFields->apply($page, $this->postedFields($data));
         $this->pluginFields?->apply($page, $this->postedFields($data));
+        // Who created it: a contributor's "own" content (ContentRights).
+        $page->createdBy = $this->rights?->userId();
 
         $this->content->save($page, $filePath);
         $this->cache->flush();
 
         $newUrl  = rtrim($parentUrl === '/' ? '' : $parentUrl, '/') . '/' . $slug;
         $this->events?->dispatch('page.saved', $this->pagePayload($page, $newUrl) + ['created' => true]);
+        $this->dispatchReview($page, Visibility::DRAFT, $this->pagePayload($page, $newUrl));
         $editKey = ltrim($newUrl, '/');
         return $response->withStatus(302)->withHeader('Location', $this->adminPath . '/pages/' . $editKey . '/edit');
     }
@@ -907,7 +1003,7 @@ final class PageController
         if ($page === null) {
             return $response->withStatus(404);
         }
-        if (!$this->mayOpen($page->urlPath)) {
+        if (!$this->maySee($page)) {
             return $this->forbidden($response);
         }
 
@@ -980,6 +1076,7 @@ final class PageController
             'pageFiles'          => $this->media?->filesForPage($page) ?? [],
             'usedBy'             => $this->usedByRows('page', $page->urlPath, $lang),
             'original'           => $lang !== null ? $this->originalValues($page) : null,
+            ...$this->reviewData($page),
             ...$extra,
         ]);
     }
@@ -1177,6 +1274,11 @@ final class PageController
         if ($page === null) {
             return $response->withStatus(404);
         }
+        // A contributor changes only their own unpublished pages.
+        if (!$this->mayEdit($page)) {
+            return $this->forbidden($response);
+        }
+        $before = $page->status;
 
         $data = (array) $request->getParsedBody();
         $page->title     = trim((string) ($data['title'] ?? $page->title));
@@ -1195,7 +1297,8 @@ final class PageController
 
         // PublishedAt is the display date; PublishAt / ExpireAt schedule.
         $page->publishedAt = Visibility::normalizeInput((string) ($data['published_at'] ?? ''));
-        $this->applyVisibility($page, Visibility::fromForm($data, $page->status));
+        $this->applyVisibility($page, $this->reviewedVisibility($data, $page->status, Visibility::fromForm($data, $page->status)));
+        $this->applyReviewNote($page, $data, $before);
         if (self::switchingTemplate($data)) {
             // The editor picked another template: the form again with the
             // new template's fields and palette, their input kept, nothing saved.
@@ -1236,7 +1339,7 @@ final class PageController
         $previousPath = $page->urlPath;
         if ($newSlug !== '' && $page->slug !== '' && $newSlug !== $page->slug) {
             // A rename moves every sub-page's URL too.
-            if (!$this->mayOpenSubtree($page->urlPath)) {
+            if (!$this->mayOpenSubtree($page->urlPath) || ($this->rights !== null && !$this->rights->mayEditSubtree($page))) {
                 return $this->forbidden($response);
             }
             $this->content->rename($page, $newSlug);
@@ -1249,6 +1352,7 @@ final class PageController
         }
         $this->events?->dispatch('page.saved', $this->pagePayload($page, $page->urlPath) + ['created' => false]
             + ($page->urlPath !== $previousPath ? ['previous_path' => $previousPath] : []));
+        $this->dispatchReview($page, $before, $this->pagePayload($page, $page->urlPath));
 
         $editKey = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
         return $response->withStatus(302)->withHeader('Location', $this->adminPath . '/pages/' . $editKey . '/edit');
@@ -1274,8 +1378,13 @@ final class PageController
         if ($page === null) {
             return $response->withStatus(404);
         }
+        if (!$this->mayEdit($page)) {
+            return $this->forbidden($response);
+        }
         $created        = !$page->translated;
         $previousPublic = $page->publicPath;
+        // A translation not written yet has the default's status: it starts as a draft.
+        $before         = $page->translated ? $page->status : Visibility::DRAFT;
 
         $data = (array) $request->getParsedBody();
         $page->title     = trim((string) ($data['title'] ?? $page->title));
@@ -1290,9 +1399,10 @@ final class PageController
         $this->pluginFields?->apply($page, $this->postedFields($data), true);
         $page->publishedAt = Visibility::normalizeInput((string) ($data['published_at'] ?? ''));
 
-        $visibility = Visibility::fromForm($data, $page->status);
+        $visibility = $this->reviewedVisibility($data, $page->status, Visibility::fromForm($data, $page->status));
         unset($visibility['listing'], $visibility['cascade']);
         $this->applyVisibility($page, $visibility);
+        $this->applyReviewNote($page, $data, $before);
         if ($movedFrom !== null) {
             return $this->movedForm($request, $response, $page, $lang, $movedFrom, $data);
         }
@@ -1324,6 +1434,7 @@ final class PageController
         $this->events?->dispatch('page.saved', $this->pagePayload($page, $page->urlPath)
             + ['created' => false, 'lang' => $lang, 'translation_created' => $created, 'public_path' => $page->publicPath]
             + ($previousPublic !== $page->publicPath && !$created ? ['previous_public_path' => $previousPublic] : []));
+        $this->dispatchReview($page, $before, $this->pagePayload($page, $page->urlPath) + ['lang' => $lang]);
 
         $editKey = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
         return $response->withStatus(302)->withHeader(
@@ -1365,8 +1476,14 @@ final class PageController
         $urlPath = $this->argsToUrlPath($args);
         // The page and its whole subtree go (a translation: the page only).
         $lang = $this->editLang($request);
-        if ($this->content->find($urlPath) !== null
+        $target = $this->content->find($urlPath);
+        if ($target !== null
             && !($lang !== null ? $this->mayOpen($urlPath) : $this->mayOpenSubtree($urlPath))) {
+            return $this->forbidden($response);
+        }
+        // A contributor deletes only their own unpublished page (and its subtree).
+        if ($this->restricted() && ($target === null
+            || !($lang !== null ? $this->rights->mayEditPage($target) : $this->rights->mayEditSubtree($target)))) {
             return $this->forbidden($response);
         }
         // `?lang=en` deletes that translation only; the page stays.

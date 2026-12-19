@@ -327,6 +327,36 @@ accounts (`two_factor`). Password reset keeps 2FA. Reference:
 Delight Auth, mail captured), `tests/Service/TwoFactorTest.php` (RFC 6238
 vectors), `tests/Support/SecretBoxTest.php`.
 
+**Contributor & review (0.52):** role `contributor` (`Role::CONTRIBUTOR`,
+below editor; default `admin.roles` includes it, an own list must name it).
+`Service\ContentRights` (container; `admin.user` closure + roles map) is the
+one guard: `PageController` / `CollectionController` (ctor `rights:`) ask
+`maySee*()` (tree `accessibleTree()`, `StreamRecords` `canOpen($path,
+$page)`, item list, edit form 403), `mayEdit*()` (update / translation /
+delete 403; rename ⇒ `mayEditSubtree()`), `reorder()` 403 when
+`restricted()`; Upload / Paste / MediaMeta (write) closures combine NavGroups
++ rights (`canCollection($name, $slug)`); `canPreview` + `mayPreviewPath()`;
+`SearchController` `visible` closure ⇒ `ContentSearch::admin(…, $visible)`.
+Status: `statusFor($action, $posted)` — posted `review` = `draft` | `submit`
+| `publish` | `return`; restricted ⇒ draft / pending only (stored status
+kept when absent, dates dropped: `PageController::reviewedVisibility()`,
+`CollectionController::applyVisibility()`). `Visibility::PENDING` = non-live
+like draft (`RequiredFields::applies()` true). Keys `CreatedBy:` (int,
+`SHARED_KEYS`, set on store = `rights->userId()`, `ContentRepository::userIdOf()`)
+and `ReviewNote:` (per language, set by `return`, cleared otherwise;
+default's note never merged into a translation) — both reserved, also in
+`TemplateBlocks::RESERVED_FIELD_NAMES`. `transition($before, $after)` ⇒
+events `page.submitted|approved|returned` / `collection.item.…` (payload +
+`by`, `created_by`, `note`) ⇒ Events listener in Bootstrap ⇒
+`ReviewNotice::send()` (CLI at once, else `AfterResponse`). UI:
+`@admin/_review.twig` macros `buttons()` / `notices()` (`#submit-review-btn`,
+`#review-card`, `review_note`, `#read-only-tag`), `_visibility_fields.twig`
+`contributor` (no status / dates), `pages/list.twig` `noReorder`, dashboard
+`#review-queue` / `#my-drafts` (`ReviewQueue`), sidebar `#review-count`
+(Twig `review_count()`). Reference: `docs/admin-access.md` "Contributors
+and review". Tests: `tests/Admin/ContributorAppTest.php`,
+`tests/Support/RolesTest.php`, `tests/Support/VisibilityTest.php`.
+
 **Mail (0.36):** `Service\MailerService` — SMTP when `mail.host` ≠
 `localhost` or `mail.username` set, else PHP `mail()` (no fallback from a
 failing SMTP to `mail()`); `mail.transport: log` = closure writing
@@ -426,7 +456,7 @@ Route middleware:
 - `AccessMiddleware` — page routes and `/media` + `/thumb`: members-only access (`access` config)
 - `AuthMiddleware` — admin group: redirects to `/admin/setup` (no users) or `/admin/login` (not logged in); 403 for accounts without an `admin.roles` role (members); with `admin.require2fa` an account without 2FA ⇒ its profile
 - `RoleMiddleware` — role check by name; passes for the role and every role
-  above it (`Support\Roles::grantingMasks()`: `admin` ⊃ `chief-editor` ⊃ `editor`)
+  above it (`Support\Roles::grantingMasks()`: `admin` ⊃ `chief-editor` ⊃ `editor` ⊃ `contributor`)
 
 ## Key classes
 
@@ -510,7 +540,10 @@ Route middleware:
 | `PluginSettings` / `SettingsStore` | `src/Plugin/PluginSettings.php`, `SettingsStore.php` | Admin-editable plugin options (`Registrar::settings()`): form, save + validation, merge into options; `site/content/_plugins/{name}.yaml` |
 | `Redirects\Store` / `Matcher` / `Redirector` | `src/Plugin/Redirects/` | Redirect manager: rules file + compile, lookup, 404/410 + force responses |
 | `Analytics\Collector` / `Store` / `Report` | `src/Plugin/Analytics/` | Cookieless analytics: count page views after the response, `writable/analytics.sqlite`, rollups, Traffic report |
-| `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` (`INCLUDES`): `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |
+| `ContentRights` | `src/Service/ContentRights.php` | Contributor rules (0.52): `mayPublish()`, `restricted()`, own = `CreatedBy:` + every language version draft / pending; `maySeePage/Item`, `mayEditPage/Item(Ref)`, `mayEditSubtree`, `mayPreviewPath`, `statusFor($action, $posted)`, `transition()` |
+| `ReviewQueue` | `src/Service/ReviewQueue.php` | Entries in review (all languages) the user may open, own drafts of a contributor — dashboard + sidebar count |
+| `ReviewNotice` | `src/Service/ReviewNotice.php` | Review e-mails: reviewers on submit, the author on publish / return; never throws |
+| `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` ⊃ `contributor` (`INCLUDES`); `mayPublish()` = editor or above, or no contributor role: `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |
 | `ClientIp` | `src/Support/ClientIp.php` | Client address / https behind trusted proxies (config `proxy`: `trusted` auto \| `*` \| CIDRs, `ipHeader`, `protoHeader`); `fromRequest()`, `isPrivate()`, `forwardHeaderOf()` |
 | `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins |
 | `Typography` | `src/Support/Typography.php` | Language rules for rendered text (quotes, non-breaking spaces, dashes): Markdown AST + `\|typo` |
@@ -869,7 +902,7 @@ Tests: `tests/Routing/CanonicalUrlAppTest.php`.
 
 Reference: `docs/visibility.md`. Two axes:
 
-- **Publication** — `Status: draft|published|archived` (legacy `Published:`
+- **Publication** — `Status: draft|pending|published|archived` (legacy `Published:`
   → published/draft), `PublishAt`, `ExpireAt`. Own state
   (`Page::ownState()`, `Visibility::state()`): draft · archived · scheduled ·
   expired · live. Draft ignores dates. `PublishedAt` = display date; it

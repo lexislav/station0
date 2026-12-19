@@ -21,9 +21,9 @@ final class MediaMetaController
 {
     public function __construct(
         private readonly MediaMeta $meta,
-        /** @var (\Closure(string): bool)|null NavGroups::canAccessPage() */
+        /** @var (\Closure(string, bool): bool)|null page path, write? ⇒ NavGroups::canAccessPage() (+ ContentRights for a write) */
         private readonly ?\Closure $canPage = null,
-        /** @var (\Closure(string): bool)|null NavGroups::canAccessCollection() */
+        /** @var (\Closure(string, string, bool): bool)|null name, slug, write? ⇒ NavGroups::canAccessCollection() (+ ContentRights) */
         private readonly ?\Closure $canCollection = null,
     ) {}
 
@@ -45,7 +45,7 @@ final class MediaMetaController
         if ($at instanceof Response) {
             return $at;
         }
-        if (!$this->allowed($url)) {
+        if (!$this->allowed($url, true)) {
             return $this->json($response->withStatus(403), ['error' => 'You may not change this file.']);
         }
         try {
@@ -88,17 +88,17 @@ final class MediaMetaController
         return $at;
     }
 
-    /** The owner of the file (page or collection) must be open to this user. */
-    private function allowed(string $url): bool
+    /** The owner of the file (page or collection item) must be open to this user — changeable for a $write. */
+    private function allowed(string $url, bool $write = false): bool
     {
         $path  = (string) parse_url($url, PHP_URL_PATH);
         $parts = explode('/', trim(rawurldecode(substr($path, strlen('/media/'))), '/'));
         array_pop($parts);
         if (($parts[0] ?? '') === MediaService::COLLECTIONS_TOKEN) {
-            return $this->canCollection === null || ($this->canCollection)((string) ($parts[1] ?? ''));
+            return $this->canCollection === null || ($this->canCollection)((string) ($parts[1] ?? ''), (string) ($parts[2] ?? ''), $write);
         }
         $page = $parts === [MediaService::ROOT_TOKEN] ? '/' : '/' . implode('/', $parts);
-        return $this->canPage === null || ($this->canPage)($page);
+        return $this->canPage === null || ($this->canPage)($page, $write);
     }
 
     private function json(Response $response, array $data): Response

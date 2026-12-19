@@ -62,6 +62,12 @@ final class CollectionItem
     /** @var list<string> languages the item exists in (default + translation files) */
     public array $translations = [];
 
+    /** `CreatedBy:` — id of the admin account that created the item (0.52, shared, see Page::$createdBy). */
+    public ?int $createdBy = null;
+
+    /** `ReviewNote:` — the reviewer's note when the item was returned to its author (per language). */
+    public ?string $reviewNote = null;
+
     public function __construct(
         /** Name of the parent collection directory, e.g. "banners" */
         public string $collection,

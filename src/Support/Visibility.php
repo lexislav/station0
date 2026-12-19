@@ -10,7 +10,8 @@ namespace Station0\Support;
  * Two independent axes:
  *
  *   Publication — is the URL reachable?
- *     Status:    draft | published | archived   (legacy `Published: true|false`)
+ *     Status:    draft | pending | published | archived   (legacy `Published: true|false`)
+ *                pending (0.52) = submitted for review: not live, like a draft
  *     PublishAt: a published entry is "scheduled" until then
  *     ExpireAt:  a published entry is "expired" from then on
  *
@@ -28,10 +29,12 @@ final class Visibility
     public const DRAFT     = 'draft';
     public const PUBLISHED = 'published';
     public const ARCHIVED  = 'archived';
+    /** Submitted for review (contributor ⇒ editor): never live, like a draft. */
+    public const PENDING   = 'pending';
 
-    public const STATUSES = [self::DRAFT, self::PUBLISHED, self::ARCHIVED];
+    public const STATUSES = [self::DRAFT, self::PENDING, self::PUBLISHED, self::ARCHIVED];
 
-    /** Effective states (computed). DRAFT / ARCHIVED double as states. */
+    /** Effective states (computed). DRAFT / PENDING / ARCHIVED double as states. */
     public const LIVE      = 'live';
     public const SCHEDULED = 'scheduled';
     public const EXPIRED   = 'expired';
@@ -128,10 +131,10 @@ final class Visibility
     private static array $timestamps = [];
 
     /**
-     * Effective own state: draft | archived | scheduled | expired | live.
+     * Effective own state: draft | pending | archived | scheduled | expired | live.
      *
-     * PublishAt / ExpireAt only matter for `published` — a draft stays a
-     * draft whatever its schedule says.
+     * PublishAt / ExpireAt only matter for `published` — a draft (or an
+     * entry in review) stays one whatever its schedule says.
      */
     public static function state(
         string $status,
@@ -140,7 +143,7 @@ final class Visibility
         ?string $legacyPublishedAt = null,
         ?int $now = null,
     ): string {
-        if ($status === self::DRAFT || $status === self::ARCHIVED) {
+        if ($status === self::DRAFT || $status === self::PENDING || $status === self::ARCHIVED) {
             return $status;
         }
         $now ??= time();

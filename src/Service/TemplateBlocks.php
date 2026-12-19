@@ -55,6 +55,7 @@ final class TemplateBlocks
         'title', 'metatitle', 'published', 'publishedat', 'author', 'updated',
         'template', 'sort', 'allowedchildtemplates', 'group', 'body', 'slug',
         'status', 'publishat', 'expireat', 'listing', 'cascade', 'access', 'childorder', 'roles',
+        'createdby', 'reviewnote',
     ];
 
     /** Tab id kept for the plugin / SEO tab of the edit form. */

@@ -59,13 +59,13 @@ use Symfony\Component\Yaml\Yaml;
 final class CollectionRepository
 {
     /** Front-matter keys mapped to CollectionItem properties. */
-    public const RESERVED_KEYS = ['title', 'published', 'sort', 'status', 'publishat', 'expireat'];
+    public const RESERVED_KEYS = ['title', 'published', 'sort', 'status', 'publishat', 'expireat', 'createdby', 'reviewnote'];
 
     /** Title input modes of a computed title; the first is the default. */
     public const TITLE_INPUTS = ['readonly', 'editable', 'hidden'];
 
     /** Keys that describe the item's place in the collection: never read from a translation. */
-    public const SHARED_KEYS = ['sort'];
+    public const SHARED_KEYS = ['sort', 'createdby'];
 
     /** Visibility keys a collection schema may claim as its own fields → their front-matter spelling. */
     private const VISIBILITY_KEYS = ['status' => 'Status', 'publishat' => 'PublishAt', 'expireat' => 'ExpireAt'];
@@ -410,6 +410,7 @@ final class CollectionRepository
             'Published' => $item->isPublished() ? 'true' : 'false',
             'PublishAt' => $item->publishAt,
             'ExpireAt'  => $item->expireAt,
+            'ReviewNote' => $item->reviewNote,
         ];
         foreach ($this->claimedVisibilityKeys($item->collection) as $key) {
             unset($fields[self::VISIBILITY_KEYS[$key]]);
@@ -598,6 +599,9 @@ final class CollectionRepository
             publishAt:  Visibility::datetimeFromMeta($visibility, 'publishat'),
             expireAt:   Visibility::datetimeFromMeta($visibility, 'expireat'),
         );
+        $item->createdBy  = ContentRepository::userIdOf($meta['createdby'] ?? null);
+        $item->reviewNote = isset($meta['reviewnote']) && is_scalar($meta['reviewnote']) && trim((string) $meta['reviewnote']) !== ''
+            ? trim((string) $meta['reviewnote']) : null;
         $mergeFrom = $translated ? $translation : null;
         $item->deferBody(fn (): string => $this->bodyOf($collectionName, $filePath, $mergeFrom));
         $item->filePath        = $filePath;
@@ -619,10 +623,11 @@ final class CollectionRepository
     {
         [$tMeta, $tBody] = $translation;
         $shared = array_flip([...self::SHARED_KEYS, ...$this->sharedFields($collection)]);
-        // Status and its legacy mirror travel together.
+        // Status and its legacy mirror travel together; a review note belongs to its language.
         if (array_key_exists('status', $tMeta) || array_key_exists('published', $tMeta)) {
             unset($meta['status'], $meta['published']);
         }
+        unset($meta['reviewnote']);
         foreach ($tMeta as $key => $value) {
             if (!isset($shared[$key])) {
                 $meta[$key] = $value;
@@ -712,6 +717,8 @@ final class CollectionRepository
             'PublishAt' => $item->publishAt,
             'ExpireAt'  => $item->expireAt,
             'Sort'      => $item->sort !== null ? (string) $item->sort : null,
+            'CreatedBy' => $item->createdBy !== null ? (string) $item->createdBy : null,
+            'ReviewNote' => $item->reviewNote,
         ];
         // Keys the schema claims carry the schema field's value (from extra).
         foreach ($this->claimedVisibilityKeys($item->collection) as $key) {

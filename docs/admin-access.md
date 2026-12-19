@@ -3,9 +3,9 @@
 Who may open what in the admin (password reset, two-factor sign-in and the
 admin's own assets: see the last sections). Three things decide it, checked together:
 
-1. the **admin role ladder** — `admin` ⊃ `chief-editor` ⊃ `editor`
-   (`Station0\Support\Roles`); a check for a role passes for every role
-   above it, and `admin` passes every check;
+1. the **admin role ladder** — `admin` ⊃ `chief-editor` ⊃ `editor` ⊃
+   `contributor` *(≥ 0.52)* (`Station0\Support\Roles`); a check for a role
+   passes for every role above it, and `admin` passes every check;
 2. the **roles of a menu group** — `roles:` in `site/content/_groups.yaml`;
 3. **own roles** *(≥ 0.26)* — `roles:` in a collection's `_collection.yaml`,
    `Roles:` in a page's front matter.
@@ -13,9 +13,11 @@ admin's own assets: see the last sections). Three things decide it, checked toge
 A collection or page with neither group roles nor own roles is open to every
 admin user (`admin.roles`), as before. When both are set, both must pass.
 
-Fine-grained rights (who may publish or delete, rights per item) are not part
-of this: a user who may open a page or collection may do everything an
-editor may with it.
+Who may *publish*: every role from `editor` up. A `contributor` *(≥ 0.52)*
+writes drafts and sends them for review — see
+[Contributors and review](#contributors-and-review--052). Other fine-grained
+rights (rights per item) are not part of this: an editor who may open a page
+or collection may do everything an editor may with it.
 
 ## Menu groups
 
@@ -118,6 +120,97 @@ Not covered: dashboard widgets of plugins (the analytics widget lists the
 most visited public URLs, the redirects widget 404 paths — public data),
 plugin admin pages other than the SEO preview (they check their own role),
 the redirect rules (site-wide).
+
+## Contributors and review *(≥ 0.52)*
+
+A `contributor` may **write but not publish**: outside or junior authors
+(students, freelancers, a club's members) create pages and collection
+items, save them as drafts and **submit them for review**; an editor (or
+above) **publishes** them or **returns** them to the author with a note.
+
+```bash
+php vendor/bin/console user:create jana jana@example.com contributor
+```
+
+Contributors enter the admin with the default `admin.roles`. A site that
+lists its own `admin.roles` must add `contributor` (a listed role admits
+the roles *above* it, never below: `['admin', 'editor']` keeps contributors
+out). Chief editors can create contributor accounts on **Users**.
+
+### States
+
+`Status: pending` (*In review*) is a third non-live state beside `draft`
+and `archived`: 404 on the public site, left out of listings, navigation,
+queries, search, the sitemap, `llms.txt` and IndexNow, like a draft.
+A `PublishAt` / `ExpireAt` stored with it does nothing until an editor
+publishes. Required fields (`required: true`, list `min:`) are checked when
+an entry is submitted, not only on publish.
+
+### What a contributor may do
+
+Everything is decided on the server (`Station0\Service\ContentRights`), for
+every route — the form only follows it:
+
+- **Create** pages (under parents their groups / `Roles:` let them add to)
+  and collection items. The new file gets `CreatedBy: <user id>`.
+- **Edit, delete, upload into** only **their own** entries (`CreatedBy:`
+  = their id) while **every language version** is `draft` or `pending`.
+  Content without `CreatedBy:` — everything created before 0.52, by hand or
+  by a task — belongs to nobody, so it stays an editor's.
+- **Save draft** / **Submit for review** are the only two outcomes: the
+  posted status and the schedule (`PublishAt`, `ExpireAt`) are ignored, an
+  entry in review stays in review when they save it again (it can be taken
+  back with *Save draft*). `force_overwrite`, the template switch and
+  translations follow the same rule.
+- **Never**: reorder, drag & drop moves, *Move to position…* (403 for any
+  `/pages/reorder`), rename the slug of a page with sub-pages they don't
+  own, delete or edit live / archived content (the form opens **read-only**,
+  without save or delete buttons), edit `_media.yaml` defaults of others'
+  files, settings, Users, redirects, plugin pages for `editor`, tasks
+  without `roles: [contributor]`.
+- **Others' drafts are hidden**: other people's drafts and entries in
+  review are left out of the Structure tree, stream records, the item
+  lists and the quick search, their edit form is 403 and their preview
+  on the public site a 404. Live content stays visible (read-only).
+
+Pending revisions of live content (a contributor proposing a change to a
+published page) are not part of this — `TODO/content-pending-revisions.md`.
+
+### Review
+
+Editors and above see **Review** buttons on an entry in review: *Publish*
+(status published, with the dates of the form) and *Return to author* (back
+to draft, optional note shown to the author on the form and in the
+e-mail). They may also simply save it with any status.
+
+- **Dashboard:** *Waiting for review* lists every entry in review the user
+  may open (pages and collection items, translations per language); the
+  sidebar's Dashboard link shows the count. Contributors get *My drafts*
+  instead (their own drafts and entries in review, returned ones marked).
+- **E-mails** (`Service\ReviewNotice`, after the response, never break a
+  save): on submit to every active account that may publish and open the
+  entry (group / own roles count), not the author; on publish / return to
+  the author (unless they did it themselves). Needs a working
+  `mail.from` (Settings → E-mail).
+- **Events** for tasks and plugins, after the save: `page.submitted`,
+  `page.approved`, `page.returned` and `collection.item.submitted|approved|
+  returned`. Payload = the `page.saved` / `collection.item.saved` payload +
+  `by` (acting user id), `created_by`, `note` (the return note).
+
+```php
+// site/tasks/notify-slack.php
+'on' => ['page.submitted:/blog'],
+```
+
+### Stored keys
+
+| Key | Where | Meaning |
+|---|---|---|
+| `Status: pending` | page / item file, per language | in review |
+| `CreatedBy: 7` | default file only (shared, never translated) | account id of the creator |
+| `ReviewNote: …` | the language file that was returned | the reviewer's note; cleared on the next submit / publish |
+
+Both keys are reserved page-field names and not editable in the form.
 
 ## Password reset and sign-in links *(≥ 0.26.2)*
 
@@ -405,7 +498,9 @@ files with fresh downloads.
 
 ## Tests
 
-`tests/Admin/GroupRolesAppTest.php`, `tests/Admin/AccountEnumerationAppTest.php`,
+`tests/Admin/GroupRolesAppTest.php`, `tests/Admin/ContributorAppTest.php`
+(contributor limits on every route, review, queue, e-mails, events),
+`tests/Admin/AccountEnumerationAppTest.php`,
 `tests/Admin/AccountLinksAppTest.php` (reset / sign-in / invitation links),
 `tests/Admin/TwoFactorAppTest.php` + `tests/Service/TwoFactorTest.php`
 (two-factor sign-in, RFC 6238 test vectors, trusted devices),
