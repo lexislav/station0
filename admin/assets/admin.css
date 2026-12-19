@@ -1653,6 +1653,43 @@ fieldset.edit-section { border: 1px solid var(--border); border-radius: var(--ra
 .block-type-icon svg { width: 18px; height: 18px; }
 .block-type-icon-text { font-size: 15px; line-height: 1; }
 
+/* Insert block: split a text block at the cursor (block-split.js). The
+   shared menu opens under the text block, a dashed line marks the cut. */
+.block-add-menu-hint { display: none; }
+.block-add-menu.is-insert {
+    justify-content: flex-start; max-width: none; margin: var(--s-2) var(--s-3) var(--s-3); padding: var(--s-2);
+    background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm);
+}
+.block-add-menu.is-insert .block-add-menu-hint {
+    display: block; flex-basis: 100%; margin: 0 0 var(--s-1); padding: 0 .65rem; font-size: var(--text-xs); color: var(--text-muted);
+}
+.block-editor { position: relative; }
+.split-line {
+    position: absolute; left: var(--s-3); right: var(--s-3); height: 0; z-index: 25; /* over ToastUI's ProseMirror (z-index 20) */ pointer-events: none;
+    border-top: 2px dashed var(--accent);
+}
+.split-line span {
+    position: absolute; right: 0; top: -.7rem; padding: 0 .4rem; font-size: var(--text-xs); font-weight: 600; line-height: 1.3rem;
+    color: var(--accent-strong); background: var(--accent-soft); border-radius: var(--radius-sm);
+}
+.md-insert-block {
+    display: inline-flex; align-items: center; gap: .35rem; width: auto; height: 28px; margin: 0 var(--s-2) 0 auto; padding: 0 .6rem;
+    font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--accent); background: none;
+    border: 1px solid var(--accent-ring, var(--border)); border-radius: var(--radius-pill); cursor: pointer;
+}
+.md-insert-block:hover,
+.md-insert-block[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-strong); }
+.md-insert-block:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.md-insert-plus { position: relative; width: 10px; height: 10px; }
+.md-insert-plus::before, .md-insert-plus::after { content: ''; position: absolute; background: currentColor; border-radius: 1px; }
+.md-insert-plus::before { left: 4px; top: 0; width: 2px; height: 10px; }
+.md-insert-plus::after { left: 0; top: 4px; width: 10px; height: 2px; }
+.split-notice {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin: calc(-1 * var(--s-2)) 0 var(--s-3);
+    padding: var(--s-2) var(--s-3); font-size: var(--text-sm); color: var(--text-muted);
+    background: var(--accent-soft); border-radius: var(--radius);
+}
+
 /* The meta column is narrow: its fields always take the full row. */
 .edit-aside .block-fields { padding: 0; }
 .block-fields.collection-fields { padding: 0; }

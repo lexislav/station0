@@ -167,6 +167,7 @@
                         <span class="block-add-plus" aria-hidden="true">{{ icons.icon('plus', 16) }}</span>{{ t.page_add_block }}
                     </button>
                     <div class="block-add-menu" id="block-add-menu" hidden>
+                        <p class="block-add-menu-hint">{{ t.page_insert_hint }}</p>
                         {% for bt in blockTypes %}
                             <button type="button" class="block-type-btn" data-type="{{ bt.type }}">
                                 <span class="block-type-icon" aria-hidden="true">
@@ -399,6 +400,7 @@
 {# Clean paste from Word / Google Docs / web pages (POST /paste) #}
 <script src="{{ app.adminPath }}/assets/paste.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/paste-blocks.js?v={{ app.assetVersion }}"></script>
+<script src="{{ app.adminPath }}/assets/block-split.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/markdown-field.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/chips.js?v={{ app.assetVersion }}"></script>
 {% include '@admin/_upload_script.twig' %}
@@ -415,7 +417,13 @@ const i18n = {{ {
     listMdEmpty:    t.list_md_empty,
     listMdEdit:     t.list_md_edit,
     imgEnlarge:     t.img_enlarge,
-    uploadImage:    t.block_upload_image_ph
+    uploadImage:    t.block_upload_image_ph,
+    insertBlock:    t.page_insert_block,
+    insertTitle:    t.page_insert_block_title,
+    insertHere:     t.page_insert_here,
+    insertHint:     t.page_insert_hint,
+    inserted:       t.page_insert_done,
+    insertUndo:     t.page_insert_undo
 }|json_encode|raw }};
 </script>
 <script nonce="{{ csp_nonce() }}">
@@ -503,6 +511,14 @@ const i18n = {{ {
     // Heading picker labels of the shared editor (markdown-field.js).
     const editorI18n = {{ { style: t.md_text_style, paragraph: t.md_paragraph, heading: t.md_heading }|json_encode|raw }};
 
+    // "Insert block" in the text block's toolbar (block-split.js): splits the
+    // text at the cursor and puts a block of the palette between the parts.
+    // Not on a locked translation (no add menu) nor without a text block type.
+    const insertOpts = window.Station0BlockSplit && document.getElementById('block-add-menu')
+        && document.getElementById('block-tpl-text')
+        ? { label: i18n.insertBlock, title: i18n.insertTitle, onClick: (ed, btn) => openInsert(ed, btn) }
+        : null;
+
     // Text blocks: the shared editor (Station0Markdown.create).
     function initTextEditor(blockEl) {
         const editorDiv = blockEl.querySelector('.block-editor');
@@ -525,7 +541,8 @@ const i18n = {{ {
             paste: Object.assign({}, pasteOpts, { split: pasteSplit }),
             i18n: editorI18n,
             onChange: enableSave,
-            modeSwitch: actions ? { parent: header, before: actions } : null
+            modeSwitch: actions ? { parent: header, before: actions } : null,
+            insert: insertOpts && actions ? Object.assign({ parent: header, before: actions }, insertOpts) : null
         });
     }
 
@@ -584,6 +601,7 @@ const i18n = {{ {
     }
 
     function removeBlock(blockEl) {
+        if (insertFrom && insertFrom.blockEl === blockEl) setAddMenu(false);
         destroyTextEditor(blockEl);
         if (window.Station0Markdown) Station0Markdown.destroy(blockEl);
         blockEl.remove();
@@ -1068,6 +1086,7 @@ const i18n = {{ {
 
         // Add block
         const typeBtn = e.target.closest('.block-type-btn');
+        if (typeBtn && insertFrom) { insertAt(typeBtn.dataset.type); return; }
         if (typeBtn) {
             const blockEl = addBlock(typeBtn.dataset.type);
             setAddMenu(false);
@@ -1368,21 +1387,131 @@ const i18n = {{ {
     const addMenuHome = addMenu && addMenu.parentNode;
     function setAddMenu(open, toggle) {
         if (!addMenu) return;
-        document.querySelectorAll('.block-add-toggle').forEach(b => b.setAttribute('aria-expanded', 'false'));
+        document.querySelectorAll('.block-add-toggle, .md-insert-block').forEach(b => b.setAttribute('aria-expanded', 'false'));
         if (toggle) addToggle = toggle;
         if (!addToggle) return;
+        const inserting = open && addToggle.classList.contains('md-insert-block');
+        if (!inserting) endInsert();
         if (open) {
-            if (addToggle.classList.contains('builder-add-top')) addToggle.closest('.builder-head').after(addMenu);
+            if (inserting) insertFrom.blockEl.querySelector('.block-editor').after(addMenu);
+            else if (addToggle.classList.contains('builder-add-top')) addToggle.closest('.builder-head').after(addMenu);
             else addMenuHome.appendChild(addMenu);
+        } else if (addMenu.parentNode !== addMenuHome) {
+            addMenuHome.appendChild(addMenu);
         }
-        addMenu.classList.toggle('is-top', open && addToggle.classList.contains('builder-add-top'));
+        addMenu.classList.toggle('is-insert', inserting);
+        addMenu.classList.toggle('is-top', open && !inserting && addToggle.classList.contains('builder-add-top'));
         addMenu.hidden = !open;
         addToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
         if (open) { const first = addMenu.querySelector('.block-type-btn'); if (first) first.focus(); }
     }
     document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && addMenu && !addMenu.hidden) { setAddMenu(false); addToggle.focus(); }
+        if (e.key === 'Escape' && addMenu && !addMenu.hidden) {
+            const back = insertFrom ? insertFrom.editor : null;
+            setAddMenu(false);
+            if (back) back.focus(); else addToggle.focus();
+        }
     });
+
+    // ── Insert block (split the text block at the cursor) ──────────────────
+    // The shared menu opens under the text block; a dashed line shows where
+    // the text splits: after the top-level block holding the cursor, or
+    // before it when the cursor is at its start (block-split.js decides).
+    let insertFrom = null;     // {blockEl, editor, btn, line}
+    function openInsert(editor, btn) {
+        if (!addMenu) return;
+        if (insertFrom && insertFrom.btn === btn && !addMenu.hidden) { setAddMenu(false); return; }
+        endInsert();
+        const blockEl = btn.closest('.block-item');
+        insertFrom = { blockEl, editor, btn, line: splitLine(blockEl, editor) };
+        setAddMenu(true, btn);
+        addMenu.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function endInsert() {
+        if (!insertFrom) return;
+        if (insertFrom.line) insertFrom.line.remove();
+        insertFrom = null;
+    }
+    function splitLine(blockEl, editor) {
+        const holder = blockEl.querySelector('.block-editor');
+        const wysiwyg = editor.isWysiwygMode();
+        const root = holder && holder.querySelector(wysiwyg ? '.toastui-editor-ww-container .ProseMirror' : '.toastui-editor-md-container .ProseMirror');
+        const sel = window.getSelection();
+        if (!root || !sel || !sel.rangeCount) return null;
+        const end = sel.getRangeAt(0);
+        let top = end.endContainer;
+        if (!root.contains(top) || top === root) return null;
+        while (top.parentNode !== root) top = top.parentNode;
+        if (top.nodeType !== 1) return null;
+        const head = document.createRange();
+        head.setStart(top, 0);
+        head.setEnd(end.endContainer, end.endOffset);
+        const atStart = head.toString().replace(/^\s*(?:>\s*)*(?:#{1,6}\s|[-*+]\s(?:\[[ xX]\]\s)?|\d{1,9}[.)]\s)?/, '').trim() === '';
+        // Markdown mode shows one source line per element: a list, quote,
+        // table or fence goes on to the next blank line (block-split.js).
+        let first = top, last = top;
+        const structure = el => /^(?: {4,}|\t| {0,3}(?:>|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|\||<|`{3}|~{3}))/.test(el.textContent);
+        const filled = el => el && el.textContent.trim() !== '';
+        if (!wysiwyg && structure(top)) {
+            while (filled(first.previousElementSibling)) first = first.previousElementSibling;
+            while (filled(last.nextElementSibling)) last = last.nextElementSibling;
+        }
+        const startOfRun = first === top;
+        const hr = holder.getBoundingClientRect();
+        const tr = (atStart && startOfRun ? first : last).getBoundingClientRect();
+        const line = document.createElement('div');
+        line.className = 'split-line';
+        line.style.top = Math.round((atStart && startOfRun ? tr.top : tr.bottom) - hr.top) + 'px';
+        const label = document.createElement('span');
+        label.textContent = i18n.insertHere;
+        line.appendChild(label);
+        holder.appendChild(line);
+        return line;
+    }
+    let splitNotice = null;
+    function insertAt(type) {
+        const { blockEl, editor } = insertFrom;
+        setAddMenu(false);
+        const res = Station0BlockSplit.apply(blockEl, type, Station0BlockSplit.mark(editor), {
+            addBlock, removeBlock,
+            editorOf: el => editors[el.dataset.blockId] || null,
+            done: () => { updateBuilder(); if (collapseMode === 'remember') saveCollapseState(); markDirty(); enableSave(); }
+        });
+        const el = res.inserted;
+        if (!el) return;
+        const typeLabel = (addMenu.querySelector('.block-type-btn[data-type="' + type + '"] .block-type-label') || {}).textContent || type;
+        if (splitNotice) splitNotice.remove();
+        const note = document.createElement('div');
+        note.className = 'split-notice';
+        note.setAttribute('role', 'status');
+        const text = document.createElement('span');
+        text.textContent = i18n.inserted.replace('%s', typeLabel);
+        const undo = document.createElement('button');
+        undo.type = 'button';
+        undo.className = 'btn btn-sm';
+        undo.textContent = i18n.insertUndo;
+        undo.addEventListener('click', () => {
+            note.remove();
+            splitNotice = null;
+            res.undo();
+            editor.focus();
+        });
+        note.append(text, undo);
+        el.after(note);
+        splitNotice = note;
+        setTimeout(() => { if (splitNotice === note) { note.remove(); splitNotice = null; } }, 15000);
+        el.classList.remove('is-moved');
+        void el.offsetWidth;
+        el.classList.add('is-moved');
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        // After ToastUI's own focus handling of the setMarkdown() calls.
+        setTimeout(() => {
+            const ed = editors[el.dataset.blockId];
+            const first = el.querySelector('.block-fields input:not([type=hidden]), .block-fields textarea, .block-fields select, .block-fields button');
+            if (ed) ed.focus(); else if (first) first.focus({ preventScroll: true });
+        }, 0);
+        announce(text.textContent);
+    }
 
     // Header gets a bottom line once content scrolls under it.
     const head = document.querySelector('.edit-head');

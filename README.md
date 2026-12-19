@@ -513,6 +513,27 @@ The text block's toolbar, its clean paste and the rendered page follow the
 set; `image` also needs `images: true`. Without either, a text block keeps
 the full toolbar.
 
+### Inserting a block into a text block
+
+*(≥ 0.59)* A text block's header has **Insert block**: the text splits at
+the cursor and the block picked from the usual palette (the same
+`allowedBlocks`) goes between the two parts — a picture, a video, a quote
+in the middle of an article without cutting and pasting text. A dashed line
+shows where the text splits:
+
+- after the **line** of text that holds the cursor (in the WYSIWYG editor
+  every line is its own paragraph; Enter starts a new one),
+- after the whole **list, quote, table or code block** — the cursor never
+  cuts Markdown apart,
+- **before** the line or block when the cursor sits at its start.
+
+No empty text block is left at either end: with the cursor at the very
+start the block goes above the text, at the very end below it. *Text* in
+the menu only splits the block in two. *Undo* in the notice under the new
+block puts the text back together. The button is missing on a translation
+whose block structure follows the default language, and when the template
+does not allow text blocks.
+
 ## Editor layout: tabs, side column, widths, instructions
 
 The same manifest arranges the page form. All keys are optional:
