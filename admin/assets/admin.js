@@ -6,6 +6,9 @@
  *
  *   <form data-confirm="Delete it?">   confirm() before submitting; cancel
  *                                      stops the submit and later listeners
+ *                                      (+ data-page-delete="/path": the
+ *                                      redirects plugin's question first,
+ *                                      page-delete.js, when loaded)
  *   <img data-hide-broken>             hidden when it fails to load
  *   <input data-mirror="other-id">     copies its value into #other-id on input
  *   <button data-save-shortcut>         Cmd+S (Mac) / Ctrl+S submits its form
@@ -21,6 +24,14 @@
     document.addEventListener('submit', function (e) {
         var form = e.target;
         if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-confirm')) return;
+        // A page delete with the redirects plugin's question (page-delete.js):
+        // it asks (dialog, or this confirm for drafts) and submits itself.
+        if (form.hasAttribute('data-page-delete') && window.Station0PageDelete
+            && window.Station0PageDelete.ask(form)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            return;
+        }
         if (!window.confirm(form.getAttribute('data-confirm'))) {
             e.preventDefault();
             e.stopImmediatePropagation();

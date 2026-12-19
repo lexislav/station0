@@ -6,6 +6,9 @@ by default. It does three things:
 - It adds a redirect when an editor renames a page's slug, or moves it in
   the Structure tree and confirms the question it asks then. The rule covers
   the page's whole subtree, so old links and search results keep working.
+- When an editor deletes a live page it asks what the page's address should
+  do: redirect to the parent page, answer `410 Gone` or stay a plain 404
+  (≥ 0.53).
 - It answers redirect rules you write: exact paths, patterns, regexes and
   `410 Gone`.
 - It keeps a log of the URLs visitors asked for that don't exist (404s).
@@ -16,6 +19,8 @@ by default. It does three things:
     'redirects' => [
         'auto'      => true,     // add a rule when a page's URL changes
         'askOnMove' => true,     // a drag & drop move asks first (false: always add the rule)
+        'askOnDelete' => true,   // deleting a live page asks what its address does (≥ 0.53)
+        'onDelete'  => 'parent', // parent | gone | keep: offered first; applied when not asking
         'log404'    => true,     // record misses for the admin 404 log
         'ignore404' => ['/wp-*', '*.php', '/.well-known/*', '/favicon.ico', '/apple-touch-icon*',
             '/.env*', '/.git*', '/.aws*', '/.ds_store', '/cgi-bin/*', '/phpmyadmin*', '/xmlrpc*',
@@ -29,7 +34,8 @@ by default. It does three things:
 ```
 
 All options are optional; the values above are the defaults. `'redirects'
-=> []` turns the plugin on with them. An admin can switch `countAll` and `askOnMove` at
+=> []` turns the plugin on with them. An admin can switch `countAll`, `askOnMove`,
+`askOnDelete` and `onDelete` at
 **Settings → Plugins → redirects** (`/admin/redirects/settings`) unless
 `site/config.php` sets it.
 
@@ -174,6 +180,64 @@ The plugin listens to the admin's `page.saved` event when it carries
   admin pages) adds the rule. With `askOnMove: false` every move adds it
   without asking. A slug change in the page form always adds it.
 - `'auto' => false` turns this off (no question, no rule).
+
+## Deleted pages
+
+*(≥ 0.53)* Deleting a page used to leave its URL — and every rule that led
+to it — as a plain 404. With the plugin on, deleting a **live** page asks
+first (`askOnDelete`, default on). The dialog replaces the usual confirm in
+the Structure tree's row menu, the stream records and the edit form, says
+how many rules lead into the page, and offers:
+
+- **Redirect to the parent** — one rule `/page/{path*}` → `/parent` (301,
+  marked `auto`, note *Deleted in admin by …*): the page's address and
+  every address below it (sub-pages stop answering with their parent) go to
+  the parent page; the homepage for a top-level page. Rules whose local
+  target was the page or anything under it now point to the parent too, so
+  there is no chain (an alias `/old` → `/page` becomes `/old` → `/parent`).
+- **Answer 410 Gone** — the same `/page/{path*}` rule with `status: 410`,
+  and those rules become 410 as well (`410.twig` if the site has one).
+  Search engines drop a 410 sooner than a 404.
+- **Keep as 404** — nothing changes; the rules leading there stay (the rule
+  list marks them "target is not a live page").
+- *Cancel* (also Esc) deletes nothing.
+
+The button for `onDelete` (default `parent`) is the highlighted one. With
+`askOnDelete: false` nobody is asked and `onDelete` applies to every delete
+of a live page. A delete posted without an answer while asking is on
+(scripts, a browser without JavaScript) changes no rule.
+
+- **Live pages only.** A draft, a page in review, a scheduled, expired or
+  archived page never had a public URL: deleting it asks nothing and adds
+  no rule, whatever is posted. "Live" means live in at least one language.
+- **Rules from the address win.** A rule you already had *from* the page's
+  address (an exact rule shadowed while the page was live) is kept and,
+  being exact, answers before the new subtree rule.
+- **Translated slugs** (multilingual sites): the neutral rule matches folder
+  paths, so in a language where the page's public path differs (its own
+  `Slug:` or an ancestor's) the plugin adds the same rule with `lang`, from
+  that public path to the parent's public path there (the nearest ancestor
+  that exists in the language, else the homepage). That language's `lang`
+  rules pointing into the page are retargeted / made 410 the same way.
+- **Deleting a translation** (the *Delete translation* button) asks nothing:
+  the page stays, and in `languageFallback: content` mode its address keeps
+  answering with the default text. In `404` mode that language's URL ends
+  in 404 — add a rule by hand if it had links.
+- **Who.** Only editors and above delete live pages (a contributor deletes
+  only own unpublished ones, which are never asked about).
+
+How it works, for plugin authors: the delete form posts `on_delete`
+(`parent` | `gone` | `keep`; any short `[a-z0-9-]` word); core passes it
+on in the `page.deleted` event together with `live` (bool) and
+`public_paths` (language code ⇒ the page's public path in every other
+language, read before the files went). The dialog gets the numbers from
+`GET {adminPath}/redirects/delete-info?path=/page` (JSON `ask`, `live`,
+`incoming`, `parent`). A task can do the same:
+
+```php
+\Station0\Plugin\Redirects\Store::forConfig($task->config())
+    ->recordDelete('/shop/chair', '/shop', 'gone', 'Removed by the import task');
+```
 
 ## Admin
 

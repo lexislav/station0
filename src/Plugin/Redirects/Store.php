@@ -250,6 +250,92 @@ final class Store
         });
     }
 
+    /** What a page delete may do with the page's URLs (keep = nothing). */
+    public const DELETE_CHOICES = ['parent', 'gone', 'keep'];
+
+    /**
+     * Rules whose local target is $path or under it (its subtree) — what a
+     * delete of the page retargets. With $lang: that language's rules
+     * ($path = a public path there).
+     *
+     * @return list<array>
+     */
+    public function pointingInto(string $path, ?string $lang = null): array
+    {
+        $path = Rules::normalizePath($path);
+        return array_values(array_filter($this->load()['rules'],
+            fn (array $rule) => ($rule['lang'] ?? null) === $lang && self::targetsUnder($rule, $path)));
+    }
+
+    /**
+     * A page at $path was deleted with its subtree.
+     *
+     * - `parent`: one rule `/path/{path*}` → $parent (301) and every rule
+     *   pointing into the subtree retargeted to $parent;
+     * - `gone`: one rule `/path/{path*}` answering 410 and those rules made 410;
+     * - `keep`: nothing.
+     *
+     * With $lang the paths are public paths in that language and only its
+     * `lang` rules are touched or added. $addRule false: only retarget (the
+     * neutral rule already covers that language's URL).
+     */
+    public function recordDelete(string $path, string $parent, string $choice, string $note = '', ?string $lang = null, bool $addRule = true): void
+    {
+        $path   = Rules::normalizePath($path);
+        $parent = Rules::normalizePath($parent);
+        if ($choice === 'keep' || !in_array($choice, self::DELETE_CHOICES, true) || $path === '/') {
+            return;
+        }
+        $this->mutate(function (array $rules) use ($path, $parent, $choice, $note, $lang, $addRule): array {
+            $out = [];
+            foreach ($rules as $rule) {
+                if (($rule['lang'] ?? null) !== $lang || !self::targetsUnder($rule, $path)) {
+                    $out[] = $rule;
+                    continue;
+                }
+                if ($choice === 'gone') {
+                    $rule['status'] = 410;
+                    $rule['to']     = null;
+                } else {
+                    // The subtree is gone too: everything lands on the parent.
+                    $rule['to'] = $parent;
+                    if ($rule['status'] === 410) {
+                        $rule['status'] = 301;
+                    }
+                    if ($rule['type'] === 'exact' && $rule['from'] === $parent) {
+                        continue;   // became a self-redirect
+                    }
+                }
+                $out[] = $rule;
+            }
+            if ($addRule) {
+                $new = Rules::normalize([
+                    'from'   => $path . '/{path*}',
+                    'to'     => $choice === 'parent' ? $parent : null,
+                    'status' => $choice === 'parent' ? 301 : 410,
+                    'auto'   => date('Y-m-d'),
+                    'note'   => $note,
+                    'lang'   => $lang,
+                ]);
+                $out = array_values(array_filter($out, fn (array $r) => $r['id'] !== $new['id']));
+                $out[] = $new;
+            }
+            return $out;
+        });
+    }
+
+    /** A local target (static, or a pattern's path) at $path or below it. */
+    private static function targetsUnder(array $rule, string $path): bool
+    {
+        $to = $rule['to'];
+        if ($to === null || !str_starts_with($to, '/') || str_starts_with($to, '//')) {
+            return false;
+        }
+        $target = rtrim((string) strtok($to, '?'), '/');
+        $target = $target === '' ? '/' : $target;
+        return $target === $path || str_starts_with($target, $path . '/');
+    }
+
     /**
      * Rows of [from, to, status] (CSV import). Each valid row is added;
      * existing sources are skipped.

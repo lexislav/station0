@@ -2002,6 +2002,28 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   `onTreeEnd()` asks before a cross-parent move (cancel / Esc ⇒ reload),
   posting `redirect=1|0`; `PageController::reorder()` puts it in the event
   (absent ⇒ true).
+- **Deleted pages (0.53):** `PageController::delete()` (not a translation)
+  reads `deletedUrls()` before the files go and dispatches `page.deleted`
+  + `live` (live in any language), `public_paths` (code ⇒ public path,
+  every non-default language it resolves in) and `on_delete` (posted,
+  `[a-z0-9-]{1,32}`, else ''). Listener: `live` only; choice
+  `Store::DELETE_CHOICES` parent | gone | keep, none ⇒ `askOnDelete` ?
+  keep : `onDelete` (options + admin settings) → `Plugin::recordDelete()`
+  ⇒ `Store::recordDelete($path, $parent, $choice, $note, $lang,
+  $addRule)`: rules whose local target is the path or under it
+  (`pointingInto()`, same language) ⇒ `to` = parent (410 ⇒ 301, exact
+  self-redirect dropped) or 410; + `/path/{path*}` → parent | 410 (`auto`).
+  Per language: `lang` rule from the public path when it differs from the
+  folder path (parent = nearest ancestor found `in($code)`, else `/`), else
+  retarget only. Sub-page folders stay on disk but stop answering, so the
+  subtree rule covers them. Twig global `redirects_on_delete` {ask,
+  default} ⇒ `@admin/pages/_delete_redirect_dialog.twig`
+  (`#delete-redirect-dialog`, list.twig + edit.twig) + `admin/assets/page-delete.js`
+  (`Station0PageDelete.ask(form)`, called by admin.js for
+  `form[data-page-delete]` before `data-confirm`; `GET
+  {adminPath}/redirects/delete-info?path=` ⇒ `ask` / `incoming` / `parent`,
+  not live or failure ⇒ plain confirm; answer posted as `on_delete`).
+  Tests: `tests/Plugin/Redirects/DeleteRedirectsAppTest.php`, `StoreTest`.
 - **Admin:** `AdminController` under `/admin/redirects` (role editor; editors
   only exact non-force rules — `mayEdit()`); rule list: `listFilter()` (`q`
   over from / to / note / lang / status, `kind` = `KINDS`, `sort` =

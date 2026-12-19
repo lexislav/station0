@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-19
+
+### Added
+- **Redirects: deleting a page asks what its address does.** With the
+  `redirects` plugin on, deleting a live page (Structure tree row menu,
+  stream records, edit form) opens a dialog instead of the plain confirm:
+  *Redirect to the parent* (one 301 rule `/page/{path*}` → parent),
+  *Answer 410 Gone* (the same rule as 410) or *Keep as 404*, and says how
+  many redirect rules lead into the page. Those rules follow the choice:
+  retargeted to the parent (no chains) or made 410. Translated slugs get a
+  `lang` rule from the page's public path in that language. Drafts and
+  other non-live pages are never asked about; deleting a translation asks
+  nothing. Options `askOnDelete` (default `true`) and `onDelete` (`parent`
+  | `gone` | `keep`, default `parent` — the highlighted choice, or the one
+  applied when not asking), both also in *Settings → Plugins → redirects*.
+  `Store::recordDelete()` for tasks. See `docs/redirects.md` "Deleted pages".
+- `page.deleted` carries `live`, `public_paths` (language ⇒ public path)
+  and `on_delete` (the answer posted with the delete form) for listeners.
+
+### Changed
+- The Structure tree's and stream records' delete confirm uses the
+  translated text (was "Delete /path?" in English).
+
 ## [0.52.0] - 2026-12-19
 
 ### Added
@@ -2370,6 +2393,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.53.0]: https://github.com/lexislav/station0/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/lexislav/station0/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/lexislav/station0/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/lexislav/station0/compare/v0.49.0...v0.50.0
