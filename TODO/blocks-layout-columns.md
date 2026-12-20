@@ -71,12 +71,21 @@ alignment left to the site's CSS. Nothing open.
     system".
 - **Gap and vertical alignment = site CSS (decided).** No block options
   and no gap / alignment modifier classes (only the layout and `reverse`
-  classes):
-  the core template sets classes (`.columns`, `.columns--1-2`,
-  `.columns__col`) and CSS variables with defaults (`--columns-gap`,
-  `align-items: start`); the site overrides them in its stylesheet. The
-  `gap` used for `block_sizes()` comes from config
+  classes). The `gap` used for `block_sizes()` comes from config
   (`blocks.gap`) and should match the site's CSS.
+- **The look is entirely the designer's, CSS-framework agnostic
+  (decided).** The core ships **no CSS and no inline styles** for the
+  block — no grid, no CSS variables, no breakpoint. Its default template
+  is bare markup with neutral classes; a site replaces it with its own
+  `blocks/columns/template.twig` and may emit any markup and classes
+  (Bootstrap `row` / `col-md-8`, Tailwind `grid md:grid-cols-3`, its own
+  BEM…). The template gets everything needed to do that without
+  hard-coding: `block.layout` (`1-2`), `layout.parts` (`[1, 2]`),
+  `layout.count`, per column `fraction` / `span12` (span on a 12-column
+  grid: 4 / 8), `index`, `empty`, `html`, and `block.stack`. The
+  skeleton's `site.css` rules (below) are only the skeleton's demo look.
+  Config `blocks.*` feeds only `block_sizes()` (image `sizes`); a
+  designer whose grid differs passes their own `sizes` instead.
 - **Layouts:** `1-1`, `1-2`, `2-1`, `1-1-1`, `1-1-1-1`. Three and four
   columns equal only: at the skeleton's 1040 px wide content a 1:2:1
   middle-heavy split leaves ~260 px side columns and 1:1:2 / 1:1:1:2 leave
@@ -161,7 +170,8 @@ of its own `foreach`, so the second level is written once.
 - `PageRenderer::renderBlock()`: `columns` ⇒ render each nested block with
   a **context** and hand the HTML to the columns template:
   `blocks/columns/template.twig` gets `block.layout`, `block.stack`,
-  `columns` = `[{html, fraction, blocks}]`, `layout` = `{parts, count}`.
+  `columns` = `[{html, fraction, span12, index, empty, blocks}]`,
+  `layout` = `{id, parts, count}`.
 - Context for nested blocks: `BlockRegistry::render($type, $data,
   $pagePath, $context)` passes Twig var `container` = `{type: 'columns',
   layout: '1-2', column: 2, fraction: 0.667}` (`null` at top level).
@@ -181,10 +191,11 @@ of its own `foreach`, so the second level is written once.
   field in a column (admin) and the renderer drops its value there, so
   `size: wide` from a block moved into a column cannot overflow. Image and
   video `size` get `columns: false` in the skeleton.
-- Mobile: core default template = CSS grid with
-  `grid-template-columns: var(--cols)`; one column below `stackBelow`,
-  `stack: reverse` ⇒ `order` on column 2 under the breakpoint. Empty
-  column renders an empty `div` (keeps the grid), hidden on phones.
+- Mobile: nothing in the core. Stacking, the breakpoint and `stack:
+  reverse` (column 2 first on phones) are the site's CSS / template
+  (the skeleton: `.columns--reverse` + `order`). An empty column is
+  still passed to the template (`empty: true`), which decides whether to
+  print it.
 - Cache key unchanged (body mtime + schema signature already cover it);
   add the columns template mtime to `BlockRegistry::signature()`.
 
@@ -313,7 +324,8 @@ today (decide: drop silently vs 422 — today unknown types are kept).
 
 ### Skeleton CSS (proposal)
 
-Gap and alignment are the site's (decided), so the skeleton ships a
+Only the skeleton's own look (the core ships no CSS — see Decisions);
+a real site's template and CSS replace all of it. The skeleton ships a
 quiet default in `public/assets/site.css`, next to the image block rules
 it builds on (text column 672 px, `wide` = `min(1040px, 100vw - 3rem)`).
 The layout steps out to the wide width — four columns in the 672 px text
@@ -321,12 +333,24 @@ column would be 150 px each — and a nice side effect of the numbers: the
 wide column of `1-2` / `2-1` is (1040 − 32) × ⅔ = 672 px, exactly the
 text width, so text next to a photo reads like the rest of the page.
 
-Core default template (`@station0/blocks/columns.twig`, overridable):
+Core default template (`@station0/blocks/columns.twig`, bare markup,
+replaced by the site's `blocks/columns/template.twig`):
 
 ```twig
 <div class="columns columns--{{ block.layout }}{{ block.stack == 'reverse' ? ' columns--reverse' }}">
   {%- for col in columns %}
   <div class="columns__col">{{ col.html|raw }}</div>
+  {%- endfor %}
+</div>
+```
+
+The same block in a Bootstrap site (its own `blocks/columns/template.twig`,
+no core CSS involved):
+
+```twig
+<div class="row g-4 my-5{{ block.stack == 'reverse' ? ' flex-column-reverse flex-md-row' }}">
+  {%- for col in columns %}
+  <div class="col-md-{{ col.span12 }}">{{ col.html|raw }}</div>
   {%- endfor %}
 </div>
 ```
