@@ -2162,7 +2162,14 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
 `admin/assets/admin.css` = tokens (`:root`: `--canvas`, `--surface`,
 `--surface-sunken`, `--border(-strong|-subtle)`, `--text(-muted|-subtle)`,
 `--accent` bottle green + `-strong` / `-soft` / `-ring`, `--ok|warn|danger|info`
-+ `-soft`, `--radius(-sm|-lg)`, `--s-1…8`, `--text-xs…2xl`; legacy aliases
++ `-soft`, `--radius(-sm|-lg)`, `--s-1…8`, `--text-xs…2xl`; widths (0.60):
+`--content-max: clamp(1200px, 82vw, 1840px)` on `.admin-main` (unchanged
+below ~1460 px), `--edit-aside-w` 300 px → 340 px `@media (min-width:
+1800px)` (`.edit-page` grid), `--measure` 52rem = max line of
+`.edit-main .field textarea`, `.field-info`, `.page-fields-hint` and of
+ToastUI text (`.ProseMirror` `padding-right: max(25px, calc(100% -
+var(--measure)))`, editor box stays full width); test
+`AdminLayoutAppTest::testContentWidthGrowsOnWideMonitorsOnly`; legacy aliases
 `--fg`, `--muted`, `--panel`, `--bg`) + components (`.btn` `.primary`
 `.danger` `.btn-sm`, `.field`, `.tag`, tables, `.error` / `.notice-ok` /
 `.notice`, `.card`, `.toolbar(.sticky)`). Templates use tokens, never hex

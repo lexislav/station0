@@ -72,7 +72,12 @@
     /* Layout */
     --sidebar-w: 248px;
     --sidebar-w-collapsed: 64px;
-    --content-max: 1200px;
+    /* Content width: 1200 px up to a ~1460 px window, then it grows
+       with the window (82vw) to 1840 px from ~2240 px. Below 1280 px nothing
+       changes (the cap is never reached there). Prose keeps --measure. */
+    --content-max: clamp(1200px, 82vw, 1840px);
+    --edit-aside-w: 300px;
+    --measure: 52rem;   /* longest text line in editors / textareas / hints */
 
     /* Legacy aliases (templates + plugins written before the design system) */
     --fg: var(--text);
@@ -1469,7 +1474,7 @@ td.row-links > * + * { margin-left: var(--s-3); }
    the plugin panels (outside the form). */
 .edit-page {
     --edit-head-h: 60px;
-    display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: var(--s-8);
+    display: grid; grid-template-columns: minmax(0, 1fr) var(--edit-aside-w); column-gap: var(--s-8);
     grid-template-areas: "head head" "main aside" "panels aside";
     grid-template-rows: auto auto 1fr; align-items: start;
     margin-top: calc(-1 * var(--s-8));
@@ -1488,6 +1493,12 @@ td.row-links > * + * { margin-left: var(--s-3); }
 .edit-actions { display: flex; gap: var(--s-2); align-items: center; margin-left: auto; }
 .edit-actions .btn .icon { margin-left: .1rem; }
 .edit-main { grid-area: main; min-width: 0; }
+/* Wide monitors: the grid widens, prose keeps a readable line (--measure). */
+.edit-main .field textarea, .field-info, .page-fields-hint { max-width: var(--measure); }
+:is(.block-editor, .md-editor) .toastui-editor-defaultUI .ProseMirror {
+    padding-right: max(25px, calc(100% - var(--measure)));
+}
+@media (min-width: 1800px) { :root { --edit-aside-w: 340px; } }
 .edit-aside { grid-area: aside; min-width: 0; }
 .edit-panels { grid-area: panels; min-width: 0; }
 .edit-panels .content-panels { margin-top: 0; }

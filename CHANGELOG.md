@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Wider admin on large monitors.** The admin content area no longer stops
+  at 1200 px: it grows with the window (`--content-max: clamp(1200px, 82vw,
+  1840px)`), so on a 1920 px screen the page editor gets ~1140 px instead of
+  ~820 px, and lists, stream records, collections, dashboard, settings,
+  Traffic and Redirects use the room too. The edit form's right column
+  widens from 300 to 340 px from a 1800 px window. Text keeps a readable
+  line: text blocks and markdown fields wrap at `--measure` (52rem) inside
+  a full-width editor, as do textareas and hints on the edit forms. Below
+  ~1460 px nothing changes; sign-in, setup and narrow forms stay narrow.
+
 ### Fixed
 - **File field placeholder.** An empty `file` field with `accept:` shows
   its first accepted type (`file.mp4` for a video) instead of

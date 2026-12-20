@@ -53,4 +53,21 @@ final class AdminLayoutAppTest extends TestCase
         self::assertStringNotContainsString('data-nav="settings"', $editor);
         self::assertStringContainsString('class="sidebar-user-role">Editor</span>', $editor);
     }
+
+    /**
+     * Wide monitors: the content cap grows with the window but never drops
+     * below 1200 px (so nothing changes under ~1460 px), the edit aside widens
+     * only from 1800 px, and prose keeps --measure.
+     */
+    public function testContentWidthGrowsOnWideMonitorsOnly(): void
+    {
+        $css = (string) file_get_contents(dirname(__DIR__, 2) . '/admin/assets/admin.css');
+
+        self::assertMatchesRegularExpression('/--content-max:\s*clamp\(1200px,\s*\d+vw,\s*\d+px\);/', $css);
+        self::assertMatchesRegularExpression('/\.admin-main \{[^}]*max-width: var\(--content-max\)/', $css);
+        self::assertStringContainsString('--edit-aside-w: 300px;', $css);
+        self::assertStringContainsString('grid-template-columns: minmax(0, 1fr) var(--edit-aside-w);', $css);
+        self::assertMatchesRegularExpression('/@media \(min-width: 1800px\) \{ :root \{ --edit-aside-w: 340px; \} \}/', $css);
+        self::assertMatchesRegularExpression('/\.ProseMirror \{\s*padding-right: max\(25px, calc\(100% - var\(--measure\)\)\);/', $css);
+    }
 }
