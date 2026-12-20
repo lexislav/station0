@@ -37,7 +37,7 @@ final class AdminAppTest extends TestCase
         self::assertStringContainsString('data-nav="plugin-analytics"', $html);
         self::assertMatchesRegularExpression('#Visitors</span><strong>3</strong>#', $html);
         self::assertMatchesRegularExpression('#Page views</span><strong>4</strong>#', $html);
-        self::assertStringContainsString('class="an-chart"', $html);
+        self::assertStringContainsString('class="s0-chart an-chart"', $html);
         // Page titles from the content, an edit link, a filter link per row.
         self::assertStringContainsString('About <span class="an-path">/about</span>', $html);
         self::assertStringContainsString('/admin/pages/about/edit', $html);
