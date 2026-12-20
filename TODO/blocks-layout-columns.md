@@ -38,8 +38,9 @@ revision diff) — none of them recurse today.
 
 Decided with the user on 2026-12-20: one nesting level, drag between
 page and columns, palette only where the template allows it, the layout
-block can be deleted, pages only (no collections). Still open: see
-"Open questions".
+block can be deleted, pages only (no collections), unsupported nested
+blocks kept as locked placeholders (variant c). Still open: see "Open
+questions".
 
 - **Layout is a block of the builder of its own**, a sibling of Text,
   Image, Gallery: added with **+ Přidat blok** (top or end of the block
@@ -51,10 +52,23 @@ block can be deleted, pages only (no collections). Still open: see
 
 - **One level only (decided).** A column holds blocks; a layout never
   holds a layout — the admin never offers it (column palette without
-  `columns`, Sortable refuses the drop). What a hand-written body with a
-  nested layout gets is an open question. Covers the
+  `columns`, Sortable refuses the drop). A hand-written body with a
+  nested layout gets the placeholder below. Covers the
   need, keeps every walker a two-level loop instead of a recursion with
   depth limits, and keeps the admin readable.
+- **Unsupported blocks in a column = locked placeholder (decided,
+  variant c).** A nested block whose type the template does not allow in
+  columns (`columns.allowedBlocks`), an unknown type, or a layout inside a
+  layout (hand-written file, import, a template changed later):
+  - admin: a locked card "Šablona tento blok ve sloupci nepodporuje" with
+    the block's type / label; not editable, not draggable (no handle,
+    Sortable `filter: '.is-unsupported'`), only × to delete it on purpose;
+  - save: written back **unchanged** — the whole YAML of the block, at the
+    same place in the column; no 422, saving is never blocked;
+  - site: not rendered (an HTML comment `<!-- block:<type> not supported
+    in columns -->`, like an unknown type today);
+  - details per area under "Admin builder", "Render" and "Rest of the
+    system".
 - **Layouts:** `1-1`, `1-2`, `2-1`, `1-1-1`, `1-1-1-1`. Three and four
   columns equal only: at the skeleton's 1040 px wide content a 1:2:1
   middle-heavy split leaves ~260 px side columns and 1:1:2 / 1:1:1:2 leave
@@ -130,6 +144,12 @@ of its own `foreach`, so the second level is written once.
 
 ### Render
 
+- Unsupported nested blocks (see Decisions) are skipped:
+  `BodyBlocks::supported($block, $columnsAllowed)` = type allowed in
+  columns ∧ not `columns`; `renderBlock()` emits only the comment. The
+  allow-list comes from `TemplateBlocks::columns($page->template)`, so the
+  render key needs the template's manifest signature (already in
+  `BlockRegistry::signature()` once manifests are added to it).
 - `PageRenderer::renderBlock()`: `columns` ⇒ render each nested block with
   a **context** and hand the HTML to the columns template:
   `blocks/columns/template.twig` gets `block.layout`, `block.stack`,
@@ -182,6 +202,17 @@ or an image field.
   col.querySelectorAll(':scope > .block-item').map(collect)}]`.
   `blockItems()`, `updateBuilder()`, collapse memory, counters: top level
   only (`:scope >` is already used there).
+- Unsupported nested block (placeholder): rendered server-side as
+  `.block-item.is-unsupported[data-type]` with a hidden
+  `<script type="application/json" class="block-raw">` holding the
+  block's raw data (the whole parsed YAML map, `json_encode`, `JSON_HEX_TAG`
+  — inside the admin CSP, not executed). `collectBlocks()` /
+  `collectColumn()`: for `.is-unsupported` push
+  `JSON.parse(el.querySelector('.block-raw').textContent)` as is, in DOM
+  order — no `collectFields()`; so the save writes the block back
+  byte-for-byte equal as YAML data (key order kept by `jsyaml.dump`).
+  The placeholder has no inputs, no editor, no handle; × removes it after
+  a confirm. `BlockMerge::align()` keeps it at its index.
 - `addBlock(type, into = blockList, at = null)`: target container;
   `#block-tpl-*` templates reused; nested blocks get a `data-col-path`.
   Palette for a column = `columnsAllowed` (no `columns`).
@@ -248,12 +279,19 @@ today (decide: drop silently vs 422 — today unknown types are kept).
 - **SearchIndex::bodyText()** and **RelationIndex::blockRefs()**: walk
   nested blocks (`fieldRefs()` with field prefix `<type>.<field>` as today
   — no column in the key, so `via: 'image.src'` still matches). Bump
-  their `FORMAT` so sites rebuild.
+  their `FORMAT` so sites rebuild. Unsupported nested blocks (placeholder)
+  are **not indexed** — recommendation: what the site does not show must
+  not be found by search (a hit would lead to a page without that text),
+  nor count as a relation ("Used by" would point at invisible content).
+  Both indexes need the columns allow-list per template, so the
+  fingerprint includes the manifests (already the case).
 - **RequiredFields / RequiredCheck:** `blocks()` checks nested blocks;
   messages say "Rozvržení 2 · sloupec 1 · Obrázek: Alternativní text".
   Client `_required_fields.js.twig`: opening the card of the missing
-  field (move editor into the slot) before focusing.
-- **SEO** `Markdown` (llms / `.md`): columns ⇒ the nested blocks in
+  field (move editor into the slot) before focusing. Placeholders are
+  skipped — never checked, never block a publish (the site does not show
+  them).
+- **SEO** `Markdown` (llms / `.md`): placeholders left out; columns ⇒ the nested blocks in
   column order, no table (reading order = mobile order). `Resolver::faq()`
   finds FAQ blocks in columns. `Feeds` first image: unchanged (HTML).
 - **MediaService / assets:** `resolveBlockAssets()` per nested block
@@ -291,10 +329,6 @@ Total ≈ 7–8 working days, one minor release (0.60), skeleton release.
 
 - Vertical alignment (top / center) and column gap: block options or
   site CSS only?
-- A hand-written / imported body with a layout inside a layout, or a
-  type the template does not allow in columns: drop it on save (422
-  with a list, like required fields), or render it and only warn in the
-  admin?
 
 ## Done when
 
@@ -306,6 +340,8 @@ Total ≈ 7–8 working days, one minor release (0.60), skeleton release.
   page and columns, delete the layout keeping or deleting its blocks,
   add / edit / move / delete blocks in columns, switch 3 → 2 without
   losing blocks, and saves the YAML above.
+- An unsupported nested block shows as a locked placeholder, survives a
+  save unchanged, is not rendered, indexed or checked.
 - Translations, search, relations, required fields, SEO Markdown, assets
   relink and revision diff see nested blocks (tests in each area).
 - Docs: `docs/page-builder.md` (or the README block section), CLAUDE.md
