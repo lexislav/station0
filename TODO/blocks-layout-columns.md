@@ -434,6 +434,10 @@ photo in `1-2` / `2-1` on `/guide/page-builder`, three videos in
    `/guide/page-builder` topic, screenshots, wipe-demo manifest. ~1 day.
 
 Total ≈ 7–8 working days, one minor release (0.60), skeleton release.
+Release together with what already waits under `[Unreleased]` in
+`CHANGELOG.md` (#170, file field placeholder follows `accept:`): keep
+that entry in the 0.60.0 section. After the tag, raise the skeleton's
+`composer.json` requirement (now `^0.59`) to the new version.
 
 ### Open questions
 
