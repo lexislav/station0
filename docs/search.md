@@ -16,7 +16,7 @@ reads it). A document has four parts, weighted in this order when ranking:
 | title | `Title:` |
 | path | the page's own slug (and translated slug); an item's collection, label and slug |
 | fields | `Metatitle:`, page fields, item fields, plugin fields (`Seo_description`), other front-matter text (`Summary:`) |
-| body | Markdown as plain text (link text and image alt text included); block lists: the text of each block's fields |
+| body | Markdown as plain text (link text and image alt text included); block lists: the text of each block's fields (≥ 0.60 also blocks inside Layout columns) |
 
 Field types count by what they hold: `text`, `textarea`, `markdown` (as text,
 without the Markdown syntax) and the text inside
@@ -78,9 +78,11 @@ fields, `page_fields()`), `collection` (items).
 
 What the public search returns:
 
-- **Live pages only** — no drafts, scheduled, expired, archived pages or
-  pages under a hidden parent. Scheduled content appears at its time (the
-  index holds no visibility decisions).
+- **Live pages only** — no drafts, entries in review (`pending`, ≥ 0.52),
+  scheduled, expired, archived pages or pages under a hidden parent.
+  Scheduled content appears at its time (the index holds no visibility
+  decisions). Pending revisions (`*.pending.txt`, ≥ 0.57) are never
+  indexed: the live text is found until the change is published.
 - **The current language.** A translated page is found by its
   translation's text. With `languageFallback: content`, untranslated pages
   are found by their default text; with `404` (default) they are not found
@@ -103,7 +105,7 @@ already invalidates it.
 
 The search box at the top of the sidebar, **⌘K** / **Ctrl+K** anywhere, or
 `/` when not typing in a field opens the quick search: results as you type,
-pages first, then collection items, each with its state (draft, scheduled …),
+pages first, then collection items, each with its state (draft, in review, scheduled …),
 language and path or collection. **↑ ↓** move, **Enter** opens the editor
 (the translation's tab for a translated document; **⌘ / Ctrl + Enter** in
 a new tab), **Esc** closes.
@@ -111,9 +113,11 @@ a new tab), **Esc** closes.
 ![Quick search in the admin, light](images/search-quick-light.jpg)
 ![Quick search in the admin, dark](images/search-quick-dark.jpg)
 
-It finds every page and item in every language and state. Collections whose
-menu group's `roles` exclude the user are left out (as their admin screens
-answer 403). Endpoint: `GET {adminPath}/search?q=` (JSON, `private,
+It finds every page and item the user may open, in every language and
+state. Pages and collections whose menu group or own `roles` exclude the
+user are left out (≥ 0.26), as their admin screens answer 403. A
+contributor (≥ 0.52) finds live content and their own drafts and entries
+in review, never other people's. Endpoint: `GET {adminPath}/search?q=` (JSON, `private,
 no-store`).
 
 ## Search log
@@ -151,12 +155,12 @@ of day is stored**, only the words.
 - A browser that reloads a results page it already has may get a `304`
   without running the template — such repeats are not counted.
 
-**Tools → Search log** (`{adminPath}/search-log`, editors and admins): the
+**Tools → Search log** (`{adminPath}/search-log`, every admin account): the
 queries of the last 7 / 30 / 90 / 365 days, most searched first, with the
 number of searches, the days they were searched on, the latest result count
 and when; **Without results** lists only queries whose latest search found
 nothing. "Search in admin" opens ⌘K with the query, so you see what an
-editor would find (drafts included). Admins can clear the log.
+editor would find (drafts included). Chief editors and admins can clear the log.
 
 ![Search log in the admin](images/search-log.jpg)
 

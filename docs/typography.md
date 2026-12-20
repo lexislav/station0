@@ -27,8 +27,10 @@ saves render with them anyway).
 
 ## Where it applies
 
-- **Markdown** — `text` blocks, Markdown page bodies, collection item bodies
-  (`render_collection_item()`) and the `|markdown` filter. The rules run on
+- **Markdown** — `text` blocks (also inside Layout columns), `type:
+  markdown` fields (page and block fields, list sub-fields), Markdown page
+  bodies, collection item bodies (`render_collection_item()`) and the
+  `|markdown` filter. The rules run on
   the parsed text only: inline code, code blocks, raw HTML, link URLs and
   autolinks (`<https://…>`, bare URLs) are never changed. Link texts and
   image alt texts are.

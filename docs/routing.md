@@ -34,6 +34,7 @@ same page answers a single `301` to it, with the query string kept. *(0.15.4)*
   (file names may be case-sensitive), the admin, site action paths
   (`site/actions/`), the member sign-in routes under `access.loginPath`, and
   the public routes of plugins (`/robots.txt`, `/sitemap.xml`, `/llms.txt`,
+  `/feed.xml` and `<stream>/feed.xml` of the `feed` plugin *(0.58)*,
   `/about.md`, …). Their paths are exact: `/hello/` for an action at
   `/hello` is a `404`.
 

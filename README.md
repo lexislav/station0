@@ -1,6 +1,6 @@
 # Station0
 
-Lightweight flat-file CMS built on PHP 8.4+. Pages are stored as plain text files on disk — no database migrations, fully Git-friendly. SQLite is used only for authentication.
+Lightweight flat-file CMS built on PHP 8.4+. Pages are stored as plain text files on disk — no database migrations, fully Git-friendly. SQLite holds no content: only runtime data (accounts, sign-ins, rate limits, logs) and indexes that rebuild from the files (search, relations).
 
 ## Stack
 
@@ -103,6 +103,8 @@ nodes — common on cheap shared hosting) that does not hold, and bursts of
 parallel requests (a crawler) end in `disk I/O error`, `database is locked`
 or `file is not a database` in `writable/logs/app.log`.
 
+*(≥ 0.40)*
+
 ```php
 // site/config.php
 'sqlite' => [
@@ -111,7 +113,7 @@ or `file is not a database` in `writable/logs/app.log`.
 ],
 ```
 
-*(≥ 0.41)* Whatever the journal mode, such errors no longer reach visitors:
+*(≥ 0.40)* Whatever the journal mode, such errors no longer reach visitors:
 a relation or search lookup that hits a busy or failing file answers empty
 for that request (one warning in the log, never a 500), and the file is left
 alone. Only a damaged file (`file is not a database`, `malformed`) is
@@ -250,7 +252,7 @@ Publication and listing are separate (station0 ≥ 0.9, full reference in
 [docs/visibility.md](docs/visibility.md)):
 
 ```
-Status: published          # draft | pending | published | archived (legacy: Published: true|false)
+Status: published          # draft | pending (≥ 0.52, in review) | published | archived (legacy: Published: true|false)
 PublishAt: 2026-06-01 09:00
 ExpireAt: 2026-09-30 23:59 # archived / expired → 410 Gone
 Listing: nav-hidden        # listed | nav-hidden | unlisted
@@ -272,6 +274,12 @@ with `child_pages(page.urlPath, order: 'title-asc')`. Reference:
 [docs/ordering.md](docs/ordering.md). Signed-in
 editors preview non-live pages with a "not public" bar. Set `timezone` in
 `site/config.php`; dates are stored in it.
+
+**Deleting a page** *(≥ 0.56)* removes its folder with everything in it —
+translations, files and every sub-page (the confirm says how many go).
+Before 0.56 the sub-pages stayed on disk, unreachable:
+`php vendor/bin/console pages:orphans` lists them, `--delete` removes them
+(exit 1 while there are any).
 
 ## Pasting from Word, Google Docs and web pages
 
@@ -302,12 +310,12 @@ site/content/pages/about/
 
 Filenames are slugified on upload (`Team Photo.JPG` → `team-photo.jpg`) and
 collisions resolve as `team-photo-2.jpg`, `-3`, … Allowed types: images
-(jpg, png, gif, webp, svg — default max 8 MB) and files (pdf, Office, zip,
+(jpg, png, gif, webp, svg — default max 8 MB, 20 MB with `media.shrink`) and files (pdf, Office, zip,
 mp3, mp4, webm, mov … — default max 32 MB). Pages do not accept `.txt`
 uploads, because a page's content file is the `.txt` in its folder; use
 `.md` or `.pdf` instead.
 
-**Limits per field** *(0.29)*: an `image` / `file` field can set its own
+**Limits per field** *(≥ 0.29)*: an `image` / `file` field can set its own
 maximum and types, and the defaults are configurable:
 
 ```yaml
@@ -326,16 +334,17 @@ Uploads show progress and can be cancelled. `/media` streams files and
 answers `Range` requests, so videos seek. Details:
 [docs/media.md](docs/media.md).
 
-**Shrinking uploads** *(0.51, off by default)*: `'media' => ['shrink' =>
+**Shrinking uploads** *(≥ 0.51, off by default)*: `'media' => ['shrink' =>
 true]` (or `['maxWidth' => 2560, 'maxHeight' => 2560, 'quality' => 85]`)
 shrinks uploaded JPEG / PNG / WebP images larger than the box **after**
 the upload has answered — one at a time, same file name, format and mtime,
 orientation applied, never upscaled, GIF / SVG untouched; anything that
 fails keeps the original. Per field: `shrink: false` / `shrink: {maxWidth:
-4000}`. Stored files: `php vendor/bin/console assets:shrink [--dry-run]`.
+4000}`. With shrinking on and no `maxImageSize`, the image upload cap is
+20 MB. Stored files: `php vendor/bin/console assets:shrink [--dry-run]`.
 Details: [docs/media.md](docs/media.md#shrinking-uploaded-images-051).
 
-**Image field** *(0.46)*: in the admin an `image` field is a drop zone
+**Image field** *(≥ 0.46)*: in the admin an `image` field is a drop zone
 when empty; filled, it shows an uncropped preview with the file's size and
 pixel dimensions, **Replace / Enlarge / Remove**, and *File not found* when
 a typed name doesn't load. **Enlarge** opens the image at full size;
@@ -410,7 +419,9 @@ GD on first request and cached in `writable/cache/thumbs/`.
   Replacing the source image changes the URL.
 - Markdown images in text blocks are thumbnailed automatically: `src` is capped
   at 1200 px with a 2x candidate in `srcset`, plus `loading="lazy"`.
-- The admin editor shows 160 px previews instead of the originals.
+- The admin shows thumbnails, not originals: 160 px squares in list rows and
+  collection lists; an `image` field an uncropped preview (≤ 480 px) with the
+  file's size and pixel dimensions *(≥ 0.46)*.
 
 Optional settings in `site/config.php`:
 
@@ -767,6 +778,17 @@ which does not read the schema: pass the format there,
 `{{ item.extra.story|markdown(item, 'inline') }}` (or
 `|markdown(format: 'inline')`). An unknown value means `full`.
 
+## Typography
+
+*(≥ 0.32)* `'typography' => true` in `site/config.php` (or `'cs'`, a list,
+or per language) gives rendered Markdown the language's quotes,
+non-breaking spaces and dashes; `|typo` does the same for plain strings
+(titles, fields). Output only — stored text never changes. *(≥ 0.55)* Off
+for some text: `typography: false` on a `markdown` field (also list
+sub-fields), `textBlock: {typography: false}` in a template manifest or the
+config, `{{ x|markdown(typography: false) }}` for one call. See
+[docs/typography.md](docs/typography.md).
+
 ## Required fields
 
 *(≥ 0.19)* `required: true` makes a field mandatory — in page fields
@@ -907,7 +929,7 @@ Only live pages are offered (unlisted ones included). The stored value is the pa
 ```twig
 {% for rel in fields.related %}
   {% set p = page(rel.page) %}
-  {% if p %}<a href="{{ p.urlPath }}">{{ p.title }}</a> {{ page_fields(p).subtitle }}{% endif %}
+  {% if p %}<a href="{{ url(p) }}">{{ p.title }}</a> {{ page_fields(p).subtitle }}{% endif %}
 {% endfor %}
 ```
 
@@ -957,7 +979,7 @@ title:
   `php vendor/bin/console collections:retitle [name…] [--dry-run]` (in
   `editable` mode only items without a title of their own).
 
-## Collection list columns (≥ 0.47)
+## Collection list columns *(≥ 0.47)*
 
 The admin list of a collection's items shows title, status and sort. A
 `list:` key in `_collection.yaml` picks other columns and a default order:
@@ -1057,9 +1079,9 @@ in other forms. Details: [docs/admin-access.md](docs/admin-access.md).
 | Role | May |
 |---|---|
 | `admin` | everything: site settings, plugin settings, tasks without `roles`, every account |
-| `chief-editor` | what an editor may, plus **Users** (create and delete editors, chief editors and members — never admins), clearing the search log, every kind of redirect rule (patterns, regex, force) and the 404 log's bulk actions |
+| `chief-editor` | what an editor may, plus **Users** (create and delete editors, chief editors, contributors and members — never admins; *reset 2FA* for them), clearing the search log, every kind of redirect rule (patterns, regex, force) and the 404 log's bulk actions |
 | `editor` | content, collections, uploads, plugin pages and tasks for `editor` |
-| `contributor` *(≥ 0.52)* | writes new pages and collection items as drafts and **submits them for review**; edits and deletes only own entries that are not live; never publishes, reorders or sees other people's drafts ([details](docs/admin-access.md#contributors-and-review--052)) |
+| `contributor` *(≥ 0.52)* | writes new pages and collection items as drafts and **submits them for review**; edits and deletes only own entries while not live, and *proposes changes* to own live ones *(≥ 0.57)*; never publishes, reorders or sees other people's drafts ([details](docs/admin-access.md#contributors-and-review--052)) |
 | `member` | no admin — public-site sign-in only ([Members-only access](#members-only-access)) |
 
 Roles form a ladder, `admin` ⊃ `chief-editor` ⊃ `editor` ⊃ `contributor`:
@@ -1074,6 +1096,16 @@ on the dashboard (count in the sidebar), get an e-mail, and *Publish* it or
 *Return to author* with a note (e-mail to the author). Events
 `page.submitted|approved|returned` (+ `collection.item.…`) for tasks.
 
+**Proposed changes** *(≥ 0.57)*: a contributor's save of their own live (or
+archived) entry is stored as a proposal next to it (`page.pending.txt`,
+`page.pending.en.txt`, `item.pending.txt`); the live file stays until an
+editor publishes it from the form's diff card (or returns / discards it).
+Publishing is refused when the live file or the proposal changed meanwhile
+(*Publish anyway*). Proposal files are never content (index, search,
+relations, sitemap, `/media` skip them) — don't write them by hand or name a
+template `pending`. Details:
+[docs/admin-access.md → Pending revisions](docs/admin-access.md#pending-revisions--057).
+
 **Users** can also mail an account a one-time link instead of handing out a
 password *(≥ 0.28)*: "send link" in the list (admin accounts: set a new
 password, 6 h; members: sign in on the site), and "Send an invitation
@@ -1084,6 +1116,7 @@ never sends one to an admin. Details:
 **Two-factor sign-in** *(≥ 0.41)*: every admin account can add a code from
 an authenticator app (TOTP) in *Your profile* — QR code, six one-time
 recovery codes; the sign-in then asks for the code after the password.
+Turning it on asks for the current password and a code *(≥ 0.42.1)*.
 `'admin' => ['require2fa' => ['admin']]` (or `true`, or other roles) makes
 it compulsory. A lost phone: a recovery code, *reset 2FA* on the users list
 (admins; chief editors for accounts below admin) or
@@ -1126,6 +1159,9 @@ thumbnails. Templates get a `visitor` global
 with the sign-in paths. Member accounts have the `member` role
 (`console user:create <user> <email> member`) and cannot enter the admin.
 Provide `site/templates/login.twig` for a sign-in page in the site's design.
+Accounts with two-factor sign-in can't sign in at `loginPath` *(≥ 0.41)*
+(`login.error` = `two_factor`, no sign-in link is mailed) — they sign in
+through the admin, which counts on the site as well.
 
 ## Site actions
 
@@ -1169,7 +1205,12 @@ exact, pattern (`/blog/{year}/{slug}`, `/docs/{path*}`) and regex rules and
 `410 Gone` from `site/content/_redirects.yaml`, and logs 404s. The admin
 gets a Redirects tab, a 404 log, and a panel on each page listing the old
 URLs that lead to it. Rules are consulted only on the 404 path, so pages
-that exist pay nothing. See [docs/redirects.md](docs/redirects.md).
+that exist pay nothing. Moving a page to another parent asks whether to add
+the redirect *(≥ 0.28.1, `askOnMove`)*. Deleting a live page asks what its
+address does *(≥ 0.53)*: redirect to the parent (one 301 for the subtree),
+410 Gone, or keep a 404; rules that led to the page follow the choice
+(options `askOnDelete`, `onDelete`: `parent` | `gone` | `keep`, also in
+*Settings → Plugins*). See [docs/redirects.md](docs/redirects.md).
 
 ### SEO (`'seo' => [...]`)
 
@@ -1178,7 +1219,7 @@ through `{{ head_tags() }}`; structured data (one JSON-LD `@graph`);
 `/sitemap.xml`, `/robots.txt` with an AI crawler policy; `/llms.txt`,
 `/llms-full.txt` and Markdown versions of pages (`/{path}.md`); optional
 IndexNow pings on publish, rename, move, delete and scheduled changes
-*(0.15.6)*. Editors get a "Search & sharing" section in the page form. Only
+*(≥ 0.15.6)*. Editors get a "Search & sharing" section in the page form. Only
 indexable pages (live, public, translated, not noindex) are ever listed or
 submitted. See [docs/seo.md](docs/seo.md).
 
@@ -1196,7 +1237,7 @@ on each page. Data lives in `writable/analytics.sqlite`. See
 
 ### Feeds (`'feed' => []`)
 
-*(0.58)* RSS 2.0 / Atom feeds: every live stream gets `<stream>/feed.xml`
+*(≥ 0.58)* RSS 2.0 / Atom feeds: every live stream gets `<stream>/feed.xml`
 (per language under its prefix), `/feed.xml` lists the newest entries of
 all of them. Entries are what an anonymous visitor may see — live, listed,
 never members-only — newest first, with summary (or full text), author and
@@ -1211,12 +1252,15 @@ first language has no URL prefix, the others live under `/{code}`.
 Translations are `page.en.txt` / `item.en.txt` next to the default file,
 with their own status and dates and optional translated slugs; fields and
 block fields marked `translate: false` are shared. Twig gets `lang`,
-`languages`, `url()`, `translations(page)` and `t()`. See
+`languages`, `url()`, `translations(page)` and `t()`. In the admin,
+translation tabs have *Show original* *(≥ 0.44.3)*: each translatable input
+shows the default-language value under it, read-only. See
 [docs/multilingual.md](docs/multilingual.md).
 
 ## E-mail
 
-The site sends mail for password resets, sign-in links and invitations
+The site sends mail for password resets, sign-in links, invitations,
+two-factor changes *(≥ 0.42)* and review notices *(≥ 0.52)*
 (`mail` in `site/config.php`, `MAIL_*` in the skeleton's `.env`):
 
 - **SMTP** when `mail.host` is not `localhost` or `mail.username` is set.
@@ -1242,6 +1286,9 @@ php vendor/bin/console user:2fa-reset <user|email|id>   # turn two-factor sign-i
 php vendor/bin/console cache:clear              # also marks content as changed for the content index
 php vendor/bin/console index:rebuild              # re-read every content file into the content index
 php vendor/bin/console relations:rebuild          # re-read every content file into the relation store
+php vendor/bin/console search:rebuild             # rebuild the full-text search index
+php vendor/bin/console fields:check [--template=a,b] [--collection=c]   # published content missing required fields
+php vendor/bin/console pages:orphans [--delete]   # sub-page folders left behind by deletes before 0.56
 php vendor/bin/console sqlite:check [--days=7] [--since=…]  # does WAL work on this storage? SQLite errors in app.log since the journal switch
 php vendor/bin/console assets:relink [--dry-run]
 php vendor/bin/console assets:sanitize-svg [--dry-run]   # clean stored SVGs
@@ -1268,7 +1315,8 @@ bin/console        CLI binary (exposed via composer bin)
 config/roles.php   Role definitions
 src/               PHP source (namespace Station0\)
 src/Plugin/        Plugin API and bundled plugins
-docs/              Reference docs (routing, visibility, multilingual, plugins, redirects, seo, analytics, feed, editor-paste)
+docs/              Reference docs (docs/*.md: admin access, content index / query, editor paste, media, multilingual,
+                   ordering, required fields, routing, search, typography, visibility; plugins: redirects, seo, analytics, feed)
 ```
 
 ## License

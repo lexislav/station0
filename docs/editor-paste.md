@@ -9,8 +9,8 @@ tracking parameters in links. Since 0.22 the admin turns such a paste into
 clean Markdown before it reaches the text.
 
 Where: the ToastUI editor of `text` blocks (both its WYSIWYG and Markdown
-mode), `type: markdown` fields (≥ 0.33: page, block and collection fields)
-and the body of a collection item. Plain `textarea` fields of blocks
+mode), `type: markdown` fields (≥ 0.33: page, block and collection fields;
+≥ 0.44.2 also `list` sub-fields, once their editor is opened) and the body of a collection item. Plain `textarea` fields of blocks
 and templates are left alone — the browser pastes only plain text there.
 
 ## What is kept
@@ -48,7 +48,7 @@ go.
 
 | Source of the `<img>` | What happens |
 |---|---|
-| `data:` or `blob:` (screenshots in a web page, Outlook, some apps) | uploaded through the page's upload endpoint (`/admin/upload`, collection items `/admin/upload-collection`) as `pasted-image.<ext>` and referenced by its bare filename, like any uploaded image. On a page that has not been saved yet they are left out with a notice. |
+| `data:` or `blob:` (screenshots in a web page, Outlook, some apps) | only where the editor takes images (a markdown field with `images: true`, a text block with `textBlock: {images: true}`; elsewhere left out with a notice, see *Fields with a limited format*): uploaded through the page's upload endpoint (`/admin/upload`, collection items `/admin/upload-collection`) as `pasted-image.<ext>` and referenced by its bare filename, like any uploaded image. On a page that has not been saved yet they are left out with a notice. |
 | `file:`, `cid:`, … (Word on Windows / Mac, mail clients) | left out with a notice — the browser can't read the file; upload it separately |
 | `http(s)://` (web pages, Google Docs) | kept as a remote image `![alt](https://…)`, with a notice that it still points to another site and *(≥ 0.45)* an **Import N images** button (below). Google Docs image URLs expire after a while — import those. |
 | 1×1 tracking pixels | dropped silently |
@@ -86,7 +86,8 @@ Turn it off with `'admin' => ['pasteImport' => false]` in
 `site/config.php` (the endpoint then answers 404, the button is gone).
 
 A copied image file (right click → *Copy image*, a screenshot) is not
-HTML: ToastUI's own image upload handles it, as before.
+HTML: in an editor that takes images ToastUI's own image upload handles
+it; elsewhere it is ignored *(≥ 0.43 / 0.43.1)*.
 
 ## Paste as blocks *(≥ 0.45)*
 
@@ -132,7 +133,9 @@ Only block types the page's template allows (`allowedBlocks`) count; the
 first one with a `paste:` hint is used. Without one the images stay in
 the text block, as before. Not offered when the template allows no
 `text` block, or on a translation whose block structure follows the
-default language.
+default language. *(≥ 0.60)* In a text block inside a Layout block's
+column the new blocks go into that column, and only types the template
+allows in columns (`columns: {allowedBlocks}`) count as targets.
 
 What counts as an image run (`PasteMarkdown::segments()`): a paragraph
 holding only images (line breaks between them allowed — Google Docs puts
@@ -143,6 +146,10 @@ the text. The images are stored when you split: embedded (`data:` /
 on — otherwise the field keeps the URL). A text block without images
 (*Images in text blocks*) still splits: the photos go to the image block,
 and the text blocks get only what they allow.
+
+To put a block in the middle of text that is already there, use **Insert
+block** in the text block's header *(≥ 0.59, README → Inserting a block
+into a text block)*: the text splits at the cursor.
 
 ## Fields with a limited format
 

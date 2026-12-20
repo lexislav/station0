@@ -32,8 +32,9 @@ fields:
 ## Rules
 
 - **Only when publishing.** A page or collection item saved with the status
-  *Published* (also scheduled — a future *Publish at*) must have every
-  required value. *Draft* and *Archived* save incomplete: editors can keep
+  *Published* (also scheduled — a future *Publish at*) or submitted for
+  review (*In review*, `Status: pending`, *≥ 0.52*; also a contributor's
+  pending revision, *≥ 0.57*) must have every required value. *Draft* and *Archived* save incomplete: editors can keep
   work in progress. A published page that later loses a value can only be
   saved again once it is filled in, or as a draft.
 - **Empty** = nothing but whitespace, no selection (the `—` choice of a
@@ -46,7 +47,11 @@ fields:
   `required: true` = at least one picked option, `min: N` = at least N.
 - **Blocks** are checked one by one, in the order of the page; the message
   names the block (*Block 3 (Gallery) › Images › item 2 › Alt text*). The
-  built-in `text` block has no schema and is never checked.
+  built-in `text` block has no schema and is never checked. *(≥ 0.60)*
+  Blocks inside a Layout block's columns are checked too; the message names
+  the layout and the column (*Block 2 (Layout) · column 1 · Gallery ›
+  Images › item 1 › Alt text*). A nested block of a type the template does
+  not allow in columns is not checked (it is not rendered either).
 - **Translations:** a translation tab checks the fields it edits. Fields
   with `translate: false` (page, block and collection fields, also list
   sub-fields) are checked on the default language only. Each language is
@@ -70,8 +75,9 @@ fields:
 ## Admin
 
 - Required fields carry a red `*` (tooltip *Required to publish*).
-- While the status select says *Published*, the inputs get the HTML
-  `required` attribute, so the browser stops the save, opens the field's tab
+- While the status select says *Published* or *In review* — or for the
+  *Submit for review* / *Publish* buttons *(≥ 0.52)*; *Save draft* doesn't
+  — the inputs get the HTML `required` attribute, so the browser stops the save, opens the field's tab
   or collapsed block and points at the field. Switching to *Draft* lifts it.
 - What the browser cannot check by itself — gallery images (hidden
   inputs), file fields (read-only) and the number of list rows — is checked

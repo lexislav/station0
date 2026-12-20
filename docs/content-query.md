@@ -8,7 +8,9 @@ for the pages and items that point at something through a `select` field
 Queries run over the [content index](content-index.md): front matter only,
 no content file is read (a body loads only when a template prints it).
 Every result follows the same rules as the listings: **live** content only
-(drafts, scheduled, expired and pages under a hidden parent never appear),
+(drafts, entries in review — `Status: pending`, ≥ 0.52 —, scheduled,
+expired, archived and pages under a hidden parent never appear; pending
+revisions, ≥ 0.57, are never read),
 the **current language** (untranslated pages / items are left out in the
 default `404` fallback mode), and **members-only** pages only for signed-in
 visitors.
@@ -153,9 +155,12 @@ path. Station0 keeps the reverse direction in
 - page fields (`<template>.blocks.yaml` `fields`),
 - collection item fields (`_collection.yaml` `fields`),
 - block fields in page and item bodies (`blocks/<type>/schema.yaml`),
+  *(≥ 0.60)* also blocks inside a Layout block's columns (page bodies),
 
 including selects inside `list` fields ("related articles" = a list whose
 item has one select) and selects with `multiple: true` (every picked value).
+Pending revision files (`*.pending.txt`, ≥ 0.57) are not read: a proposed
+change counts once it is published.
 
 ```twig
 {# "Articles by this author" on a person's page, or "what links here" #}

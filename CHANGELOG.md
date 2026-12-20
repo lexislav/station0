@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Docs
+- Documentation checked against 0.41–0.60: README gains *Typography*,
+  deleting pages with sub-pages (`pages:orphans`), proposed changes
+  (pending revisions), the redirect question on delete, *Show original* and
+  missing console commands; `docs/*.md` add `pending` / contributors,
+  Layout-block columns (search, relations, required fields, translations,
+  uploads, SEO), the full plugin events table and corrected roles (chief
+  editors in redirects, the search log, `require2fa`). Version marks fixed.
+
 ## [0.60.0] - 2026-12-20
 
 ### Added

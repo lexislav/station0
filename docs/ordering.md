@@ -72,6 +72,13 @@ change `AllowedChildTemplates`.
   put — also when the list is filtered. Each record shows its position; its
   **Move to position…** action (row menu) moves it anywhere, e.g. to another
   page (`place` + `position`).
+- **Changes made meanwhile** *(≥ 0.44.1)*: each row carries its page's
+  version. When a page the drop would move or re-sort changed since the
+  list was loaded (or was already moved away), nothing is written:
+  `POST /pages/reorder` answers 409 with `conflict` and the pages, and the
+  list reloads with a notice.
+- **Contributors** *(≥ 0.52)* can't drag, move or use *Move to position…*
+  (403); the handles are hidden for them.
 - In the structure tree, a list whose parent has a non-custom `ChildOrder`
   can still take pages dragged in from elsewhere (a move), but it can't be
   reordered by hand. The moved page lands in its computed place.
@@ -95,7 +102,7 @@ Parameters, all kept in the URL (pager and filter form carry them):
 
 | Parameter | Meaning |
 |---|---|
-| `state` | `draft` · `scheduled` · `live` · `expired` · `archived` — the record's own state (counts in the select) |
+| `state` | `draft` · `pending` (in review, ≥ 0.52) · `scheduled` · `live` · `expired` · `archived` — the record's own state (counts in the select) |
 | `template` | a child template (offered when the records use more than one) |
 | `q` | title / slug contains (case- and accent-insensitive) |
 | `f[<field>]` | a `select` page field of the child templates (static `options` or `options_from`); for a `list` whose item has a select: any row |
