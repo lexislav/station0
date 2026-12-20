@@ -1,11 +1,33 @@
 {% import '@admin/_icons.twig' as icons %}
 {% import '@admin/_original.twig' as orig %}
-{#- originalBlock: translation tab — the default body's block at the same index
-    and of the same type (like BlockMerge), for "Show original"; null = none. -#}
+{#- One block of the page builder, at top level or in a Layout column (0.60:
+    the same component, edited in place — `nested` only adds ← / → and hides
+    fields with `columns: false`, by CSS on `.is-nested`).
+    originalBlock: translation tab — the default body's block at the same index
+    and of the same type (like BlockMerge), for "Show original"; null = none.
+    nested: in a column; then `unsupported` = a type the template does not
+    allow in columns (or a layout in a layout): a locked placeholder whose
+    raw data is posted back unchanged (`.block-raw`). -#}
 {% set _ob = originalBlock ?? null %}
-{% set schema = blockTypesMap[block.type] ?? null %}
+{% set _nested = nested ?? false %}
+{% set _unsupported = _nested and (block.type == 'columns' or block.type not in (columnsAllowed ?? [])) %}
+{% set schema = block.type == 'columns' ? {label: t.block_columns, icon: null} : (blockTypesMap[block.type] ?? null) %}
 {% set blockLabel = schema.label ?? block.type %}
-<div class="block-item" data-type="{{ block.type }}" data-block-id="{{ id }}">
+{% if _unsupported %}
+<div class="block-item is-nested is-unsupported" data-type="{{ block.type }}" data-block-id="{{ id }}">
+    <script type="application/json" class="block-raw">{{ block|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+    <div class="block-header">
+        <span class="block-label"><span class="block-label-icon" aria-hidden="true">{{ icons.icon('lock', 14) }}</span>{{ blockLabel }}</span>
+        {% if not (lockStructure ?? false) %}
+        <div class="block-actions">
+            <button type="button" class="block-btn block-remove" title="{{ t.block_remove }}" aria-label="{{ t.block_remove }}: {{ blockLabel }}">×</button>
+        </div>
+        {% endif %}
+    </div>
+    <p class="block-unsupported-note">{{ t.columns_unsupported }}</p>
+</div>
+{% else %}
+<div class="block-item{{ _nested ? ' is-nested' : '' }}{{ block.type == 'columns' ? ' is-layout' : '' }}" data-type="{{ block.type }}" data-block-id="{{ id }}">
     <div class="block-header">
         {% if not (lockStructure ?? false) %}
         <button type="button" class="block-handle" title="{{ t.block_drag }}" aria-label="{{ t.block_drag }}: {{ blockLabel }}">
@@ -15,10 +37,13 @@
         <span class="block-label"><span class="block-label-icon" aria-hidden="true">
             {%- include '@admin/pages/_block_icon.twig' with {type: block.type, icon: schema.icon ?? null, size: 14} only -%}
         </span>{{ blockLabel }}</span>
+        {% if block.type == 'columns' %}<span class="layout-summary" aria-hidden="true"></span>{% endif %}
         <span class="block-toggle" aria-hidden="true">▾</span>
         {# lockStructure: translation tab whose block structure follows the default language #}
         {% if not (lockStructure ?? false) %}
         <div class="block-actions">
+            <button type="button" class="block-btn block-left"   title="{{ t.columns_move_left }}" aria-label="{{ t.columns_move_left }}">←</button>
+            <button type="button" class="block-btn block-right"  title="{{ t.columns_move_right }}" aria-label="{{ t.columns_move_right }}">→</button>
             <button type="button" class="block-btn block-up"     title="{{ t.block_move_up }}" aria-label="{{ t.block_move_up }}">↑</button>
             <button type="button" class="block-btn block-down"   title="{{ t.block_move_down }}" aria-label="{{ t.block_move_down }}">↓</button>
             <button type="button" class="block-btn block-remove" title="{{ t.block_remove }}" aria-label="{{ t.block_remove }}">×</button>
@@ -27,13 +52,81 @@
     </div>
     <div class="block-fields">
 
-        {# ── Text block: ToastUI editor ── #}
+        {# ── Text block: ToastUI editor (in a column built on first click) ── #}
         {% if block.type == 'text' %}
             <div class="field">
                 <div class="block-editor" id="editor-{{ id }}"></div>
                 <textarea data-field="body" hidden>{{ block.body|default('') }}</textarea>
             </div>
             {% if _ob is not null %}{{ orig.ref(_ob.body ?? '', {type: 'markdown'}, page ?? null, t) }}{% endif %}
+
+        {# ── Layout block (0.60): layout picker + columns of blocks ── #}
+        {% elseif block.type == 'columns' %}
+            {% set _cols = block.columns is iterable ? block.columns : [] %}
+            {% set _layout = block.layout ?? '' %}
+            {% set _known = {'1-1': 2, '1-2': 2, '2-1': 2, '1-1-1': 3, '1-1-1-1': 4} %}
+            {% if _known[_layout] is not defined %}
+                {% set _layout = _cols|length >= 4 ? '1-1-1-1' : (_cols|length == 3 ? '1-1-1' : '1-1') %}
+            {% endif %}
+            {% set _count = _known[_layout] %}
+            {% set _layouts = columnsLayouts ?? ['1-1', '1-2', '2-1', '1-1-1', '1-1-1-1'] %}
+            {% if _layout not in _layouts %}{% set _layouts = [_layout]|merge(_layouts) %}{% endif %}
+            {% set _locked = lockStructure ?? false %}
+            <div class="layout-remove" role="alertdialog" aria-modal="false" aria-labelledby="layout-remove-{{ id }}" hidden>
+                <p id="layout-remove-{{ id }}"><strong>{{ t.columns_remove_title }}</strong> <span class="layout-remove-text" data-template="{{ t.columns_remove_text }}"></span></p>
+                <div class="layout-remove-actions">
+                    <button type="button" class="btn btn-sm primary layout-remove-keep">{{ t.columns_remove_keep }}</button>
+                    <button type="button" class="btn btn-sm danger layout-remove-all" data-template="{{ t.columns_remove_all }}"></button>
+                    <button type="button" class="btn btn-sm layout-remove-cancel">{{ t.columns_remove_cancel }}</button>
+                </div>
+            </div>
+            <div class="layout-head">
+                <div class="layout-picker" role="radiogroup" aria-label="{{ t.columns_layout }}">
+                    <span class="layout-picker-label" aria-hidden="true">{{ t.columns_layout }}</span>
+                    {% for ly in _layouts %}
+                        <button type="button" class="layout-opt" role="radio" data-layout="{{ ly }}" aria-checked="{{ ly == _layout ? 'true' : 'false' }}"
+                            title="{{ attribute(t, 'columns_layout_' ~ ly|replace({'-': '_'})) }}"{% if _locked %} disabled{% endif %}>
+                            <span class="layout-ratio" aria-hidden="true">{% for p in ly|split('-') %}<span style="flex: {{ p }}"></span>{% endfor %}</span>
+                            <span class="layout-opt-label">{{ attribute(t, 'columns_layout_' ~ ly|replace({'-': '_'})) }}</span>
+                        </button>
+                    {% endfor %}
+                </div>
+                <div class="layout-stack" role="radiogroup" aria-label="{{ t.columns_stack }}"{% if _count != 2 %} hidden{% endif %}>
+                    <span class="layout-picker-label" aria-hidden="true">{{ t.columns_stack }}</span>
+                    {% set _rev = (block.stack ?? '') == 'reverse' %}
+                    <button type="button" class="layout-opt layout-stack-opt" role="radio" data-stack="" aria-checked="{{ _rev ? 'false' : 'true' }}"{% if _locked %} disabled{% endif %}>{{ t.columns_column_n|format(1) }}</button>
+                    <button type="button" class="layout-opt layout-stack-opt" role="radio" data-stack="reverse" aria-checked="{{ _rev ? 'true' : 'false' }}"{% if _locked %} disabled{% endif %}>{{ t.columns_column_n|format(2) }}</button>
+                </div>
+            </div>
+            <div class="col-grid col-grid--{{ _layout }}" data-layout="{{ _layout }}">
+                {% for c in 0..(_count - 1) %}
+                    {# Blocks of extra stored columns go to the last one (as rendered). #}
+                    {% set _list = [] %}
+                    {% for k, col in _cols %}
+                        {% if k == c or (c == _count - 1 and k > c) %}
+                            {% set _list = _list|merge((col.blocks ?? []) is iterable ? col.blocks ?? [] : []) %}
+                        {% endif %}
+                    {% endfor %}
+                    <div class="col" data-col="{{ c }}">
+                        <p class="col-head"><span class="col-name">{{ t.columns_column_n|format(c + 1) }}</span><span class="col-width"></span></p>
+                        <div class="col-blocks">
+                            {% for j, nb in _list %}
+                                {% if nb.type is defined %}
+                                {% set _path = id ~ '.' ~ c ~ '.' ~ j %}
+                                {% set _onb = _ob is not null ? (((_ob.columns ?? [])[c] ?? {}).blocks ?? [])[j] ?? null : null %}
+                                {% include '@admin/pages/_block_item.twig' with {block: nb, id: id ~ '-' ~ c ~ '-' ~ j, nested: true,
+                                    lockShared: _path in (sharedBlocks ?? []), lockStructure: _locked,
+                                    originalBlock: _onb is not null and (_onb.type ?? null) == nb.type ? _onb : null} %}
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                        <p class="col-empty">{{ t.columns_empty }}</p>
+                        {% if not _locked %}
+                        <button type="button" class="col-add" aria-expanded="false" aria-controls="col-add-menu">{{ icons.icon('plus', 14) }} {{ t.columns_add }}</button>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
 
         {# ── Structured block: schema-driven fields ── #}
         {% elseif schema is not null %}
@@ -42,3 +135,4 @@
 
     </div>{# /.block-fields #}
 </div>{# /.block-item #}
+{% endif %}

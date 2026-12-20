@@ -3,4 +3,4 @@
 {%- import '@admin/_icons.twig' as icons -%}
 {%- if icon and icon starts with '<svg' %}{{ icon|raw }}
 {%- elseif icon %}<span class="block-type-icon-text">{{ icon }}</span>
-{%- else %}{{ icons.icon(type == 'text' ? 'text' : 'block', size ?? 18) }}{% endif -%}
+{%- else %}{{ icons.icon(type in ['text', 'columns'] ? type : 'block', size ?? 18) }}{% endif -%}

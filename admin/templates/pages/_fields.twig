@@ -57,7 +57,7 @@
     {% set _reqList = not _noReq and not _shared and field.type == 'list' and (_req or (field.min is defined and field.min > 0)) %}
     {% set _mark = (_req or _reqList) ? ' <abbr class="req-mark" title="' ~ t.field_required_hint|e('html_attr') ~ '">*</abbr>' : '' %}
     {% set _w = field.width is defined and field.width is not iterable ? (field.width ~ '')|trim|replace({'/': '-'}) : '' %}
-    <div class="fcell{{ _w in ['1-2', '1-3', '2-3', '1-4', '3-4'] ? ' w-' ~ _w : '' }}">
+    <div class="fcell{{ _w in ['1-2', '1-3', '2-3', '1-4', '3-4'] ? ' w-' ~ _w : '' }}"{% if field.columns is defined and field.columns is same as(false) %} data-no-columns{% endif %}>
     {% if _shared %}<div class="field-shared" inert title="{{ t.lang_shared_field }}">{% endif %}
 
     {% if field.type == 'info' %}

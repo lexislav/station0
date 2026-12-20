@@ -1928,6 +1928,14 @@ final class PageController
     private function editorData(Page $page, ?string $lang = null): array
     {
         [$blockTypes, $blockTypesMap] = $this->blockTypeData($page->template);
+        // The Layout block (0.60): what its columns offer, its layouts.
+        $columns     = $this->templateBlocks->columns($page->template);
+        $columnTypes = [];
+        foreach ($columns['allowed'] as $type) {
+            if (isset($blockTypesMap[$type])) {
+                $columnTypes[] = $blockTypesMap[$type];
+            }
+        }
         // A translation edits only the fields that differ per language.
         $fields = $lang === null ? $this->pageFields->definitions($page->template) : $this->translatableFields($page->template);
 
@@ -1949,6 +1957,12 @@ final class PageController
             'sharedBlocks'    => $sharedBlocks,
             'structureLocked' => $structureLocked,
             'pasteTargets'    => self::pasteTargets($blockTypes, $structureLocked),
+            'columnsAllowed'  => array_column($columnTypes, 'type'),
+            'columnsLayouts'  => $columns['layouts'],
+            'columnTypes'     => $columnTypes,
+            'pasteTargetsColumns' => self::pasteTargets($columnTypes, $structureLocked),
+            // Every type the form can build (palette + column palette): one <template> each.
+            'blockTemplates'  => array_values($blockTypesMap),
             'builder'       => $this->templateBlocks->builderEnabled($page->template),
             'textImages'    => $this->templateBlocks->textImages($page->template),
             'textBlock'     => $this->templateBlocks->textBlock($page->template),
@@ -2010,13 +2024,28 @@ final class PageController
         // Empty allow-list ⇒ unrestricted: fall back to every available block.
         $types   = $allowed !== [] ? $allowed : $this->blocks->available();
 
+        // Types a Layout column offers count for the map (and the JS
+        // templates) even when the page palette does not list them.
+        $extra = $template !== null ? array_diff($this->templateBlocks->columns($template)['allowed'], $types) : [];
+
         $list = [];
-        foreach ($types as $type) {
+        $more = [];
+        foreach ([...$types, ...$extra] as $type) {
+            if ($type === BodyBlocks::COLUMNS) {
+                $list[] = [
+                    'type'   => BodyBlocks::COLUMNS,
+                    'label'  => (string) ($this->twig->getEnvironment()->getGlobals()['t']['block_columns'] ?? 'Layout'),
+                    'icon'   => null,
+                    'fields' => [],
+                    'paste'  => null,
+                ];
+                continue;
+            }
             $schema = $this->blocks->schema($type);
             if ($schema === null) {
                 continue;
             }
-            $list[] = [
+            $entry = [
                 'type'   => $type,
                 'label'  => $schema['label'] ?? $type,
                 // Picker icon: inline <svg> or text / emoji (schema `icon:`), else a generic one.
@@ -2025,8 +2054,14 @@ final class PageController
                 // "Paste as blocks": the fields that take pasted images (schema `paste:`).
                 'paste'  => PasteTarget::of($schema['paste'] ?? null, FieldSchema::normalize($schema['fields'] ?? [])),
             ];
+            if (in_array($type, $types, true)) {
+                $list[] = $entry;
+            } else {
+                $more[] = $entry;
+            }
         }
-        $map = array_combine(array_column($list, 'type'), $list);
+        $all = [...$list, ...$more];
+        $map = array_combine(array_column($all, 'type'), $all);
         return [$list, $map];
     }
 
