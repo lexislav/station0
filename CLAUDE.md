@@ -737,6 +737,41 @@ schema sets `rows: N` (1–99, else ignored) = fixed `rows="N"`, resizable
 grows too). Text blocks: ToastUI `height: 'auto'`, `minHeight: '160px'`, toolbar
 sticky under `.edit-head` (`--edit-head-h`). Tests:
 `tests/Admin/TextareaAutogrowAppTest.php`.
+**Layout block (0.60, `type: columns`):** core block, no schema dir;
+offered only when the template's `allowedBlocks` lists `columns`
+(`TemplateBlocks::columns($t)` = `{enabled, allowed, layouts}`; manifest
+`columns: {allowedBlocks, layouts}`; `allowed` default = palette minus
+`columns`; a list of only `columns` ⇒ unrestricted). Body: `layout`
+(`Support\Layout::LAYOUTS` 1-1 1-2 2-1 1-1-1 1-1-1-1, unknown ⇒ by count),
+`stack: reverse` (2 cols), `columns: [{blocks: […]}]`, extra columns
+folded into the last. Walkers `Support\BodyBlocks` (`isContainer()`,
+`columns()`, `each()` paths `[i, 'columns', c, 'blocks', j]`, `flatten($b,
+$allowed)`, `supported()`) — used by SearchIndex / RelationIndex (FORMAT
+2; items skip containers), `RequiredFields::missingInBlocks()` (+
+`layoutLabel`, `column`), `BlockMerge` (nested keys `i.c.j`, layout /
+stack shared, `alignColumns()`), SEO `Markdown` / `Resolver::faq()`,
+`diffRows()`, `UploadRules::forPage()`. Render: `PageRenderer::renderColumns()`
+(ctor `columns` closure + `BlockSizes`), template = site
+`blocks/columns/template.twig` else `@station0/blocks/columns.twig`
+(namespace `station0` = `templates/`); vars `layout`, `columns` (`html`
+Markup, `fraction`, `span12`, `index`, `empty`, `blocks`); nested blocks get
+Twig `container`; unsupported nested ⇒ `<!-- block:x not supported in
+columns -->`; `columns: false` fields dropped when nested; text images
+capped at the column width. `Support\BlockSizes` (config `blocks`
+contentWidth / gap / stackBelow / edge) ⇒ Twig `block_sizes(map,
+default)`. `BlockRegistry::available()` never lists `columns`;
+`signature()` adds `*.blocks.yaml` + the site columns template. Admin:
+`_block_item.twig` (`nested`, `.is-layout` picker / `.col-grid` /
+`.col-blocks` recursion, `.is-unsupported` placeholder with `.block-raw`
+JSON, `.layout-remove` question), edit.twig `#col-add-menu`
+(`columnTypes`), `addBlock(type, into, before)`, `blockData()` /
+`collectBlocks()` (top level), Sortable group `blocks` (`initBlockSortable()`,
+put = `Station0Columns.canPut()`), ← / → `moveToColumn()`, `setLayout()`
+(merge + Undo), `removeLayout(keep)`, lazy nested text (`lazyText()`),
+`admin/assets/columns.js` (`Station0Columns`, pure). Tests:
+`tests/Routing/ColumnsRenderAppTest.php`, `tests/Support/BodyBlocksTest.php`,
+`tests/Admin/ColumnsAdminAppTest.php`, `tests/js/columns.test.mjs` via
+`ColumnsJsTest`.
 **One editor (0.45.1):** text blocks and markdown fields are both
 `Station0Markdown.create(holder, {value, format, images, minHeight, dark,
 upload, paste, onChange, modeSwitch: {parent, before}, i18n})` — the only

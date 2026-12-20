@@ -31,6 +31,32 @@ final class TemplateBlocksTest extends TestCase
         return new TemplateBlocks($this->fx->templatesPath, $this->fx->registry());
     }
 
+    // ─── Layout block `columns` (0.60) ───
+
+    public function testColumnsOnlyWhereTheAllowListNamesThem(): void
+    {
+        $this->fx->addTemplate('page');
+        $this->fx->addTemplate('wide', "allowedBlocks: [text, columns, gallery]\n");
+        $this->fx->addTemplate('alone', "allowedBlocks: [columns]\n");
+        $this->fx->addTemplate('narrow', "allowedBlocks: [text, columns, gallery, quote]\ncolumns:\n  allowedBlocks: [quote, columns, nope, text]\n  layouts: [1-2, 9-9, 1-1]\n");
+        $tb = $this->make();
+
+        self::assertSame([], $tb->allowedBlocks('page'));
+        self::assertFalse($tb->columns('page')['enabled'], 'no allow-list ⇒ no Layout block');
+        self::assertSame(['gallery', 'quote', 'text'], $tb->columns('page')['allowed']);
+
+        self::assertSame(['text', 'columns', 'gallery'], $tb->allowedBlocks('wide'));
+        self::assertTrue($tb->columns('wide')['enabled']);
+        self::assertSame(['text', 'gallery'], $tb->columns('wide')['allowed'], 'columns take the palette, minus layouts');
+        self::assertSame(['1-1', '1-2', '2-1', '1-1-1', '1-1-1-1'], $tb->columns('wide')['layouts']);
+
+        self::assertSame([], $tb->allowedBlocks('alone'), 'a layout alone ⇒ unrestricted palette');
+        self::assertFalse($tb->columns('alone')['enabled']);
+
+        self::assertSame(['quote', 'text'], $tb->columns('narrow')['allowed'], 'own list, known types, never a layout');
+        self::assertSame(['1-1', '1-2'], $tb->columns('narrow')['layouts'], 'known ids in their own order');
+    }
+
     // ─── Text block images (0.43.1) ───
 
     public function testTextBlockImagesAreOffUnlessTurnedOn(): void
