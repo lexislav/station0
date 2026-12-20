@@ -34,7 +34,12 @@ revision diff) — none of them recurse today.
 
 ## Proposed fix
 
-### Decisions (proposal — confirm before starting)
+### Decisions
+
+Decided with the user on 2026-12-20: one nesting level, drag between
+page and columns, palette only where the template allows it, the layout
+block can be deleted, pages only (no collections). Still open: see
+"Open questions".
 
 - **Layout is a block of the builder of its own**, a sibling of Text,
   Image, Gallery: added with **+ Přidat blok** (top or end of the block
@@ -44,8 +49,10 @@ revision diff) — none of them recurse today.
   of a text block; the 0.59 "Insert block" in a text block is only a
   second way to add it (see block-split below).
 
-- **One level only.** A column holds blocks; a layout never holds a
-  layout (dropped on save with a 422 hint, skipped on render). Covers the
+- **One level only (decided).** A column holds blocks; a layout never
+  holds a layout — the admin never offers it (column palette without
+  `columns`, Sortable refuses the drop). What a hand-written body with a
+  nested layout gets is an open question. Covers the
   need, keeps every walker a two-level loop instead of a recursion with
   depth limits, and keeps the admin readable.
 - **Layouts:** `1-1`, `1-2`, `2-1`, `1-1-1`, `1-1-1-1`. Three and four
@@ -59,9 +66,26 @@ revision diff) — none of them recurse today.
   special UI and the walkers need to know it); render template
   overridable by the site at `blocks/columns/template.twig`, else a core
   default (`@station0/blocks/columns.twig`). Label "Rozvržení" / "Layout"
-  from the admin lang files. Not in the palette unless the template allows
-  it (`allowedBlocks` lists `columns`, or no `allowedBlocks`) — opt-in per
-  site? see open questions.
+  from the admin lang files.
+- **Palette only where the template allows it (decided):** offered only
+  when the template manifest's `allowedBlocks` lists `columns`.
+  Recommendation for a template **without** `allowedBlocks` (= every
+  block type): do **not** offer it there either — the layout only works
+  with the site's CSS for the grid and the column-aware `sizes` of its
+  image templates, so a designer turns it on per template on purpose.
+  (The rule "no `allowedBlocks` ⇒ all blocks" then gets one exception;
+  `TemplateBlocks` adds `columns` only when listed.) The skeleton lists it
+  in its demo templates.
+- **Pages only (decided):** page bodies; collection item bodies never
+  offer it (`CollectionController` has no builder palette for it, a
+  `columns` block in an item body renders like an unknown type).
+- **Deletable (decided):** × on the layout card like any block. Empty
+  layout ⇒ removed at once. With blocks ⇒ inline confirm (`role=
+  alertdialog`): **Ponechat bloky na stránce** (default, Enter — the
+  blocks are unwrapped at the layout's place, column after column, as
+  normal top-level blocks), *Smazat i s N bloky*, *Zrušit*; both actions
+  get the usual notice with *Vrátit zpět*. Recommended default = keep,
+  because deleting content should never be the quick path.
 
 ### Storage (page body YAML)
 
@@ -161,19 +185,22 @@ or an image field.
 - `addBlock(type, into = blockList, at = null)`: target container;
   `#block-tpl-*` templates reused; nested blocks get a `data-col-path`.
   Palette for a column = `columnsAllowed` (no `columns`).
-- SortableJS: one `group: 'cols-<blockId>'` shared by the columns of one
-  layout (drag between columns), `draggable: '.block-item'`, same
-  `forceFallback`. Dragging between top level and a column: open question
-  (needs `group.pull/put` rules + nested `columns` refused). Keyboard:
+- SortableJS (decided: drag between page and columns): one `group:
+  'blocks'` shared by `#block-list` and every `.col-blocks`,
+  `draggable: '.block-item'`, same `forceFallback`; `put` of a column
+  refuses `data-type=columns` and types outside `columnsAllowed` (drop
+  zone shows red), `#block-list` accepts everything. `onAdd` switches the
+  node between card (`.is-nested`, body moved out) and full block, keeps
+  its `data-block-id` (ToastUI survives), `updateBuilder()` + dirty.
+  Structure-locked translations keep Sortable off everywhere. Keyboard:
   card buttons ← / → = to the end of the neighbouring column, ↑ / ↓ on the
   handle within a column; `announce()` "Přesunuto do sloupce 2, pozice 1".
 - Layout switch to fewer columns: blocks of the dropped columns are
   appended to the last kept column, marked "přesunuto", notice with
   *Vrátit zpět* (keeps the previous DOM in memory for 15 s like
   block-split). Never deletes.
-- Delete a layout with blocks: confirm "Smazat rozvržení i N bloků?" with
-  a second action *Zrušit rozvržení, bloky ponechat* (unwraps them in
-  column order at its place).
+- Delete a layout: see Decisions (empty ⇒ at once; with blocks ⇒ keep /
+  delete / cancel, undo).
 - Main way in: `#block-add-menu` (`.builder-add-top` / `.builder-add-end`)
   lists `columns` like any block type; `addBlock('columns')` appends a
   top-level `.block-item[data-type=columns]` with an empty `1-1` layout.
@@ -236,8 +263,7 @@ today (decide: drop silently vs 422 — today unknown types are kept).
   ("Blok 3 · Rozvržení · sloupec 2 · Text").
 - **ContentDiff / Used by / ContentQuery:** via RelationIndex, nothing
   else.
-- **Collections:** item bodies use the same builder? Keep pages only in
-  step 1 (item bodies rarely need layout), note it.
+- **Collections:** not offered (decided) — page bodies only.
 
 ### Steps (estimate)
 
@@ -263,22 +289,21 @@ Total ≈ 7–8 working days, one minor release (0.60), skeleton release.
 
 ### Open questions
 
-- Drag between page level and a column, or only "Vyjmout z rozvržení" /
-  "Dát do rozvržení" actions?
-- Layout in the palette for every site by default, or only when a
-  template lists `columns`?
 - Vertical alignment (top / center) and column gap: block options or
   site CSS only?
-- Nested `columns` / disallowed types in a hand-written body: drop on
-  render, or render and warn in admin?
-- Collection item bodies too?
+- A hand-written / imported body with a layout inside a layout, or a
+  type the template does not allow in columns: drop it on save (422
+  with a list, like required fields), or render it and only warn in the
+  admin?
 
 ## Done when
 
 - A page with `type: columns` renders a grid, stacks on phones (reverse
   option for 2 columns), nested images get a `sizes` for the column width.
-- The admin can add a layout as its own block ("+ Přidat blok"; also from
-  a text block's "Vložit blok"), pick the layout,
+- The admin can add a layout as its own block (only in templates that
+  list `columns`) ("+ Přidat blok"; also from
+  a text block's "Vložit blok"), pick the layout, drag blocks between the
+  page and columns, delete the layout keeping or deleting its blocks,
   add / edit / move / delete blocks in columns, switch 3 → 2 without
   losing blocks, and saves the YAML above.
 - Translations, search, relations, required fields, SEO Markdown, assets
