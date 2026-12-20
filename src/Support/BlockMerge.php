@@ -89,7 +89,8 @@ final class BlockMerge
 
     /**
      * Index => true for the translated blocks that have a default counterpart
-     * of the same type and shared fields (the admin locks those fields).
+     * of the same type and shared fields (the admin locks those fields);
+     * blocks in Layout columns as "<layout>.<column>.<block>".
      *
      * @param \Closure(string): list<array<string, mixed>> $fieldsOf
      * @return array<int, true>
@@ -103,8 +104,25 @@ final class BlockMerge
             return $out;
         }
         foreach ($t as $i => $block) {
-            if (isset($d[$i]) && ($d[$i]['type'] ?? null) === ($block['type'] ?? null)
-                && self::hasShared($fieldsOf((string) $block['type']))) {
+            if (!isset($d[$i]) || ($d[$i]['type'] ?? null) !== ($block['type'] ?? null)) {
+                continue;
+            }
+            if (BodyBlocks::isContainer($block)) {
+                // Blocks in Layout columns (0.60): key "<layout>.<column>.<block>".
+                $dCols = BodyBlocks::nested($d[$i]);
+                foreach (BodyBlocks::nested($block) as $c => $list) {
+                    foreach ($list as $j => $nested) {
+                        $dn = $dCols[$c][$j] ?? null;
+                        if ($dn !== null && ($dn['type'] ?? null) === ($nested['type'] ?? null)
+                            && !BodyBlocks::isContainer($nested)
+                            && self::hasShared($fieldsOf((string) $nested['type']))) {
+                            $out[$i . '.' . $c . '.' . $j] = true;
+                        }
+                    }
+                }
+                continue;
+            }
+            if (self::hasShared($fieldsOf((string) $block['type']))) {
                 $out[$i] = true;
             }
         }
@@ -114,19 +132,20 @@ final class BlockMerge
     /**
      * Whether a translation's block structure must follow $default: the
      * default body is a block list with at least one block whose type has
-     * shared fields. Matching is by index, so then every block counts — an
+     * shared fields (blocks in Layout columns included). Matching is by index, so then every block counts — an
      * extra or moved block anywhere shifts the shared ones.
      *
      * @param \Closure(string): list<array<string, mixed>> $fieldsOf
      */
     public static function locksStructure(string $default, \Closure $fieldsOf): bool
     {
-        foreach (self::parse($default) ?? [] as $block) {
-            if (self::hasShared($fieldsOf((string) $block['type']))) {
-                return true;
+        $locks = false;
+        BodyBlocks::each(self::parse($default) ?? [], function (array $block) use ($fieldsOf, &$locks): void {
+            if (!$locks && !BodyBlocks::isContainer($block) && self::hasShared($fieldsOf((string) $block['type']))) {
+                $locks = true;
             }
-        }
-        return false;
+        });
+        return $locks;
     }
 
     /**
@@ -147,7 +166,22 @@ final class BlockMerge
         }
         $d = (array) self::parse($default);
         $t = self::parse($translated) ?? [['type' => 'text', 'body' => trim($translated)]];
+        $out = self::alignList($d, $t);
+        return $out === $t ? $translated : self::dump($out);
+    }
 
+    /**
+     * $t in the structure of $d: per default block the first unused
+     * translated block of the type, else the default block. A Layout block
+     * (0.60) gets the default's layout / stack and its columns aligned the
+     * same way, column by column.
+     *
+     * @param list<array<string, mixed>> $d
+     * @param list<array<string, mixed>> $t
+     * @return list<array<string, mixed>>
+     */
+    private static function alignList(array $d, array $t, bool $nested = false): array
+    {
         $out  = [];
         $used = [];
         foreach ($d as $dBlock) {
@@ -163,10 +197,56 @@ final class BlockMerge
                 continue;
             }
             $used[$match] = true;
-            $out[]        = $t[$match];
+            $block = $t[$match];
+            if (!$nested && BodyBlocks::isContainer($block)) {
+                $block = self::alignColumns($dBlock, $block);
+            }
+            $out[] = $block;
         }
-        return $out === $t ? $translated : self::dump($out);
+        return $out;
     }
+
+    /**
+     * @param array<string, mixed> $d
+     * @param array<string, mixed> $t
+     * @return array<string, mixed>
+     */
+    private static function alignColumns(array $d, array $t): array
+    {
+        $t = self::shareLayout($d, $t);
+        $tCols = BodyBlocks::nested($t);
+        $cols  = [];
+        foreach (BodyBlocks::nested($d) as $c => $dList) {
+            $cols[] = ['blocks' => self::alignList($dList, $tCols[$c] ?? [], true)];
+        }
+        if (BodyBlocks::nested($t) === array_column($cols, 'blocks')) {
+            return $t;
+        }
+        $t['columns'] = $cols;
+        return $t;
+    }
+
+    /**
+     * The Layout block's structure keys (`layout`, `stack`) from the default.
+     *
+     * @param array<string, mixed> $d
+     * @param array<string, mixed> $t
+     * @return array<string, mixed>
+     */
+    private static function shareLayout(array $d, array $t): array
+    {
+        foreach (self::LAYOUT_KEYS as $key) {
+            if (array_key_exists($key, $d)) {
+                $t[$key] = $d[$key];
+            } else {
+                unset($t[$key]);
+            }
+        }
+        return $t;
+    }
+
+    /** Keys of a Layout block that are structure (always the default's). */
+    private const LAYOUT_KEYS = ['layout', 'stack'];
 
     /** @param list<array<string, mixed>> $fields */
     public static function hasShared(array $fields): bool
@@ -190,10 +270,52 @@ final class BlockMerge
         if ($d === null || $t === null) {
             return [[], false];
         }
+        return self::applyList($d, $t, $fieldsOf, $merge, false);
+    }
+
+    /**
+     * Shared fields of each translated block from / without the default's
+     * block at the same index and of the same type; a Layout block (0.60)
+     * also takes `layout` / `stack` from the default on merge (kept on
+     * strip) and its columns go the same way, column i against column i.
+     *
+     * @param list<array<string, mixed>> $d
+     * @param list<array<string, mixed>> $t
+     * @return array{list<array<string, mixed>>, bool}
+     */
+    private static function applyList(array $d, array $t, \Closure $fieldsOf, bool $merge, bool $nested): array
+    {
         $changed = false;
         foreach ($t as $i => $block) {
+            if (!is_array($block) || !is_scalar($block['type'] ?? null)) {
+                continue;
+            }
             $type = (string) $block['type'];
-            if (!isset($d[$i]) || ($d[$i]['type'] ?? null) !== $type) {
+            if (!is_array($d[$i] ?? null) || ($d[$i]['type'] ?? null) !== $type) {
+                continue;
+            }
+            if (BodyBlocks::isContainer($block)) {
+                if ($nested) {
+                    continue;
+                }
+                $new = $merge ? self::shareLayout($d[$i], $block) : $block;
+                if (is_array($new['columns'] ?? null)) {
+                    $dCols = is_array($d[$i]['columns'] ?? null) ? array_values($d[$i]['columns']) : [];
+                    foreach (array_values($new['columns']) as $c => $col) {
+                        if (!is_array($col) || !is_array($col['blocks'] ?? null)) {
+                            continue;
+                        }
+                        $dList = is_array($dCols[$c]['blocks'] ?? null) ? array_values($dCols[$c]['blocks']) : [];
+                        [$list, $colChanged] = self::applyList($dList, array_values($col['blocks']), $fieldsOf, $merge, true);
+                        if ($colChanged) {
+                            $new['columns'][$c]['blocks'] = $list;
+                        }
+                    }
+                }
+                if ($new !== $block) {
+                    $t[$i]   = $new;
+                    $changed = true;
+                }
                 continue;
             }
             $fields = $fieldsOf($type);

@@ -534,6 +534,65 @@ block puts the text back together. The button is missing on a translation
 whose block structure follows the default language, and when the template
 does not allow text blocks.
 
+### Layout block: blocks side by side (columns)
+
+*(≥ 0.60)* The core block **Layout** (`type: columns`) puts other blocks
+next to each other — a photo beside text, three feature boxes in a row. It
+appears in the "+ Add block" palette only where the template lists it:
+
+```yaml
+# site/templates/topic.blocks.yaml
+allowedBlocks: [text, columns, image, quote]
+columns:                       # optional
+  allowedBlocks: [text, image] # what a column takes (default: the palette, minus Layout)
+  layouts: [1-1, 1-2, 2-1]     # offered layouts (default: all five)
+```
+
+Layouts: `1-1`, `1-2`, `2-1`, `1-1-1`, `1-1-1-1`. A column holds a list of
+ordinary blocks, edited in place like on the page (one level only — no
+layout inside a layout). Stored in the body:
+
+```yaml
+- type: columns
+  layout: 1-2
+  stack: reverse          # optional, two columns only: column 2 first on phones
+  columns:
+    - blocks:
+        - type: image
+          src: photo.jpg
+    - blocks:
+        - type: text
+          body: Text beside the photo.
+```
+
+**The core ships no CSS for it.** Its default template
+(`vendor/lexislav/station0/templates/blocks/columns.twig`) prints bare markup
+— `<div class="columns columns--1-2 [columns--reverse]">` with one
+`<div class="columns__col">` per column — and the site's CSS lays it out.
+A site's own `site/templates/blocks/columns/template.twig` replaces it and
+gets `block.layout`, `block.stack`, `layout` (`id`, `parts`, `count`) and
+`columns` (`html`, `fraction`, `span12` for 12-column grids, `index`,
+`empty`, `blocks`). A block inside a column gets `container` (`type`,
+`layout`, `column`, `count`, `fraction`; `null` at top level), so its
+template may render differently there.
+
+**Image sizes in columns:** `block_sizes({wide: '…', full: '100vw'},
+'(min-width: 720px) 672px, 100vw')` returns the `sizes` value for the
+block's `size` at top level, and a column-wide value inside a column,
+from config `"blocks" => ["contentWidth" => 1040, "gap" => 32,
+"stackBelow" => 720, "edge" => 48]` (keep it in step with the site's CSS).
+A field with `columns: false` (e.g. an image's `size`) is not offered in a
+column and its stored value is ignored there. Text block images get
+thumbnails no wider than their column.
+
+A nested block of a type the template no longer allows in columns stays in
+the file, shown in the admin as a locked placeholder, and is not rendered
+(`<!-- block:<type> not supported in columns -->`). Search, relations
+(*Used by*), required fields, the SEO plugin's Markdown / FAQ and
+translations (`translate: false` fields, block structure) all see the
+blocks inside columns. Collection items do not render layouts. Station0
+before 0.60 renders a stored layout as `<!-- unknown block type: columns -->`.
+
 ## Editor layout: tabs, side column, widths, instructions
 
 The same manifest arranges the page form. All keys are optional:

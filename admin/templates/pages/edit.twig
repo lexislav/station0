@@ -177,6 +177,21 @@
                             </button>
                         {% endfor %}
                     </div>
+                    {# Layout block (0.60): what "+ Add to column" offers — the
+                       template's `columns.allowedBlocks`, never a layout. #}
+                    {% if (columnTypes ?? []) is not empty %}
+                    <div class="block-add-menu col-add-menu" id="col-add-menu" hidden>
+                        <p class="block-add-menu-hint">{{ t.page_insert_hint }}</p>
+                        {% for bt in columnTypes %}
+                            <button type="button" class="block-type-btn" data-type="{{ bt.type }}">
+                                <span class="block-type-icon" aria-hidden="true">
+                                    {%- include '@admin/pages/_block_icon.twig' with {type: bt.type, icon: bt.icon, size: 18} only -%}
+                                </span>
+                                <span class="block-type-label">{{ bt.label }}</span>
+                            </button>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
                 </div>
                 {% endif %}
                 <p class="visually-hidden" id="block-live" aria-live="polite"></p>
@@ -189,7 +204,7 @@
         {% if mode == 'edit' and not editLang %}
         <template id="page-file-row-tpl">{% include '@admin/pages/_file_row.twig' with {f: {name: '', url: '', size: null, image: false}} %}</template>
         {% endif %}
-            {% for bt in blockTypes %}
+            {% for bt in blockTemplates ?? blockTypes %}
             <template id="block-tpl-{{ bt.type }}">
                 {% include '@admin/pages/_block_item.twig' with {block: {type: bt.type}, id: '__ID__'} %}
             </template>
@@ -401,6 +416,7 @@
 <script src="{{ app.adminPath }}/assets/paste.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/paste-blocks.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/block-split.js?v={{ app.assetVersion }}"></script>
+<script src="{{ app.adminPath }}/assets/columns.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/markdown-field.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/chips.js?v={{ app.assetVersion }}"></script>
 {% include '@admin/_upload_script.twig' %}
@@ -423,7 +439,19 @@ const i18n = {{ {
     insertHere:     t.page_insert_here,
     insertHint:     t.page_insert_hint,
     inserted:       t.page_insert_done,
-    insertUndo:     t.page_insert_undo
+    insertUndo:     t.page_insert_undo,
+    colMoved:       t.columns_moved,
+    colMerged:      t.columns_merged,
+    colRemoveText:  t.columns_remove_text,
+    colKept:        t.columns_kept,
+    colDeleted:     t.columns_deleted,
+    colUnsupportedRemove: t.columns_unsupported_remove,
+    colNarrow:      t.columns_narrow,
+    colWide:        t.columns_wide,
+    colMovedTag:    t.columns_moved_tag,
+    colN:           t.columns_column_n,
+    colUndo:        t.page_insert_undo,
+    colBlocks:      { one: t.columns_blocks_one, few: t.columns_blocks_few, many: t.columns_blocks_many, equal: t.columns_equal }
 }|json_encode|raw }};
 </script>
 <script nonce="{{ csp_nonce() }}">
@@ -487,16 +515,25 @@ const i18n = {{ {
     // "Split into blocks" (paste-blocks.js): block types that take pasted
     // images (schema `paste:`), none without a text block or on a locked translation.
     const pasteTargets = {{ (pasteTargets ?? [])|json_encode|raw }};
-    const pasteSplit = pasteTargets.length && window.Station0PasteBlocks ? {
-        targets: pasteTargets,
+    // In a Layout column only the types the column takes (0.60).
+    const pasteTargetsColumns = {{ (pasteTargetsColumns ?? [])|json_encode|raw }};
+    const pasteSplitOf = targets => targets.length && window.Station0PasteBlocks ? {
+        targets,
         apply: (anchor, segments, target) => Station0PasteBlocks.apply(anchor, segments, target, {
-            addBlock, removeBlock, createListItem,
+            addBlock: t => addBlock(t, anchor.parentNode), removeBlock, createListItem,
             editorOf: el => editors[el.dataset.blockId] || null,
             preview: file => /^(https?:)?\/\//.test(file) || !pagePath ? file
                 : '/media/' + (pagePath === '/' ? '~' : pagePath.replace(/^\/+|\/+$/g, '')) + '/' + file,
             done: () => { updateBuilder(); if (collapseMode === 'remember') saveCollapseState(); markDirty(); enableSave(); }
         })
     } : null;
+    const pasteSplit = pasteSplitOf(pasteTargets);
+    const pasteSplitColumns = pasteSplitOf(pasteTargetsColumns);
+
+    // The Layout block (0.60): block types its columns take.
+    const columnsAllowed = {{ (columnsAllowed ?? [])|json_encode|raw }};
+    const Cols = window.Station0Columns;
+    const isNested = el => el.classList.contains('is-nested');
 
     // The text block's image button: off unless the template's manifest
     // (`textBlock: {images: true}`) or the site config turns it on (0.43.1).
@@ -521,15 +558,17 @@ const i18n = {{ {
 
     // Text blocks: the shared editor (Station0Markdown.create).
     function initTextEditor(blockEl) {
-        const editorDiv = blockEl.querySelector('.block-editor');
-        const textarea  = blockEl.querySelector('[data-field="body"]');
+        const editorDiv = blockEl.querySelector(':scope > .block-fields .block-editor');
+        const textarea  = blockEl.querySelector(':scope > .block-fields [data-field="body"]');
         const id        = blockEl.dataset.blockId;
         if (!editorDiv || !textarea || editors[id]) return;
+        const lazy = editorDiv.querySelector('.block-lazy');
+        if (lazy) lazy.remove();
 
         // The Markdown / WYSIWYG switch goes into the block header, next to
         // the block's actions (move / delete): the toolbar keeps its width.
-        const header  = blockEl.querySelector('.block-header');
-        const actions = header && header.querySelector('.block-actions');
+        const header  = blockEl.querySelector(':scope > .block-header');
+        const actions = header && header.querySelector(':scope > .block-actions');
         editors[id] = Station0Markdown.create(editorDiv, {
             value: textarea.value,
             format: textFormat,
@@ -538,7 +577,7 @@ const i18n = {{ {
             minHeight: '160px',
             dark: editorDark,
             upload: blob => uploadFile(blob),
-            paste: Object.assign({}, pasteOpts, { split: pasteSplit }),
+            paste: Object.assign({}, pasteOpts, { split: isNested(blockEl) ? pasteSplitColumns : pasteSplit }),
             i18n: editorI18n,
             onChange: enableSave,
             modeSwitch: actions ? { parent: header, before: actions } : null,
@@ -557,12 +596,36 @@ const i18n = {{ {
     function syncTextEditors() {
         document.querySelectorAll('.block-item[data-type="text"]').forEach(blockEl => {
             const ed = editors[blockEl.dataset.blockId];
-            if (ed) blockEl.querySelector('[data-field="body"]').value = ed.getMarkdown();
+            if (ed) blockEl.querySelector(':scope > .block-fields [data-field="body"]').value = ed.getMarkdown();
         });
     }
 
-    // Initialise editors for all blocks present on page load
-    document.querySelectorAll('.block-item[data-type="text"]').forEach(initTextEditor);
+    // A text block in a Layout column shows its text until the first click
+    // or focus, then gets the editor (a page with many columns stays fast).
+    function lazyText(blockEl) {
+        const holder = blockEl.querySelector(':scope > .block-fields .block-editor');
+        const ta = blockEl.querySelector(':scope > .block-fields [data-field="body"]');
+        if (!holder || !ta || editors[blockEl.dataset.blockId] || holder.querySelector('.block-lazy')) return;
+        const pv = document.createElement('div');
+        const text = window.Station0Markdown ? Station0Markdown._pure.previewText(ta.value) : ta.value;
+        pv.className = 'block-lazy' + (text ? '' : ' is-empty');
+        pv.tabIndex = 0;
+        pv.setAttribute('role', 'button');
+        pv.setAttribute('aria-label', i18n.listMdEdit);
+        pv.textContent = text || i18n.listMdEmpty;
+        const open = e => {
+            if (e) e.preventDefault();
+            initTextEditor(blockEl);
+            const ed = editors[blockEl.dataset.blockId];
+            if (ed) setTimeout(() => ed.focus(), 0);
+        };
+        pv.addEventListener('mousedown', open);
+        pv.addEventListener('focus', () => open());
+        holder.appendChild(pv);
+    }
+
+    // Initialise editors for all blocks present on page load (lazily in columns)
+    document.querySelectorAll('.block-item[data-type="text"]').forEach(el => isNested(el) ? lazyText(el) : initTextEditor(el));
 
     // `type: markdown` fields (page fields, block fields): the same editor,
     // writing into a hidden textarea that collectFields() reads.
@@ -576,10 +639,12 @@ const i18n = {{ {
 
     // ── Block management ───────────────────────────────────────────────────
 
-    function addBlock(type) {
+    // `into` = the block list (default) or a Layout column's `.col-blocks`;
+    // `before` = the block to insert before (null = at the end).
+    function addBlock(type, into = blockList, before = null) {
         const id  = blockCounter++;
         const tpl = document.getElementById('block-tpl-' + type);
-        if (!tpl) return;
+        if (!tpl || !into) return;
 
         // Clone template, swap the __ID__ placeholder, append
         const tmpDiv      = document.createElement('div');
@@ -588,9 +653,11 @@ const i18n = {{ {
         tmpDiv.innerHTML  = tmpDiv.innerHTML.replace(/__ID__/g, String(id));
         const blockEl     = tmpDiv.firstElementChild;
         blockEl.dataset.blockId = String(id);
+        blockEl.classList.toggle('is-nested', into !== blockList);
 
-        blockList.appendChild(blockEl);
+        into.insertBefore(blockEl, before);
 
+        if (type === 'columns') initLayout(blockEl);
         if (type === 'text') initTextEditor(blockEl);
         if (window.Station0Markdown) Station0Markdown.init(blockEl, markdownOpts);
         initNewBlockCollapse(blockEl);
@@ -601,23 +668,39 @@ const i18n = {{ {
     }
 
     function removeBlock(blockEl) {
-        if (insertFrom && insertFrom.blockEl === blockEl) setAddMenu(false);
-        destroyTextEditor(blockEl);
-        if (window.Station0Markdown) Station0Markdown.destroy(blockEl);
+        if (insertFrom && blockEl.contains(insertFrom.blockEl)) setAddMenu(false);
+        dropBlock(blockEl);
         blockEl.remove();
         updateBuilder();
         if (collapseMode === 'remember') saveCollapseState();
         markDirty();
     }
 
+    // Editors of a block and of the blocks in it (a Layout block).
+    function dropBlock(blockEl) {
+        [blockEl, ...blockEl.querySelectorAll('.block-item')].forEach(destroyTextEditor);
+        if (window.Station0Markdown) Station0Markdown.destroy(blockEl);
+    }
+
     // Moving the DOM node keeps a ToastUI editor alive (its instance is keyed
     // by data-block-id); collectBlocks() serialises in DOM order.
     function moveBlock(blockEl, dir) {
+        const list = blockEl.parentNode;
         const prev = blockEl.previousElementSibling;
         const next = blockEl.nextElementSibling;
-        if (dir === 'up'   && prev) blockList.insertBefore(blockEl, prev);
-        else if (dir === 'down' && next) blockList.insertBefore(next, blockEl);
+        if (dir === 'up'   && prev) list.insertBefore(blockEl, prev);
+        else if (dir === 'down' && next) list.insertBefore(next, blockEl);
         else return false;
+        afterReorder(blockEl);
+        return true;
+    }
+
+    // ← / →: a block in a column to the end of the neighbouring column.
+    function moveToColumn(blockEl, dir) {
+        const col = blockEl.closest('.col');
+        const to = col && (dir === 'left' ? col.previousElementSibling : col.nextElementSibling);
+        if (!to || !to.classList.contains('col')) return false;
+        to.querySelector(':scope > .col-blocks').appendChild(blockEl);
         afterReorder(blockEl);
         return true;
     }
@@ -633,12 +716,50 @@ const i18n = {{ {
         builder.classList.toggle('is-empty', items.length === 0);
         const count = builder.querySelector('.builder-count');
         if (count) count.textContent = items.length || '';
-        items.forEach((el, i) => {
-            const up = el.querySelector(':scope > .block-header .block-up');
-            const dn = el.querySelector(':scope > .block-header .block-down');
-            if (up) up.disabled = i === 0;
-            if (dn) dn.disabled = i === items.length - 1;
+        const ends = list => {
+            const els = Array.from(list.querySelectorAll(':scope > .block-item'));
+            els.forEach((el, i) => {
+                const up = el.querySelector(':scope > .block-header .block-up');
+                const dn = el.querySelector(':scope > .block-header .block-down');
+                if (up) up.disabled = i === 0;
+                if (dn) dn.disabled = i === els.length - 1;
+            });
+            return els;
+        };
+        ends(blockList);
+        blockList.querySelectorAll(':scope > .block-item.is-layout').forEach(updateLayout);
+    }
+
+    // A Layout block's header summary, column labels, empty columns, ← / →.
+    function updateLayout(layoutEl) {
+        const grid = layoutEl.querySelector(':scope > .block-fields > .col-grid');
+        if (!grid) return;
+        const id = grid.dataset.layout;
+        const cols = Array.from(grid.querySelectorAll(':scope > .col'));
+        let n = 0;
+        cols.forEach((col, c) => {
+            const list = col.querySelector(':scope > .col-blocks');
+            const els = Array.from(list.querySelectorAll(':scope > .block-item'));
+            n += els.length;
+            col.classList.toggle('is-empty', els.length === 0);
+            const kind = Cols.widthKind(id, c);
+            col.querySelector('.col-width').textContent = kind ? ' · ' + (kind === 'wide' ? i18n.colWide : i18n.colNarrow) : '';
+            els.forEach((el, i) => {
+                el.classList.add('is-nested');
+                const up = el.querySelector(':scope > .block-header .block-up');
+                const dn = el.querySelector(':scope > .block-header .block-down');
+                const lt = el.querySelector(':scope > .block-header .block-left');
+                const rt = el.querySelector(':scope > .block-header .block-right');
+                if (up) up.disabled = i === 0;
+                if (dn) dn.disabled = i === els.length - 1;
+                if (lt) lt.disabled = c === 0;
+                if (rt) rt.disabled = c === cols.length - 1;
+            });
         });
+        const sum = layoutEl.querySelector(':scope > .block-header .layout-summary');
+        if (sum) sum.textContent = Cols.summary(id, n, i18n.colBlocks);
+        const stack = layoutEl.querySelector(':scope > .block-fields .layout-stack');
+        if (stack) stack.hidden = Cols.count(id) !== 2;
     }
 
     function announce(text) {
@@ -651,8 +772,14 @@ const i18n = {{ {
         updateBuilder();
         if (collapseMode === 'remember') saveCollapseState();
         markDirty();
-        const items = blockItems();
-        announce(i18n.moved.replace('%1$d', items.indexOf(blockEl) + 1).replace('%2$d', items.length));
+        const col = blockEl.closest('.col');
+        if (col) {
+            const els = Array.from(blockEl.parentNode.querySelectorAll(':scope > .block-item'));
+            announce(i18n.colMoved.replace('%1$d', Number(col.dataset.col) + 1).replace('%2$d', els.indexOf(blockEl) + 1));
+        } else {
+            const items = blockItems();
+            announce(i18n.moved.replace('%1$d', items.indexOf(blockEl) + 1).replace('%2$d', items.length));
+        }
         blockEl.classList.remove('is-moved');
         void blockEl.offsetWidth;            // restart the highlight animation
         blockEl.classList.add('is-moved');
@@ -661,21 +788,43 @@ const i18n = {{ {
     // ── Drag & drop (SortableJS): blocks by their ⠿ handle, list rows too ──
     const hasSortable = typeof Sortable !== 'undefined';
     // Not on a translation whose block structure follows the default language.
-    if (hasSortable && blockList && !(builder && builder.hasAttribute('data-structure-locked'))) {
-        new Sortable(blockList, {
+    const structureLocked = !!(builder && builder.hasAttribute('data-structure-locked'));
+    // One group for the block list and every Layout column (0.60): blocks go
+    // between the page and the columns; a column refuses a layout and types
+    // the template does not allow there (the drop zone turns red).
+    function initBlockSortable(listEl) {
+        if (!hasSortable || !listEl || structureLocked || listEl.dataset.sortable) return;
+        listEl.dataset.sortable = '1';
+        const inColumn = listEl !== blockList;
+        new Sortable(listEl, {
+            group: {
+                name: 'blocks',
+                put: inColumn ? (to, from, dragEl) => {
+                    const ok = Cols.canPut(dragEl.dataset.type, columnsAllowed);
+                    listEl.classList.toggle('is-refused', !ok);
+                    return ok;
+                } : true,
+            },
             handle: '.block-handle',
             draggable: '.block-item',
+            filter: '.is-unsupported',
             animation: 150,
             // Mouse/touch-driven drag (no native HTML5 DnD): a steady clone under
             // the pointer, no drag image of a whole editor, and no clash with
             // the file-drop zones of galleries / file lists.
             forceFallback: true,
             fallbackOnBody: true,
+            emptyInsertThreshold: 24,
             scroll: true,
             bubbleScroll: true,
-            onEnd: evt => { if (evt.oldIndex !== evt.newIndex) afterReorder(evt.item); },
+            onAdd: evt => evt.item.classList.toggle('is-nested', inColumn),
+            onEnd: evt => {
+                document.querySelectorAll('.col-blocks.is-refused').forEach(el => el.classList.remove('is-refused'));
+                if (evt.oldIndex !== evt.newIndex || evt.from !== evt.to) afterReorder(evt.item);
+            },
         });
     }
+    initBlockSortable(blockList);
 
     function initListSortables(root) {
         if (!hasSortable) return;
@@ -696,8 +845,19 @@ const i18n = {{ {
 
     // Keyboard: ↑ / ↓ on a focused handle moves its block or list row.
     document.addEventListener('keydown', e => {
-        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
         if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        // ← / → on the handle of a block in a column: the neighbouring column.
+        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.closest) {
+            const h = e.target.closest('.block-handle');
+            const el = h && h.closest('.block-item');
+            if (el && isNested(el)) {
+                e.preventDefault();
+                moveToColumn(el, e.key === 'ArrowLeft' ? 'left' : 'right');
+                h.focus();
+            }
+            return;
+        }
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
         const handle = e.target.closest && e.target.closest('.block-handle, .list-item-handle');
         if (!handle) return;
         e.preventDefault();
@@ -1073,6 +1233,217 @@ const i18n = {{ {
         });
     }
 
+
+    // ── Layout block (0.60) ────────────────────────────────────────────────
+    // A `columns` block holds its columns' blocks in place: each `.col-blocks`
+    // is a block list of its own (same Sortable group as the page), added to
+    // from `#col-add-menu` (the template's column palette).
+    const colMenu = document.getElementById('col-add-menu');
+    const colMenuHome = colMenu && colMenu.parentNode;
+    let colTarget = null;        // the `.col-blocks` "+ Add to column" fills
+    let colToggle = null;
+
+    function layoutGrid(layoutEl) { return layoutEl.querySelector(':scope > .block-fields > .col-grid'); }
+    function layoutCols(layoutEl) { return Array.from(layoutGrid(layoutEl).querySelectorAll(':scope > .col')); }
+    function colList(col) { return col.querySelector(':scope > .col-blocks'); }
+    function colBlocks(col) { return Array.from(colList(col).querySelectorAll(':scope > .block-item')); }
+
+    function initLayout(layoutEl) {
+        layoutCols(layoutEl).forEach(col => initBlockSortable(colList(col)));
+        updateLayout(layoutEl);
+    }
+    document.querySelectorAll('.block-item.is-layout').forEach(initLayout);
+
+    function changed() {
+        updateBuilder();
+        if (collapseMode === 'remember') saveCollapseState();
+        markDirty();
+        enableSave();
+    }
+
+    // A short-lived notice with Undo (15 s), after `anchor`.
+    let colNotice = null;
+    function undoNotice(anchor, message, undo, expire) {
+        if (colNotice) colNotice.dismiss();
+        const note = document.createElement('div');
+        note.className = 'split-notice';
+        note.setAttribute('role', 'status');
+        const text = document.createElement('span');
+        text.textContent = message;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-sm';
+        btn.textContent = i18n.colUndo;
+        let timer = null;
+        note.dismiss = (undone) => {
+            clearTimeout(timer);
+            note.remove();
+            if (colNotice === note) colNotice = null;
+            if (!undone && expire) expire();
+        };
+        btn.addEventListener('click', () => { note.dismiss(true); undo(); changed(); });
+        note.append(text, btn);
+        anchor.after(note);
+        colNotice = note;
+        timer = setTimeout(() => note.dismiss(false), 15000);
+        announce(message);
+        return note;
+    }
+
+    function newColumn(index) {
+        const col = document.createElement('div');
+        col.className = 'col is-empty';
+        col.dataset.col = String(index);
+        col.innerHTML = '<p class="col-head"><span class="col-name"></span><span class="col-width"></span></p>'
+            + '<div class="col-blocks"></div><p class="col-empty"></p>';
+        col.querySelector('.col-name').textContent = i18n.colN.replace('%d', index + 1);
+        const tpl = document.querySelector('.col .col-empty');
+        col.querySelector('.col-empty').textContent = tpl ? tpl.textContent : '';
+        const add = document.querySelector('.col .col-add');
+        if (add) col.appendChild(add.cloneNode(true));
+        return col;
+    }
+
+    // Switch the layout. Fewer columns: the blocks of dropped columns go to
+    // the last kept one, marked, with Undo; more: empty columns are added.
+    function setLayout(layoutEl, id, quiet) {
+        const grid = layoutGrid(layoutEl);
+        const old = grid.dataset.layout;
+        if (old === id) return;
+        let cols = layoutCols(layoutEl);
+        const from = cols.length, to = Cols.count(id);
+        const moved = [];
+        Cols.merge(from, to).forEach(m => {
+            colBlocks(cols[m.from]).forEach(el => {
+                moved.push({ el, col: m.from });
+                el.classList.add('is-col-moved');
+                const lab = el.querySelector(':scope > .block-header .block-label');
+                if (lab) lab.dataset.moved = i18n.colMovedTag;
+                colList(cols[m.to]).appendChild(el);
+            });
+        });
+        cols.slice(to).forEach(col => col.remove());
+        for (let i = from; i < to; i++) {
+            const col = newColumn(i);
+            grid.appendChild(col);
+            initBlockSortable(colList(col));
+        }
+        grid.className = 'col-grid col-grid--' + id;
+        grid.dataset.layout = id;
+        layoutEl.querySelectorAll(':scope > .block-fields .layout-picker .layout-opt').forEach(b =>
+            b.setAttribute('aria-checked', b.dataset.layout === id ? 'true' : 'false'));
+        changed();
+        if (moved.length && !quiet) {
+            undoNotice(grid, i18n.colMerged.replace('%d', moved.length), () => {
+                setLayout(layoutEl, old, true);
+                const now = layoutCols(layoutEl);
+                moved.forEach(m => { m.el.classList.remove('is-col-moved'); colList(now[m.col]).appendChild(m.el); });
+            }, () => moved.forEach(m => m.el.classList.remove('is-col-moved')));
+        }
+    }
+
+    function setStack(layoutEl, stack) {
+        layoutEl.querySelectorAll(':scope > .block-fields .layout-stack-opt').forEach(b =>
+            b.setAttribute('aria-checked', b.dataset.stack === stack ? 'true' : 'false'));
+        changed();
+    }
+
+    // Deleting a layout: empty ⇒ at once; else the inline question — keep
+    // the blocks on the page (default) or delete them too; both with Undo.
+    function askRemoveLayout(layoutEl) {
+        const nested = Array.from(layoutGrid(layoutEl).querySelectorAll(':scope > .col > .col-blocks > .block-item'));
+        if (!nested.length) { removeBlock(layoutEl); return; }
+        const box = layoutEl.querySelector(':scope > .block-fields > .layout-remove');
+        const n = Cols.plural(nested.length, i18n.colBlocks);
+        const text = box.querySelector('.layout-remove-text');
+        text.textContent = text.dataset.template.replace('%s', n);
+        const all = box.querySelector('.layout-remove-all');
+        all.textContent = all.dataset.template.replace('%d', nested.length);
+        if (layoutEl.classList.contains('collapsed')) setCollapsed(layoutEl, false);
+        box.hidden = false;
+        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        box.querySelector('.layout-remove-keep').focus({ preventScroll: true });
+    }
+
+    function removeLayout(layoutEl, keep) {
+        const box = layoutEl.querySelector(':scope > .block-fields > .layout-remove');
+        box.hidden = true;
+        const list = layoutEl.parentNode, next = layoutEl.nextSibling;
+        const records = [];
+        layoutCols(layoutEl).forEach((col, c) => colBlocks(col).forEach(el => records.push({ el, col: c })));
+        let anchor;
+        if (keep) {
+            records.forEach(r => {
+                r.el.classList.remove('is-nested');
+                list.insertBefore(r.el, layoutEl);
+            });
+            anchor = records.length ? records[records.length - 1].el : null;
+        }
+        if (insertFrom && layoutEl.contains(insertFrom.blockEl)) setAddMenu(false);
+        closeColMenu();
+        layoutEl.remove();
+        changed();
+        const where = anchor || (next && next.nodeType === 1 ? next : null) || list.lastElementChild || list;
+        undoNotice(where === list ? list : where, keep ? i18n.colKept : i18n.colDeleted, () => {
+            list.insertBefore(layoutEl, keep ? (records[0] ? records[0].el : next) : next);
+            if (keep) {
+                const now = layoutCols(layoutEl);
+                records.forEach(r => { r.el.classList.add('is-nested'); colList(now[r.col]).appendChild(r.el); });
+            }
+        }, keep ? null : () => dropBlock(layoutEl));
+    }
+
+    function setColMenu(open, toggle) {
+        if (!colMenu) return;
+        if (colToggle) colToggle.setAttribute('aria-expanded', 'false');
+        if (!open) {
+            colMenu.hidden = true;
+            if (colMenu.parentNode !== colMenuHome) colMenuHome.appendChild(colMenu);
+            if (insertFrom && isNested(insertFrom.blockEl)) endInsert();
+            colTarget = null;
+            return;
+        }
+        colToggle = toggle;
+        toggle.setAttribute('aria-expanded', 'true');
+        colMenu.classList.toggle('is-insert', !!insertFrom);
+        toggle.after(colMenu);
+        colMenu.hidden = false;
+        const first = colMenu.querySelector('.block-type-btn');
+        if (first) first.focus();
+    }
+    function closeColMenu() { if (colMenu && !colMenu.hidden) setColMenu(false); }
+    function openColAdd(btn) {
+        if (colMenu && !colMenu.hidden && colToggle === btn) { closeColMenu(); return; }
+        setAddMenu(false);
+        closeColMenu();
+        colTarget = colList(btn.closest('.col'));
+        setColMenu(true, btn);
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        if (colMenu && !colMenu.hidden) {
+            const back = insertFrom ? insertFrom.editor : colToggle;
+            setColMenu(false);
+            if (back) back.focus();
+            return;
+        }
+        const box = e.target.closest && e.target.closest('.layout-remove');
+        if (box) { box.hidden = true; const x = box.closest('.block-item').querySelector(':scope > .block-header .block-remove'); if (x) x.focus(); }
+    });
+
+    function blockData(el) {
+        if (el.classList.contains('is-unsupported')) {
+            const raw = el.querySelector(':scope > .block-raw');
+            try { return JSON.parse(raw.textContent); } catch { return { type: el.dataset.type }; }
+        }
+        if (el.classList.contains('is-layout')) {
+            const rev = el.querySelector(':scope > .block-fields .layout-stack-opt[data-stack="reverse"]');
+            return Cols.data(layoutGrid(el).dataset.layout, rev && rev.getAttribute('aria-checked') === 'true' ? 'reverse' : '',
+                layoutCols(el).map(col => colBlocks(col).map(blockData)));
+        }
+        return collectFields(el, { type: el.dataset.type });
+    }
+
     // ── Event delegation ───────────────────────────────────────────────────
 
     document.addEventListener('click', async e => {
@@ -1080,13 +1451,43 @@ const i18n = {{ {
         const removeBtn = e.target.closest('.block-remove');
         const upBtn     = e.target.closest('.block-up');
         const downBtn   = e.target.closest('.block-down');
-        if (removeBtn) { removeBlock(removeBtn.closest('.block-item')); return; }
+        if (removeBtn) {
+            const el = removeBtn.closest('.block-item');
+            if (el.classList.contains('is-layout')) askRemoveLayout(el);
+            else if (el.classList.contains('is-unsupported')) { if (confirm(i18n.colUnsupportedRemove)) removeBlock(el); }
+            else removeBlock(el);
+            return;
+        }
         if (upBtn)     { moveBlock(upBtn.closest('.block-item'), 'up'); return; }
         if (downBtn)   { moveBlock(downBtn.closest('.block-item'), 'down'); return; }
+        const sideBtn = e.target.closest('.block-left, .block-right');
+        if (sideBtn) { moveToColumn(sideBtn.closest('.block-item'), sideBtn.classList.contains('block-left') ? 'left' : 'right'); return; }
+
+        // Layout block: picker, stack, column add, delete question
+        const layoutOpt = e.target.closest('.layout-picker .layout-opt');
+        if (layoutOpt) { setLayout(layoutOpt.closest('.block-item'), layoutOpt.dataset.layout); return; }
+        const stackOpt = e.target.closest('.layout-stack-opt');
+        if (stackOpt) { setStack(stackOpt.closest('.block-item'), stackOpt.dataset.stack); return; }
+        const colAdd = e.target.closest('.col-add');
+        if (colAdd) { openColAdd(colAdd); return; }
+        const lr = e.target.closest('.layout-remove-keep, .layout-remove-all, .layout-remove-cancel');
+        if (lr) {
+            const el = lr.closest('.block-item');
+            if (lr.classList.contains('layout-remove-cancel')) { lr.closest('.layout-remove').hidden = true; return; }
+            removeLayout(el, lr.classList.contains('layout-remove-keep'));
+            return;
+        }
 
         // Add block
         const typeBtn = e.target.closest('.block-type-btn');
         if (typeBtn && insertFrom) { insertAt(typeBtn.dataset.type); return; }
+        if (typeBtn && colMenu && colMenu.contains(typeBtn)) {
+            const target = colTarget;
+            setColMenu(false);
+            const blockEl = target && addBlock(typeBtn.dataset.type, target);
+            if (blockEl) { changed(); blockEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+            return;
+        }
         if (typeBtn) {
             const blockEl = addBlock(typeBtn.dataset.type);
             setAddMenu(false);
@@ -1305,9 +1706,9 @@ const i18n = {{ {
         return into;
     }
 
+    // Top-level blocks in DOM order; a Layout block carries its columns.
     function collectBlocks() {
-        return Array.from(document.querySelectorAll('.block-item'))
-            .map(blockEl => collectFields(blockEl, { type: blockEl.dataset.type }));
+        return blockItems().map(blockData);
     }
 
     form.addEventListener('submit', () => {
@@ -1423,6 +1824,18 @@ const i18n = {{ {
         if (insertFrom && insertFrom.btn === btn && !addMenu.hidden) { setAddMenu(false); return; }
         endInsert();
         const blockEl = btn.closest('.block-item');
+        if (isNested(blockEl)) {
+            // In a column: the column's palette, under the text block.
+            if (!colMenu || (colMenu && !colMenu.hidden && colToggle === btn)) { closeColMenu(); return; }
+            setAddMenu(false);
+            closeColMenu();
+            insertFrom = { blockEl, editor, btn, line: splitLine(blockEl, editor) };
+            colTarget = blockEl.parentNode;
+            setColMenu(true, btn);
+            blockEl.querySelector(':scope > .block-fields .block-editor').after(colMenu);
+            colMenu.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            return;
+        }
         insertFrom = { blockEl, editor, btn, line: splitLine(blockEl, editor) };
         setAddMenu(true, btn);
         addMenu.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1471,15 +1884,18 @@ const i18n = {{ {
     let splitNotice = null;
     function insertAt(type) {
         const { blockEl, editor } = insertFrom;
+        const menu = isNested(blockEl) && colMenu ? colMenu : addMenu;
         setAddMenu(false);
+        closeColMenu();
+        endInsert();
         const res = Station0BlockSplit.apply(blockEl, type, Station0BlockSplit.mark(editor), {
-            addBlock, removeBlock,
+            addBlock: t => addBlock(t, blockEl.parentNode), removeBlock,
             editorOf: el => editors[el.dataset.blockId] || null,
             done: () => { updateBuilder(); if (collapseMode === 'remember') saveCollapseState(); markDirty(); enableSave(); }
         });
         const el = res.inserted;
         if (!el) return;
-        const typeLabel = (addMenu.querySelector('.block-type-btn[data-type="' + type + '"] .block-type-label') || {}).textContent || type;
+        const typeLabel = (menu.querySelector('.block-type-btn[data-type="' + type + '"] .block-type-label') || {}).textContent || type;
         if (splitNotice) splitNotice.remove();
         const note = document.createElement('div');
         note.className = 'split-notice';

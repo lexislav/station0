@@ -14,6 +14,7 @@ use Station0\Service\MediaService;
 use Station0\Service\Page;
 use Station0\Service\PageFields;
 use Station0\Service\ThumbService;
+use Station0\Support\BodyBlocks;
 use Station0\Support\Visibility;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
@@ -683,7 +684,8 @@ final class Resolver
             return [];
         }
         $out = [];
-        foreach ($blocks as $block) {
+        // FAQ blocks in Layout columns count too (0.60).
+        foreach (BodyBlocks::flatten($blocks) as $block) {
             if (!is_array($block) || ($block['type'] ?? null) !== $f['block'] || !is_array($block[$f['items']] ?? null)) {
                 continue;
             }

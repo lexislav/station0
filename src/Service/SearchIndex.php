@@ -7,6 +7,7 @@ namespace Station0\Service;
 use League\CommonMark\GithubFlavoredMarkdownConverter;
 use PDO;
 use Psr\Log\LoggerInterface;
+use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
 use Station0\Support\Sqlite;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -38,7 +39,7 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class SearchIndex
 {
-    public const FORMAT = 1;
+    public const FORMAT = 2;  // 2 (0.60): blocks in Layout columns
     public const FILE   = 'search.sqlite';
 
     /** Highest bm25 weight first: title, path, fields, body. */
@@ -439,7 +440,7 @@ final class SearchIndex
                 $text   = [$page->metatitle ?? '', $this->fieldText($page->extra, $fields, true)];
                 // Own slug only: ancestors would make every sub-page match its section's name.
                 $path   = [$page->urlPath === '/' ? '' : basename($page->urlPath), $page->translatedSlug ?? ''];
-                return $this->row($page->title, $path, $text, $page->body);
+                return $this->row($page->title, $path, $text, $page->body, $this->columnsAllowed($page->template));
             }
             $item = $this->collections->in($doc['lang'], true)->find($doc['collection'], $doc['slug']);
             if ($item === null) {
@@ -448,7 +449,7 @@ final class SearchIndex
             $schema = $this->collections->schema($doc['collection']);
             $fields = FieldSchema::normalize((array) ($schema['fields'] ?? []));
             $label  = is_string($schema['label'] ?? null) ? $schema['label'] : '';
-            return $this->row($item->title, [$doc['collection'], $label, $doc['slug']], [$this->fieldText($item->extra, $fields, true)], $item->body);
+            return $this->row($item->title, [$doc['collection'], $label, $doc['slug']], [$this->fieldText($item->extra, $fields, true)], $item->body, []);
         } catch (\Throwable $e) {
             $this->logger?->warning('Search: cannot index ' . $doc['kind'] . ' ' . ($doc['path'] ?: $doc['collection'] . '/' . $doc['slug'])
                 . ($doc['lang'] !== '' ? ' (' . $doc['lang'] . ')' : '') . ': ' . $e->getMessage());
@@ -461,10 +462,10 @@ final class SearchIndex
      * @param list<string> $fields
      * @return array{title: string, path: string, fields: string, body: string}
      */
-    private function row(string $title, array $path, array $fields, string $body): array
+    private function row(string $title, array $path, array $fields, string $body, ?array $columns): array
     {
         $pathText = preg_replace('~[/_\-.]+~', ' ', implode(' ', $path)) ?? '';
-        $bodyText = $this->bodyText($body);
+        $bodyText = $this->bodyText($body, $columns);
         if (strlen($bodyText) > self::MAX_BODY) {
             $bodyText = mb_strcut($bodyText, 0, self::MAX_BODY, 'UTF-8');
         }
@@ -476,8 +477,26 @@ final class SearchIndex
         ];
     }
 
-    /** Plain text of a body: Markdown, or a YAML list of blocks. */
-    private function bodyText(string $body): string
+    /**
+     * Types a Layout column of $template shows (TemplateBlocks::columns()),
+     * null = unknown (no schemas: every nested block but a layout).
+     *
+     * @return list<string>|null
+     */
+    private function columnsAllowed(string $template): ?array
+    {
+        $list = $this->schemaFields('columns', $template);
+        return $list === null ? null : array_values(array_filter($list, 'is_string'));
+    }
+
+    /**
+     * Plain text of a body: Markdown, or a YAML list of blocks — the blocks
+     * of Layout columns included (0.60), except those the site does not show
+     * there ($columns = types a column renders; [] = no Layout, collections).
+     *
+     * @param list<string>|null $columns
+     */
+    private function bodyText(string $body, ?array $columns = null): string
     {
         $body = trim($body);
         if ($body === '') {
@@ -495,6 +514,9 @@ final class SearchIndex
             return $this->markdownText($body);
         }
         $out = [];
+        $blocks = $columns === []
+            ? array_filter($blocks, fn ($b): bool => !BodyBlocks::isContainer($b))
+            : BodyBlocks::flatten($blocks, $columns ?? self::anyButColumns($blocks));
         foreach ($blocks as $block) {
             if (!is_array($block)) {
                 continue;
@@ -607,6 +629,22 @@ final class SearchIndex
     {
         $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/', ' ', $text) ?? '';
         return trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
+    }
+
+    /**
+     * Every block type nested in a body's layouts but `columns` (no
+     * allow-list known).
+     *
+     * @param list<mixed> $blocks
+     * @return list<string>
+     */
+    private static function anyButColumns(array $blocks): array
+    {
+        $types = [];
+        BodyBlocks::each(array_values(array_filter($blocks, 'is_array')), function (array $b) use (&$types): void {
+            $types[] = (string) $b['type'];
+        });
+        return array_values(array_diff(array_unique($types), [BodyBlocks::COLUMNS]));
     }
 
     /** @return list<array<string, mixed>>|null */

@@ -7,7 +7,7 @@
     <ul>
         {% for m in requiredMissing %}
             <li>
-                {%- if m.block is defined %}{{ t.required_block|format(m.block, m.blockLabel) }} › {% endif -%}
+                {%- if m.column is defined %}{{ t.required_block|format(m.block, m.layoutLabel) }} · {{ t.required_column|format(m.column) }} · {{ m.blockLabel }} › {% elseif m.block is defined %}{{ t.required_block|format(m.block, m.blockLabel) }} › {% endif -%}
                 <strong>{{ m.label }}</strong>
                 {%- if m.item is defined %} › {{ t.required_item|format(m.item) }} › <strong>{{ m.sub }}</strong>{% endif -%}
                 {%- if m.min is defined %} — {{ t.required_min|format(m.min) }}{% endif -%}

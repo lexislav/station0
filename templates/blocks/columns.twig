@@ -1,0 +1,10 @@
+{#- Layout block (`type: columns`), core default markup — no CSS ships with
+    it. A site replaces it with its own `blocks/columns/template.twig` and
+    styles it (any framework). Variables: `block.layout` (1-2), `block.stack`
+    ('reverse' | ''), `layout` {id, parts, count}, `columns` [{html,
+    fraction, span12, index, empty, blocks}]. -#}
+<div class="columns columns--{{ block.layout }}{{ block.stack == 'reverse' ? ' columns--reverse' }}">
+  {%- for col in columns %}
+  <div class="columns__col">{{ col.html|raw }}</div>
+  {%- endfor %}
+</div>

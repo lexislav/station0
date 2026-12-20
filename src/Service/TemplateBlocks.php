@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
+use Station0\Support\Layout;
 use Station0\Support\MarkdownFormat;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
@@ -32,6 +34,9 @@ use Symfony\Component\Yaml\Yaml;
  *     images: true        #   image button, upload, drop and paste (default: off,
  *                         #   or the site's "textBlock" => ["images" => …])
  *     typography: false   #   render text blocks without typography (≥ 0.55)
+ *   columns:              # the Layout block (0.60), offered only when
+ *     allowedBlocks: [text, image]   # `allowedBlocks` lists `columns`;
+ *     layouts: [1-1, 1-2, 2-1]       # see columns()
  *   list:                 # columns of the stream records panel when this is a
  *     columns: [title, category, publishedAt, status]   # stream's child template (≥ 0.50,
  *     sort: -publishedAt  #   Service\ListColumns; see listColumns())
@@ -126,6 +131,21 @@ final class TemplateBlocks
     public function allowedBlocks(string $template): array
     {
         return $this->resolve($template)['allowed'];
+    }
+
+    /**
+     * The Layout block (`columns`, 0.60) on pages of $template: `enabled`
+     * (the manifest's `allowedBlocks` lists `columns` — never for a template
+     * without an allow-list), `allowed` = block types a column may hold
+     * (`columns.allowedBlocks`, else the page palette minus `columns`; for a
+     * template without an allow-list every block type) and `layouts`
+     * (`columns.layouts`, else every Layout::LAYOUTS id).
+     *
+     * @return array{enabled: bool, allowed: list<string>, layouts: list<string>}
+     */
+    public function columns(string $template): array
+    {
+        return $this->resolve($template)['columns'];
     }
 
     /**
@@ -318,11 +338,28 @@ final class TemplateBlocks
         $available = $this->blocks->available();
 
         // Allow-list: keep declared order, drop duplicates and unknown names.
+        // The core Layout block (`columns`) counts only when listed here.
         $allowed = [];
         foreach ($this->stringList($manifest['allowedBlocks'] ?? null) as $name) {
-            if (in_array($name, $available, true) && !in_array($name, $allowed, true)) {
+            if ((in_array($name, $available, true) || $name === BodyBlocks::COLUMNS) && !in_array($name, $allowed, true)) {
                 $allowed[] = $name;
             }
+        }
+        if ($allowed === [BodyBlocks::COLUMNS]) {
+            $allowed = [];      // a layout alone has nothing to hold
+        }
+
+        // Blocks a column may hold: `columns.allowedBlocks`, else the palette.
+        $colDef  = is_array($manifest['columns'] ?? null) ? $manifest['columns'] : [];
+        $colList = [];
+        foreach ($this->stringList($colDef['allowedBlocks'] ?? null) as $name) {
+            if (in_array($name, $available, true) && !in_array($name, $colList, true)) {
+                $colList[] = $name;
+            }
+        }
+        if ($colList === []) {
+            $colList = array_values(array_filter($allowed !== [] ? $allowed : $available,
+                fn (string $t): bool => $t !== BodyBlocks::COLUMNS));
         }
 
         // Pre-seeded blocks: keep declared order, drop unknown names, and drop
@@ -367,6 +404,11 @@ final class TemplateBlocks
             'textTools'  => MarkdownFormat::normalizeTools($text['tools'] ?? null),
             'textTypography' => self::flag($text['typography'] ?? null),
             'list'       => is_array($manifest['list'] ?? null) ? $manifest['list'] : null,
+            'columns'    => [
+                'enabled' => in_array(BodyBlocks::COLUMNS, $allowed, true),
+                'allowed' => $colList,
+                'layouts' => Layout::filter($colDef['layouts'] ?? null),
+            ],
         ];
     }
 

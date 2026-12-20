@@ -7,7 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-20
+
+### Added
+- **Layout block — blocks side by side.** A core block type `columns`
+  ("Layout" / "Rozvržení") holds two to four columns of ordinary blocks:
+  layouts `1-1`, `1-2`, `2-1`, `1-1-1`, `1-1-1-1`, optional `stack:
+  reverse` (two columns: column 2 first on phones). Offered only where a
+  template's `allowedBlocks` lists `columns`; `columns: {allowedBlocks,
+  layouts}` in the manifest narrows what a column takes and which layouts
+  are offered. One level only. In the admin a block in a column is the
+  same block as on the page, edited in place: drag between the page and
+  the columns, ← / → to the neighbouring column, "+ Add to column", layout
+  picker (fewer columns move the blocks to the last kept one, with Undo),
+  a delete question (keep the blocks on the page or delete them, with
+  Undo), text editors built on the first click. A nested block of a type
+  the template does not allow in columns stays in the file as a locked
+  placeholder and is not rendered.
+- **No CSS in the core:** the default template
+  `templates/blocks/columns.twig` prints `.columns.columns--<layout>` and
+  `.columns__col`; a site's `blocks/columns/template.twig` replaces it
+  (vars `layout`, `columns` with `html`, `fraction`, `span12`, `empty`).
+  Nested blocks get a Twig `container` variable.
+- **`block_sizes(map, default)`** Twig function: `sizes` for an image at
+  top level or scaled to its column (config `"blocks" => ["contentWidth",
+  "gap", "stackBelow", "edge"]`). A field with `columns: false` is hidden
+  in a column and ignored there. Text block images are thumbnailed no
+  wider than their column.
+- Search, relations (*Used by*), required fields, translations (shared
+  fields, block structure), the revision diff, the SEO plugin's Markdown /
+  FAQ and uploads all include blocks inside columns.
+
 ### Changed
+- Station0 before 0.60 renders a stored layout as `<!-- unknown block
+  type: columns -->` (content kept, not shown) — upgrade before using it.
+  The search and relation indexes are rebuilt once (new FORMAT).
 - **Wider admin on large monitors.** The admin content area no longer stops
   at 1200 px: it grows with the window (`--content-max: clamp(1200px, 82vw,
   1840px)`), so on a 1920 px screen the page editor gets ~1140 px instead of
@@ -2531,6 +2565,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.0]: https://github.com/lexislav/station0/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/lexislav/station0/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/lexislav/station0/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/lexislav/station0/compare/v0.56.0...v0.57.0

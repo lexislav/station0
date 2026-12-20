@@ -264,6 +264,8 @@ final class Bootstrap
             $paths = [
                 FilesystemLoader::MAIN_NAMESPACE => $config['paths']['templates'],
                 'admin'                          => $config['paths']['adminTemplates'],
+                // Core site-side defaults (the Layout block's markup, 0.60).
+                'station0'                       => $station0Root . '/templates',
             ];
             // Plugin template namespaces (@redirects/…).
             foreach ($plugins->all('templates') as [, $dir, $namespace]) {
@@ -595,6 +597,20 @@ final class Bootstrap
                     ['needs_context' => true, 'is_safe' => ['html']],
                 ));
             }
+            // sizes="{{ block_sizes({content: '…', wide: '…'}, 'content') }}" —
+            // the block's `size` at top level, the column's width inside a
+            // Layout block (0.60, config `blocks`).
+            $blockSizes = \Station0\Support\BlockSizes::fromConfig($config);
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                'block_sizes',
+                fn (array $context, mixed $sizes, ?string $default = null): string => $blockSizes->of(
+                    is_array($context['container'] ?? null) ? $context['container'] : null,
+                    $sizes,
+                    is_array($context['block'] ?? null) ? ($context['block']['size'] ?? null) : null,
+                    $default,
+                ),
+                ['needs_context' => true],
+            ));
             // {{ page.title|typo }} — typography of the current language
             // (config `typography`) for plain strings; unchanged when off.
             $twig->getEnvironment()->addFilter(new \Twig\TwigFilter(
@@ -776,6 +792,7 @@ final class Bootstrap
             $c->get(TemplateBlocks::class),
             $c->get(BlockRegistry::class),
             $c->get(CollectionRepository::class),
+            is_string($c->get('lang')['block_columns'] ?? null) ? $c->get('lang')['block_columns'] : 'Layout',
         ));
         $container->set(PageFields::class, fn ($c) => new PageFields(
             $c->get(TemplateBlocks::class),
@@ -795,6 +812,8 @@ final class Bootstrap
             \Station0\Support\Typography::fromConfig($config, $c->get(Languages::class)->codes()),
             fn (): string => $c->get(Languages::class)->current(),
             fn (string $template): array => $c->get(TemplateBlocks::class)->textBlock($template),
+            fn (string $template): array => $c->get(TemplateBlocks::class)->columns($template),
+            \Station0\Support\BlockSizes::fromConfig($config),
         ));
 
         // Its marker (time of the last scan) sits next to the cache entries but
@@ -1843,9 +1862,12 @@ final class Bootstrap
             $c->get(ContentRepository::class),
             $c->get(CollectionRepository::class),
             $config['paths']['cache'] . '/' . \Station0\Service\SearchIndex::FILE,
-            fn (string $kind, string $name): array => $kind === 'block'
-                ? $blockFields($name)
-                : $c->get(TemplateBlocks::class)->fields($name),
+            fn (string $kind, string $name): array => match ($kind) {
+                'block'   => $blockFields($name),
+                // Types a Layout column renders on pages of the template (0.60).
+                'columns' => $c->get(TemplateBlocks::class)->columns($name)['allowed'],
+                default   => $c->get(TemplateBlocks::class)->fields($name),
+            },
             $config['paths']['templates'],
             $c->get(Languages::class),
             $c->get(Logger::class),
@@ -1866,9 +1888,12 @@ final class Bootstrap
             $c->get(ContentRepository::class),
             $c->get(CollectionRepository::class),
             $config['paths']['cache'] . '/' . \Station0\Service\RelationIndex::FILE,
-            fn (string $kind, string $name): array => $kind === 'block'
-                ? $blockFields($name)
-                : $c->get(TemplateBlocks::class)->fields($name),
+            fn (string $kind, string $name): array => match ($kind) {
+                'block'   => $blockFields($name),
+                // Types a Layout column renders on pages of the template (0.60).
+                'columns' => $c->get(TemplateBlocks::class)->columns($name)['allowed'],
+                default   => $c->get(TemplateBlocks::class)->fields($name),
+            },
             $config['paths']['templates'],
             $c->get(Languages::class),
             $c->get(Logger::class),

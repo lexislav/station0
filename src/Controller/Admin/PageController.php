@@ -25,6 +25,7 @@ use Station0\Service\StreamRecords;
 use Station0\Service\TemplateBlocks;
 use Station0\Support\Events;
 use Station0\Support\BlockMerge;
+use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
 use Station0\Support\PasteTarget;
 use Station0\Support\RequiredFields;
@@ -1726,14 +1727,30 @@ final class PageController
             $rows['f:' . strtolower((string) $key)] ??= [(string) $key, $value];
         }
         $types = $this->blockTypeData($page->template)[1];
+        $label = fn (string $type): string => $type === BodyBlocks::COLUMNS
+            ? (string) ($t['block_columns'] ?? 'Layout')
+            : (string) ($types[$type]['label'] ?? $this->blocks->schema($type)['label'] ?? $type);
+        $blockRow = function (array $block, string $title) use ($label): array {
+            $type  = (string) ($block['type'] ?? 'text');
+            $value = array_diff_key($block, ['type' => true]);
+            return [$title, count($value) === 1 ? reset($value) : $value, $type === 'text' ? 'markdown' : 'block'];
+        };
         foreach ($this->renderer->parseBlocks($page->body) as $i => $block) {
             $type  = (string) ($block['type'] ?? 'text');
-            $value = array_diff_key((array) $block, ['type' => true]);
-            $rows['b:' . $i] = [
-                sprintf((string) ($t['revision_block'] ?? 'Block %d · %s'), $i + 1, (string) ($types[$type]['label'] ?? $type)),
-                count($value) === 1 ? reset($value) : $value,
-                $type === 'text' ? 'markdown' : 'block',
-            ];
+            $title = sprintf((string) ($t['revision_block'] ?? 'Block %d · %s'), $i + 1, $label($type));
+            if (!BodyBlocks::isContainer($block)) {
+                $rows['b:' . $i] = $blockRow((array) $block, $title);
+                continue;
+            }
+            // A Layout block (0.60): its layout, then one row per nested block
+            // ("Block 3 · Layout · column 2 · Text").
+            $rows['b:' . $i] = [$title, array_intersect_key($block, ['layout' => true, 'stack' => true]), 'block'];
+            foreach (BodyBlocks::nested($block) as $c => $list) {
+                foreach ($list as $j => $nested) {
+                    $rows['b:' . $i . '.' . $c . '.' . $j] = $blockRow($nested, $title . ' · '
+                        . sprintf((string) ($t['block_column_n'] ?? 'column %d'), $c + 1) . ' · ' . $label((string) $nested['type']));
+                }
+            }
         }
         return $rows;
     }
@@ -1911,6 +1928,14 @@ final class PageController
     private function editorData(Page $page, ?string $lang = null): array
     {
         [$blockTypes, $blockTypesMap] = $this->blockTypeData($page->template);
+        // The Layout block (0.60): what its columns offer, its layouts.
+        $columns     = $this->templateBlocks->columns($page->template);
+        $columnTypes = [];
+        foreach ($columns['allowed'] as $type) {
+            if (isset($blockTypesMap[$type])) {
+                $columnTypes[] = $blockTypesMap[$type];
+            }
+        }
         // A translation edits only the fields that differ per language.
         $fields = $lang === null ? $this->pageFields->definitions($page->template) : $this->translatableFields($page->template);
 
@@ -1932,6 +1957,12 @@ final class PageController
             'sharedBlocks'    => $sharedBlocks,
             'structureLocked' => $structureLocked,
             'pasteTargets'    => self::pasteTargets($blockTypes, $structureLocked),
+            'columnsAllowed'  => array_column($columnTypes, 'type'),
+            'columnsLayouts'  => $columns['layouts'],
+            'columnTypes'     => $columnTypes,
+            'pasteTargetsColumns' => self::pasteTargets($columnTypes, $structureLocked),
+            // Every type the form can build (palette + column palette): one <template> each.
+            'blockTemplates'  => array_values($blockTypesMap),
             'builder'       => $this->templateBlocks->builderEnabled($page->template),
             'textImages'    => $this->templateBlocks->textImages($page->template),
             'textBlock'     => $this->templateBlocks->textBlock($page->template),
@@ -1993,13 +2024,28 @@ final class PageController
         // Empty allow-list ⇒ unrestricted: fall back to every available block.
         $types   = $allowed !== [] ? $allowed : $this->blocks->available();
 
+        // Types a Layout column offers count for the map (and the JS
+        // templates) even when the page palette does not list them.
+        $extra = $template !== null ? array_diff($this->templateBlocks->columns($template)['allowed'], $types) : [];
+
         $list = [];
-        foreach ($types as $type) {
+        $more = [];
+        foreach ([...$types, ...$extra] as $type) {
+            if ($type === BodyBlocks::COLUMNS) {
+                $list[] = [
+                    'type'   => BodyBlocks::COLUMNS,
+                    'label'  => (string) ($this->twig->getEnvironment()->getGlobals()['t']['block_columns'] ?? 'Layout'),
+                    'icon'   => null,
+                    'fields' => [],
+                    'paste'  => null,
+                ];
+                continue;
+            }
             $schema = $this->blocks->schema($type);
             if ($schema === null) {
                 continue;
             }
-            $list[] = [
+            $entry = [
                 'type'   => $type,
                 'label'  => $schema['label'] ?? $type,
                 // Picker icon: inline <svg> or text / emoji (schema `icon:`), else a generic one.
@@ -2008,8 +2054,14 @@ final class PageController
                 // "Paste as blocks": the fields that take pasted images (schema `paste:`).
                 'paste'  => PasteTarget::of($schema['paste'] ?? null, FieldSchema::normalize($schema['fields'] ?? [])),
             ];
+            if (in_array($type, $types, true)) {
+                $list[] = $entry;
+            } else {
+                $more[] = $entry;
+            }
         }
-        $map = array_combine(array_column($list, 'type'), $list);
+        $all = [...$list, ...$more];
+        $map = array_combine(array_column($all, 'type'), $all);
         return [$list, $map];
     }
 
