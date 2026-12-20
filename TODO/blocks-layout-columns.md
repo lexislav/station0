@@ -39,8 +39,8 @@ revision diff) — none of them recurse today.
 Decided with the user on 2026-12-20: one nesting level, drag between
 page and columns, palette only where the template allows it, the layout
 block can be deleted, pages only (no collections), unsupported nested
-blocks kept as locked placeholders (variant c). Still open: see "Open
-questions".
+blocks kept as locked placeholders (variant c), gap and vertical
+alignment left to the site's CSS. Nothing open.
 
 - **Layout is a block of the builder of its own**, a sibling of Text,
   Image, Gallery: added with **+ Přidat blok** (top or end of the block
@@ -69,6 +69,12 @@ questions".
     in columns -->`, like an unknown type today);
   - details per area under "Admin builder", "Render" and "Rest of the
     system".
+- **Gap and vertical alignment = site CSS (decided).** No block options:
+  the core template sets classes (`.columns`, `.columns--1-2`,
+  `.columns__col`) and CSS variables with defaults (`--columns-gap`,
+  `align-items: start`); the site overrides them in its stylesheet. The
+  `gap` used for `block_sizes()` comes from config
+  (`blocks.gap`) and should match the site's CSS.
 - **Layouts:** `1-1`, `1-2`, `2-1`, `1-1-1`, `1-1-1-1`. Three and four
   columns equal only: at the skeleton's 1040 px wide content a 1:2:1
   middle-heavy split leaves ~260 px side columns and 1:1:2 / 1:1:1:2 leave
@@ -303,6 +309,84 @@ today (decide: drop silently vs 422 — today unknown types are kept).
   else.
 - **Collections:** not offered (decided) — page bodies only.
 
+### Skeleton CSS (proposal)
+
+Gap and alignment are the site's (decided), so the skeleton ships a
+quiet default in `public/assets/site.css`, next to the image block rules
+it builds on (text column 672 px, `wide` = `min(1040px, 100vw - 3rem)`).
+The layout steps out to the wide width — four columns in the 672 px text
+column would be 150 px each — and a nice side effect of the numbers: the
+wide column of `1-2` / `2-1` is (1040 − 32) × ⅔ = 672 px, exactly the
+text width, so text next to a photo reads like the rest of the page.
+
+Core default template (`@station0/blocks/columns.twig`, overridable):
+
+```twig
+<div class="columns columns--{{ block.layout }}{{ block.stack == 'reverse' ? ' columns--reverse' }}">
+  {%- for col in columns %}
+  <div class="columns__col">{{ col.html|raw }}</div>
+  {%- endfor %}
+</div>
+```
+
+```css
+/* ── Layout block (columns) ─────────────────────────────────────────────
+   As wide as a `wide` image; the text column is centred, so a negative
+   inline margin of (wide − column) / 2 centres it without a transform
+   (a transform would trap position: sticky / fixed inside). */
+.columns {
+    --columns-w: min(1040px, 100vw - 3rem);
+    --columns-gap: 2rem;              /* = config blocks.gap (32 px) for `sizes` */
+    display: grid;
+    grid-template-columns: var(--columns-tracks, repeat(2, minmax(0, 1fr)));
+    gap: 1.5rem var(--columns-gap);
+    align-items: start;               /* each column as tall as its content */
+    width: var(--columns-w);
+    margin: 2.5rem calc((100% - var(--columns-w)) / 2);
+}
+.columns--1-2     { --columns-tracks: minmax(0, 1fr) minmax(0, 2fr); }
+.columns--2-1     { --columns-tracks: minmax(0, 2fr) minmax(0, 1fr); }
+.columns--1-1-1   { --columns-tracks: repeat(3, minmax(0, 1fr)); }
+.columns--1-1-1-1 { --columns-tracks: repeat(4, minmax(0, 1fr)); }
+
+.columns__col { min-width: 0; }
+/* Blocks inside keep their own spacing between each other, not at the
+   column's edges, so the tops of the columns line up. */
+.columns__col > :first-child { margin-top: 0; }
+.columns__col > :last-child  { margin-bottom: 0; }
+/* Smaller headings in narrow columns. */
+.columns--1-1-1 h2, .columns--1-1-1-1 h2 { font-size: 1.2rem; }
+.columns--1-1-1 h3, .columns--1-1-1-1 h3 { font-size: 1.05rem; }
+/* A size stored before the block moved into a column never escapes it. */
+.columns .image-block--wide, .columns .image-block--full {
+    width: auto; left: auto; transform: none;
+}
+.columns .image-block--full img { border-radius: var(--radius); }
+
+/* Phones (= config blocks.stackBelow 720 px): one column, in order;
+   `stack: reverse` puts column 2 first; empty columns take no room. */
+@media (max-width: 720px) {
+    .columns {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.5rem;
+        width: auto;
+        margin-inline: 0;
+    }
+    .columns--reverse > .columns__col:nth-child(2) { order: -1; }
+    .columns__col:empty { display: none; }
+}
+```
+
+Matching `sizes` (what `block_sizes()` computes from `blocks.contentWidth`
+1040, `gap` 32, `stackBelow` 720): `1-1` ⇒ `(min-width: 1088px) 504px,
+(min-width: 720px) calc(50vw - 2.5rem), calc(100vw - 3rem)`; `1-2` wide
+column 672px, narrow 336px; thirds 325px; quarters 236px. One gap for every
+layout keeps `block_sizes()` simple; a site that changes the gap
+changes `blocks.gap` with it.
+Not tried in a browser yet — check on the demo when implementing: text +
+photo in `1-2` / `2-1` on `/guide/page-builder`, three videos in
+`1-1-1`, an empty column, the reverse order on a phone.
+
 ### Steps (estimate)
 
 1. `BodyBlocks` walker + storage + render (`PageRenderer`,
@@ -327,8 +411,7 @@ Total ≈ 7–8 working days, one minor release (0.60), skeleton release.
 
 ### Open questions
 
-- Vertical alignment (top / center) and column gap: block options or
-  site CSS only?
+None — all decided on 2026-12-20.
 
 ## Done when
 
