@@ -259,7 +259,7 @@ final class RedirectsAppTest extends TestCase
         $this->get($app, '/odd', ['Referer' => '=HYPERLINK("x")']);
 
         $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
-        self::assertStringContainsString('class="r404-trend"', $html);
+        self::assertStringContainsString('class="s0-chart r404-chart"', $html);
         self::assertStringContainsString('class="r404-spark"', $html);
         self::assertStringContainsString('Linked from your site: 1', $html);
         self::assertStringContainsString('href="/admin/pages/about/edit"', $html, 'an internal referrer links to its page');
@@ -332,7 +332,7 @@ final class RedirectsAppTest extends TestCase
         $app->getContainer()->get(\PDO::class)->exec('DELETE FROM station0_404_daily');
         $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
         self::assertStringContainsString('No daily history yet', $html);
-        self::assertStringNotContainsString('class="r404-trend"', $html);
+        self::assertStringNotContainsString('class="s0-chart r404-chart"', $html);
         self::assertStringNotContainsString('class="r404-spark"', $html);
         self::assertStringContainsString('class="r404-scroll"', $html);
     }
