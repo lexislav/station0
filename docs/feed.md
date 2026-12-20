@@ -48,6 +48,12 @@ Each entry has:
 | full text (`fullContent: true`) | `<content:encoded>` (CDATA) | `<content type="html">` |
 | image | `<enclosure>` (original) + `<media:content>` (1200 px wide) | `<link rel="enclosure">` |
 
+**Imported content:** an import (a site task moving articles from WordPress
+or another system) should write `PublishedAt:` and `Updated:` from the
+source. Without them the order and the dates fall back to the file time,
+so every imported entry carries the moment of the import (and Atom's
+`<updated>` is the same for all of them).
+
 - **Summary:** the first filled field of `summary` (default `perex`,
   `summary`, `excerpt`, `seo_description` — front-matter keys, Markdown
   turned into plain text), else the start of the rendered text without
