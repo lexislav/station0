@@ -145,22 +145,30 @@ final class SqliteTest extends TestCase
         file_put_contents($file . '-shm', 'old shm');
         $inode = fileinode($file);
 
-        self::assertTrue(Sqlite::replace($file, fn () => Sqlite::open($file)->query('SELECT 1 FROM sqlite_master')));
+        self::assertSame($inode, Sqlite::identity($file));
+        self::assertNull(Sqlite::identity($this->dir . '/missing.sqlite'));
+
+        self::assertSame(Sqlite::REPLACED, Sqlite::replace($file, $inode));
         self::assertSame(0, filesize($file));
         self::assertNotSame($inode, fileinode($file), 'renamed over: open handles keep the old inode');
         self::assertFileDoesNotExist($file . '-wal');
         self::assertFileDoesNotExist($file . '-shm');
 
-        // Already replaced by someone else: the probe succeeds, nothing happens.
+        // Already replaced by someone else since it was seen: left alone,
+        // even when the new file is filled already.
         Sqlite::open($file)->exec('CREATE TABLE kept (a)');
-        self::assertTrue(Sqlite::replace($file, fn () => Sqlite::open($file)->query('SELECT 1 FROM kept')));
+        self::assertSame(Sqlite::ALREADY, Sqlite::replace($file, $inode));
         self::assertGreaterThan(0, filesize($file));
 
-        // Not corruption: left alone.
-        self::assertFalse(Sqlite::replace($file, fn () => throw new PDOException('SQLSTATE[HY000]: General error: 5 database is locked')));
-        self::assertGreaterThan(0, filesize($file));
+        // Still the file that was seen: replaced even though it opens fine
+        // (damage past the header does not show on open — 0.60.1).
+        $seen = Sqlite::identity($file);
+        Sqlite::open($file)->query('SELECT 1 FROM kept');
+        self::assertSame(Sqlite::REPLACED, Sqlite::replace($file, $seen));
+        self::assertSame(0, filesize($file));
 
         // Someone else holds the lock: not replaced now.
+        $inode = fileinode($file);
         $lock = fopen($file . '.lock', 'c');
         flock($lock, LOCK_EX);
         try {
@@ -169,11 +177,11 @@ final class SqliteTest extends TestCase
                 'require ' . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', true) . ';'
                 . 'echo var_export(\Station0\Support\Sqlite::replace(' . var_export($file, true) . '), true);'
             ), $out);
-            self::assertSame(['false'], $out);
+            self::assertSame(['0'], $out);
         } finally {
             flock($lock, LOCK_UN);
             fclose($lock);
         }
-        self::assertGreaterThan(0, filesize($file));
+        self::assertSame($inode, fileinode($file));
     }
 }

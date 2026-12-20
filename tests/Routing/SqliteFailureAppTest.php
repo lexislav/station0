@@ -107,6 +107,82 @@ final class SqliteFailureAppTest extends TestCase
         self::assertStringStartsWith('SQLite format 3', (string) file_get_contents($this->file(RelationIndex::FILE), false, null, 0, 15));
     }
 
+    /**
+     * 0.60.1 (tanecnizona.cz): a search index whose header and `docs` table
+     * are sound but whose FTS pages are damaged opens fine and fails only on
+     * a query. It must really be replaced — before, the open() probe passed,
+     * "replaced" was logged and the file stayed, request after request.
+     */
+    public function testSearchIndexDamagedPastTheHeaderIsReplaced(): void
+    {
+        if (!SearchIndex::ftsAvailable()) {
+            self::markTestSkipped('no FTS5');
+        }
+        $app = $this->site(['sqlite' => ['journal' => 'delete']]);
+        self::assertStringContainsString('S1', (string) $this->get($app, '/about')->getBody());
+        $file = $this->file(SearchIndex::FILE);
+
+        $db    = new PDO('sqlite:' . $file);
+        $size  = (int) $db->query('PRAGMA page_size')->fetchColumn();
+        $roots = $db->query("SELECT rootpage FROM sqlite_master WHERE name IN ('fts_data', 'fts_idx')")->fetchAll(PDO::FETCH_COLUMN);
+        unset($db);
+        self::assertCount(2, $roots);
+        $h = fopen($file, 'r+');
+        foreach ($roots as $root) {
+            fseek($h, ((int) $root - 1) * $size);
+            fwrite($h, str_repeat("\xff", $size));
+        }
+        fclose($h);
+        $inode = fileinode($file);
+        $check = new PDO('sqlite:' . $file);
+        self::assertGreaterThan(0, (int) $check->query('SELECT COUNT(*) FROM docs')->fetchColumn(), 'still opens');
+        unset($check);
+
+        $res = $this->get($this->reboot(null), '/about');
+        self::assertSame(200, $res->getStatusCode());
+        self::assertStringContainsString('S0', (string) $res->getBody());
+        self::assertNotEmpty($this->warnings('Search index damaged, replaced'));
+        self::assertNotSame($inode, fileinode($file), 'really replaced');
+
+        self::assertStringContainsString('S1', (string) $this->get($this->reboot(null), '/about')->getBody(), 'rebuilt');
+        self::assertSame([], $this->warnings('Search index'));
+    }
+
+    /**
+     * 0.60.1: a deploy that uploads unchanged manifests / block schemas (new
+     * mtimes, same bytes) keeps both indexes; a real change rebuilds them.
+     */
+    public function testUnchangedSchemasKeepTheIndexes(): void
+    {
+        $this->get($this->site(), '/about');
+        $names = [RelationIndex::FILE];
+        if (SearchIndex::ftsAvailable()) {
+            $names[] = SearchIndex::FILE;
+        }
+        $fingerprints = function () use ($names): array {
+            $out = [];
+            foreach ($names as $name) {
+                $db = new PDO('sqlite:' . $this->file($name));
+                $out[$name] = $db->query("SELECT v FROM meta WHERE k = 'fingerprint'")->fetchColumn();
+            }
+            return $out;
+        };
+        $before = $fingerprints();
+        self::assertNotContains(false, $before);
+
+        $manifest = $this->site->dir . '/site/templates/page.blocks.yaml';
+        touch($manifest, time() + 120);
+        clearstatcache();
+        $this->get($this->reboot(null), '/about');
+        self::assertSame($before, $fingerprints(), 'same bytes, new mtime: kept');
+
+        file_put_contents($manifest, file_get_contents($manifest) . "# changed\n");
+        $this->get($this->reboot(null), '/about');
+        foreach ($fingerprints() as $name => $fp) {
+            self::assertNotSame($before[$name], $fp, $name . ': rebuilt after a real change');
+        }
+    }
+
     public function testJournalModeFromConfig(): void
     {
         $this->get($this->site(), '/about');
