@@ -175,7 +175,10 @@ of its own `foreach`, so the second level is written once.
 - Context for nested blocks: `BlockRegistry::render($type, $data,
   $pagePath, $context)` passes Twig var `container` = `{type: 'columns',
   layout: '1-2', column: 2, fraction: 0.667}` (`null` at top level).
-  Templates that care read it; others are unaffected.
+  Templates that care read it; others are unaffected. So a block renders
+  with its usual template inside a column too, and its template may look
+  slightly different when nested (smaller heading, other `sizes`,
+  no full-bleed) — or not at all.
 - **Width / thumbnails:** new Twig function `block_sizes(map, default)`:
   at top level returns `map[size]`; inside a column returns a `sizes`
   string scaled by the fraction, e.g. 1/3 of 1040 px ⇒
@@ -201,20 +204,33 @@ of its own `foreach`, so the second level is written once.
 
 ### Admin builder (`pages/edit.twig`)
 
-Design: artboard Columns.dc.html — nested blocks are **cards** in the
-columns; the opened card's editor shows **under the columns at full
-width** ("Upravujete: Sloupec 2 · Obrázek"). Reason: the admin content
-area is ~820 px; four columns ≈ 190 px each cannot host a ToastUI toolbar
-or an image field.
+Principle (decided 2026-12-20): **a block is one component, usable
+anywhere** — in the page builder, nested in a layout column, later
+perhaps elsewhere. The host (builder list, column) only provides the
+place, the add menu and the move rules; the block brings its own header,
+fields, editor and collect / render code. So the work here is mostly to
+make the block item independent of `#block-list` (no global lookups in
+`addBlock()` / `collectBlocks()` / `initTextEditor()`, the container is
+passed in), not to build a second block UI.
+
+Design: artboard Columns.dc.html. **A block in a column is the same block
+as on the page (decided 2026-12-20)** — every type, not only text: the
+same `_block_item.twig`, header, fields, image field, ToastUI editor,
+*Vložit blok*, edited **in place** in its column. No cards, no separate
+editor panel. Only differences: ← / → in the header (to the neighbouring
+column), `size`-like fields with `columns: false` hidden. Narrow columns
+(¼ of ~820 px ≈ 200 px) are handled by layout, not by another UI:
+`.col .block-item` gets a container query — ToastUI toolbar items past
+the width fold into its *more* menu, `width:` field cells
+(`.fcell.w-1-2` …) stack to full width, the image field shows preview +
+actions under it. ToastUI is built lazily in columns (preview until the
+first click / focus, the `markdown-field.js` `lazy()` pattern of list
+rows), so a page with many columns stays fast.
 
 - Server render: `_block_item.twig` for `columns` = layout picker
   (`role=radiogroup`, buttons with ratio preview) + `.col-grid` of
-  `.col` (`data-col`), each with `.col-blocks` (cards
-  `.block-item.is-nested` whose `.block-body` is hidden) + "Přidat do
-  sloupce" + `.col-editor` slot. Opening a card moves its existing
-  `.block-body` node into the slot (same DOM-move trick as `moveBlock()`,
-  so ToastUI instances keyed by `data-block-id` survive); closing moves it
-  back. One open card per layout.
+  `.col` (`data-col`), each with `.col-blocks` (full
+  `.block-item.is-nested` items, same partial) + "Přidat do sloupce".
 - `collectBlocks()` today is `document.querySelectorAll('.block-item')` —
   would collect nested blocks twice. Change to `:scope > .block-item` of
   `#block-list`, and for a columns block build `columns: [{blocks:
@@ -239,11 +255,11 @@ or an image field.
   'blocks'` shared by `#block-list` and every `.col-blocks`,
   `draggable: '.block-item'`, same `forceFallback`; `put` of a column
   refuses `data-type=columns` and types outside `columnsAllowed` (drop
-  zone shows red), `#block-list` accepts everything. `onAdd` switches the
-  node between card (`.is-nested`, body moved out) and full block, keeps
-  its `data-block-id` (ToastUI survives), `updateBuilder()` + dirty.
+  zone shows red), `#block-list` accepts everything. `onAdd` only toggles
+  `.is-nested` (the block itself does not change), keeps its
+  `data-block-id` (ToastUI survives), `updateBuilder()` + dirty.
   Structure-locked translations keep Sortable off everywhere. Keyboard:
-  card buttons ← / → = to the end of the neighbouring column, ↑ / ↓ on the
+  header buttons ← / → = to the end of the neighbouring column, ↑ / ↓ on the
   handle within a column; `announce()` "Přesunuto do sloupce 2, pozice 1".
 - Layout switch to fewer columns: blocks of the dropped columns are
   appended to the last kept column, marked "přesunuto", notice with
@@ -306,8 +322,8 @@ today (decide: drop silently vs 422 — today unknown types are kept).
   fingerprint includes the manifests (already the case).
 - **RequiredFields / RequiredCheck:** `blocks()` checks nested blocks;
   messages say "Rozvržení 2 · sloupec 1 · Obrázek: Alternativní text".
-  Client `_required_fields.js.twig`: opening the card of the missing
-  field (move editor into the slot) before focusing. Placeholders are
+  Client `_required_fields.js.twig`: the field is in place, so the
+  usual "expand a collapsed block, focus" works unchanged. Placeholders are
   skipped — never checked, never block a publish (the site does not show
   them).
 - **SEO** `Markdown` (llms / `.md`): placeholders left out; columns ⇒ the nested blocks in
@@ -315,7 +331,7 @@ today (decide: drop silently vs 422 — today unknown types are kept).
   finds FAQ blocks in columns. `Feeds` first image: unchanged (HTML).
 - **MediaService / assets:** `resolveBlockAssets()` per nested block
   (schema of the nested type); `assets:relink` walks nested blocks;
-  `MediaMeta` prefill works per card (DOM-local).
+  `MediaMeta` prefill works per block (DOM-local).
 - **Revision diff** (`PageController::diffRows()`): rows per nested block
   ("Blok 3 · Rozvržení · sloupec 2 · Text").
 - **ContentDiff / Used by / ContentQuery:** via RelationIndex, nothing
@@ -422,7 +438,8 @@ photo in `1-2` / `2-1` on `/guide/page-builder`, three videos in
    Markdown + faq, assets relink, revision diff; tests per walker. ~1 day.
 3. BlockMerge recursion + structure lock + align; `tests/Multilingual/`.
    ~1 day.
-4. Admin builder: server render of the layout block, cards + editor slot,
+4. Admin builder: server render of the layout block, nested block items
+   in place (container query for narrow columns, lazy ToastUI),
    `collectBlocks()` / `addBlock()` into containers, layout picker with
    3→2 merge + undo, Sortable between columns, keyboard, delete dialog;
    JS unit tests for the pure parts (`tests/js/columns.test.mjs`), app
