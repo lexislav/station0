@@ -69,7 +69,9 @@ alignment left to the site's CSS. Nothing open.
     in columns -->`, like an unknown type today);
   - details per area under "Admin builder", "Render" and "Rest of the
     system".
-- **Gap and vertical alignment = site CSS (decided).** No block options:
+- **Gap and vertical alignment = site CSS (decided).** No block options
+  and no gap / alignment modifier classes (only the layout and `reverse`
+  classes):
   the core template sets classes (`.columns`, `.columns--1-2`,
   `.columns__col`) and CSS variables with defaults (`--columns-gap`,
   `align-items: start`); the site overrides them in its stylesheet. The
@@ -412,6 +414,12 @@ Total ≈ 7–8 working days, one minor release (0.60), skeleton release.
 ### Open questions
 
 None — all decided on 2026-12-20.
+
+### Possible extension (not part of this item)
+
+- Action "Dát vedle obrázku" on a text block: wraps the text block and
+  the image block after it into a new `1-1` layout. Only an idea; it
+  needs no decision before the layout block is built.
 
 ## Done when
 
