@@ -609,12 +609,17 @@ td.row-links > * + * { margin-left: var(--s-3); }
 .user-cell { display: flex; align-items: center; gap: var(--s-3); }
 .user-cell .avatar { flex: none; }
 
-/* Charts (Support\Charts::bars): the svg stretches to the width, text sits over it as HTML */
+/* Charts (Support\Charts::bars — traffic, 404 trend): the svg stretches to the width, text sits over it as HTML */
 .s0-chart { position: relative; }
 .s0-chart > svg { display: block; }
 .s0-chart .ch-labels { position: absolute; inset: 0; pointer-events: none; font-size: 11px; line-height: 1; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .s0-chart .ch-max { position: absolute; left: 0; top: 0; }
 .s0-chart .ch-label { position: absolute; bottom: 3px; white-space: nowrap; }
+.s0-chart .ch-axis { stroke: var(--border-strong); vector-effect: non-scaling-stroke; }
+.s0-chart .ch-hit { fill: transparent; }
+.s0-chart .ch-bar { fill: var(--accent); }
+.s0-chart g:hover .ch-bar { fill: var(--accent-strong); }
+.s0-chart .ch-prev { fill: none; stroke: var(--text-subtle); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 
 /* Dashboard cards */
 .cards { display: flex; flex-wrap: wrap; gap: var(--s-4); list-style: none; padding: 0; margin: 0 0 var(--s-6); align-items: stretch; }

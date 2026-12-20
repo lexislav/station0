@@ -27,6 +27,25 @@ final class ChartsTest extends TestCase
         self::assertStringContainsString('class="ch-prev"', $html);
     }
 
+    public function testRedirectsTrendKeepsTextOutOfTheStretchedSvg(): void
+    {
+        $html = \Station0\Plugin\Redirects\Charts::trend([
+            ['day' => '2026-12-19', 'open' => 2, 'closed' => 1, 'new' => 1],
+            ['day' => '2026-12-20', 'open' => 4, 'closed' => 0, 'new' => 2],
+        ], ['open' => '{n} open', 'closed' => '{n} closed', 'new' => '{n} new']);
+
+        self::assertStringStartsWith('<div class="s0-chart r404-chart" style="height: 140px">', $html);
+        $svg = substr($html, strpos($html, '<svg'), strpos($html, '</svg>') - strpos($html, '<svg'));
+        self::assertStringNotContainsString('<text', $svg);
+        // One component: stacked parts, answered at the bottom.
+        self::assertMatchesRegularExpression('~<title>2026-12-19 — 2 open, 1 closed, 1 new</title><rect [^>]+class="ch-hit"/><rect [^>]+class="ch-bar r404-closed"/><rect [^>]+class="ch-bar r404-open"/>~', $html);
+        self::assertStringContainsString('<span class="ch-max">4</span>', $html);
+        self::assertStringContainsString('>19. 12.</span>', $html);
+        self::assertSame('', \Station0\Plugin\Redirects\Charts::trend(
+            [['day' => '2026-12-19', 'open' => 0, 'closed' => 0, 'new' => 0]],
+            ['open' => '', 'closed' => '', 'new' => '']));
+    }
+
     public function testBarsAreEmptyWithoutValues(): void
     {
         self::assertSame('', Charts::bars([['label' => 'a', 'value' => 0]]));

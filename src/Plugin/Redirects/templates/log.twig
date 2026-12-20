@@ -255,13 +255,9 @@
 .r404-globs code { font-size: var(--text-xs); background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: .1rem .4rem; }
 .r404-globs-hint { font-size: var(--text-xs); margin: 0; }
 .r404-ignored-title { font-size: 1rem; margin: 0 0 .75rem; }
-.r404-trend { display: block; overflow: visible; }
-.r404-trend .r404-axis { stroke: var(--border); }
-.r404-trend text { font-size: 10px; fill: var(--muted); }
-.r404-trend .r404-hit { fill: transparent; }
-.r404-trend g:hover .r404-hit { fill: color-mix(in srgb, var(--muted) 10%, transparent); }
-.r404-open { fill: var(--accent); background: var(--accent); }
-.r404-closed { fill: color-mix(in srgb, var(--muted) 45%, transparent); background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.r404-open { background: var(--accent); }
+.r404-closed { background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.r404-chart .ch-bar.r404-closed { fill: color-mix(in srgb, var(--muted) 45%, transparent); }
 .r404-empty { display: flex; align-items: center; justify-content: center; min-height: 6rem; margin: 0; border: 1px dashed var(--border); border-radius: var(--radius); font-size: .9rem; }
 .r404-legend { display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center; margin: .5rem 0 0; font-size: .85rem; }
 .r404-key { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .35rem; vertical-align: -1px; }

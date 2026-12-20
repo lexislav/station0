@@ -43,15 +43,19 @@ final class Charts
      * Bars, one per point, with a `<title>` tooltip each and every few
      * labels under the axis; `prev` (same length) is drawn as a line over
      * them — the comparison period (a null `prev` breaks the line). `$unit`
-     * follows the scale's top value (`%`).
+     * follows the scale's top value (`%`). `parts` stacks the bar from the
+     * bottom up, each part a rect `.ch-bar.{class}` (its `value` is then the
+     * sum of the parts) — the 404 trend's answered / open days.
      *
-     * @param list<array{label: string, value: int|float, tip?: string, prev?: int|float|null}> $points
+     * @param list<array{label: string, value?: int|float, tip?: string, prev?: int|float|null, parts?: list<array{value: int|float, class: string}>}> $points
      * @return string '' when every value is 0
      */
     public static function bars(array $points, string $aria = '', int $width = 760, int $height = 160, string $class = 's0-bars', string $unit = ''): string
     {
         $n = count($points);
-        $values = array_map(fn (array $p) => (float) $p['value'], $points);
+        $values = array_map(fn (array $p) => isset($p['parts'])
+            ? (float) array_sum(array_column($p['parts'], 'value'))
+            : (float) $p['value'], $points);
         $prev   = array_map(fn (array $p) => isset($p['prev']) ? (float) $p['prev'] : null, $points);
         if ($n === 0 || (array_sum($values) <= 0 && array_sum(array_filter($prev)) <= 0)) {
             return '';
@@ -69,12 +73,17 @@ final class Charts
         // Text goes outside the stretched svg (HTML over it), so it keeps its shape.
         $labels = sprintf('<span class="ch-max">%s</span>', self::e(self::number($max) . $unit));
         foreach ($points as $i => $p) {
-            $h = $plot * $values[$i] / $max;
             $x = $i * $step + ($step - $bar) / 2;
             $out .= '<g><title>' . self::e((string) ($p['tip'] ?? ($p['label'] . ': ' . self::number($values[$i])))) . '</title>';
             $out .= sprintf('<rect x="%.2f" y="%d" width="%.2f" height="%d" class="ch-hit"/>', $i * $step, $top, $step, $plot);
-            if ($h > 0) {
-                $out .= sprintf('<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" class="ch-bar"/>', $x, $base - $h, $bar, $h);
+            $y = (float) $base;
+            foreach ($p['parts'] ?? [['value' => $values[$i], 'class' => '']] as $part) {
+                $ph = $plot * (float) $part['value'] / $max;
+                if ($ph > 0) {
+                    $y -= $ph;
+                    $out .= sprintf('<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" class="%s"/>',
+                        $x, $y, $bar, $ph, self::e(trim('ch-bar ' . $part['class'])));
+                }
             }
             $out .= '</g>';
             if ($i % $every === 0) {

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.60.3] - 2026-12-21
+
+### Fixed
+- **The 404 log's trend chart no longer stretches its labels either.** It
+  drew the dates and the top value as `<text>` in an svg stretched to the
+  width, like the Traffic chart before 0.60.2.
+
+### Changed
+- **One bar chart for the admin.** `Redirects\Charts::trend()` is now built
+  on `Support\Charts::bars()`, which takes `parts` (a bar stacked from the
+  bottom up, each part a rect `.ch-bar.{class}`): the 404 trend's answered /
+  open days. The chart's look (axis, bars, hover, comparison line, labels)
+  moved from the plugin templates into `admin.css` "Charts", so both charts
+  share it; labels are 11 px in both. The 404 chart is
+  `<div class="s0-chart r404-chart">` (was `svg.r404-trend`).
+
 ## [0.60.2] - 2026-12-20
 
 ### Fixed
@@ -2606,6 +2622,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.3]: https://github.com/lexislav/station0/compare/v0.60.2...v0.60.3
 [0.60.2]: https://github.com/lexislav/station0/compare/v0.60.1...v0.60.2
 [0.60.1]: https://github.com/lexislav/station0/compare/v0.60.0...v0.60.1
 [0.60.0]: https://github.com/lexislav/station0/compare/v0.59.0...v0.60.0
