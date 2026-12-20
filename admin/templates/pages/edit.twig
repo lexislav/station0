@@ -830,7 +830,7 @@ const i18n = {{ {
                       + `<label>${sf.label}${reqMark(sf)}</label>`
                       + `<div class="file-upload-widget" data-field="${sf.name}">`
                       + `<div class="input-with-btn">`
-                      + `<input type="text" data-subfield="${sf.name}" value="" placeholder="document.pdf" readonly${reqAttr(sf)}>`
+                      + `<input type="text" data-subfield="${sf.name}" value="" placeholder="${escHtml(sf.upload && sf.upload.accept && sf.upload.accept.length ? 'file.' + sf.upload.accept[0] : 'document.pdf')}" readonly${reqAttr(sf)}>`
                       + `<button type="button" class="btn btn-sm file-upload-trigger">Upload</button>`
                       + `<button type="button" class="btn btn-sm file-upload-clear" style="display:none">× Clear</button>`
                       + `</div>`

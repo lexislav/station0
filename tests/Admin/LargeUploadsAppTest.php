@@ -255,6 +255,8 @@ final class LargeUploadsAppTest extends TestCase
         self::assertStringContainsString('data-upload-field="page.clip"', $html);
         self::assertStringContainsString('accept=".mp4,.webm"', $html);
         self::assertStringContainsString('Max. 3 kB · .mp4, .webm', $html);
+        // The empty field's placeholder names the first accepted type, not a PDF.
+        self::assertMatchesRegularExpression('/data-field="clip"\s+value=""\s+placeholder="file\.mp4"/', $html);
         self::assertStringContainsString('data-upload-field="page.logo"', $html);
         self::assertStringContainsString('Max. 1 kB', $html);
         self::assertStringContainsString('data-upload-field="page.downloads"', $html);
@@ -268,6 +270,7 @@ final class LargeUploadsAppTest extends TestCase
         self::assertStringContainsString('data-upload-field="item.photo"', $html);
         self::assertStringContainsString('data-upload-field="item.manual"', $html);
         self::assertStringContainsString('Max. 4 kB · .pdf', $html);
+        self::assertStringContainsString('placeholder="file.pdf"', $html);
     }
 
     public function testMediaAnswersRangeRequests(): void
