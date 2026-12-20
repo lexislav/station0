@@ -1,0 +1,274 @@
+---
+title: Block "Layout" (columns) — 2–4 columns, each with its own blocks
+status: open
+priority: medium
+area: blocks
+created: 2026-12-20
+related:
+  - design canvas "Station0 admin — návrh nového UI", artboard Columns.dc.html (https://claude.ai/artifact/GPKxWhmFFwSiFYp5E5BTM4#artboard-Columns)
+  - admin/assets/block-split.js (0.59 "Insert block")
+  - skeleton v0.59.0 blocks image / video (size content | wide | full)
+---
+
+## Problem
+
+A page body is a flat YAML list of blocks (`PageRenderer::blocksOf()`).
+Editors cannot put a text next to a photo, or three short columns side by
+side: there is no container block. The 0.59 split-and-insert design left
+"Layout" open because it needs nested blocks.
+
+Wanted: a block **Layout** with 2, 3 or 4 columns (2 columns: 1:1, 1:2,
+2:1), every column a small builder of its own (text, image, video…), the
+types allowed in a column set by the template like `allowedBlocks`, and a
+block in a column rendered at the column's width (image `sizes` / `|thumb`
+included). Main criterion: an editor understands it at first sight.
+
+## Why it matters / why deferred
+
+Two-column "text + photo" is the most asked-for layout that the builder
+cannot do today; sites work around it with special blocks (`features`,
+`person`) that each re-implement columns. Deferred because nesting
+touches every place that walks a body's blocks (render, admin JS,
+translations, search, relations, required fields, SEO Markdown, paste,
+revision diff) — none of them recurse today.
+
+## Proposed fix
+
+### Decisions (proposal — confirm before starting)
+
+- **One level only.** A column holds blocks; a layout never holds a
+  layout (dropped on save with a 422 hint, skipped on render). Covers the
+  need, keeps every walker a two-level loop instead of a recursion with
+  depth limits, and keeps the admin readable.
+- **Layouts:** `1-1`, `1-2`, `2-1`, `1-1-1`, `1-1-1-1`. Three and four
+  columns equal only: at the skeleton's 1040 px wide content a 1:2:1
+  middle-heavy split leaves ~260 px side columns and 1:1:2 / 1:1:1:2 leave
+  ~200 px — text breaks every two words, an image becomes a thumbnail.
+  An uneven three-column need is rare and better as 1:2 with a list in
+  the narrow column. The list is data (`Layout::LAYOUTS`), a template may
+  narrow it (`columns.layouts`), adding more later is cheap.
+- **Core block type `columns`**, built in like `text` (the builder needs
+  special UI and the walkers need to know it); render template
+  overridable by the site at `blocks/columns/template.twig`, else a core
+  default (`@station0/blocks/columns.twig`). Label "Rozvržení" / "Layout"
+  from the admin lang files. Not in the palette unless the template allows
+  it (`allowedBlocks` lists `columns`, or no `allowedBlocks`) — opt-in per
+  site? see open questions.
+
+### Storage (page body YAML)
+
+```yaml
+- type: text
+  body: |
+    # Naše pražírna
+- type: columns
+  layout: 1-2              # one of the layouts; unknown ⇒ 1-1 per count of columns
+  stack: reverse           # optional, 2 columns only: column 2 first on phones
+  columns:
+    - blocks:
+        - type: image
+          src: prazirna.jpg
+          alt: Pražicí buben
+    - blocks:
+        - type: text
+          body: Pražíme v malých dávkách…
+        - type: quote
+          text: Dobrá káva se nepraží, ladí se.
+```
+
+- `columns` is a list of `{blocks: [...]}` maps (a map, not a bare list,
+  leaves room for per-column keys later: `align`, `background`).
+- Count of columns = count of the layout; extra entries are kept on read
+  (never lost), rendered appended to the last column, removed by the next
+  admin save (same rule as the admin's "3 → 2").
+- Backward compatible: old bodies have no `columns` block; old Station0
+  versions render it as `<!-- unknown block type: columns -->` (body
+  content invisible but intact — note in the CHANGELOG).
+- `FrontMatter` / body storage unchanged; `jsyaml.dump` already writes
+  nested lists.
+
+### A shared walker
+
+New `Support\BodyBlocks`:
+`each(array $blocks, callable $fn)` yields `[$block, $path]` for
+top-level and nested blocks (`path` = `[3]` or `[3, 'columns', 1,
+'blocks', 0]`), `nested(array $block): list<list<block>>`,
+`isContainer($block)`, `flatten()`. Every consumer below uses it instead
+of its own `foreach`, so the second level is written once.
+
+### Render
+
+- `PageRenderer::renderBlock()`: `columns` ⇒ render each nested block with
+  a **context** and hand the HTML to the columns template:
+  `blocks/columns/template.twig` gets `block.layout`, `block.stack`,
+  `columns` = `[{html, fraction, blocks}]`, `layout` = `{parts, count}`.
+- Context for nested blocks: `BlockRegistry::render($type, $data,
+  $pagePath, $context)` passes Twig var `container` = `{type: 'columns',
+  layout: '1-2', column: 2, fraction: 0.667}` (`null` at top level).
+  Templates that care read it; others are unaffected.
+- **Width / thumbnails:** new Twig function `block_sizes(map, default)`:
+  at top level returns `map[size]`; inside a column returns a `sizes`
+  string scaled by the fraction, e.g. 1/3 of 1040 px ⇒
+  `(min-width: 1088px) 336px, (min-width: 720px) 31vw, calc(100vw - 3rem)`.
+  Breakpoint + container width come from config
+  `"blocks" => ["contentWidth" => 1040, "stackBelow" => 720, "gap" => 32]`
+  (site CSS must agree; the skeleton documents it in `site.css`). Image /
+  video / gallery templates in the skeleton switch to it; `|thumb(1200)`
+  stays the fallback `src`. Text block `<img>` thumbnailing
+  (`thumbnailImages()`) gets the column width as `thumbs.markdown`
+  cap.
+- **`size` select in a column:** a field key `columns: false` hides the
+  field in a column (admin) and the renderer drops its value there, so
+  `size: wide` from a block moved into a column cannot overflow. Image and
+  video `size` get `columns: false` in the skeleton.
+- Mobile: core default template = CSS grid with
+  `grid-template-columns: var(--cols)`; one column below `stackBelow`,
+  `stack: reverse` ⇒ `order` on column 2 under the breakpoint. Empty
+  column renders an empty `div` (keeps the grid), hidden on phones.
+- Cache key unchanged (body mtime + schema signature already cover it);
+  add the columns template mtime to `BlockRegistry::signature()`.
+
+### Admin builder (`pages/edit.twig`)
+
+Design: artboard Columns.dc.html — nested blocks are **cards** in the
+columns; the opened card's editor shows **under the columns at full
+width** ("Upravujete: Sloupec 2 · Obrázek"). Reason: the admin content
+area is ~820 px; four columns ≈ 190 px each cannot host a ToastUI toolbar
+or an image field.
+
+- Server render: `_block_item.twig` for `columns` = layout picker
+  (`role=radiogroup`, buttons with ratio preview) + `.col-grid` of
+  `.col` (`data-col`), each with `.col-blocks` (cards
+  `.block-item.is-nested` whose `.block-body` is hidden) + "Přidat do
+  sloupce" + `.col-editor` slot. Opening a card moves its existing
+  `.block-body` node into the slot (same DOM-move trick as `moveBlock()`,
+  so ToastUI instances keyed by `data-block-id` survive); closing moves it
+  back. One open card per layout.
+- `collectBlocks()` today is `document.querySelectorAll('.block-item')` —
+  would collect nested blocks twice. Change to `:scope > .block-item` of
+  `#block-list`, and for a columns block build `columns: [{blocks:
+  col.querySelectorAll(':scope > .block-item').map(collect)}]`.
+  `blockItems()`, `updateBuilder()`, collapse memory, counters: top level
+  only (`:scope >` is already used there).
+- `addBlock(type, into = blockList, at = null)`: target container;
+  `#block-tpl-*` templates reused; nested blocks get a `data-col-path`.
+  Palette for a column = `columnsAllowed` (no `columns`).
+- SortableJS: one `group: 'cols-<blockId>'` shared by the columns of one
+  layout (drag between columns), `draggable: '.block-item'`, same
+  `forceFallback`. Dragging between top level and a column: open question
+  (needs `group.pull/put` rules + nested `columns` refused). Keyboard:
+  card buttons ← / → = to the end of the neighbouring column, ↑ / ↓ on the
+  handle within a column; `announce()` "Přesunuto do sloupce 2, pozice 1".
+- Layout switch to fewer columns: blocks of the dropped columns are
+  appended to the last kept column, marked "přesunuto", notice with
+  *Vrátit zpět* (keeps the previous DOM in memory for 15 s like
+  block-split). Never deletes.
+- Delete a layout with blocks: confirm "Smazat rozvržení i N bloků?" with
+  a second action *Zrušit rozvržení, bloky ponechat* (unwraps them in
+  column order at its place).
+- `block-split.js`: `apply(anchor, type, cut, api)` already works with an
+  anchor element; `api.addBlock(type)` must add into the anchor's
+  container (`anchor.parentElement`). Palette passed per anchor:
+  top-level text ⇒ page palette incl. `columns` (new empty `1-1`),
+  text in a column ⇒ column palette.
+- `initTextEditor()` / markdown fields / image-field / upload scope:
+  `uploadScope` `block.<type>` must resolve the nested type — the posted
+  `field` id gains no column info (rules are per type), but
+  `UploadRules::forPage()` must accept a type allowed in columns even when
+  not in the page palette.
+- Paste as blocks (`paste-blocks.js` `plan()`): inside a column the new
+  blocks go into the same column; `pasteTargets` filtered by the column
+  palette.
+
+### Template manifest
+
+```yaml
+allowedBlocks: [text, image, video, columns]
+columns:
+  allowedBlocks: [text, image, video, quote]   # default: page palette minus columns
+  layouts: [1-1, 1-2, 2-1]                     # default: all
+```
+
+`TemplateBlocks::columns($template)`; `editorData()` → `columnsAllowed`,
+`columnsLayouts`. Server-side: `PageController` drops / 422s nested
+blocks of types not allowed in columns, like top-level unknown types
+today (decide: drop silently vs 422 — today unknown types are kept).
+
+### Rest of the system
+
+- **BlockMerge (translations):** `apply()` / `align()` /
+  `locksStructure()` / `matched()` recurse through `BodyBlocks`:
+  a translated `columns` block matches the default's by index + type;
+  `layout` and `stack` are always shared (structure); column *i* matches
+  column *i*; nested blocks by index + type as today. `locksStructure()`
+  true when any nested block has a `translate: false` field (then the
+  whole page structure is locked, as today). `align()` aligns nested
+  lists too. `sharedBlocks` for `lockShared` gets a nested key
+  (`"3.1.0"`).
+- **SearchIndex::bodyText()** and **RelationIndex::blockRefs()**: walk
+  nested blocks (`fieldRefs()` with field prefix `<type>.<field>` as today
+  — no column in the key, so `via: 'image.src'` still matches). Bump
+  their `FORMAT` so sites rebuild.
+- **RequiredFields / RequiredCheck:** `blocks()` checks nested blocks;
+  messages say "Rozvržení 2 · sloupec 1 · Obrázek: Alternativní text".
+  Client `_required_fields.js.twig`: opening the card of the missing
+  field (move editor into the slot) before focusing.
+- **SEO** `Markdown` (llms / `.md`): columns ⇒ the nested blocks in
+  column order, no table (reading order = mobile order). `Resolver::faq()`
+  finds FAQ blocks in columns. `Feeds` first image: unchanged (HTML).
+- **MediaService / assets:** `resolveBlockAssets()` per nested block
+  (schema of the nested type); `assets:relink` walks nested blocks;
+  `MediaMeta` prefill works per card (DOM-local).
+- **Revision diff** (`PageController::diffRows()`): rows per nested block
+  ("Blok 3 · Rozvržení · sloupec 2 · Text").
+- **ContentDiff / Used by / ContentQuery:** via RelationIndex, nothing
+  else.
+- **Collections:** item bodies use the same builder? Keep pages only in
+  step 1 (item bodies rarely need layout), note it.
+
+### Steps (estimate)
+
+1. `BodyBlocks` walker + storage + render (`PageRenderer`,
+   `BlockRegistry` context, core template, `block_sizes()`, `columns:
+   false`), unit tests. ~1 day.
+2. Walkers: SearchIndex, RelationIndex, RequiredFields/Check, SEO
+   Markdown + faq, assets relink, revision diff; tests per walker. ~1 day.
+3. BlockMerge recursion + structure lock + align; `tests/Multilingual/`.
+   ~1 day.
+4. Admin builder: server render of the layout block, cards + editor slot,
+   `collectBlocks()` / `addBlock()` into containers, layout picker with
+   3→2 merge + undo, Sortable between columns, keyboard, delete dialog;
+   JS unit tests for the pure parts (`tests/js/columns.test.mjs`), app
+   test for save round-trip. ~2–3 days.
+5. block-split + paste-as-blocks into columns, manifest `columns:`,
+   uploads of column-only types. ~1 day.
+6. Skeleton: `image` / `video` / `gallery` templates with
+   `block_sizes()`, `size` `columns: false`, site.css grid, demo page +
+   `/guide/page-builder` topic, screenshots, wipe-demo manifest. ~1 day.
+
+Total ≈ 7–8 working days, one minor release (0.60), skeleton release.
+
+### Open questions
+
+- Drag between page level and a column, or only "Vyjmout z rozvržení" /
+  "Dát do rozvržení" actions?
+- Layout in the palette for every site by default, or only when a
+  template lists `columns`?
+- Vertical alignment (top / center) and column gap: block options or
+  site CSS only?
+- Nested `columns` / disallowed types in a hand-written body: drop on
+  render, or render and warn in admin?
+- Collection item bodies too?
+
+## Done when
+
+- A page with `type: columns` renders a grid, stacks on phones (reverse
+  option for 2 columns), nested images get a `sizes` for the column width.
+- The admin can add a layout (palette and "Vložit blok"), pick the layout,
+  add / edit / move / delete blocks in columns, switch 3 → 2 without
+  losing blocks, and saves the YAML above.
+- Translations, search, relations, required fields, SEO Markdown, assets
+  relink and revision diff see nested blocks (tests in each area).
+- Docs: `docs/page-builder.md` (or the README block section), CLAUDE.md
+  "Block schema format" + "Page edit form", CHANGELOG; skeleton guide
+  topic + AGENTS.md.
