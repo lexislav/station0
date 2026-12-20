@@ -49,6 +49,8 @@ final class RelationIndex
 
     private ?PDO $db = null;
     private bool $opened = false;
+    /** Sqlite::identity() of the file this instance opened. */
+    private ?int $seen = null;
     private bool $synced = false;
     private bool $warned = false;
 
@@ -485,6 +487,7 @@ final class RelationIndex
             return $this->db;
         }
         $this->opened = true;
+        $this->seen = Sqlite::identity($this->file);
         try {
             $this->db = $this->open();
         } catch (\Throwable $e) {
@@ -496,12 +499,13 @@ final class RelationIndex
                 return null;
             }
             $this->logger?->warning('Relation index damaged, replacing: ' . $e->getMessage());
-            if (!Sqlite::replace($this->file, fn () => $this->open())) {
+            if (!Sqlite::replace($this->file, $this->seen)) {
                 $this->warn('Relation index not replaced (being rebuilt by another request, or not writable)');
                 return null;
             }
             try {
-                $this->db = $this->open();
+                $this->seen = Sqlite::identity($this->file);
+                $this->db   = $this->open();
             } catch (\Throwable $e) {
                 $this->warn('Relation index not writable: ' . $e->getMessage());
                 $this->db = null;
@@ -521,8 +525,11 @@ final class RelationIndex
             return;
         }
         $this->db = null;
-        if (Sqlite::replace($this->file, fn () => $this->open())) {
+        $result   = Sqlite::replace($this->file, $this->seen);
+        if ($result === Sqlite::REPLACED) {
             $this->logger?->warning('Relation index damaged, replaced: ' . $e->getMessage());
+        } elseif ($result === 0) {
+            $this->logger?->warning('Relation index damaged, not replaced (lock taken or not writable): ' . $e->getMessage());
         }
     }
 
@@ -562,7 +569,8 @@ final class RelationIndex
             $files = [...(glob($this->templatesDir . '/*.blocks.yaml') ?: []), ...(glob($this->templatesDir . '/blocks/*/schema.yaml') ?: [])];
             sort($files);
             foreach ($files as $f) {
-                $parts[] = [substr($f, strlen($this->templatesDir)), (int) @filemtime($f), (int) @filesize($f)];
+                // Content, not mtime: a deploy that uploads unchanged files keeps the index (0.60.1).
+                $parts[] = [substr($f, strlen($this->templatesDir)), (string) @hash_file('xxh128', $f)];
             }
         }
         return sha1((string) json_encode($parts));

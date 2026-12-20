@@ -177,48 +177,62 @@ final class Sqlite
         return in_array(self::code($e), [self::CORRUPT, self::NOTADB], true);
     }
 
+    /** replace(): this call put an empty file in place. */
+    public const REPLACED = 1;
+    /** replace(): the file had already been replaced since it was seen. */
+    public const ALREADY = 2;
+
+    /**
+     * The identity of a store's file (its inode), taken before it is opened
+     * and passed to replace() when it turns out damaged: null = no file.
+     */
+    public static function identity(?string $file): ?int
+    {
+        if ($file === null) {
+            return null;
+        }
+        clearstatcache(true, $file);
+        $inode = @fileinode($file);
+        return $inode === false ? null : $inode;
+    }
+
     /**
      * Replace a damaged disposable store with an empty one: under an
      * exclusive, non-blocking lock on `<file>.lock` (taken ⇒ someone else
-     * is at it, false), an empty file is renamed over it — handles that are
-     * still open keep the old inode — and its `-wal` / `-shm` are removed,
-     * so the new file never replays the old one's log.
+     * is at it, 0), an empty file is renamed over it — handles that are
+     * still open keep the old inode — and its `-wal` / `-shm` / `-journal`
+     * are removed, so the new file never replays the old one's log.
      *
-     * $probe (opens the store the way its owner does) runs first under the
-     * lock: when it now succeeds, another process already replaced the file
-     * and it is left alone (true); a failure that is not corruption ⇒ false.
+     * $seen = identity() of the file the caller found damaged. Under the
+     * lock the file is replaced only while it is still that file; another
+     * inode (or no file) ⇒ someone already replaced it, ALREADY. null =
+     * replace whatever is there. Opening the store is no test: a file with
+     * a sound header and damaged pages further in opens fine (0.60.1).
      *
-     * @param (callable(): mixed)|null $probe
+     * @return int REPLACED | ALREADY | 0 (lock taken, not writable)
      */
-    public static function replace(string $file, ?callable $probe = null): bool
+    public static function replace(string $file, ?int $seen = null): int
     {
         $lock = @fopen($file . '.lock', 'c');
         if ($lock === false) {
-            return false;
+            return 0;
         }
         try {
             if (!flock($lock, LOCK_EX | LOCK_NB)) {
-                return false;
+                return 0;
             }
-            if ($probe !== null) {
-                try {
-                    $probe();
-                    return true;
-                } catch (Throwable $e) {
-                    if (!self::isCorrupt($e)) {
-                        return false;
-                    }
-                }
+            if ($seen !== null && self::identity($file) !== $seen) {
+                return self::ALREADY;
             }
             $tmp = $file . '.tmp-' . bin2hex(random_bytes(4));
             if (@file_put_contents($tmp, '') === false || !@rename($tmp, $file)) {
                 @unlink($tmp);
-                return false;
+                return 0;
             }
             foreach (['-wal', '-shm', '-journal'] as $suffix) {
                 @unlink($file . $suffix);
             }
-            return true;
+            return self::REPLACED;
         } finally {
             flock($lock, LOCK_UN);
             fclose($lock);
