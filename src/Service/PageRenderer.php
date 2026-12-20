@@ -7,7 +7,10 @@ namespace Station0\Service;
 use League\CommonMark\MarkdownConverter;
 use League\CommonMark\Parser\MarkdownParser;
 use League\CommonMark\Renderer\HtmlRenderer;
+use Station0\Support\BlockSizes;
+use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
+use Station0\Support\Layout;
 use Station0\Support\MarkdownFormat;
 use Station0\Support\RichText;
 use Station0\Support\Typography;
@@ -73,6 +76,15 @@ final class PageRenderer
          * @var (\Closure(string): array{format: string, tools: list<string>|null, typography?: bool})|null
          */
         private readonly ?\Closure $textBlock = null,
+        /**
+         * The Layout block on pages of a template (TemplateBlocks::columns()):
+         * `allowed` = block types its columns render. Null = every type.
+         *
+         * @var (\Closure(string): array{enabled: bool, allowed: list<string>, layouts: list<string>})|null
+         */
+        private readonly ?\Closure $columns = null,
+        /** Config `blocks` (contentWidth, gap, stackBelow) — column widths for thumbnails. */
+        private readonly ?BlockSizes $sizes = null,
     ) {}
 
     private ?MarkdownParser $parser = null;
@@ -107,7 +119,7 @@ final class PageRenderer
         if ($hit !== null) {
             return $hit;
         }
-        $html = $this->renderBody($page->body, $page->urlPath, $text);
+        $html = $this->renderBody($page->body, $page->urlPath, $text, $this->columnsAllowed($page));
         $this->cache->set($key, $html);
         return $html;
     }
@@ -152,32 +164,120 @@ final class PageRenderer
         ];
     }
 
-    /** @param array{format: string, tools: list<string>|null, typography: bool}|null $text */
-    private function renderBody(string $body, string $pageUrlPath, ?array $text = null): string
+    /**
+     * Block types a Layout block's columns render on $page, null when the
+     * page has no Layout block at all (collection items, 0.60: page bodies
+     * only — there a `columns` block is an unknown type).
+     *
+     * @return list<string>|null
+     */
+    private function columnsAllowed(Page $page): ?array
+    {
+        if (str_starts_with($page->urlPath, '_collections/')) {
+            return null;
+        }
+        return $this->columnsOf($page->template);
+    }
+
+    /**
+     * The types a Layout column of $template renders (TemplateBlocks::columns()).
+     *
+     * @return list<string>
+     */
+    public function columnsOf(string $template): array
+    {
+        if ($this->columns !== null && $template !== '') {
+            return ($this->columns)($template)['allowed'];
+        }
+        return array_values(array_filter($this->blocks->available(), fn (string $t): bool => $t !== BodyBlocks::COLUMNS));
+    }
+
+    /**
+     * @param array{format: string, tools: list<string>|null, typography: bool}|null $text
+     * @param list<string>|null $columns types a Layout column renders; null = no Layout block
+     */
+    private function renderBody(string $body, string $pageUrlPath, ?array $text = null, ?array $columns = null): string
     {
         $html = '';
         foreach ($this->parseBlocks($body) as $block) {
-            $html .= $this->renderBlock($block, $pageUrlPath, $text);
+            $html .= is_array($block) && BodyBlocks::isContainer($block) && $columns !== null
+                ? $this->renderColumns($block, $pageUrlPath, $text, $columns)
+                : $this->renderBlock($block, $pageUrlPath, $text);
         }
         return $html;
     }
 
     /**
+     * A Layout block: each column's blocks rendered with `container`, then
+     * the columns template (site `blocks/columns/template.twig`, else the
+     * core default) with `columns` and `layout`. Blocks the template does
+     * not allow in columns (and a layout inside a layout) are left out as a
+     * comment; their data stays in the file.
+     *
      * @param array<string, mixed> $block
      * @param array{format: string, tools: list<string>|null, typography: bool}|null $text
+     * @param list<string> $allowed
      */
-    private function renderBlock(array $block, string $pageUrlPath, ?array $text = null): string
+    private function renderColumns(array $block, string $pageUrlPath, ?array $text, array $allowed): string
+    {
+        $cols   = BodyBlocks::columns($block);
+        $layout = Layout::describe(Layout::normalize($block['layout'] ?? null, count(BodyBlocks::nested($block))));
+        $out    = [];
+        foreach ($cols as $c => $list) {
+            $container = [
+                'type'     => BodyBlocks::COLUMNS,
+                'layout'   => $layout['id'],
+                'column'   => $c + 1,
+                'count'    => $layout['count'],
+                'fraction' => $layout['fractions'][$c],
+            ];
+            $html = '';
+            foreach ($list as $nested) {
+                $html .= BodyBlocks::supported($nested, $allowed)
+                    ? $this->renderBlock($nested, $pageUrlPath, $text, $container)
+                    : '<!-- block:' . htmlspecialchars((string) $nested['type']) . ' not supported in columns -->';
+            }
+            $out[] = [
+                'html'     => new \Twig\Markup($html, 'UTF-8'),
+                'fraction' => $layout['fractions'][$c],
+                'span12'   => $layout['spans'][$c],
+                'index'    => $c + 1,
+                'empty'    => $list === [],
+                'blocks'   => count($list),
+            ];
+        }
+        $data = [
+            'type'   => BodyBlocks::COLUMNS,
+            'layout' => $layout['id'],
+            'stack'  => ($block['stack'] ?? '') === 'reverse' && $layout['count'] === 2 ? 'reverse' : '',
+        ];
+        return $this->blocks->render(BodyBlocks::COLUMNS, $data, $pageUrlPath, null, [
+            'columns' => $out,
+            'layout'  => ['id' => $layout['id'], 'parts' => $layout['parts'], 'count' => $layout['count']],
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $block
+     * @param array{format: string, tools: list<string>|null, typography: bool}|null $text
+     * @param array<string, mixed>|null $container a Layout column (renderColumns()), null at top level
+     */
+    private function renderBlock(array $block, string $pageUrlPath, ?array $text = null, ?array $container = null): string
     {
         $type = $block['type'] ?? 'text';
 
         if ($type === 'text') {
+            // In a column, Markdown images are thumbnailed to the column's width.
+            $width = $container !== null && $this->sizes !== null
+                ? $this->sizes->columnWidth((string) $container['layout'], (int) $container['column'] - 1)
+                : null;
             return $this->markdown((string) ($block['body'] ?? ''), $pageUrlPath,
-                $text['format'] ?? MarkdownFormat::FULL, $text['tools'] ?? null, $text['typography'] ?? true);
+                $text['format'] ?? MarkdownFormat::FULL, $text['tools'] ?? null, $text['typography'] ?? true, $width);
         }
 
         if ($this->blocks->exists($type)) {
-            $resolved = $this->resolveBlockAssets($block, $pageUrlPath);
-            return $this->blocks->render($type, $resolved, $pageUrlPath);
+            $resolved = $this->resolveBlockAssets($block, $pageUrlPath, $container !== null);
+            return $this->blocks->render($type, $resolved, $pageUrlPath, $container);
         }
 
         return '<!-- unknown block type: ' . htmlspecialchars($type) . ' -->';
@@ -194,14 +294,16 @@ final class PageRenderer
      * (a field's `typography: false`, `|markdown(typography: false)`), even
      * when it is on for the language.
      *
+     * $thumbWidth caps the thumbnail width (a text block in a Layout column).
+     *
      * @param list<string>|null $tools
      */
-    public function markdown(string $markdown, ?string $pageUrlPath = null, string $format = MarkdownFormat::FULL, ?array $tools = null, bool $typography = true): string
+    public function markdown(string $markdown, ?string $pageUrlPath = null, string $format = MarkdownFormat::FULL, ?array $tools = null, bool $typography = true, ?int $thumbWidth = null): string
     {
         if ($pageUrlPath !== null) {
             $markdown = $this->rewriteMarkdownAssets($markdown, $pageUrlPath);
         }
-        return $this->thumbnailImages($this->toHtml($markdown, MarkdownFormat::normalize($format), $tools, $typography));
+        return $this->thumbnailImages($this->toHtml($markdown, MarkdownFormat::normalize($format), $tools, $typography), $thumbWidth);
     }
 
     /**
@@ -274,13 +376,22 @@ final class PageRenderer
      * @param array<string, mixed> $block
      * @return array<string, mixed>
      */
-    private function resolveBlockAssets(array $block, string $pageUrlPath): array
+    private function resolveBlockAssets(array $block, string $pageUrlPath, bool $nested = false): array
     {
         $schema = $this->blocks->schema((string) $block['type']);
         if (!$schema) {
             return $block;
         }
         $fields = FieldSchema::normalize($schema['fields'] ?? []);
+        if ($nested) {
+            // `columns: false` (a `size` select): no value inside a column, so
+            // a block moved into one cannot be wider than its column.
+            foreach ($fields as $field) {
+                if (($field['columns'] ?? true) === false) {
+                    unset($block[$field['name']]);
+                }
+            }
+        }
         return $this->resolveFields($block, $fields, $pageUrlPath);
     }
 
@@ -305,12 +416,12 @@ final class PageRenderer
      * lazy loading. Images the thumbnailer leaves alone (external, SVG, already
      * small enough) are not touched.
      */
-    private function thumbnailImages(string $html): string
+    private function thumbnailImages(string $html, ?int $cap = null): string
     {
         if ($this->thumbs === null || $this->markdownThumbWidth <= 0 || !str_contains($html, '<img')) {
             return $html;
         }
-        $width = $this->markdownThumbWidth;
+        $width = $cap !== null && $cap > 0 ? min($cap, $this->markdownThumbWidth) : $this->markdownThumbWidth;
         return (string) preg_replace_callback('/<img\s[^>]*>/i', function (array $m) use ($width) {
             $tag = $m[0];
             if (!preg_match('/\ssrc="([^"]*)"/i', $tag, $src)) {

@@ -25,6 +25,7 @@ use Station0\Service\StreamRecords;
 use Station0\Service\TemplateBlocks;
 use Station0\Support\Events;
 use Station0\Support\BlockMerge;
+use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
 use Station0\Support\PasteTarget;
 use Station0\Support\RequiredFields;
@@ -1726,14 +1727,30 @@ final class PageController
             $rows['f:' . strtolower((string) $key)] ??= [(string) $key, $value];
         }
         $types = $this->blockTypeData($page->template)[1];
+        $label = fn (string $type): string => $type === BodyBlocks::COLUMNS
+            ? (string) ($t['block_columns'] ?? 'Layout')
+            : (string) ($types[$type]['label'] ?? $this->blocks->schema($type)['label'] ?? $type);
+        $blockRow = function (array $block, string $title) use ($label): array {
+            $type  = (string) ($block['type'] ?? 'text');
+            $value = array_diff_key($block, ['type' => true]);
+            return [$title, count($value) === 1 ? reset($value) : $value, $type === 'text' ? 'markdown' : 'block'];
+        };
         foreach ($this->renderer->parseBlocks($page->body) as $i => $block) {
             $type  = (string) ($block['type'] ?? 'text');
-            $value = array_diff_key((array) $block, ['type' => true]);
-            $rows['b:' . $i] = [
-                sprintf((string) ($t['revision_block'] ?? 'Block %d · %s'), $i + 1, (string) ($types[$type]['label'] ?? $type)),
-                count($value) === 1 ? reset($value) : $value,
-                $type === 'text' ? 'markdown' : 'block',
-            ];
+            $title = sprintf((string) ($t['revision_block'] ?? 'Block %d · %s'), $i + 1, $label($type));
+            if (!BodyBlocks::isContainer($block)) {
+                $rows['b:' . $i] = $blockRow((array) $block, $title);
+                continue;
+            }
+            // A Layout block (0.60): its layout, then one row per nested block
+            // ("Block 3 · Layout · column 2 · Text").
+            $rows['b:' . $i] = [$title, array_intersect_key($block, ['layout' => true, 'stack' => true]), 'block'];
+            foreach (BodyBlocks::nested($block) as $c => $list) {
+                foreach ($list as $j => $nested) {
+                    $rows['b:' . $i . '.' . $c . '.' . $j] = $blockRow($nested, $title . ' · '
+                        . sprintf((string) ($t['block_column_n'] ?? 'column %d'), $c + 1) . ' · ' . $label((string) $nested['type']));
+                }
+            }
         }
         return $rows;
     }

@@ -17,6 +17,7 @@ use Station0\Service\Languages;
 use Station0\Service\MediaService;
 use Station0\Service\Page;
 use Station0\Service\PageRenderer;
+use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
 
 /**
@@ -224,11 +225,16 @@ final class Markdown
         return self::tidy(implode("\n\n", $out)) . "\n";
     }
 
-    /** The body of $page as Markdown, block by block. */
+    /**
+     * The body of $page as Markdown, block by block; a Layout block (0.60)
+     * as its blocks in column order (reading order = phone order), without
+     * those the site does not show in columns.
+     */
     public function body(Page $page): string
     {
         $parts = [];
-        foreach ($this->renderer->parseBlocks($page->body) as $block) {
+        $blocks = BodyBlocks::flatten($this->renderer->parseBlocks($page->body), $this->renderer->columnsOf($page->template));
+        foreach ($blocks as $block) {
             $md = $this->block($block, $page);
             if (trim($md) !== '') {
                 $parts[] = trim($md);

@@ -25,6 +25,8 @@ final class RequiredCheck
         private readonly TemplateBlocks $templateBlocks,
         private readonly BlockRegistry $blocks,
         private readonly ?CollectionRepository $collections = null,
+        /** The Layout block's name in messages (admin lang `block_columns`). */
+        private readonly string $layoutLabel = 'Layout',
     ) {}
 
     /** @return list<array<string, mixed>> */
@@ -38,6 +40,8 @@ final class RequiredCheck
                 PageRenderer::blocksOf($page->body),
                 fn (string $type): ?array => $this->blockSchema($type),
                 $translation,
+                $this->templateBlocks->columns($page->template)['allowed'],
+                $this->layoutLabel,
             )];
         }
         return $missing;

@@ -123,27 +123,59 @@ final class RequiredFields
      * PageRenderer::parseBlocks()). $schemaOf returns a block type's label
      * and normalized fields, null for an unknown type or the built-in `text`.
      *
+     * Blocks in Layout columns (0.60) are checked too — a problem then has
+     * `block` = the layout's number, `layoutLabel`, `column` (1-based) and
+     * `blockLabel` of the nested block. $columns = the types a column shows
+     * (TemplateBlocks::columns()): others are not checked (the site does not
+     * show them); null = every type but a layout.
+     *
      * @param list<array<string, mixed>>                          $blocks
      * @param callable(string): ?array{label?: string, fields: list<array<string, mixed>>} $schemaOf
+     * @param list<string>|null $columns
      * @return list<array<string, mixed>>
      */
-    public static function missingInBlocks(array $blocks, callable $schemaOf, bool $skipShared = false): array
+    public static function missingInBlocks(array $blocks, callable $schemaOf, bool $skipShared = false, ?array $columns = null, string $layoutLabel = 'Layout'): array
     {
         $out = [];
         foreach (array_values($blocks) as $i => $block) {
             if (!is_array($block)) {
                 continue;
             }
-            $type   = (string) ($block['type'] ?? 'text');
-            $schema = $schemaOf($type);
-            if ($schema === null || ($schema['fields'] ?? []) === []) {
+            if (BodyBlocks::isContainer($block)) {
+                foreach (BodyBlocks::columns($block) as $c => $list) {
+                    foreach ($list as $nested) {
+                        if ($columns !== null ? !BodyBlocks::supported($nested, $columns) : BodyBlocks::isContainer($nested)) {
+                            continue;
+                        }
+                        [$problems, $label] = self::blockMissing($nested, $schemaOf, $skipShared);
+                        foreach ($problems as $problem) {
+                            $out[] = $problem + ['block' => $i + 1, 'blockLabel' => $label, 'layoutLabel' => $layoutLabel, 'column' => $c + 1];
+                        }
+                    }
+                }
                 continue;
             }
-            foreach (self::missing($schema['fields'], $block, $skipShared) as $problem) {
-                $out[] = $problem + ['block' => $i + 1, 'blockLabel' => (string) ($schema['label'] ?? $type)];
+            [$problems, $label] = self::blockMissing($block, $schemaOf, $skipShared);
+            foreach ($problems as $problem) {
+                $out[] = $problem + ['block' => $i + 1, 'blockLabel' => $label];
             }
         }
         return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $block
+     * @param callable(string): ?array{label?: string, fields: list<array<string, mixed>>} $schemaOf
+     * @return array{list<array<string, mixed>>, string} problems, block label
+     */
+    private static function blockMissing(array $block, callable $schemaOf, bool $skipShared): array
+    {
+        $type   = (string) ($block['type'] ?? 'text');
+        $schema = $schemaOf($type);
+        if ($schema === null || ($schema['fields'] ?? []) === []) {
+            return [[], $type];
+        }
+        return [self::missing($schema['fields'], $block, $skipShared), (string) ($schema['label'] ?? $type)];
     }
 
     /** @param array<string, mixed> $field */

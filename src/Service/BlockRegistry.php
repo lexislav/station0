@@ -26,7 +26,11 @@ final class BlockRegistry
     public function available(): array
     {
         $files = glob($this->blocksPath . '/*/schema.yaml') ?: [];
-        return array_map(fn (string $f) => basename(dirname($f)), $files);
+        // `columns` is the core Layout block (0.60): never a site palette entry.
+        return array_values(array_filter(
+            array_map(fn (string $f) => basename(dirname($f)), $files),
+            fn (string $type): bool => $type !== \Station0\Support\BodyBlocks::COLUMNS,
+        ));
     }
 
     /** @return array<string, mixed>|null */
@@ -52,6 +56,15 @@ final class BlockRegistry
             foreach (glob($this->blocksPath . '/*/schema.yaml') ?: [] as $file) {
                 $parts[] = basename(dirname($file)) . '@' . (int) @filemtime($file);
             }
+            // Template manifests decide what a Layout block's columns render
+            // (`columns.allowedBlocks`), the site's columns template its markup.
+            foreach (glob(dirname($this->blocksPath) . '/*.blocks.yaml') ?: [] as $file) {
+                $parts[] = basename($file) . '@' . (int) @filemtime($file);
+            }
+            $columns = $this->blocksPath . '/columns/template.twig';
+            if (is_file($columns)) {
+                $parts[] = 'columns.twig@' . (int) @filemtime($columns);
+            }
             $this->signature = $parts === [] ? '' : substr(sha1(implode('|', $parts)), 0, 8);
         }
         return $this->signature;
@@ -71,15 +84,30 @@ final class BlockRegistry
      * $pagePath (the page's URL path) is passed to the template as `page_path`,
      * which the `markdown` filter uses to resolve page-local images.
      *
+     * $container (0.60): a block in a Layout column gets Twig var `container`
+     * = {type: 'columns', layout: '1-2', column: 2, fraction: 0.667, count};
+     * null at top level. $extra = more variables (the columns template's
+     * `columns` / `layout`).
+     *
+     * The Layout block itself renders the site's
+     * `blocks/columns/template.twig`, else the core default
+     * `@station0/blocks/columns.twig` (bare markup, no CSS).
+     *
      * @param array<string, mixed> $data
+     * @param array<string, mixed>|null $container
+     * @param array<string, mixed> $extra
      */
-    public function render(string $type, array $data, ?string $pagePath = null): string
+    public function render(string $type, array $data, ?string $pagePath = null, ?array $container = null, array $extra = []): string
     {
         try {
-            return $this->twig->fetch('blocks/' . $type . '/template.twig', [
+            $template = $type === \Station0\Support\BodyBlocks::COLUMNS && !$this->exists($type)
+                ? '@station0/blocks/columns.twig'
+                : 'blocks/' . $type . '/template.twig';
+            return $this->twig->fetch($template, [
                 'block'     => $data,
                 'page_path' => $pagePath,
-            ]);
+                'container' => $container,
+            ] + $extra);
         } catch (\Throwable $e) {
             $this->logger?->error(sprintf(
                 "Block '%s' render error%s: %s",

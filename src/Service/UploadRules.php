@@ -175,7 +175,10 @@ final class UploadRules
                 return null;
             }
             $allowed = $this->templates->allowedBlocks($page->template);
-            if ($allowed !== [] && !in_array($type, $allowed, true)) {
+            // A type allowed only in Layout columns (0.60) takes uploads too.
+            $columns = $this->templates->columns($page->template);
+            if ($allowed !== [] && !in_array($type, $allowed, true)
+                && !($columns['enabled'] && in_array($type, $columns['allowed'], true))) {
                 return null;
             }
             $schema = $this->blocks->schema($type);

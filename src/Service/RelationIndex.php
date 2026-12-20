@@ -6,6 +6,7 @@ namespace Station0\Service;
 
 use PDO;
 use Psr\Log\LoggerInterface;
+use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
 use Station0\Support\Sqlite;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -43,7 +44,7 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class RelationIndex
 {
-    public const FORMAT = 1;
+    public const FORMAT = 2;  // 2 (0.60): blocks in Layout columns
     public const FILE   = 'relations.sqlite';
 
     private ?PDO $db = null;
@@ -316,7 +317,7 @@ final class RelationIndex
                     return null;
                 }
                 $this->fieldRefs($page->extra, $this->schemaFields('template', $page->template), '', $refs);
-                $this->bodyRefs($page->body, $refs);
+                $this->bodyRefs($page->body, $refs, $this->columnsAllowed($page->template));
             } else {
                 $item = $this->collections->in($doc['lang'], true)->find($doc['collection'], $doc['slug']);
                 if ($item === null) {
@@ -324,7 +325,7 @@ final class RelationIndex
                 }
                 $fields = FieldSchema::normalize((array) ($this->collections->schema($doc['collection'])['fields'] ?? []));
                 $this->fieldRefs($item->extra, $fields, '', $refs);
-                $this->bodyRefs($item->body, $refs);
+                $this->bodyRefs($item->body, $refs, []);
             }
             return array_values($refs);
         } catch (\Throwable $e) {
@@ -334,8 +335,27 @@ final class RelationIndex
         }
     }
 
-    /** References in the blocks of a block-list body (a Markdown body has none). */
-    private function bodyRefs(string $body, array &$refs): void
+    /**
+     * Types a Layout column of $template shows (TemplateBlocks::columns()),
+     * null = unknown (every nested block but a layout).
+     *
+     * @return list<string>|null
+     */
+    private function columnsAllowed(string $template): ?array
+    {
+        $list = $this->schemaFields('columns', $template);
+        return $list === null ? null : array_values(array_filter($list, 'is_string'));
+    }
+
+    /**
+     * References in the blocks of a block-list body (a Markdown body has
+     * none), blocks of Layout columns included (0.60) except those the site
+     * does not show ($columns: types a column renders, [] = no Layout).
+     * Field keys stay `<type>.<field>` (no column), so `via` matches anywhere.
+     *
+     * @param list<string>|null $columns
+     */
+    private function bodyRefs(string $body, array &$refs, ?array $columns = null): void
     {
         $body = trim($body);
         if ($body === '' || !str_starts_with($body, '-')) {
@@ -348,6 +368,21 @@ final class RelationIndex
         }
         if (!is_array($blocks) || !array_is_list($blocks)) {
             return;
+        }
+        $blocks = array_values(array_filter($blocks, 'is_array'));
+        if ($columns === []) {
+            $blocks = array_filter($blocks, fn (array $b): bool => !BodyBlocks::isContainer($b));
+        } else {
+            if ($columns === null) {
+                $columns = [];
+                BodyBlocks::each($blocks, function (array $b, array $path) use (&$columns): void {
+                    if (count($path) > 1) {
+                        $columns[] = (string) $b['type'];
+                    }
+                });
+                $columns = array_values(array_diff($columns, [BodyBlocks::COLUMNS]));
+            }
+            $blocks = BodyBlocks::flatten($blocks, $columns);
         }
         foreach ($blocks as $block) {
             if (!is_array($block) || !is_string($block['type'] ?? null) || $block['type'] === 'text') {
