@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.60.1] - 2026-12-20
+
+### Fixed
+- **A damaged search or relation index is really replaced.** The check
+  before the replacement opened the file, and a file whose header and
+  `docs` table were sound but whose FTS pages were damaged opened fine —
+  so "Search index damaged, replaced" was logged on every search while
+  the damaged file stayed, and search answered empty until the file was
+  deleted by hand (seen on a site on NFS storage). `Sqlite::replace()` now
+  compares the file's identity (inode) with the one the failing request
+  opened: still the same file ⇒ replaced, another one ⇒ someone already
+  did it. When the lock is taken it says so in the log instead of
+  claiming a replacement.
+- **A deploy no longer rebuilds both indexes from scratch.** Their
+  fingerprint took the mtimes of `*.blocks.yaml` and block `schema.yaml`
+  files; an upload of unchanged files (FTP deploys) changed them and
+  forced a full rebuild — on network storage the moment the index got
+  damaged. The fingerprint now hashes their contents. After the update
+  both indexes are rebuilt once.
+
 ### Docs
 - Documentation checked against 0.41–0.60: README gains *Typography*,
   deleting pages with sub-pages (`pages:orphans`), proposed changes
@@ -2574,6 +2594,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.1]: https://github.com/lexislav/station0/compare/v0.60.0...v0.60.1
 [0.60.0]: https://github.com/lexislav/station0/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/lexislav/station0/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/lexislav/station0/compare/v0.57.0...v0.58.0

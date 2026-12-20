@@ -131,7 +131,7 @@ tokenizer `unicode61 remove_diacritics 2`, bm25 10/4/2/1. One document per
 content file (translations merged via `in($lang, true)`). `sync()` before the
 first query per instance: `ContentIndex::documents()` sigs vs stored (same
 sig but mtime ≥ `at` ⇒ again), fingerprint (FORMAT, dirs, languages,
-manifest + block schema mtimes) ⇒ full rebuild; `BEGIN IMMEDIATE`, busy ⇒
+manifest + block schema contents (xxh128, 0.60.1)) ⇒ full rebuild; `BEGIN IMMEDIATE`, busy ⇒
 stale answer. Text: Markdown → CommonMark → text; blocks / fields by schema
 type (text, textarea, list), `search: false` skips, unknown keys by
 `looseText()`. `matchExpression()` = quoted prefix terms (no FTS syntax from
@@ -189,7 +189,7 @@ pages in hand used only with the index. Bench
 `relations:rebuild`) — plain SQLite `writable/cache/relations.sqlite`:
 `docs` (same keys / sigs as SearchIndex) + `refs(doc, kind, target,
 field)`; `sync()` against `ContentIndex::documents()` like SearchIndex
-(fingerprint: FORMAT, dirs, languages, manifest + block schema mtimes).
+(fingerprint: FORMAT, dirs, languages, manifest + block schema contents).
 Extraction by schema: page fields (`TemplateBlocks::fields()`), item
 fields (`_collection.yaml`), block fields (body YAML, `<type>.<field>`),
 selects in lists named after the list. `target()`: `collection:x` ⇒ item
@@ -421,8 +421,11 @@ role admin, `RateLimiter` `admin-mail-test:<id>` `TEST_MAX` 10 / h, renders
 null = memory), `transaction($pdo, fn)` (BEGIN IMMEDIATE, ROLLBACK only if
 `inTransaction()`, original exception rethrown), `rollBack()`, `code()`
 (errorInfo or the constructor's message), `isCorrupt()` = NOTADB 26 /
-CORRUPT 11, `replace($file, $probe)` (non-blocking `flock` on `<file>.lock`,
-probe again under it, empty tmp renamed over the file, `-wal` / `-shm` /
+CORRUPT 11, `identity($file)` (inode, taken before a store opens it),
+`replace($file, $seen)` (non-blocking `flock` on `<file>.lock`; another
+inode under it ⇒ `ALREADY`, else empty tmp renamed over the file ⇒
+`REPLACED`, 0 = lock taken / not writable — 0.60.1: no open() probe, a file
+damaged past its header opens fine; `-wal` / `-shm` /
 `-journal` removed). Used by `RelationIndex` / `SearchIndex` (last ctor arg
 `$sqlite`; open failure: corrupt ⇒ replace + reopen, else warn once + no
 index this request; statement failures ⇒ `damaged()`: warn once, corrupt ⇒
