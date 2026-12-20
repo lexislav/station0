@@ -117,6 +117,19 @@ final class PageBuilderLayoutAppTest extends TestCase
         self::assertStringContainsString("handle: '.list-item-handle'", $html);
     }
 
+    public function testTextBlocksCanInsertABlockAtTheCursor(): void
+    {
+        $page = "Title: About\nStatus: published\n---\n- type: text\n  body: First\n";
+        $html = $this->html('/admin/pages/about/edit', self::withFields(page: $page));
+
+        self::assertMatchesRegularExpression('#<script src="/admin/assets/block-split\.js\?v=[0-9a-f]{10}"></script>#', $html);
+        $menu = self::part($html, 'id="block-add-menu"', '</div>');
+        self::assertStringContainsString('<p class="block-add-menu-hint">Insert at the dashed line:</p>', $menu, 'the shared menu explains the split');
+        self::assertStringContainsString('"insertBlock":"Insert block"', $html);
+        self::assertStringContainsString("insert: insertOpts && actions ?", $html, 'text blocks get the button');
+        self::assertStringContainsString("document.getElementById('block-tpl-text')", $html, 'only with a text block type to split into');
+    }
+
     public function testCzechLabels(): void
     {
         $html = $this->html('/admin/pages/about/edit', function (TestSite $site) {

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-20
+
+### Added
+- **Insert a block into a text block.** The header of every text block in
+  the page builder has *Insert block*: the text splits at the cursor and
+  the block picked from the palette (`allowedBlocks` apply) goes between
+  the two parts. A dashed line shows the cut — after the line of text with
+  the cursor, after a whole list / quote / table / code block, or before it
+  when the cursor is at its start; never inside Markdown syntax. No empty
+  text block is left at either end; *Text* only splits; *Undo* in the
+  notice joins the text again. Works in WYSIWYG and Markdown mode; not on a
+  structure-locked translation. Code: `admin/assets/block-split.js`
+  (`Station0BlockSplit`), `Station0Markdown.create()` option `insert`.
+
 ## [0.58.0] - 2026-12-19
 
 ### Added
@@ -2500,6 +2514,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.59.0]: https://github.com/lexislav/station0/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/lexislav/station0/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/lexislav/station0/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/lexislav/station0/compare/v0.55.0...v0.56.0

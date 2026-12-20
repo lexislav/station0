@@ -2216,7 +2216,24 @@ moves it under the used toggle (`.is-top`). Reordering: `.block-handle`
 `data-block-id`) survive; `collectBlocks()` reads DOM order. List rows:
 `.list-item-handle` (`_fields.twig`, `createListItem()`),
 `initListSortables()`, none on `.list-field--shared`. A translation tab with
-`structureLocked` has no block handles / ↑ ↓ / × / add (see "Shared block fields"). File-drop zones
+`structureLocked` has no block handles / ↑ ↓ / × / add (see "Shared block fields").
+**Insert block (0.59):** `Station0Markdown.create()` option `insert`
+`{label, title, onClick(editor, btn), parent, before}` ⇒ `.md-insert-block`
+in the block header before the moved mode switch (no parent ⇒ toolbar item
+`s0insert`); edit.twig `insertOpts` (only with `#block-add-menu` +
+`#block-tpl-text`), `openInsert()` moves `#block-add-menu` under the
+block's `.block-editor` (`.is-insert`, `.block-add-menu-hint`), `splitLine()`
+= `.split-line` (z-index over ProseMirror's 20) after / before the
+caret's top-level element (Markdown mode: structure lines run to the next
+blank line), `insertAt(type)` ⇒ `admin/assets/block-split.js`
+`Station0BlockSplit.mark(editor)` (marker `SZEROSPLIT…X` inserted at the
+collapsed selection, `getMarkdown()`) + `apply(anchor, type, cut, api)`
+(pure `split()`: plain text = the marker's line, `STRUCTURE` lines = the
+blank-line block incl. fences / indented continuations, `atStart` ⇒ before;
+no empty text at the ends; `text` = split only) ⇒ `.split-notice` with
+Undo (15 s). `removeBlock()` closes an insert menu inside the block. Tests:
+`tests/js/block-split.test.mjs` via `BlockSplitJsTest`,
+`PageBuilderLayoutAppTest`. File-drop zones
 ignore non-file drags (`isFileDrag()`). Inline JS stays (Twig
 values). Tests: `tests/Admin/AdminLayoutAppTest.php`,
 `tests/Admin/PageEditLayoutAppTest.php`, `tests/Admin/PageBuilderLayoutAppTest.php`.

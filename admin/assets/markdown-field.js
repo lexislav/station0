@@ -20,6 +20,11 @@
  *   opts.onChange(md)  — after every change
  *   opts.modeSwitch    — {parent, before}: move ToastUI's Markdown / WYSIWYG
  *                        switch there (text blocks: the block header)
+ *   opts.insert        — {label, title, onClick(editor, button), parent,
+ *                        before}: an "Insert block" button (text blocks of the
+ *                        page builder, admin/assets/block-split.js) in
+ *                        `parent` (before the moved mode switch, else
+ *                        `before`); without a parent at the toolbar's end
  *   opts.i18n          — {style, paragraph, heading: 'Heading %d'} for the
  *                        heading picker
  *
@@ -299,6 +304,30 @@
             });
             return { name: 's0heading', el: picker.el };
         }));
+        let insertBtn = null;
+        if (opts.insert) {
+            insertBtn = doc.createElement('button');
+            insertBtn.type = 'button';
+            insertBtn.className = 'md-insert-block';
+            insertBtn.setAttribute('aria-haspopup', 'menu');
+            insertBtn.setAttribute('aria-expanded', 'false');
+            insertBtn.setAttribute('title', opts.insert.title || opts.insert.label);
+            const plus = doc.createElement('span');
+            plus.className = 'md-insert-plus';
+            plus.setAttribute('aria-hidden', 'true');
+            insertBtn.appendChild(plus);
+            const text = doc.createElement('span');
+            text.textContent = opts.insert.label;
+            insertBtn.appendChild(text);
+            // Keep the focus (and the cursor) in the text while clicking.
+            insertBtn.addEventListener('mousedown', e => e.preventDefault());
+            insertBtn.addEventListener('click', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                opts.insert.onClick(editor, insertBtn);
+            });
+            if (!opts.insert.parent) items.push([{ name: 's0insert', el: insertBtn }]);
+        }
 
         editor = new toastui.Editor({
             el: holder,
@@ -342,6 +371,10 @@
         const ms = opts.modeSwitch;
         const sw = ms && holder.querySelector('.toastui-editor-mode-switch');
         if (sw && ms.parent) ms.parent.insertBefore(sw, ms.before || null);
+        if (insertBtn && opts.insert.parent) {
+            const at = sw && sw.parentNode === opts.insert.parent ? sw : (opts.insert.before || null);
+            opts.insert.parent.insertBefore(insertBtn, at);
+        }
 
         return editor;
     }
