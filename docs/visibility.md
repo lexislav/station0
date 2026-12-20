@@ -46,6 +46,8 @@ A page's **own state** is computed on every request:
 - A draft stays a draft whatever its dates say; so does an entry in review (`pending`,
   set by a contributor's *Submit for review* — [docs/admin-access.md](admin-access.md#contributors-and-review--052)).
   Scheduling means "published, with a future `PublishAt`".
+- A contributor's proposed change to a live page (`page.pending.txt`, *≥ 0.57*) is not a state: the live version
+  stays live until an editor publishes the change ([docs/admin-access.md](admin-access.md#pending-revisions--057)).
 - **410 Gone** tells search engines that the page was removed on purpose. If the site has
   `site/templates/410.twig`, that template renders the response; otherwise `404.twig` renders it with status 410.
   Both get `status` and `urlPath`.
@@ -118,7 +120,7 @@ the moment — usually a public page view — so with no traffic it comes late, 
 
 {# page properties #}
 {{ page.status }}      {# draft | pending | published | archived #}
-{{ page.state }}       {# live | scheduled | expired | draft | archived | hidden #}
+{{ page.state }}       {# live | scheduled | expired | draft | pending | archived | hidden #}
 {{ page.isLive }}  {{ page.inNav }}  {{ page.isListed }}  {{ page.listing }}
 {{ page.publishAt }}  {{ page.expireAt }}  {{ page.publishedAt }}
 {% if preview %}…{% endif %}   {# true while an editor previews a non-live page #}
@@ -128,7 +130,7 @@ the moment — usually a public page view — so with no traffic it comes late, 
 
 ## Preview for editors
 
-A signed-in admin or editor who opens a non-live page sees it with a "not public" bar at the top. The bar shows the
+A signed-in admin, chief editor or editor — or a contributor, for their own pages *(≥ 0.52)* — who opens a non-live page sees it with a "not public" bar at the top. The bar shows the
 state, the schedule or the hiding ancestor, and an edit link. The response is sent with
 `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`. Listings inside the preview stay public: only the
 page itself is previewed. Everyone else gets the 404 / 410.
@@ -144,7 +146,7 @@ Visibility decides whether a page is public **at all**; `Access:` decides **who*
 `Access: members` (or `access.mode: members` in `site/config.php`) a live page is shown only to signed-in visitors.
 For everyone else it redirects to `access.redirect`, it disappears from `top_level_pages()`, `nav_pages()`,
 `child_pages()` and `page()` (pass `includeGated=true` to keep it in a teaser list), and its media answer 403 (static thumbnails included — they are never written under the web root).
-Preview of non-live pages stays limited to admins and editors; members never see drafts. See the README section
+Preview of non-live pages stays limited to admin accounts (contributors: their own pages only); members never see drafts. See the README section
 "Members-only access".
 
 ## Collections
@@ -168,4 +170,5 @@ When it saves, the admin writes `Status:` and also a matching `Published:` line 
 an older station0 never exposes a draft or archived page. If you edit files by hand and both keys are present,
 `Status` wins.
 
-`status`, `publishAt`, `expireAt`, `listing`, `cascade` and `access` are now reserved and can't be used as page-field names.
+`status`, `publishAt`, `expireAt`, `listing`, `cascade`, `access`, `childorder`, `group`, `roles`, `createdby` and
+`reviewnote` *(≥ 0.52)* are reserved and can't be used as page-field names.

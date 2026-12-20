@@ -17,6 +17,13 @@ collection: the parsed `_collection.yaml` and each item's front matter and
 translations. Plus a stat signature (mtime, ctime, size, inode) of each file
 and folder.
 
+A pending revision (`page.pending.txt`, `page.pending.en.txt`,
+`item.pending.txt`, 0.57) is never taken as a page folder's content file
+or a translation: it is not in the index, so listings, queries, search and
+relations don't see it. Folders without a content file that still hold
+pages (left behind by deletes before 0.56) are indexed as structure only;
+`php vendor/bin/console pages:orphans [--delete]` lists / removes them.
+
 Everything that depends on the moment or the visitor is still decided per
 request: translation merging, `translate: false` fields, visibility
 (`Status`, `PublishAt`, `ExpireAt`, inherited hiding), members-only access.

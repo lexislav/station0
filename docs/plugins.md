@@ -177,6 +177,11 @@ Extend `Station0\Plugin\BasePlugin` for `defaults()`, `configure()` and
 
 `$r->adminUrl('/x')` returns `{adminPath}/{name}/x`.
 
+Role checks follow the ladder `admin` ⊃ `chief-editor` ⊃ `editor` ⊃
+`contributor`: `'editor'` admits chief editors and admins but not
+contributors (≥ 0.52); pass `'contributor'` to reach every admin account
+(`null` on panels, badges, widgets and page fields does the same).
+
 ### Middleware
 
 The middleware can be a container id or class name (resolved lazily), a PSR-15
@@ -405,6 +410,7 @@ admin page:
 | Attribute | Effect |
 |---|---|
 | `<form data-confirm="Delete it?">` | `confirm()` before the submit; Cancel stops it |
+| `<button type="submit" data-confirm="Discard it?">` | `confirm()` before that one submit (≥ 0.57) |
 | `<img data-hide-broken>` | hidden when the image fails to load |
 | `<input data-mirror="other-id">` | copies its value into `#other-id` on input |
 
@@ -446,7 +452,8 @@ $r->dashboardWidget('visits', 'hello_widget_title', '@hello/widget.twig',
 <p><a href="{{ pluginUrl }}">All greetings →</a></p>
 ```
 
-Widgets sit below the dashboard's own cards, in plugin order (config order,
+Widgets sit below the dashboard's own cards (*Waiting for review* / *My
+drafts*, ≥ 0.52), in plugin order (config order,
 then declaration order), on a grid of thirds and halves; `full` takes the
 whole row. Below 761 px every widget is one column. The core draws the box
 and its title (`label`, a translation key or plain text); the template only
@@ -494,13 +501,16 @@ everything. The event names and payloads are the ones task hooks use:
 
 | Event | Payload |
 |---|---|
-| `page.saved` | `path`, `title`, `template`, `status`, `created`, `previous_path` (renamed) |
-| `page.moved` | `path`, `previous_path` |
+| `page.saved` | `path`, `title`, `template`, `status`, `created`, `previous_path` (renamed); from a translation tab also `lang`, `translation_created`, `public_path`, `previous_public_path` (translated slug changed); `revision: true` when a pending revision was published (≥ 0.57) |
+| `page.moved` | `path`, `previous_path`, `redirect` (bool, the answer to the move question; true when not asked) |
+| `page.submitted`, `page.approved`, `page.returned` (≥ 0.52) | the `page.saved` payload (`path`, `title`, `template`, `status`, `lang`) + `by` (acting user id), `created_by`, `note` (the return note); `revision: true` for a pending revision (≥ 0.57) |
 | `page.deleted` | `path`, `title`, `template`, `status`, `subpages` (folder paths of the sub-pages deleted with it, ≥ 0.56), `live`, `public_paths`, `on_delete` (≥ 0.53) |
 | `page.translation.deleted` | `path`, `title`, `template`, `status`, `lang` |
 | `visibility.changed` | `pages` (list of `path`, `lang`, `transition` = `publish` / `expire`, `at`), `items` (`collection`, `slug`, `lang`, `transition`, `at`) — scheduled `PublishAt` / `ExpireAt` that passed; fired by `VisibilityHorizon` in the first request after the moment, public requests included |
-| `collection.item.saved` | `collection`, `slug`, `title`, `created`, `previous_slug` (renamed) |
+| `collection.item.saved` | `collection`, `slug`, `title`, `created`, `previous_slug` (renamed); `revision: true` when a pending revision was published (≥ 0.57) |
 | `collection.item.deleted` | `collection`, `slug`, `title` |
+| `collection.item.translation.deleted` | `collection`, `slug`, `title`, `lang` |
+| `collection.item.submitted`, `.approved`, `.returned` (≥ 0.52) | `collection`, `slug`, `title`, `status`, `by`, `created_by`, `note`; `revision: true` for a pending revision (≥ 0.57) |
 
 Patterns: `page.*`, `*`, `page.saved:/blog` (path prefix, `previous_path`
 counts too) and `collection.item.saved:prod*`. A listener that throws is

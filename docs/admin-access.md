@@ -121,6 +121,13 @@ most visited public URLs, the redirects widget 404 paths — public data),
 plugin admin pages other than the SEO preview (they check their own role),
 the redirect rules (site-wide).
 
+**Edits made meanwhile** *(≥ 0.44.1)*: the *Delete* buttons of the page and
+collection-item edit forms send the version the form opened; when the file
+changed since (another editor, a task, a deploy), nothing is deleted and
+the form opens again with a notice. Drag & drop in the tree and stream
+records checks the versions of the rows it would move or re-sort the same
+way (409, the list reloads). This applies to every role.
+
 ## Contributors and review *(≥ 0.52)*
 
 A `contributor` may **write but not publish**: outside or junior authors
@@ -166,11 +173,11 @@ every route — the form only follows it:
   [Pending revisions](#pending-revisions--057) below. Live content they
   did not create opens **read-only**, without save or delete buttons.
 - **Never**: reorder, drag & drop moves, *Move to position…* (403 for any
-  `/pages/reorder`), rename the slug of a page with sub-pages they don't
-  own, delete or directly change live / archived content, edit
-  `_media.yaml` defaults (live data) of live entries or of others' files,
-  settings, Users, redirects, plugin pages for `editor`, tasks without
-  `roles: [contributor]`.
+  `/pages/reorder`), rename the slug of, or delete, a page with sub-pages
+  they don't own (a delete takes every sub-page with it, *≥ 0.56*), delete
+  or directly change live / archived content, edit `_media.yaml` defaults
+  (live data) of live entries or of others' files, settings, Users,
+  redirects, plugin pages for `editor`, tasks without `roles: [contributor]`.
 - **Others' drafts are hidden**: other people's drafts and entries in
   review are left out of the Structure tree, stream records, the item
   lists and the quick search, their edit form is 403 and their preview
@@ -265,7 +272,9 @@ an editor publishes the change.
 | `ReviewNote: …` | the language file that was returned | the reviewer's note; cleared on the next submit / publish |
 | `*.pending.txt` *(0.57)* | next to the live file, per language | a proposed change (see Pending revisions) |
 
-Both keys are reserved page-field names and not editable in the form.
+`CreatedBy` and `ReviewNote` are reserved page-field names and not editable
+in the form; the revision file's `RevisionState`, `RevisionBy`,
+`RevisionAt` and `RevisionBase` exist only there.
 
 ## Password reset and sign-in links *(≥ 0.26.2)*
 
@@ -328,7 +337,8 @@ create accounts without inventing a password:
 | Invitation | 72 hours (`AccountLinks::INVITE_TTL`) | once |
 
 - **Who for whom:** the same reach as deleting — a chief editor never sends
-  a link to an admin account (no button, 403); editors have no Users screen.
+  a link to an admin account (no button, 403); editors and contributors have
+  no Users screen.
 - **Rate limit:** `admin-reset:<user id>` 5 links per account and hour
   (`UserController::LINK_MAX` / `LINK_WINDOW`), invitations included ⇒ 429
   with `Retry-After`. Unlike the self-service form, the admin's IP is not
@@ -453,9 +463,11 @@ Signed into the admin, the account counts as signed in on the site anyway
 ],
 ```
 
-A role name covers that role and the roles above it (`['editor']` = every
-admin account). An account it applies to and without 2FA reaches only its
-profile (and sign-out) until it sets 2FA up; it cannot turn 2FA off.
+A role name covers that role and the roles above it (`['contributor']` =
+every admin account, `['editor']` = all but contributors *(≥ 0.52)*; `true`
+= every account entering the admin). An account it applies to and without
+2FA reaches only its profile (and sign-out) until it sets 2FA up; it cannot
+turn 2FA off.
 
 | Limit | Key | Value |
 |---|---|---|
@@ -506,7 +518,7 @@ and SHA-256 in its `README.md`):
 
 | Library | Version | Used by |
 |---|---|---|
-| ToastUI Editor (`-all` bundle + CSS + dark theme) | 3.2.3 | text blocks (`pages/edit.twig`) |
+| ToastUI Editor (`-all` bundle + CSS + dark theme) | 3.2.3 | text blocks and `type: markdown` fields (`admin/assets/markdown-field.js`, `Station0Markdown.create()`) |
 | SortableJS | 1.15.2 | page tree (`pages/list.twig`), blocks and list rows |
 | js-yaml | 4.1.0 | block bodies in the page editor |
 
@@ -530,7 +542,9 @@ Every admin response carries `Content-Security-Policy: frame-ancestors
   does not run, which turns most stored-XSS payloads (a session in the
   admin can publish content and manage users) into dead text.
 - **No inline handlers.** `on…=` attributes and `javascript:` URLs never
-  run under this policy. The admin templates use `data-confirm` (forms),
+  run under this policy. The admin templates use `data-confirm` (forms, and
+  single submit buttons *(≥ 0.57)*; with `data-page-delete` the redirects
+  plugin's delete question *(≥ 0.53)*),
   `data-hide-broken` (images) and `data-mirror` (colour inputs), handled by
   `admin/assets/admin.js` (loaded synchronously in `<head>` of
   `layout.twig`, delegated listeners on `document`); everything else is
@@ -555,6 +569,9 @@ files with fresh downloads.
 
 `tests/Admin/GroupRolesAppTest.php`, `tests/Admin/ContributorAppTest.php`
 (contributor limits on every route, review, queue, e-mails, events),
+`tests/Admin/RevisionAppTest.php` + `tests/Support/ContentDiffTest.php`
+(pending revisions, diff), `tests/Admin/ChiefEditorAppTest.php`,
+`tests/Support/RolesTest.php`,
 `tests/Admin/AccountEnumerationAppTest.php`,
 `tests/Admin/AccountLinksAppTest.php` (reset / sign-in / invitation links),
 `tests/Admin/TwoFactorAppTest.php` + `tests/Service/TwoFactorTest.php`

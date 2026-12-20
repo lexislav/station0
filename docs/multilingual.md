@@ -105,13 +105,14 @@ admin, shared fields of matched blocks are read-only on a translation tab, and
 a list with shared subfields cannot get or lose items there. Collection item
 bodies merge the same way (no block editor for them in the admin).
 
-**The block structure follows the default language** *(unreleased)*. Because
+**The block structure follows the default language** *(0.19.2)*. Because
 blocks are matched by position, a page whose default body has at least one
 block with shared fields (`BlockMerge::locksStructure()`) keeps the default's
 block order, count and types in every translation:
 
 - On a translation tab the builder has no drag handle, no ↑ ↓ or remove
-  buttons and no **Add block**; a hint under "Content blocks" says why.
+  buttons, no **Add block**, no **Insert block** *(0.59)* and no *Split
+  into blocks* after a paste *(0.45)*; a hint under "Content blocks" says why.
   Blocks are added, removed and reordered on the default tab.
 - Saving a translation re-aligns the posted body to the default structure
   (`BlockMerge::align()`): for each default block, in order, the first unused
@@ -126,8 +127,17 @@ block order, count and types in every translation:
 Pages whose blocks have no shared fields are not locked: their translations
 may have their own blocks.
 
+**Layout block** *(0.60)*: a `columns` block's `layout` and `stack` always
+come from the default body. The blocks inside each column are matched to
+the default's by position and type like top-level blocks, so their
+`translate: false` fields are shared, and a shared field inside a column
+locks the structure as well. On a locked page `BlockMerge::align()` aligns
+each column's blocks to the default's too.
+
 A translation file is never a page of its own. A folder that holds only
 `page.en.txt` is not a page. A translation file is never served from `/media`.
+Neither is a pending revision (`page.pending.txt`, `page.pending.en.txt`,
+*0.57*): the content index, search, relations and `/media` skip it.
 
 ## Translated slugs
 
@@ -302,7 +312,7 @@ site/content/collections/products/
 - An untranslated page opens with the default text and a notice. Saving it
   creates `page.en.txt`.
 - **Delete translation** removes only that file. Deleting the page removes
-  every translation with it.
+  every translation with it (and, since 0.56, its sub-pages).
 - The page tree shows a badge per language. A dashed badge means not translated yet.
   A **filter** above the tree ("Not translated: English") shows only the
   pages missing that translation, with their ancestors dimmed for context
@@ -322,6 +332,12 @@ site/content/collections/products/
   appears rendered, selects with their option labels. The references are
   read-only and never saved; the button's state is kept for the browser
   session.
+- **Pending revisions** *(0.57)*: each language has its own proposal
+  (`page.pending.en.txt`, `item.pending.en.txt`). A contributor's save on
+  a live translation tab proposes a change to that language only; the
+  reviewer publishes, returns or discards it per language. A contributor
+  owns an entry only while every language version is a draft or in review
+  ([admin-access.md → Pending revisions](admin-access.md#pending-revisions--057)).
 - Select fields with `options_from: pages` / `collection(s)` label their
   options in the admin's language (`admin_locale`) when that is one of the
   site's languages; values and the offered pages / items don't change.
@@ -371,6 +387,8 @@ site/content/collections/products/
 
 ## Limits of this release
 
-- Blocks are matched by position: reordering blocks in a translation pairs
-  them with different default blocks (types must match for sharing).
+- Blocks are matched by position. On a page without shared block fields,
+  reordering blocks in a translation pairs them with different default
+  blocks; pages with shared block fields keep the default's structure (see
+  "Shared block fields").
 - `options_from: pages` stores folder paths (not public paths).

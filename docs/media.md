@@ -2,8 +2,8 @@
 
 Reference for page-local assets — what the admin accepts, how big it may
 be, how large files get through, and how `/media` serves them. Thumbnails
-are in the README ("Thumbnails"), SVG sanitizing in CLAUDE.md
-("File uploads & media").
+are in the README ("Thumbnails"), SVG sanitizing in the README ("Media &
+uploads").
 
 ## Where files live
 
@@ -121,8 +121,9 @@ bytes; binary units — 1 MB = 1024 × 1024 bytes):
 ```
 
 These apply to every upload that does not name a field: images dropped or
-pasted into the text editors (where they take images — since 0.43.1 a text
-block only with `textBlock: {images: true}`, README → *Images in text
+pasted into the text editors (where they take images: a `type: markdown`
+field only with `images: true` since 0.43, a text block only with
+`textBlock: {images: true}` since 0.43.1, README → *Images in text
 blocks*), the page **Files** card, and fields without
 their own limit.
 
@@ -154,6 +155,9 @@ fields:
 - The admin shows the effective limit under each field ("Max. 45 MB ·
   .mp4, .webm"), sets the file picker's `accept`, and refuses a file that is
   too large or of the wrong type **before** uploading it.
+- An empty `file` field with `accept:` shows its first accepted type as
+  the placeholder (`file.mp4`) *(0.60)*; without `accept:` it shows
+  `document.pdf`.
 
 The server never trusts a size from the browser. An upload names its field
 (`field` = `page.video`, `page.gallery.src`, `block.<type>.<field>[.<sub>]`,
@@ -161,7 +165,9 @@ The server never trusts a size from the browser. An upload names its field
 of the page's template / the block type / the collection. A field that does
 not resolve — unknown name, a block type the page's template does not allow
 (`allowedBlocks`, `blocks: false`), a plugin field section — gets the
-site-wide defaults, never more.
+site-wide defaults, never more. A block inside a Layout block's column
+(0.60) posts the same `block.<type>.<field>` id; a type the manifest allows
+only in columns (`columns: {allowedBlocks}`) resolves too.
 
 Content saves do not check file sizes: a filename typed or copied into a
 field is stored as it is. The limits guard what reaches the disk through
@@ -282,6 +288,13 @@ hours are deleted when the next one starts.
 
 A file up to one chunk goes in a single request, as before.
 
+**Who may upload.** Whoever may edit the page or item (menu-group and own
+roles). A contributor (0.52) uploads only into their own entries while every
+language version is a draft or in review; since 0.57 also into their own
+live entry, for a pending revision — the files stay unlinked until the
+revision is published. Editing a file's image defaults (`_media.yaml`)
+still needs edit rights on the entry.
+
 ### Web-server settings
 
 Chunks keep every request below PHP's limits, so PHP needs no change. The
@@ -307,6 +320,9 @@ read into memory — with `Content-Length`, `ETag`, `Last-Modified`,
   ⇒ the whole file (200); a range past the end ⇒ 416.
 - Images, audio and video are inline (`<video src="{{ fields.video }}">`
   plays and seeks); other documents are `Content-Disposition: attachment`.
+- Content files are never served: `page.txt`, translations
+  (`page.en.txt`), `item.txt` / `item.<code>.txt` and pending revisions
+  (`*.pending[.<code>].txt`, 0.57) answer 404.
 - Members-only gating is unchanged: `/media` follows the page's access
   (`AccessPolicy::mediaRequiresMember()`).
 

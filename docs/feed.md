@@ -68,8 +68,10 @@ so every imported entry carries the moment of the import (and Atom's
   picture (Mailchimp: `*|RSSITEM:IMAGE|*`).
 
 The feed itself: title `<stream title> – <site name>` (the site feed: the
-site name), link = the stream page, description = the stream's `Summary:`
-(or `Seo_description:`), language = the site language (`cs-cz`).
+site name), link = the stream page, description = the feed's `description`
+option, else the stream page's first filled `summary` field (`perex`,
+`summary`, `excerpt`, `seo_description`; RSS falls back to the title,
+Atom leaves `<subtitle>` out), language = the site language (`cs-cz`).
 
 ## Options
 

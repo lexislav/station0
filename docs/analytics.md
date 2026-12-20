@@ -189,7 +189,10 @@ visits that walk the site at a machine's pace (`Bots`):
 People read, go back and pause, so even a long visit has uneven gaps; a
 slow regular pace (a slideshow at 2 minutes a page) is not flagged.
 Nothing is deleted: the visit's hits get `bot = 1`, set when a finished day
-is summarised (and for today when a report is opened), and the reports,
+is summarised (and for today when a report is opened — at most once a
+minute and only after new views, writing only visits whose flag changed,
+in one transaction; a busy database shows the last flags, *0.41.1*), and
+the reports,
 widget, page panel and badges use the rollup without them (`daily_b`,
 `daily_dim_b`). The line above the figures says how many views were left
 out and links to *Include them* (`?views=all`) — shown only when there are

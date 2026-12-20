@@ -1,7 +1,7 @@
 # Redirects
 
 The redirect manager is a plugin bundled with station0 ≥ 0.10.1. It is off
-by default. It does three things:
+by default. It does four things:
 
 - It adds a redirect when an editor renames a page's slug, or moves it in
   the Structure tree and confirms the question it asks then. The rule covers
@@ -108,8 +108,8 @@ and `/index.php?id=13` are the same source. A trailing slash is ignored too.
 Exact rules are checked before patterns and regexes. Within each group, the
 first rule in the file wins.
 
-**Fallback.** A rule applies only where no live page answers. Draft,
-scheduled and expired pages count as missing. A live page at `from`
+**Fallback.** A rule applies only where no live page answers. Draft, in
+review (`pending`), scheduled, expired and archived pages count as missing. A live page at `from`
 **shadows** the rule, and the admin list marks such rules. Use `force` to
 redirect away from an existing page.
 
@@ -191,7 +191,8 @@ how many rules lead into the page, and offers:
 
 - **Redirect to the parent** — one rule `/page/{path*}` → `/parent` (301,
   marked `auto`, note *Deleted in admin by …*): the page's address and
-  every address below it (the sub-pages are deleted with the page) go to
+  every address below it (the sub-pages are deleted with the page, ≥ 0.56;
+  before, they stayed on disk unreachable — `console pages:orphans`) go to
   the parent page; the homepage for a top-level page. Rules whose local
   target was the page or anything under it now point to the parent too, so
   there is no chain (an alias `/old` → `/page` becomes `/old` → `/parent`).
@@ -241,8 +242,8 @@ language, read before the files went). The dialog gets the numbers from
 
 ## Admin
 
-The admin has a **Redirects** menu tab (`{adminPath}/redirects`) for admins
-and editors.
+The admin has a **Redirects** menu tab (`{adminPath}/redirects`) for admins,
+chief editors and editors (not contributors).
 
 - **Rules.** The tab lists the rules with their type, status and flags, 50
   per page in file order. It warns when a rule is shadowed or its target is
@@ -276,10 +277,10 @@ and editors.
   hides a path; tick several rows to ignore them at once (or, in the ignored
   view, to show them again). The **Ignored paths** view starts with the
   `ignore404` patterns in force (never logged, see below), then the paths
-  ignored by hand. **Clear** (admins only) empties the log.
+  ignored by hand. **Clear** (admins and chief editors) empties the log.
 - **Roles.** Editors can add, edit and delete exact rules. Patterns, regexes
-  and force rules redirect broadly or hide pages, so only admins can manage
-  them.
+  and force rules redirect broadly or hide pages, so only admins and chief
+  editors can manage them.
 
 ### On the page itself
 
@@ -371,9 +372,9 @@ for GET/HEAD requests that end in a 404 and that no rule answered.
     3 hits in the last 7 days and twice the 7 days before).
   - **Misses that share a folder**: folders holding at least 3 logged
     paths, narrowest first when a subfolder covers the same paths. Admins
-    get a link to the rule form prefilled with `/folder/{path*}` and a
+    and chief editors get a link to the rule form prefilled with `/folder/{path*}` and a
     suggested target. Editors only see the list, because pattern rules
-    need an admin.
+    need one of them.
   - **Redirect selected**: one exact 301 rule per checked path, all to the
     typed target. Editors may use it. Paths that can't become an exact
     rule are skipped and counted.
@@ -401,4 +402,4 @@ already has a rule, and invalid rows, are reported and skipped.
 |---|---|
 | `site/content/_redirects.yaml` | the rules |
 | `writable/cache/redirects.php`, `redirects.force.php` | compiled rules (generated) |
-| site database (`writable/db.sqlite`, set by `paths.db`) → `station0_404`, `station0_redirect_hits` | 404 log, hit counters |
+| site database (`writable/db.sqlite`, set by `paths.db`) → `station0_404`, `station0_404_daily`, `station0_404_refs`, `station0_redirect_hits` | 404 log, daily counts, referrers, hit counters |

@@ -72,8 +72,9 @@ Error pages get `<meta name="robots" content="noindex">` only.
 
 ## Page fields
 
-Section **Search & sharing** in the page form (role editor), stored as
-`Seo_*` front matter:
+Section **Search & sharing** in the page form (role editor — contributors,
+station0 ≥ 0.52, don't see it and their saves keep the stored values),
+stored as `Seo_*` front matter:
 
 | Field | Key | Notes |
 |---|---|---|
@@ -289,7 +290,8 @@ Expected block shape (field names configurable):
 'faq' => ['block' => 'faq', 'items' => 'items', 'question' => 'question', 'answer' => 'answer'],   // false = off
 ```
 
-Answers are plain text (Markdown removed). The block type itself
+Answers are plain text (Markdown removed). `faq` blocks inside a Layout
+block's columns count too (station0 ≥ 0.60). The block type itself
 (`site/templates/blocks/faq/`) belongs to the site.
 
 ### Languages
@@ -352,8 +354,8 @@ Pages themselves answer crawlers' conditional requests: core sends
 For AI answer engines and agents, which read clean text better than themed
 HTML. All on by default; the pages are exactly the sitemap's — indexable
 (live, public, not noindex, translated), their own canonical, not a
-`sitemapExclude` template. Drafts, members-only and noindex pages never
-appear in the files.
+`sitemapExclude` template. Drafts, pages in review, members-only and
+noindex pages never appear in the files.
 
 **`/llms.txt`** ([llmstxt.org](https://llmstxt.org)):
 
@@ -409,6 +411,9 @@ prefers it (`Accept: text/markdown`, answered with `Vary: Accept`):
 
 - Text blocks as stored Markdown; headings below the title are shifted so
   the title stays the only H1.
+- A Layout block (`columns`, station0 ≥ 0.60) is written as its blocks one
+  after another, column by column; a nested type the template doesn't allow
+  in columns is left out, as on the page.
 - Other blocks: an optional `markdown.twig` beside the block's
   `template.twig` (same variables: `block`, `page_path`, plus `page`; the
   output is entity-decoded, so autoescaping does not matter), else the
@@ -441,7 +446,7 @@ prefers it (`Accept: text/markdown`, answered with `Vary: Accept`):
   language (prefix, translated slugs), `/media/…`, page-local file names
   (`price-list.pdf`, `team.jpg`). Code blocks are left as written.
 - Runs of blank lines and a line repeating the one before are collapsed.
-- Same rules as the HTML page: 404 for a missing or draft page, 410 for an
+- Same rules as the HTML page: 404 for a missing, draft or in-review (`pending`) page, 410 for an
   archived / expired one (no preview), members-only pages redirect
   anonymous visitors to `access.redirect` and are `private, no-store` for
   members. A live page that is not indexable is served with
@@ -571,7 +576,8 @@ on every server of one site (set the env, or deploy the file).
   the old parent; after a translated slug change (`previous_public_path`)
   the translation's old URL.
 - `page.deleted` / `page.translation.deleted`: the URLs the page (and,
-  for a page delete, its sub-pages, which go with it) had just
+  for a page delete, its sub-pages, which go with it — station0 ≥ 0.56,
+  event payload `subpages`) had just
   before the delete (the plugin notes them when the delete request comes
   in), so the engine sees the 404, plus the parent listing.
 - Scheduled publishing: core's `visibility.changed` event (a `PublishAt` /
@@ -580,7 +586,8 @@ on every server of one site (set the env, or deploy the file).
   plus its parent.
 
 `Resolver::indexable()` is the only rule, the same as for the head and the
-sitemap: drafts, scheduled / expired pages, pages under a hidden parent,
+sitemap: drafts, pages in review (`pending`), scheduled / expired pages,
+pages under a hidden parent,
 members-only pages, `Seo_noindex` (also inherited through `Seo_subtree`),
 `noindexTemplates`, untranslated translations — none of them is ever
 submitted. Sort-only reorders and asset uploads fire no event; a share-image
