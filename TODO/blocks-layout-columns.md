@@ -6,7 +6,7 @@ area: blocks
 created: 2026-12-20
 related:
   - design canvas "Station0 admin — návrh nového UI", artboard Columns.dc.html (https://claude.ai/artifact/GPKxWhmFFwSiFYp5E5BTM4#artboard-Columns)
-  - admin/assets/block-split.js (0.59 "Insert block")
+  - admin/assets/block-split.js (0.59 "Insert block" — a secondary way in only)
   - skeleton v0.59.0 blocks image / video (size content | wide | full)
 ---
 
@@ -35,6 +35,14 @@ revision diff) — none of them recurse today.
 ## Proposed fix
 
 ### Decisions (proposal — confirm before starting)
+
+- **Layout is a block of the builder of its own**, a sibling of Text,
+  Image, Gallery: added with **+ Přidat blok** (top or end of the block
+  list, `#block-add-menu`), its own card in `#block-list` with the usual
+  block header (handle, ↑ ↓ ×), the columns inside its body. Moving or
+  deleting the card moves / deletes the blocks in it. It is never part
+  of a text block; the 0.59 "Insert block" in a text block is only a
+  second way to add it (see block-split below).
 
 - **One level only.** A column holds blocks; a layout never holds a
   layout (dropped on save with a 422 hint, skipped on render). Covers the
@@ -166,10 +174,15 @@ or an image field.
 - Delete a layout with blocks: confirm "Smazat rozvržení i N bloků?" with
   a second action *Zrušit rozvržení, bloky ponechat* (unwraps them in
   column order at its place).
-- `block-split.js`: `apply(anchor, type, cut, api)` already works with an
+- Main way in: `#block-add-menu` (`.builder-add-top` / `.builder-add-end`)
+  lists `columns` like any block type; `addBlock('columns')` appends a
+  top-level `.block-item[data-type=columns]` with an empty `1-1` layout.
+- Secondary: `block-split.js`: `apply(anchor, type, cut, api)` already works with an
   anchor element; `api.addBlock(type)` must add into the anchor's
   container (`anchor.parentElement`). Palette passed per anchor:
-  top-level text ⇒ page palette incl. `columns` (new empty `1-1`),
+  top-level text ⇒ page palette incl. `columns` (text split, a new empty
+  `1-1` layout block inserted *between* the two text blocks — a sibling,
+  never inside the text),
   text in a column ⇒ column palette.
 - `initTextEditor()` / markdown fields / image-field / upload scope:
   `uploadScope` `block.<type>` must resolve the nested type — the posted
@@ -264,7 +277,8 @@ Total ≈ 7–8 working days, one minor release (0.60), skeleton release.
 
 - A page with `type: columns` renders a grid, stacks on phones (reverse
   option for 2 columns), nested images get a `sizes` for the column width.
-- The admin can add a layout (palette and "Vložit blok"), pick the layout,
+- The admin can add a layout as its own block ("+ Přidat blok"; also from
+  a text block's "Vložit blok"), pick the layout,
   add / edit / move / delete blocks in columns, switch 3 → 2 without
   losing blocks, and saves the YAML above.
 - Translations, search, relations, required fields, SEO Markdown, assets
