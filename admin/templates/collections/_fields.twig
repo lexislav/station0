@@ -63,7 +63,7 @@
                 <label for="f-{{ fname }}">{{ flabel }}{{ _mark|raw }}</label>
                 <div class="input-with-btn">
                     <input type="text" id="f-{{ fname }}" name="{{ fname }}" value="{{ fvalue }}"
-                           placeholder="document.pdf"{% if _req %} data-required{% endif %}>
+                           placeholder="{{ _up.accept ? 'file.' ~ _up.accept|first : 'document.pdf' }}"{% if _req %} data-required{% endif %}>
                     <button type="button" class="btn btn-sm upload-image-btn"
                             data-target="f-{{ fname }}"
                             data-collection="{{ collectionName }}"

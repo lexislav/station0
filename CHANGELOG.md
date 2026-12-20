@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **File field placeholder.** An empty `file` field with `accept:` shows
+  its first accepted type (`file.mp4` for a video) instead of
+  `document.pdf` — in page fields, blocks, list rows and collections.
+  Fields without `accept:` keep `document.pdf`.
+
 ## [0.59.0] - 2026-12-20
 
 ### Added

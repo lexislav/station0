@@ -88,18 +88,18 @@
         </div>
 
     {% elseif field.type == 'file' %}
+        {% set _up = upload_rule(_scope ? field : {type: 'file'}) %}
         <div class="field">
             <label>{{ field.label }}{{ _mark|raw }}</label>
             <div class="file-upload-widget" data-field="{{ field.name }}">
                 <div class="input-with-btn">
                     <input type="text" data-field="{{ field.name }}"
                            value="{{ _value ?? '' }}"
-                           placeholder="document.pdf" readonly{% if _req %} data-required{% endif %}>
+                           placeholder="{{ _up.accept ? 'file.' ~ _up.accept|first : 'document.pdf' }}" readonly{% if _req %} data-required{% endif %}>
                     <button type="button" class="btn btn-sm file-upload-trigger">{{ t.block_upload }}</button>
                     <button type="button" class="btn btn-sm file-upload-clear"
                         style="display:{{ _value ?? '' ? 'inline-block' : 'none' }}">{{ t.block_file_clear }}</button>
                 </div>
-                {% set _up = upload_rule(_scope ? field : {type: 'file'}) %}
                 <input type="file" class="file-upload-input" hidden {{ _self.upAttrs(_up, _scope ? _scope ~ '.' ~ field.name : '') }}>
                 {{ _self.upHint(_up, t) }}
                 {% set _fname = _value ?? '' %}
@@ -223,16 +223,17 @@
                                     </div>
                                 {% elseif subfield.type == 'file' %}
                                     {% set _fname = attribute(item, subfield.name)|default('') %}
+                                    {% set _subUp = upload_rule(_scope ? subfield : {type: 'file'}) %}
                                     <label>{{ subfield.label }}{{ _subMark|raw }}</label>
                                     <div class="file-upload-widget">
                                         <div class="input-with-btn">
                                             <input type="text" data-subfield="{{ subfield.name }}"
-                                                   value="{{ _fname }}" placeholder="document.pdf" readonly{% if _subReq %} data-required{% endif %}>
+                                                   value="{{ _fname }}" placeholder="{{ _subUp.accept ? 'file.' ~ _subUp.accept|first : 'document.pdf' }}" readonly{% if _subReq %} data-required{% endif %}>
                                             <button type="button" class="btn btn-sm file-upload-trigger">{{ t.block_upload }}</button>
                                             <button type="button" class="btn btn-sm file-upload-clear"
                                                 style="display:{{ _fname ? 'inline-block' : 'none' }}">{{ t.block_file_clear }}</button>
                                         </div>
-                                        <input type="file" class="file-upload-input" hidden accept="{{ upload_rule(_scope ? subfield : {type: 'file'}).acceptAttr }}">
+                                        <input type="file" class="file-upload-input" hidden accept="{{ _subUp.acceptAttr }}">
                                         <p class="file-upload-name"
                                            style="margin:.35rem 0 0;font-size:.82rem;color:var(--text-muted);{% if not _fname %}display:none;{% endif %}">
                                             {% if _fname %}📎 {{ _fname }}{% endif %}
