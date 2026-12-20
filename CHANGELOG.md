@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.60.2] - 2026-12-20
+
+### Fixed
+- **Chart labels are no longer stretched.** The Traffic chart's svg is
+  stretched to the card's width (`preserveAspectRatio="none"`), and its
+  axis labels and top value were `<text>` inside it, so on a wide screen
+  the letters came out wide. `Support\Charts::bars()` now wraps the svg in
+  `<div class="s0-chart {class}">` and prints the labels as HTML laid over
+  it (`.ch-labels`, `.ch-max`, `.ch-label`, styles in `admin.css`
+  "Charts"); the bars, comparison line and tooltips stay in the svg. A
+  plugin that styled `.{class} text` styles `.{class} .ch-labels` instead.
+
 ## [0.60.1] - 2026-12-20
 
 ### Fixed
@@ -2594,6 +2606,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.2]: https://github.com/lexislav/station0/compare/v0.60.1...v0.60.2
 [0.60.1]: https://github.com/lexislav/station0/compare/v0.60.0...v0.60.1
 [0.60.0]: https://github.com/lexislav/station0/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/lexislav/station0/compare/v0.58.0...v0.59.0

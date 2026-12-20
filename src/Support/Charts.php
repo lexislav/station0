@@ -10,9 +10,12 @@ namespace Station0\Support;
  * script; colors come from CSS (the classes below, styled with the admin's
  * design tokens), labels are escaped — the output is safe to print `|raw`.
  *
- * Classes: `{class}` on the <svg>; bars: `.ch-bar`, `.ch-hit`, `.ch-prev`
- * (comparison polyline), `.ch-axis`, `.ch-max`, `.ch-label`; sparkline:
- * `polyline` + `circle` inside `.{class}`.
+ * Classes: bars = `<div class="s0-chart {class}">` holding the <svg>
+ * (`.ch-bar`, `.ch-hit`, `.ch-prev` comparison polyline, `.ch-axis`) and
+ * HTML labels `.ch-max`, `.ch-label` laid over it (admin.css "Charts") —
+ * the svg stretches to the width (`preserveAspectRatio="none"`), so text
+ * inside it would be stretched too; sparkline: `polyline` + `circle`
+ * inside `.{class}`.
  */
 final class Charts
 {
@@ -60,10 +63,11 @@ final class Charts
         $step  = $width / $n;
         $bar   = max(1.0, $step * 0.72);
         $every = (int) ceil($n / 8);
-        $out = sprintf('<svg class="%s" viewBox="0 0 %d %d" width="100%%" height="%d" role="img" preserveAspectRatio="none" aria-label="%s">',
-            self::e($class), $width, $height, $height, self::e($aria));
+        $out = sprintf('<svg viewBox="0 0 %d %d" width="100%%" height="%d" role="img" preserveAspectRatio="none" aria-label="%s">',
+            $width, $height, $height, self::e($aria));
         $out .= sprintf('<line x1="0" y1="%d" x2="%d" y2="%d" class="ch-axis"/>', $base, $width, $base);
-        $out .= sprintf('<text x="0" y="10" class="ch-max">%s</text>', self::e(self::number($max) . $unit));
+        // Text goes outside the stretched svg (HTML over it), so it keeps its shape.
+        $labels = sprintf('<span class="ch-max">%s</span>', self::e(self::number($max) . $unit));
         foreach ($points as $i => $p) {
             $h = $plot * $values[$i] / $max;
             $x = $i * $step + ($step - $bar) / 2;
@@ -74,7 +78,7 @@ final class Charts
             }
             $out .= '</g>';
             if ($i % $every === 0) {
-                $out .= sprintf('<text x="%.2f" y="%d" class="ch-label">%s</text>', $x, $height - 4, self::e($p['label']));
+                $labels .= sprintf('<span class="ch-label" style="left: %.2f%%">%s</span>', 100 * $x / $width, self::e($p['label']));
             }
         }
         // The comparison line breaks where a point has no previous value.
@@ -91,7 +95,8 @@ final class Charts
                 $out .= '<polyline class="ch-prev" points="' . implode(' ', $pts) . '"/>';
             }
         }
-        return $out . '</svg>';
+        return sprintf('<div class="s0-chart %s" style="height: %dpx">', self::e($class), $height)
+            . $out . '</svg><div class="ch-labels" aria-hidden="true">' . $labels . '</div></div>';
     }
 
     private static function number(float $v): string
