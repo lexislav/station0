@@ -22,6 +22,34 @@ final class MatcherTest extends TestCase
         return $hit === null ? null : $hit['status'] . ' ' . ($hit['location'] ?? '-');
     }
 
+    public function testRegexRulesStayInTheirOwnGroup(): void
+    {
+        $m = $this->matcher([
+            ['from' => '^/A(?i)x$', 'type' => 'regex', 'to' => '/x'],
+            ['from' => '/blog/{slug}', 'to' => '/b/{slug}'],
+            ['from' => '^/a$|^/b$', 'type' => 'regex', 'to' => '/ab'],
+            ['from' => '/a{x*}', 'to' => '/later'],
+        ]);
+        self::assertNull($this->go($m, '/BLOG/Foo'), 'a (?i) does not leak into the next rule');
+        self::assertSame('301 /b/Foo', $this->go($m, '/blog/Foo'));
+        self::assertSame('301 /ab', $this->go($m, '/a'));
+        self::assertSame('301 /ab', $this->go($m, '/b'));
+        self::assertSame('301 /later', $this->go($m, '/abc'));
+    }
+
+    public function testBacktrackLimitSkipsOnlyTheBadRule(): void
+    {
+        $m = $this->matcher([
+            ['from' => '^/(a|aa)+c$', 'type' => 'regex', 'to' => '/bad'],
+            ['from' => '^/(a+)$', 'type' => 'regex', 'to' => '/good/$1'],
+        ]);
+        $path = '/' . str_repeat('a', 40);
+        self::assertSame('301 /good/' . str_repeat('a', 40), $this->go($m, $path));
+        self::assertNotNull($m->failure(), 'the caller can log it');
+        self::assertSame('301 /good/aa', $this->go($m, '/aa'));
+        self::assertNull($m->failure());
+    }
+
     public function testAllRuleTypes(): void
     {
         $m = $this->matcher([

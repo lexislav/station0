@@ -56,6 +56,17 @@ final class StoreTest extends TestCase
         self::assertNotSame($hashes[0], $hashes[1]);
     }
 
+    public function testPastSaltGoesWithoutANewHit(): void
+    {
+        // A quiet next day: nothing counted, yet the salt must not stay (0.60.4).
+        $s = $this->store();
+        $this->hit($s, '/a');
+        $this->now += 86400;
+        $s->forgetPastSalts();
+        self::assertSame([], $s->pdo()->query('SELECT day FROM salt')->fetchAll(\PDO::FETCH_COLUMN));
+        self::assertSame(1, (int) $s->pdo()->query('SELECT COUNT(*) FROM hits')->fetchColumn(), 'the hits stay (rollup later)');
+    }
+
     public function testRollupMatchesRawAndOldDataIsPruned(): void
     {
         $s = $this->store(2, 1);

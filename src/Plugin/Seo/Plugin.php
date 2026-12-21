@@ -566,11 +566,20 @@ final class Plugin extends BasePlugin
         // `Accept: text/markdown` on a page URL ⇒ its Markdown version.
         $r->middleware(
             function (ServerRequestInterface $request, $handler) use ($r): ResponseInterface {
-                if (!in_array($request->getMethod(), ['GET', 'HEAD'], true)
-                    || !Markdown::prefersMarkdown($request->getHeaderLine('Accept'))) {
+                if (!in_array($request->getMethod(), ['GET', 'HEAD'], true)) {
                     return $handler->handle($request);
                 }
                 $path = rawurldecode($request->getUri()->getPath());
+                if (!Markdown::prefersMarkdown($request->getHeaderLine('Accept'))) {
+                    // The HTML answer of a page URL varies by Accept as well, or a
+                    // shared cache could hand a browser the Markdown one stored for
+                    // a crawler. (By the answer's type: negotiable() is not free.)
+                    $response = $handler->handle($request);
+                    $type     = $response->getHeaderLine('Content-Type');
+                    return ($type === '' || str_starts_with($type, 'text/html')) && !str_contains(basename($path), '.')
+                        ? $response->withAddedHeader('Vary', 'Accept')
+                        : $response;
+                }
                 if (!self::negotiable($r->container(), $path)) {
                     return $handler->handle($request);
                 }

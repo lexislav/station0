@@ -472,8 +472,11 @@ final class MediaService
         // not an asset — exposing it would leak raw front matter (incl. the
         // Author username) and the body of unpublished/scheduled pages, which
         // 404 on the public site but whose directory is reachable here.
+        // Compared without case: on a case-insensitive file system (macOS,
+        // Windows) `PAGE.TXT` opens `page.txt`, and realpath() keeps the case asked for.
         if ($page !== null && $page->filePath !== ''
-            && realpath($full) === realpath($page->filePath)) {
+            && (realpath($full) === realpath($page->filePath)
+                || strcasecmp($file, basename($page->filePath)) === 0)) {
             return null;
         }
         // …nor one of its translations (`page.en.txt`, see Languages) or a

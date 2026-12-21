@@ -331,6 +331,30 @@ final class SeoLlmsAppTest extends TestCase
         self::assertStringNotContainsString('data-field="seo_llms_intro"', $this->body($this->reboot(Role::ADMIN), '/admin/pages/about/edit'));
     }
 
+    public function testHomeTextAndSectionTitlesOnlyWhenPublic(): void
+    {
+        // A home page still in draft (and a draft section) keep their text
+        // out of the public llms.txt (0.60.4).
+        $app = $this->app(['llms' => ['intro' => 'From the option.']], function (TestSite $site) {
+            $site->write('site/content/pages/page.txt', "Title: Home\nStatus: draft\nSeo_description: Private home words.\n"
+                . "Seo_llms_intro: Private intro.\n---\nHome body\n");
+            $site->write('site/content/pages/plans/page.txt', "Title: Secret plans\nStatus: draft\nCascade: false\n---\nPlans\n");
+            $site->write('site/content/pages/plans/open/page.txt', "Title: Open child\nStatus: published\n---\nOpen\n");
+        });
+        $txt = $this->body($app, '/llms.txt');
+        self::assertStringNotContainsString('Private', $txt);
+        self::assertStringContainsString('From the option.', $txt);
+        self::assertStringNotContainsString('Secret plans', $txt);
+        self::assertStringContainsString('Open child', $txt);
+    }
+
+    public function testHtmlAnswerOfAPageVariesByAccept(): void
+    {
+        $app = $this->app(['markdown' => true]);
+        self::assertStringContainsString('Accept', $this->get($app, '/about')->getHeaderLine('Vary'));
+        self::assertStringNotContainsString('Accept', $this->get($app, '/robots.txt')->getHeaderLine('Vary'));
+    }
+
     public function testPageTemplateMarkdown(): void
     {
         $app = $this->app([], function (TestSite $site) {

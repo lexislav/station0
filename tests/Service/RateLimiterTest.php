@@ -63,4 +63,29 @@ final class RateLimiterTest extends TestCase
         $limiter->reset('k');
         self::assertSame(0, $limiter->blocked('k'));
     }
+
+    public function testReleaseGivesBackOneHitButNeverALock(): void
+    {
+        $limiter = $this->make();
+        $limiter->hit('k', 3, 900);
+        $limiter->hit('k', 3, 900);
+        $limiter->release('k');
+        self::assertSame(1, $limiter->hit('k', 3, 900)['remaining'], 'two counted, not three');
+        $limiter->hit('k', 3, 900);                    // third: locks
+        $limiter->release('k');
+        self::assertSame(900, $limiter->blocked('k'));
+    }
+
+    public function testHitWorksInsideAndOutsideATransaction(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $limiter = new RateLimiter($pdo, fn () => $this->now);
+        self::assertSame(2, $limiter->hit('k', 3, 900)['remaining']);
+        self::assertFalse($pdo->inTransaction(), 'its own transaction is closed');
+        $pdo->beginTransaction();
+        self::assertSame(1, $limiter->hit('k', 3, 900)['remaining']);
+        $pdo->commit();
+        self::assertSame(0, $limiter->hit('k', 3, 900)['remaining']);
+    }
 }

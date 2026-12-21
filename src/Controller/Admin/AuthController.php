@@ -27,6 +27,7 @@ use Station0\Service\RateLimiter;
 use Station0\Service\TrustedDevices;
 use Station0\Service\TwoFactor;
 use Station0\Support\AfterResponse;
+use Station0\Service\Members;
 
 final class AuthController
 {
@@ -334,6 +335,17 @@ final class AuthController
         $token    = (string) ($data['token'] ?? '');
         $password = (string) ($data['password'] ?? '');
         $error    = null;
+
+        // Delight refuses only an empty password; the form's minlength is no check.
+        if (mb_strlen($password) < Members::MIN_PASSWORD) {
+            return $this->twig->render($response->withStatus(422), '@admin/reset-password.twig', [
+                'csrf'     => $this->csrfFields($request),
+                'selector' => $selector,
+                'token'    => $token,
+                'error'    => $this->t('err_password_min'),
+                'invite'   => ($data['invite'] ?? '') === '1',
+            ]);
+        }
 
         try {
             $done = $this->auth->resetPassword($selector, $token, $password);

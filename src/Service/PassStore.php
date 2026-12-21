@@ -154,11 +154,14 @@ final class PassStore
         $this->pdo->prepare('DELETE FROM station0_passes WHERE id = :id')->execute([':id' => $id]);
     }
 
-    /** Sign a user out everywhere (e.g. after a password change or account deletion). */
-    public function deleteForUser(int $userId): int
+    /**
+     * Sign a user out everywhere (e.g. after a password change or account
+     * deletion); $except = the pass that stays (the one changing the password).
+     */
+    public function deleteForUser(int $userId, ?int $except = null): int
     {
-        $stmt = $this->pdo->prepare('DELETE FROM station0_passes WHERE user_id = :u');
-        $stmt->execute([':u' => $userId]);
+        $stmt = $this->pdo->prepare('DELETE FROM station0_passes WHERE user_id = :u AND id != :x');
+        $stmt->execute([':u' => $userId, ':x' => $except ?? 0]);
         return $stmt->rowCount();
     }
 

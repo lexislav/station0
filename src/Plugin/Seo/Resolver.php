@@ -149,6 +149,15 @@ final class Resolver
     }
 
     /**
+     * Can an anonymous visitor open $page (live, not members-only)? The test
+     * for text taken from it into public files even when indexing is off.
+     */
+    public function isPublic(Page $page): bool
+    {
+        return $page->isLive() && !$this->access->pageRequiresMember($page->urlPath);
+    }
+
+    /**
      * Is $page listed in the site's discovery files — sitemap.xml, llms.txt,
      * llms-full.txt? Indexable, its own canonical, and not a template the
      * sitemap leaves out (`sitemapExclude`).

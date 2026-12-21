@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Service;
 
 use PDO;
+use Station0\Support\Sqlite;
 
 /**
  * Fixed-window rate limiter with lockout, in the SQLite table `station0_throttle`.
@@ -14,8 +15,9 @@ use PDO;
  *
  * hit() records one event. Within `window` seconds at most `max` events are
  * allowed; the event that reaches `max` locks the key for `lock` seconds
- * (default: the window). To count only failures, check blocked() first and
- * call hit() on a failure.
+ * (default: the window). To count only failures, hit() before the check
+ * and release() when it passes — blocked() first and hit() after a failure
+ * lets parallel requests through before the first failure is counted.
  */
 final class RateLimiter
 {
@@ -43,6 +45,27 @@ final class RateLimiter
      * @return array{allowed: bool, remaining: int, retryAfter: int}
      */
     public function hit(string $key, int $max, int $window, ?int $lock = null): array
+    {
+        // Read and write in one write transaction: parallel requests must
+        // not all read the same count and each cost a single "hit".
+        if ($this->pdo->inTransaction()) {
+            return $this->record($key, $max, $window, $lock);
+        }
+        return Sqlite::transaction($this->pdo, fn (): array => $this->record($key, $max, $window, $lock));
+    }
+
+    /**
+     * Take back one event of $key (an attempt counted before it was checked
+     * turned out fine); a lock already set stays.
+     */
+    public function release(string $key): void
+    {
+        $this->pdo->prepare('UPDATE station0_throttle SET hits = hits - 1 WHERE key = :k AND hits > 0 AND locked_until = 0')
+            ->execute([':k' => $key]);
+    }
+
+    /** @return array{allowed: bool, remaining: int, retryAfter: int} */
+    private function record(string $key, int $max, int $window, ?int $lock): array
     {
         $max  = max(1, $max);
         $now  = ($this->clock)();

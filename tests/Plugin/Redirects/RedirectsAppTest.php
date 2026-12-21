@@ -113,6 +113,19 @@ final class RedirectsAppTest extends TestCase
         self::assertSame(200, $this->get($app, '/about')->getStatusCode());
     }
 
+    public function testNoRuleRedirectsTheAdminOrThumbs(): void
+    {
+        // A domain move: every path, force. The admin must stay reachable to undo it (0.60.4).
+        $app = $this->app("- from: /{path*}\n  to: https://new.example/{path}\n  force: true\n");
+        $res = $this->get($app, '/about');
+        self::assertSame(301, $res->getStatusCode());
+        self::assertSame('https://new.example/about', $res->getHeaderLine('Location'));
+        foreach (['/admin', '/admin/login', '/admin/redirects', '/thumb/1x1/abc/x.jpg'] as $path) {
+            self::assertStringNotContainsString('new.example', $this->get($app, $path)->getHeaderLine('Location'), $path);
+        }
+        self::assertSame(200, $this->get($app, '/admin/redirects')->getStatusCode());
+    }
+
     public function testRenameAndMoveInTheAdminAddSubtreeRules(): void
     {
         $app = $this->app(null);
@@ -177,7 +190,7 @@ final class RedirectsAppTest extends TestCase
         $this->get($app, '/old-page');   // redirected, not a miss
 
         $entries = $app->getContainer()->get(Log::class)->entries();
-        self::assertSame([['/missing', 2, 'https://ext.example/a']], array_map(fn ($e) => [$e['path'], $e['hits'], $e['referrer']], $entries));
+        self::assertSame([['/missing', 2, 'https://ext.example/']], array_map(fn ($e) => [$e['path'], $e['hits'], $e['referrer']], $entries));
 
         $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
         self::assertStringContainsString('<code>/missing</code>', $html);
@@ -276,7 +289,8 @@ final class RedirectsAppTest extends TestCase
         self::assertSame(['path', 'hits', 'hits_7d', 'first_seen', 'last_seen', 'linked_from_site', 'referrers'], $lines[0]);
         self::assertCount(4, $lines);
         $all = (string) $this->get($this->reboot(), '/admin/redirects/404/export')->getBody();
-        self::assertStringContainsString("'=HYPERLINK", $all, 'formula-like cells are defused');
+        // A referrer that is no URL is not kept at all (other sites: origin only).
+        self::assertStringNotContainsString('HYPERLINK', $all);
         self::assertStringContainsString('/broken-link,2,2,', $all);
 
         // Bulk redirect: exact rules, the filter kept, counts reported.

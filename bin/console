@@ -117,6 +117,8 @@ switch ($command) {
             exit(1);
         }
         $users->setPassword($id, $pw);
+        // Public sign-ins (passes) of the account end too, as with a reset link.
+        (new \Station0\Service\PassStore($pdo))->deleteForUser($id);
         echo "Heslo změněno.\n";
         break;
 

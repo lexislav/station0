@@ -147,7 +147,8 @@ final class RemoteImageFetcherTest extends TestCase
         $this->assertTrue(RemoteImageFetcher::isPublic('8.8.8.8'));
         $this->assertTrue(RemoteImageFetcher::isPublic('2001:4860:4860::8888'));
         foreach (['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.1.1', '100.64.0.1', '0.0.0.0', '255.255.255.255',
-            '198.18.0.1', '::1', '::', 'fc00::1', 'fe80::1', 'ff02::1', '::ffff:10.0.0.1', '2002:a00:1::', 'not-an-ip'] as $ip) {
+            '198.18.0.1', '::1', '::', 'fc00::1', 'fe80::1', 'ff02::1', '::ffff:10.0.0.1', '2002:a00:1::', 'not-an-ip',
+            '64:ff9b::a00:1', '64:ff9b:1::a00:1', '64:ff9b:1::808:808'] as $ip) {
             $this->assertFalse(RemoteImageFetcher::isPublic($ip), $ip);
         }
     }

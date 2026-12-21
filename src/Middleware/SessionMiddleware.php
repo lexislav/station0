@@ -28,7 +28,7 @@ final class SessionMiddleware implements MiddlewareInterface
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        if ($this->session->resumable($request->getCookieParams()) || $this->always($request->getUri()->getPath())) {
+        if ($this->session->resumable($request->getCookieParams()) || $this->always(rawurldecode($request->getUri()->getPath()))) {
             $this->session->start();
         }
 

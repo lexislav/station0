@@ -24,7 +24,7 @@ namespace Station0\Plugin\Redirects;
  */
 final class Compiler
 {
-    public const VERSION = 4;   // 4: rule `count` is ?bool (null = countAll)
+    public const VERSION = 5;   // 4: rule `count` is ?bool (null = countAll); 5: each body in its own group
 
     /** @param list<array> $rules normalized, valid rules in file order */
     public static function compile(array $rules): array
@@ -52,7 +52,7 @@ final class Compiler
                     $maps[$map][$rule['caseless'] ? strtolower($rule['from']) : $rule['from']] ??= $i;
                 } else {
                     $body = Rules::regexBody($rule);
-                    $langAlternatives[$rule['lang']][] = ($rule['caseless'] ? '(?i:' . $body . ')' : $body) . '(*MARK:' . $i . ')';
+                    $langAlternatives[$rule['lang']][] = ($rule['caseless'] ? '(?i:' . $body . ')' : '(?:' . $body . ')') . '(*MARK:' . $i . ')';
                 }
                 unset($maps);
                 if (($target = Rules::staticTarget($rule)) !== null) {
@@ -73,7 +73,7 @@ final class Compiler
                 $set['byFrom'][$rule['from']][] = $i;
             } else {
                 $body = Rules::regexBody($rule);
-                $alternatives[$p][] = ($rule['caseless'] ? '(?i:' . $body . ')' : $body) . '(*MARK:' . $i . ')';
+                $alternatives[$p][] = ($rule['caseless'] ? '(?i:' . $body . ')' : '(?:' . $body . ')') . '(*MARK:' . $i . ')';
             }
             $set['hasForce'] = $set['hasForce'] || $rule['force'];
 

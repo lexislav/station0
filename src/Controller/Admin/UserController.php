@@ -14,6 +14,7 @@ use Station0\Service\RateLimiter;
 use Station0\Service\TwoFactor;
 use Station0\Service\UserRepository;
 use Station0\Support\Roles;
+use Station0\Service\Members;
 
 /**
  * Admin accounts. Open to admins and chief editors (route role
@@ -157,6 +158,8 @@ final class UserController
             }
             // Nobody knows this one; the account opens with the invitation link.
             $password = bin2hex(random_bytes(32));
+        } elseif (mb_strlen($password) < Members::MIN_PASSWORD) {
+            return $this->renderForm($request, $response->withStatus(422), $this->t('err_password_min'), $old);
         }
 
         try {

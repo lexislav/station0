@@ -12,6 +12,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Psr7\UploadedFile;
 use Station0\Service\ContentRepository;
 use Station0\Service\MediaService;
+use Station0\Service\NavGroups;
 use Station0\Service\RemoteImageFetcher;
 use Station0\Service\ThumbService;
 use Station0\Service\UploadRules;
@@ -122,7 +123,10 @@ final class PasteController
         $slug     = trim((string) ($body['itemSlug'] ?? ''));
         $rule     = null;
         if ($pagePath !== '') {
-            $path = '/' . trim($pagePath, '/');
+            $path = NavGroups::pagePath($pagePath);
+            if ($path === null) {
+                return $this->json($response->withStatus(404), ['error' => 'Page not found.']);
+            }
             if ($this->canPage !== null && !($this->canPage)($path)) {
                 return $this->json($response->withStatus(403), ['error' => 'You may not change this page.']);
             }
@@ -133,7 +137,7 @@ final class PasteController
             if ($field !== '' && $page !== null) {
                 $rule = $this->rules?->forPage($page, $field);
             }
-            $store = fn (UploadedFile $f): array => $this->media->storeForPage($pagePath, $f, $rule);
+            $store = fn (UploadedFile $f): array => $this->media->storeForPage($path, $f, $rule);
         } elseif ($coll !== '' && $slug !== '') {
             if ($this->canCollection !== null && !($this->canCollection)($coll, $slug)) {
                 return $this->json($response->withStatus(403), ['error' => 'Forbidden']);

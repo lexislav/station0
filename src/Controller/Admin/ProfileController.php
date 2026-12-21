@@ -55,6 +55,8 @@ final class ProfileController
         private readonly ?TwoFactor $twoFactor = null,
         /** Issuer shown in the authenticator app (site name, else host). */
         private readonly string $issuer = 'station0',
+        /** Public sign-ins (passes) of the account end with a password change. */
+        private readonly ?\Station0\Service\Visitor $visitor = null,
     ) {}
 
     public function show(Request $request, Response $response): Response
@@ -283,6 +285,7 @@ final class ProfileController
         $this->users->updatePassword($id, $new);
         // Other sessions and "remember me" cookies of the account end; this one stays.
         $this->users->endOtherSessions($id);
+        $this->visitor?->signOutElsewhere($id);
         $this->throttle->reset($key);
         return $response->withStatus(303)->withHeader('Location', $this->adminPath . '/profile?saved=1');
     }
