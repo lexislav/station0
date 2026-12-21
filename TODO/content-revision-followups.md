@@ -4,7 +4,7 @@ status: open
 priority: low
 area: content
 created: 2026-12-19
-related: [src/Support/Revision.php, src/Support/ContentDiff.php, src/Controller/Admin/PageController.php, src/Controller/Admin/CollectionController.php, docs/admin-access.md, TODO/content-history.md]
+related: [src/Support/Revision.php, src/Support/ContentDiff.php, src/Controller/Admin/PageController.php, src/Controller/Admin/CollectionController.php, docs/admin-access.md, TODO/content-history.md, TODO/content-page-item-divergences.md]
 ---
 
 ## Problem
@@ -25,6 +25,9 @@ live page / item; an editor publishes, returns or discards it). Left out:
    reviewer sees only the field diff.
 5. **The block diff is per index**: moving a block shows every block after
    it as changed.
+
+(Bugs of the revision flow — a draft revision can be published, a deleted
+translation leaves its revision — are in `TODO/content-page-item-divergences.md`.)
 
 ## Why it matters / why deferred
 None of these makes live content wrong; they are comfort for editors.

@@ -4,7 +4,7 @@ status: open
 priority: low
 area: collections
 created: 2026-12-09
-related: [src/Support/BlockMerge.php, src/Service/CollectionRepository.php, admin/templates/collections/form.twig]
+related: [src/Support/BlockMerge.php, src/Service/CollectionRepository.php, admin/templates/collections/form.twig, TODO/content-page-item-divergences.md, TODO/code-dry-core.md]
 ---
 
 ## Problem

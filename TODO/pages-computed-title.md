@@ -4,7 +4,7 @@ status: open
 priority: low
 area: pages
 created: 2026-10-26
-related: [src/Support/Placeholders.php, src/Service/CollectionRepository.php (applyComputedTitle), CLAUDE.md "Computed title"]
+related: [src/Support/Placeholders.php, src/Service/CollectionRepository.php (applyComputedTitle), CLAUDE.md "Computed title", TODO/code-dry-core.md (part 5: shared placeholders.js)]
 ---
 
 ## Problem
