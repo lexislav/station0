@@ -49,6 +49,29 @@ final class SeoLlmsAppTest extends TestCase
         return (string) $this->get($app, $path, $headers)->getBody();
     }
 
+    public function testABlockSchemaEditReachesTheCachedMarkdown(): void
+    {
+        $app = $this->app([], function (TestSite $site) {
+            $site->write('site/templates/blocks/note/schema.yaml', "label: Note\nfields:\n  body: {type: markdown, label: Body}\n");
+            $site->write('site/templates/blocks/note/template.twig', '<div>{{ block.body }}</div>');
+            $site->write('site/content/pages/about/page.txt',
+                "Title: About\nStatus: published\n---\n- type: note\n  body: |\n    ## Noted\n");
+        });
+        self::assertStringContainsString('## Noted', $this->body($app, '/about.md'));
+        self::assertStringContainsString('## Noted', $this->body($app, '/llms-full.txt'));
+
+        // The field's format narrows (hand edit of the schema, no cache:clear).
+        $schema = 'site/templates/blocks/note/schema.yaml';
+        $this->site->write($schema, "label: Note\nfields:\n  body: {type: markdown, label: Body, format: inline}\n");
+        touch($this->site->dir . '/' . $schema, time() + 5);
+        $app = $this->reboot(null);
+        foreach (['/about.md', '/llms-full.txt'] as $path) {
+            $body = $this->body($app, $path);
+            self::assertStringContainsString('Noted', $body, $path);
+            self::assertStringNotContainsString('# Noted', $body, $path);
+        }
+    }
+
     // ── llms.txt ─────────────────────────────────────────────────────────
 
     public function testLlmsTxtStructureAndInclusion(): void

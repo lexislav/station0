@@ -176,6 +176,64 @@ final class StoreTest extends TestCase
         self::assertSame('30d', $report->range('nonsense')['period']);
     }
 
+    public function testCustomPeriodIsCutToTheKeptDaysAndAMaximumLength(): void
+    {
+        $range = (new Report($this->store()))->range('custom', '1970-01-01', '2026-12-09');
+        self::assertSame(['2024-11-09', '2026-12-09'], [$range['from'], $range['to']], 'retentionMonths 25');
+
+        $long = (new Report($this->store(30, 120)))->range('custom', '1970-01-01', '2026-11-30');
+        self::assertSame([Report::MAX_DAYS, '2026-11-30'], [$long['days'], $long['to']]);
+
+        $before = (new Report($this->store()))->range('custom', '1970-01-01', '1971-01-01');
+        self::assertSame(['2024-11-09', '2024-11-09', 1], [$before['from'], $before['to'], $before['days']]);
+        $future = (new Report($this->store()))->range('custom', '2030-01-01', '2031-01-01');
+        self::assertSame(['2026-12-09', '2026-12-09'], [$future['from'], $future['to']]);
+    }
+
+    /** A database as 0.37 left it: yesterday rolled up, no `bot` column. */
+    private function oldDatabase(int $version): \PDO
+    {
+        $s = $this->store();
+        $this->hit($s, '/a');
+        $this->now += 86400;
+        $this->hit($s, '/b');
+        $s->pdo()->exec("ALTER TABLE hits DROP COLUMN bot; DELETE FROM daily_b; DELETE FROM daily_dim_b; PRAGMA user_version = {$version}");
+        return $s->pdo();
+    }
+
+    public function testAFailedUpgradeLeavesTheOldVersionAndIsRetried(): void
+    {
+        $raw = $this->oldDatabase(2);
+        $raw->exec("CREATE TRIGGER fail BEFORE DELETE ON daily BEGIN SELECT RAISE(ABORT, 'disk trouble'); END");
+
+        $s = $this->store();
+        for ($try = 0; $try < 2; $try++) {
+            try {
+                $s->pdo();
+                self::fail('the upgrade must fail');
+            } catch (\PDOException $e) {
+                self::assertStringContainsString('disk trouble', $e->getMessage());
+            }
+        }
+        self::assertSame(2, (int) $raw->query('PRAGMA user_version')->fetchColumn());
+        self::assertNotContains('bot', $raw->query('PRAGMA table_info(hits)')->fetchAll(\PDO::FETCH_COLUMN, 1), 'nothing half done');
+
+        $raw->exec('DROP TRIGGER fail');
+        $this->hit($s, '/c');   // the same store recovers on its next use
+        self::assertSame(Store::FORMAT, (int) $raw->query('PRAGMA user_version')->fetchColumn());
+        self::assertSame(['2026-12-09'], $raw->query('SELECT day FROM daily_b')->fetchAll(\PDO::FETCH_COLUMN));
+        self::assertSame(3, (int) $raw->query('SELECT COUNT(*) FROM hits')->fetchColumn());
+    }
+
+    public function testAHalfUpgradedDatabaseOfAnEarlierReleaseIsRepaired(): void
+    {
+        $raw = $this->oldDatabase(6);   // current version of 0.41–0.60, the column never came
+        $this->now += 86400;
+        $this->hit($this->store(), '/c');
+        self::assertSame(3, (int) $raw->query('SELECT COUNT(*) FROM hits WHERE bot = 0')->fetchColumn());
+        self::assertSame(['2026-12-09', '2026-12-10'], $raw->query('SELECT day FROM daily_b ORDER BY day')->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
     public function testVisitsSplitAfterThirtyMinutesAndBeaconUpdates(): void
     {
         $s = $this->store();

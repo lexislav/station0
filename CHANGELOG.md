@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Analytics writes and IndexNow pings no longer hold the response outside
+  PHP-FPM.** Both plugins had their own copy of the "after the response" step
+  without the flush for mod_php / `php -S`; they now use the core's
+  `Support\AfterResponse`, so the page is sent before the statistics write
+  or the ping starts.
+- **A failed upgrade of the analytics database is retried.** The new format
+  version was stored before the upgrade ran, so one that failed (a busy or
+  slow disk right after an update from 0.37 or older) left a database without
+  the `bot` column and every later view was dropped. Schema, upgrade and
+  version are now one transaction (format 7); a database left half upgraded
+  is repaired.
+- **`redirects:import` refuses redirect loops** like the admin form does: the
+  row that closes one is reported and skipped.
+- **A custom Traffic period is cut** to the days the statistics keep and to
+  3 years, so a date far in the past can't make the report or its CSV run for
+  minutes.
+- **The sitemap lists translations that are live while the default page is
+  not** (`Status:` is per language); `seo:indexnow --all` submits them too.
+- **Feeds, `.md` pages and `llms-full.txt` follow a block schema edit**
+  (`format`, `tools`, `typography`) without `cache:clear`, like the HTML
+  pages; a feed also gets a new `ETag`.
+- **Plugin migrations no longer log a false failure** when two first requests
+  after an update meet: each runs under the write lock and is skipped when
+  the other request has applied it.
+- **Plugin settings are checked against their fields on save:** a select value
+  outside its options (an empty one too), a number outside `min` / `max` or
+  off its `step`, and a color that is not `#rrggbb` are a 422.
+- **Two page fields can't share a front-matter key.** A plugin whose stored
+  field key another enabled plugin already uses is logged and skipped; a
+  template page field with such a key (`seo_description` with the `seo`
+  plugin) is logged and dropped.
+
 ## [0.60.4] - 2026-12-21
 
 Fixes from a review of the core and the bundled plugins.

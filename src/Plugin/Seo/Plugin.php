@@ -24,6 +24,7 @@ use Station0\Service\VisibilityHorizon;
 use Station0\Service\BlockRegistry;
 use Station0\Service\PageRenderer;
 use Station0\Service\Visitor;
+use Station0\Support\AfterResponse;
 use Slim\Views\Twig;
 
 /**
@@ -407,6 +408,7 @@ final class Plugin extends BasePlugin
                     $c->get(HttpClient::class),
                     IndexNow::keyFor($config),
                     $config['paths']['logs'] . '/indexnow.log',
+                    fn (callable $job) => $c->get(AfterResponse::class)->defer($job),
                     $c->has(\Monolog\Logger::class) ? $c->get(\Monolog\Logger::class) : null,
                 );
             });

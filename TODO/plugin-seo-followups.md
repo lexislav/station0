@@ -4,7 +4,7 @@ status: open
 priority: low
 area: plugin
 created: 2026-12-03
-related: [docs/seo.md, src/Plugin/Seo/Resolver.php, src/Plugin/Seo/Head.php, src/Plugin/Seo/Sitemap.php, src/Service/ThumbService.php, TODO/code-after-response-plugins.md, TODO/plugin-seo-feed-bugs.md]
+related: [docs/seo.md, src/Plugin/Seo/Resolver.php, src/Plugin/Seo/Head.php, src/Plugin/Seo/Sitemap.php, src/Service/ThumbService.php]
 ---
 
 ## Problem
@@ -102,10 +102,9 @@ reviewable. Pick them up one at a time, as sites ask for them.
   "recently sent" memory (e.g. 10 minutes per URL) if engines complain.
 - No retry: a failed POST is only logged. A small retry queue (file) that
   the next request or `seo:indexnow --retry` sends.
-- Outside PHP-FPM the POST runs in a shutdown function, so the connection of
-  the admin request stays open up to `timeout` seconds. First step: defer
-  through `Support\AfterResponse` (flushes the response on non-FPM too) —
-  `TODO/code-after-response-plugins.md`. Spawning a `console` worker like
+- Outside PHP-FPM the response is flushed before the POST
+  (`Support\AfterResponse`), but the connection of the admin request can stay
+  open up to `timeout` seconds. Spawning a `console` worker like
   `TaskLauncher` would avoid holding the process at all.
 - A rename or move judges the old URLs by the page's indexability now (and
   the old path's access rules), not by a snapshot like delete does.

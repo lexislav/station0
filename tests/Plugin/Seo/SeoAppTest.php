@@ -266,6 +266,27 @@ final class SeoAppTest extends TestCase
         self::assertStringNotContainsString('/en/quiet', $xml);
     }
 
+    public function testSitemapListsALiveTranslationOfADraftDefault(): void
+    {
+        $app = $this->app(['image' => ''], function (TestSite $site) {
+            $site->configure(['languages' => ['cs' => [], 'en' => [], 'de' => []]]);
+            $site->write('site/content/pages/about/page.txt', "Title: O nás\nStatus: draft\n---\nO nás\n");
+            $site->write('site/content/pages/about/page.en.txt', "Title: About\nStatus: published\nSlug: about-us\n---\nAbout\n");
+            $site->write('site/content/pages/quiet/page.txt', "Title: Ticho\nStatus: draft\n---\nTicho\n");
+        });
+        self::assertSame(200, $this->get($app, '/en/about-us')->getStatusCode());
+
+        $xml = simplexml_load_string($this->html($this->reboot(null), '/sitemap.xml'));
+        $urls = [];
+        foreach ($xml->url as $url) {
+            $urls[(string) $url->loc] = count($url->children('http://www.w3.org/1999/xhtml')->link);
+        }
+        self::assertArrayHasKey('https://example.com/en/about-us', $urls);
+        self::assertSame(0, $urls['https://example.com/en/about-us'], 'no hreflang pair to the draft');
+        self::assertArrayNotHasKey('https://example.com/about', $urls);
+        self::assertArrayNotHasKey('https://example.com/quiet', $urls);
+    }
+
     // ── Admin ────────────────────────────────────────────────────────────
 
     public function testPageFormSectionsByRole(): void

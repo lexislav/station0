@@ -4,7 +4,7 @@ status: open
 priority: low
 area: plugin
 created: 2026-12-21
-related: [src/Plugin/Feed/Feeds.php, src/Plugin/Seo/Resolver.php, src/Plugin/Redirects/Store.php, src/Plugin/Analytics/Plugin.php, src/Plugin/Redirects/Plugin.php, TODO/code-dry-core.md, TODO/code-after-response-plugins.md]
+related: [src/Plugin/Feed/Feeds.php, src/Plugin/Seo/Resolver.php, src/Plugin/Redirects/Store.php, src/Plugin/Analytics/Plugin.php, src/Plugin/Redirects/Plugin.php, TODO/code-dry-core.md]
 ---
 
 ## Problem

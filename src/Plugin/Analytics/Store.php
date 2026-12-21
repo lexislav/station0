@@ -40,7 +40,7 @@ use Station0\Support\Sqlite;
  */
 final class Store
 {
-    public const FORMAT = 6;
+    public const FORMAT = 7;
 
     /** Beacon requests per network (/24, /48) and minute; more are dropped (beaconAllowed()). */
     public const BEACON_PER_MINUTE = 120;
@@ -106,16 +106,33 @@ final class Store
             return $this->pdo;
         }
         $pdo = Sqlite::open($this->file, $this->sqlite, $this->busyMs);
-        $version = (int) $pdo->query('PRAGMA user_version')->fetchColumn();
-        if ($version < self::FORMAT) {
-            $pdo->exec(self::SCHEMA);
-            $pdo->exec('PRAGMA user_version = ' . self::FORMAT);
-            $this->pdo = $pdo;
-            if ($version >= 1) {
-                $this->upgrade($version);
+        if (self::version($pdo) < self::FORMAT) {
+            $this->pdo = $pdo;   // rollup() in upgrade() works on this connection
+            try {
+                // Schema, upgrade and version stand or fall together: a step
+                // that fails leaves the old version, and the next open retries.
+                Sqlite::transaction($pdo, function (PDO $pdo): void {
+                    $version = self::version($pdo);   // another request may have done it meanwhile
+                    if ($version >= self::FORMAT) {
+                        return;
+                    }
+                    $pdo->exec(self::SCHEMA);
+                    if ($version >= 1) {
+                        $this->upgrade($pdo, $version);
+                    }
+                    $pdo->exec('PRAGMA user_version = ' . self::FORMAT);
+                });
+            } catch (\Throwable $e) {
+                $this->pdo = null;
+                throw $e;
             }
         }
         return $this->pdo = $pdo;
+    }
+
+    private static function version(PDO $pdo): int
+    {
+        return (int) $pdo->query('PRAGMA user_version')->fetchColumn();
     }
 
     private const SCHEMA = <<<'SQL'
@@ -181,32 +198,30 @@ final class Store
      * (confirmed 0.37, without bots 0.38) for the days whose raw hits are
      * still there. From 3 (0.38.1): `proxy_check` is emptied — it counted a
      * forwarding header that only repeated `REMOTE_ADDR` as a proxy, so the
-     * notice starts over (Collector::proxySignal()).
+     * notice starts over (Collector::proxySignal()). 7: before it the version
+     * was set ahead of the upgrade, so a failed one could leave a current
+     * version without the `bot` column — such a file is upgraded again.
+     * Runs in pdo()'s transaction.
      */
-    private function upgrade(int $from): void
+    private function upgrade(PDO $pdo, int $from): void
     {
-        $pdo = $this->pdo();
-        if ($from >= 4) {
+        $columns = $pdo->query('PRAGMA table_info(hits)')->fetchAll(PDO::FETCH_COLUMN, 1);
+        $noBots  = !in_array('bot', $columns, true);
+        if ($from >= 4 && !$noBots) {
             return;   // 4 → 5: only the new beacon_limit table; 5 → 6: only `marks`
         }
-        $pdo->exec('DELETE FROM proxy_check');
-        if ($from >= 3) {
+        if ($from < 4) {
+            $pdo->exec('DELETE FROM proxy_check');
+        }
+        if ($from >= 3 && !$noBots) {
             return;
         }
-        $columns = $pdo->query('PRAGMA table_info(hits)')->fetchAll(PDO::FETCH_COLUMN, 1);
-        if (!in_array('bot', $columns, true)) {
+        if ($noBots) {
             $pdo->exec('ALTER TABLE hits ADD COLUMN bot INTEGER NOT NULL DEFAULT 0');
         }
-        $pdo->exec('BEGIN IMMEDIATE');
-        try {
-            $days = $pdo->query('SELECT day FROM daily WHERE day IN (SELECT DISTINCT day FROM hits) ORDER BY day');
-            foreach ($days->fetchAll(PDO::FETCH_COLUMN) as $day) {
-                $this->rollup((string) $day);
-            }
-            $pdo->exec('COMMIT');
-        } catch (\Throwable $e) {
-            Sqlite::rollBack($pdo);
-            throw $e;
+        $days = $pdo->query('SELECT day FROM daily WHERE day IN (SELECT DISTINCT day FROM hits) ORDER BY day');
+        foreach ($days->fetchAll(PDO::FETCH_COLUMN) as $day) {
+            $this->rollup((string) $day);
         }
     }
 
@@ -390,7 +405,7 @@ final class Store
             $pdo->prepare('DELETE FROM visits WHERE day < ?')->execute([$rawCut]);
             $pdo->prepare('DELETE FROM proxy_check WHERE day < ?')->execute([$rawCut]);
             $pruned = $del->rowCount();
-            $keepCut = date('Y-m-d', strtotime($today . ' -' . $this->retentionMonths . ' months'));
+            $keepCut = $this->oldestKeptDay();
             $pdo->prepare('DELETE FROM daily WHERE day < ?')->execute([$keepCut]);
             $pdo->prepare('DELETE FROM daily_dim WHERE day < ?')->execute([$keepCut]);
             $pdo->prepare('DELETE FROM daily_h WHERE day < ?')->execute([$keepCut]);
@@ -568,5 +583,11 @@ final class Store
     public function rawDays(): int
     {
         return $this->rawDays;
+    }
+
+    /** The oldest day whose rollup is kept (`retentionMonths`); maintain() prunes what is before it. */
+    public function oldestKeptDay(): string
+    {
+        return date('Y-m-d', strtotime($this->today() . ' -' . $this->retentionMonths . ' months'));
     }
 }

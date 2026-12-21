@@ -222,7 +222,9 @@ config default, `TemplateBlocks::textBlock()['typography']`, ctor
 `$textTypography`, render key `:x….n`); Twig `|markdown(…, typography:
 false)` (6th param, `Typography::flag()`). Render key also `:s` +
 `BlockRegistry::signature()` (block `schema.yaml` names + mtimes), so a
-schema edit (format / tools / typography) needs no cache:clear. No page
+schema edit (format / tools / typography) needs no cache:clear; the whole
+part is `PageRenderer::signature($template)` ('' = site-wide), also in the
+feed ETag / key and the `seo:md:` / `seo:llms-full:` keys. No page
 switch (`TODO/content-typography-page-switch.md`).
 Reference: `docs/typography.md`. Tests: `tests/Support/TypographyTest.php`,
 `tests/Routing/TypographyAppTest.php`, `TypographyOptOutAppTest.php`.
@@ -1837,14 +1839,17 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   hidden, throw ⇒ logged + skipped; redirects: `404-trend`; tests
   `tests/Plugin/DashboardWidgetsAppTest.php`),
   `command` (bin/console default branch, builds `Bootstrap::container()`),
-  `migration` (applied in the `PDO` factory, `station0_migrations`),
+  `migration` (applied in the `PDO` factory, `station0_migrations`; each in
+  `Sqlite::transaction()` with the id re-checked inside),
   `translations` (under core keys in `lang`), `head` (core Twig function
   `head_tags()` in `TwigExtension::headTags()`, always defined; context from
   the template + `CurrentRequest`, set by a middleware only when some plugin
   declares `head`), `pageFields` (`PluginFields`: sections in
   `pages/edit.twig` posted in the same `fields` JSON, stored as
   `{prefix}_{name}` in `Page::$extra`, `translate: false` keys added to
-  `ContentRepository`'s shared fields; pages only), `settings` (see
+  `ContentRepository`'s shared fields; pages only; one owner per stored key:
+  `Plugins::checkFieldKeys()` skips the later plugin, `TemplateBlocks` drops
+  a manifest field in `Plugins::pageFieldKeys()`, both logged), `settings` (see
   Settings below), `reservePaths`
   (`Plugins::reservedPaths()` → `Redirects\Plugin::reservedPrefixes()`;
   `*.ext` = suffix, `Plugins::isReserved()`, `Rules::validate()` checks a
@@ -1865,7 +1870,8 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   (overview rows, `packageOf()` shared with `checkRequires()`).
   `PluginSettings` service: `form()` (value = posted / `config()` path /
   config / stored / default; `locked` = path set in config), `save()` (stores
-  only values ≠ the config-only build, select checked, plugin constructed with
+  only values ≠ the config-only build, each checked by `fits()`: select
+  option, number `min` / `max` / `step`, `#rrggbb`; plugin constructed with
   the result ⇒ its exception = 422 message, then `FileCache::flush()`).
   Routes `{adminPath}/{name}/settings` GET/POST per plugin in Bootstrap
   (before plugin admin groups, `RoleMiddleware(role)`) →
@@ -1898,7 +1904,7 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
 
 - **`Resolver`** decides everything (indexable, title, description, image,
   canonical, robots flags, alternates); `Head` (the `head()` contribution),
-  `Sitemap` (FileCache `seo:sitemap:{base}`), `Robots`, `Llms` and
+  `Sitemap` (FileCache `seo:sitemap:{base}`; walks `all()`, live per language), `Robots`, `Llms` and
   `Markdown` only format its answers. `discoverable()` = indexable ∧ own
   canonical ∧ not `sitemapExclude` (sitemap + llms files);
   `markdownUrl()` (`/about.md`, home `/index.md`, per language). Per-page values = `PluginFields::values('seo', $page)` memoized in
@@ -1939,8 +1945,8 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
   other languages as H2 + H3 sections, or `perLanguage` ⇒ `/en/llms.txt`,
   `languageFor()`), `/llms-full.txt` (`Markdown::page($p, 2)`, `fullExclude`,
   `fullLimit` → `fullPages` / `fullBytes`, failures logged + skipped).
-  Cache keys `seo:llms:{base}:{lang}`, `seo:llms-full:{base}:{lang}:{variant}`,
-  `seo:md:{base}:{lang}:{path}:{variant}` (variant = signed-in / anonymous;
+  Cache keys `seo:llms:{base}:{lang}`, `seo:llms-full:{base}:{lang}:{variant}{render signature}`,
+  `seo:md:{base}:{lang}:{path}:{variant}{render signature}` (variant = signed-in / anonymous;
   gated `.md` not cached). `Markdown::serve()` — route `/{path:.+}.md`
   (registered after `/media` / `/thumb`, so files win; resolves translated
   slugs itself, 301 from the folder slug) and the `Accept: text/markdown`
@@ -1963,7 +1969,7 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
   `page.translation.deleted` (URLs noted by a middleware on the admin delete
   POST, `snapshot()`), `visibility.changed` (`Resolver::indexable($page,
   $now)` — expiry judged at `at - 1`). Queue deduplicated, sent once per
-  request in a shutdown function (`fastcgi_finish_request`), `batchSize`
+  request through `AfterResponse` (required ctor `defer:`), `batchSize`
   per POST through `HttpClient` (`StreamHttpClient`: curl / stream; tests
   `set()` a fake in the container). `blocked()`: indexing off, local
   `canonicalBase` host (`isLocalHost()`), no valid key. Never throws;
@@ -2005,8 +2011,8 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `ClientIp::fromRequest()` (deprecated `ipHeader` = first header value,
   only when that did not resolve) | UA | host, `proxy` =
   `proxySignal()`: forwarding header present while the address is the peer,
-  `!` = private peer) is queued and written after the response (shutdown function +
-  `fastcgi_finish_request`, like IndexNow); `flush()` writes it (tests
+  `!` = private peer) is queued and written after the response (`AfterResponse`,
+  required ctor `defer:`, like IndexNow); `flush()` writes it (tests
   call it). Beacon: `GET /_s0/a` (`beacon()`, reserved path, 204, no-store,
   `sameOrigin()`): `t=p` (beacon mode: records with the script's `pv`,
   dedup `hasPv()`; both: `confirm()` = human), `t=e` (`engage()` ms).
@@ -2026,7 +2032,9 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   visit with `n ≥ REGULAR_MIN` — regular: CV of gaps ≤ `MAX_CV`, median ≤
   `REGULAR_MEDIAN`; fast: `FAST_MIN` views, median ≤ `FAST_MEDIAN` —
   in `rollup()` and `markBotsToday()` (0.41.1: marker `bots:<day>` = `at|max hit id` in table `marks` (FORMAT 6), skipped when no new hit or younger than `MARK_EVERY` 60 s; `markBots()` writes only changed visits, one transaction); `upgrade()` adds the
-  column and re-rolls days with raw hits), `proxy_check` (per day hits /
+  column and re-rolls days with raw hits; `pdo()` runs schema + upgrade +
+  `user_version` (last) in one `Sqlite::transaction()`, a failure keeps the
+  old version; FORMAT 7: a current version without `bot` is upgraded again), `proxy_check` (per day hits /
   forwarded / private / header, `proxyCheck()`; FORMAT 4, 0.38.1:
   emptied on upgrade — `proxySignal()` skips a header whose nearest
   address equals the peer), `beacon_limit` (FORMAT 5, 0.39: `k` =
@@ -2039,7 +2047,7 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `retentionMonths`.
 - **`Aggregate`** (raw SQL over a WHERE of fixed columns: `f` CTE joined to
   `visits`), **`Report`**: `range()` (today / 7d / 30d / 90d / 12m = 12
-  months from the 1st / custom; prev = same length before; bucket hour /
+  months from the 1st / custom, cut to `Store::oldestKeptDay()` and `MAX_DAYS`; prev = same length before; bucket hour /
   day / month), `run()` = totals + previous + `delta` (Δ %, `bounceRate`
   in percentage points) + series (per bucket visits / bounces +
   `viewsPerVisit` / `bounceRate`, null without visits, `prev…`) + dims;
@@ -2200,7 +2208,8 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   exact 301s). `AdminController::sourcePage()` maps an internal referrer to
   its page's edit form.
   Strings in `src/Plugin/Redirects/lang/{en,cs}.php`.
-- **Console:** `redirects:list|test|add|import|compile|404` (`Console`).
+- **Console:** `redirects:list|test|add|import|compile|404` (`Console`);
+  `Store::import()` skips the row that closes a loop (`closingLoops()`).
 - **Tests:** `tests/Plugin/Redirects/` (+ `--group bench`, excluded by default
   in `phpunit.xml`). `BootsApp::reboot()` = next request on the same site
   (Twig globals freeze after the first render).

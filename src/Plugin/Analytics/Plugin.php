@@ -16,6 +16,7 @@ use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
 use Station0\Service\Page;
 use Station0\Service\Visitor;
+use Station0\Support\AfterResponse;
 use Station0\Support\Charts;
 
 /**
@@ -153,8 +154,8 @@ final class Plugin extends BasePlugin
                     return false;
                 }
             },
+            fn (callable $job) => $c->get(AfterResponse::class)->defer($job),
             $c->get(Logger::class),
-            null,
             self::geo($options['geoip'], $c->get(Logger::class)),
         ));
         $r->service(AdminController::class, fn (ContainerInterface $c) => new AdminController(

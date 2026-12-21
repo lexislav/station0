@@ -17,7 +17,7 @@ final class SettingsPlugin extends BasePlugin
 
     protected function defaults(): array
     {
-        return ['greeting' => 'hello', 'limit' => 10, 'mode' => 'a', 'box' => [], 'role' => 'admin'];
+        return ['greeting' => 'hello', 'limit' => 10, 'mode' => 'a', 'size' => 4, 'box' => [], 'role' => 'admin'];
     }
 
     protected function configure(array $config): array
@@ -36,6 +36,7 @@ final class SettingsPlugin extends BasePlugin
             'greeting'    => ['type' => 'text', 'label' => 'tuned_greeting', 'help' => 'Shown on top.'],
             'limit'       => ['type' => 'number', 'label' => 'Limit', 'min' => 1, 'width' => '1/2'],
             'mode'        => ['type' => 'select', 'label' => 'Mode', 'options' => ['a' => 'Mode A', 'b' => 'Mode B']],
+            'size'        => ['type' => 'number', 'label' => 'Size', 'min' => 2, 'max' => 10, 'step' => 2],
             'box.enabled' => ['type' => 'boolean', 'label' => 'Box'],
             'box.color'   => ['type' => 'color', 'label' => 'Box color'],
         ], (string) $config['role'], 'tuned_label');

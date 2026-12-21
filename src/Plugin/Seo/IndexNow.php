@@ -17,9 +17,8 @@ use Station0\Service\ThumbService;
  * sitemap's `lastmod`.
  *
  * Content events put absolute URLs into a queue (deduplicated); the queue is
- * sent once, at the end of the request, after the response
- * (`fastcgi_finish_request` where available), in POSTs of up to `batchSize`
- * URLs. Nothing here throws: failures go to `writable/logs/indexnow.log`.
+ * sent once, after the response (Support\AfterResponse), in POSTs of up to
+ * `batchSize` URLs. Nothing here throws: failures go to `writable/logs/indexnow.log`.
  *
  * Which URLs: Resolver::indexable() is the only rule. A page that is not
  * indexable is never submitted; old URLs after a rename or move are
@@ -43,7 +42,7 @@ final class IndexNow
 
     /**
      * @param array{endpoint: string, batchSize: int, timeout: float, logLimit: int, parents: bool} $options
-     * @param ?\Closure(callable): void $defer  runs a job after the response (default: register_shutdown_function)
+     * @param \Closure(callable): void $defer  runs a job after the response (Support\AfterResponse::defer())
      */
     public function __construct(
         private readonly array $options,
@@ -54,8 +53,8 @@ final class IndexNow
         private readonly HttpClient $http,
         private readonly ?string $key,
         private readonly string $logFile,
+        private readonly \Closure $defer,
         private readonly ?LoggerInterface $logger = null,
-        private readonly ?\Closure $defer = null,
     ) {}
 
     /**
@@ -327,21 +326,7 @@ final class IndexNow
         }
         if ($this->queue !== [] && !$this->deferred) {
             $this->deferred = true;
-            $job = fn () => $this->flush();
-            if ($this->defer !== null) {
-                ($this->defer)($job);
-            } else {
-                register_shutdown_function(static function () use ($job): void {
-                    ignore_user_abort(true);
-                    if (session_status() === PHP_SESSION_ACTIVE) {
-                        session_write_close();   // don't block the editor's next request
-                    }
-                    if (function_exists('fastcgi_finish_request')) {
-                        fastcgi_finish_request();
-                    }
-                    $job();
-                });
-            }
+            ($this->defer)(fn () => $this->flush());
         }
     }
 

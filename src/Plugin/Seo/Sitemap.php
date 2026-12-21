@@ -41,7 +41,10 @@ final class Sitemap
     {
         $codes = $this->languages->enabled() ? $this->languages->codes() : [''];
         $out   = [];
-        foreach ($this->pages->in('')->all(false) as $default) {
+        // Every page, live or not: status and dates are per translation, so a
+        // draft in the default language can be live in another. included()
+        // decides per language.
+        foreach ($this->pages->in('')->all() as $default) {
             $group = [];
             foreach ($codes as $code) {
                 $page = $code === '' || $this->languages->isDefault($code)
