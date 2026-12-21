@@ -48,7 +48,7 @@ final class PluginSettingsAppTest extends TestCase
 
     private function all(array $over = []): array
     {
-        return $over + ['greeting' => 'hello', 'limit' => '10', 'mode' => 'a', 'box.enabled' => '0', 'box.color' => ''];
+        return $over + ['greeting' => 'hello', 'limit' => '10', 'mode' => 'a', 'size' => '4', 'box.enabled' => '0', 'box.color' => ''];
     }
 
     public function testFormShowsEffectiveValuesAndTranslatedLabels(): void
@@ -142,6 +142,41 @@ final class PluginSettingsAppTest extends TestCase
         $res = $this->save($this->app(), $this->all(['mode' => 'zzz']));
         self::assertSame(422, $res->getStatusCode());
         self::assertStringContainsString('Mode: invalid value', (string) $res->getBody());
+    }
+
+    /** @return array<string, array{array<string, string>, string}> */
+    public static function badValues(): array
+    {
+        return [
+            'empty select'  => [['mode' => ''], 'Mode: invalid value'],
+            'below min'     => [['size' => '0'], 'Size: invalid value (min 2, max 10, step 2)'],
+            'above max'     => [['size' => '12'], 'Size: invalid value (min 2, max 10, step 2)'],
+            'off the step'  => [['size' => '5'], 'Size: invalid value (min 2, max 10, step 2)'],
+            'not a number'  => [['size' => 'ten'], 'Size: invalid value'],
+            'color name'    => [['box.color' => 'red'], 'Box color: invalid value'],
+            'color + more'  => [['box.color' => '#ff0000;x'], 'Box color: invalid value'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('badValues')]
+    public function testValueOutsideItsFieldIsRefused(array $over, string $message): void
+    {
+        $res = $this->save($this->app(), $this->all($over + ['greeting' => 'kept']));
+        self::assertSame(422, $res->getStatusCode());
+        self::assertStringContainsString($message, (string) $res->getBody());
+        self::assertFileDoesNotExist($this->file());
+    }
+
+    public function testValuesOnTheLimitsAreSaved(): void
+    {
+        $res = $this->save($this->app(), $this->all(['size' => '10', 'box.color' => '#FF00aa']));
+        self::assertSame(303, $res->getStatusCode());
+        $config = $this->config($this->reboot());
+        self::assertSame(10, $config['size']);
+        self::assertSame('#FF00aa', $config['box']['color']);
+        // An empty number goes back to the default.
+        self::assertSame(303, $this->save($this->reboot(), $this->all(['size' => '']))->getStatusCode());
+        self::assertSame(4, $this->config($this->reboot())['size']);
     }
 
     public function testBrokenOrInvalidStoredSettingsFallBackToConfig(): void

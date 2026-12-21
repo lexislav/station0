@@ -1839,14 +1839,17 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   hidden, throw ⇒ logged + skipped; redirects: `404-trend`; tests
   `tests/Plugin/DashboardWidgetsAppTest.php`),
   `command` (bin/console default branch, builds `Bootstrap::container()`),
-  `migration` (applied in the `PDO` factory, `station0_migrations`),
+  `migration` (applied in the `PDO` factory, `station0_migrations`; each in
+  `Sqlite::transaction()` with the id re-checked inside),
   `translations` (under core keys in `lang`), `head` (core Twig function
   `head_tags()` in `TwigExtension::headTags()`, always defined; context from
   the template + `CurrentRequest`, set by a middleware only when some plugin
   declares `head`), `pageFields` (`PluginFields`: sections in
   `pages/edit.twig` posted in the same `fields` JSON, stored as
   `{prefix}_{name}` in `Page::$extra`, `translate: false` keys added to
-  `ContentRepository`'s shared fields; pages only), `settings` (see
+  `ContentRepository`'s shared fields; pages only; one owner per stored key:
+  `Plugins::checkFieldKeys()` skips the later plugin, `TemplateBlocks` drops
+  a manifest field in `Plugins::pageFieldKeys()`, both logged), `settings` (see
   Settings below), `reservePaths`
   (`Plugins::reservedPaths()` → `Redirects\Plugin::reservedPrefixes()`;
   `*.ext` = suffix, `Plugins::isReserved()`, `Rules::validate()` checks a
@@ -1867,7 +1870,8 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   (overview rows, `packageOf()` shared with `checkRequires()`).
   `PluginSettings` service: `form()` (value = posted / `config()` path /
   config / stored / default; `locked` = path set in config), `save()` (stores
-  only values ≠ the config-only build, select checked, plugin constructed with
+  only values ≠ the config-only build, each checked by `fits()`: select
+  option, number `min` / `max` / `step`, `#rrggbb`; plugin constructed with
   the result ⇒ its exception = 422 message, then `FileCache::flush()`).
   Routes `{adminPath}/{name}/settings` GET/POST per plugin in Bootstrap
   (before plugin admin groups, `RoleMiddleware(role)`) →

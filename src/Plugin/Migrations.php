@@ -6,11 +6,16 @@ namespace Station0\Plugin;
 
 use PDO;
 use Psr\Log\LoggerInterface;
+use Station0\Support\Sqlite;
 
 /**
  * Plugin schema changes (Registrar::migration()), applied once each and
  * tracked in `station0_migrations`. Runs when the database connection is
  * built, only if an enabled plugin declares migrations.
+ *
+ * Each one runs under the write lock and looks again whether it is still
+ * pending: of two first requests after an update one applies it, the other
+ * waits and skips it.
  */
 final class Migrations
 {
@@ -35,16 +40,23 @@ final class Migrations
                 continue;
             }
             try {
-                $pdo->beginTransaction();
-                $pdo->exec($sql);
-                $pdo->prepare('INSERT INTO ' . self::TABLE . ' (id, applied_at) VALUES (?, ?)')
-                    ->execute([$id, date('c')]);
-                $pdo->commit();
-                $applied[] = $id;
-            } catch (\Throwable $e) {
-                if ($pdo->inTransaction()) {
-                    $pdo->rollBack();
+                $ran = Sqlite::transaction($pdo, static function (PDO $pdo) use ($id, $sql): bool {
+                    $known = $pdo->prepare('SELECT 1 FROM ' . self::TABLE . ' WHERE id = ?');
+                    $known->execute([$id]);
+                    $exists = $known->fetchColumn() !== false;
+                    $known->closeCursor();
+                    if ($exists) {
+                        return false;   // applied by another request meanwhile
+                    }
+                    $pdo->exec($sql);
+                    $pdo->prepare('INSERT INTO ' . self::TABLE . ' (id, applied_at) VALUES (?, ?)')
+                        ->execute([$id, date('c')]);
+                    return true;
+                });
+                if ($ran) {
+                    $applied[] = $id;
                 }
+            } catch (\Throwable $e) {
                 $logger?->error(sprintf("Migration '%s' failed: %s", $id, $e->getMessage()));
             }
         }

@@ -29,6 +29,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Feeds, `.md` pages and `llms-full.txt` follow a block schema edit**
   (`format`, `tools`, `typography`) without `cache:clear`, like the HTML
   pages; a feed also gets a new `ETag`.
+- **Plugin migrations no longer log a false failure** when two first requests
+  after an update meet: each runs under the write lock and is skipped when
+  the other request has applied it.
+- **Plugin settings are checked against their fields on save:** a select value
+  outside its options (an empty one too), a number outside `min` / `max` or
+  off its `step`, and a color that is not `#rrggbb` are a 422.
+- **Two page fields can't share a front-matter key.** A plugin whose stored
+  field key another enabled plugin already uses is logged and skipped; a
+  template page field with such a key (`seo_description` with the `seo`
+  plugin) is logged and dropped.
 
 ## [0.60.4] - 2026-12-21
 

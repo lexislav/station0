@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Psr\Log\LoggerInterface;
 use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
 use Station0\Support\Layout;
@@ -79,6 +80,9 @@ final class TemplateBlocks
         private readonly ?array $textTools = null,
         /** Typography in text blocks (config `textBlock.typography`, 0.55). */
         private readonly bool $textTypography = true,
+        /** @var array<string, string> lower-cased keys of plugin page fields ⇒ plugin (Plugins::pageFieldKeys()) */
+        private readonly array $pluginKeys = [],
+        private readonly ?LoggerInterface $logger = null,
     ) {}
 
     /**
@@ -385,6 +389,14 @@ final class TemplateBlocks
             if (!preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $name)
                 || in_array($key, self::RESERVED_FIELD_NAMES, true)
                 || isset($seen[$key])) {
+                continue;
+            }
+            if (isset($this->pluginKeys[$key])) {
+                // Both inputs would write one front-matter key.
+                $this->logger?->warning(sprintf(
+                    "Template '%s': page field '%s' dropped, the plugin '%s' stores its own field under this key",
+                    $template, $name, $this->pluginKeys[$key],
+                ));
                 continue;
             }
             $seen[$key] = true;

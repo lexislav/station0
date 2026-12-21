@@ -165,8 +165,10 @@ final class PluginSettings
 
     /**
      * Save posted values (dot path ⇒ raw value). Only values that differ
-     * from the plugin without saved settings are stored. The plugin checks
-     * the result (its configure()) before anything is written.
+     * from the plugin without saved settings are stored. Each of those must
+     * fit its field (a select's options, a number's min / max / step, a
+     * #rrggbb color); then the plugin checks the result (its configure())
+     * before anything is written.
      *
      * @param array<string, mixed> $input
      * @return ?string null on success, else the reason it was refused
@@ -189,23 +191,27 @@ final class PluginSettings
             if (self::lookup($options, $path)[0]) {
                 continue;   // set in site/config.php
             }
-            $raw = $input[$path] ?? null;
+            $raw     = $input[$path] ?? null;
+            $invalid = $this->t((string) ($field['label'] ?? $path)) . ': ' . $this->t('plugin_settings_invalid');
             if (is_array($raw) || is_object($raw)) {
-                return $this->t((string) ($field['label'] ?? $path)) . ': ' . $this->t('plugin_settings_invalid');
+                return $invalid;
             }
             $value = PageFields::typed($field, $raw);
-            if ($field['type'] === 'select' && $value !== ''
-                && !in_array($value, array_column($field['options'], 'value'), true)) {
-                return $this->t((string) ($field['label'] ?? $path)) . ': ' . $this->t('plugin_settings_invalid');
-            }
             if ($value === null) {
+                if (trim((string) $raw) !== '') {
+                    return $invalid;   // not a number
+                }
                 continue;   // an empty number: back to the default
             }
             [$known, $current] = self::lookup($baseCfg, $path);
             $default = PageFields::typed($field, $known && (is_scalar($current) || $current === null) ? $current : ($field['default'] ?? null));
-            if (!self::same($value, $default)) {
-                $values[$path] = $value;
+            if (self::same($value, $default)) {
+                continue;
             }
+            if (!self::fits($field, $value)) {
+                return $invalid . self::limits($field);
+            }
+            $values[$path] = $value;
         }
 
         try {
@@ -216,6 +222,53 @@ final class PluginSettings
         $store->write($name, $values);
         $this->cache?->flush();
         return null;
+    }
+
+    /** Is a typed value one the field allows? Text and booleans always are. */
+    private static function fits(array $field, mixed $value): bool
+    {
+        switch ($field['type']) {
+            case 'select':
+                return in_array($value, array_column($field['options'], 'value'), true);
+            case 'color':
+                return $value === '' || preg_match('/^#[0-9a-f]{6}$/Di', (string) $value) === 1;
+            case 'number':
+                $min  = self::limit($field, 'min');
+                $max  = self::limit($field, 'max');
+                $step = self::limit($field, 'step');
+                if (($min !== null && $value < $min) || ($max !== null && $value > $max)) {
+                    return false;
+                }
+                if ($step === null || $step <= 0) {
+                    return true;
+                }
+                // Steps count from `min`, like the browser's input.
+                $steps = ($value - ($min ?? 0)) / $step;
+                return abs($steps - round($steps)) < 1e-6;
+        }
+        return true;
+    }
+
+    /** A numeric schema key (`min`, `max`, `step`; `step: any` = null). */
+    private static function limit(array $field, string $key): int|float|null
+    {
+        return is_numeric($field[$key] ?? null) ? $field[$key] + 0 : null;
+    }
+
+    /** What a refused number may be, for the message: ` (min 1, max 100)`. */
+    private static function limits(array $field): string
+    {
+        if ($field['type'] !== 'number') {
+            return '';
+        }
+        $out = [];
+        foreach (['min', 'max', 'step'] as $key) {
+            $limit = self::limit($field, $key);
+            if ($limit !== null) {
+                $out[] = $key . ' ' . $limit;
+            }
+        }
+        return $out === [] ? '' : ' (' . implode(', ', $out) . ')';
     }
 
     private static function same(mixed $a, mixed $b): bool
