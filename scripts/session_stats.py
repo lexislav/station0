@@ -50,15 +50,16 @@ RELATED_DIRS = [MAIN_DIR.parent / name for name in RELATED_REPOS if (MAIN_DIR.pa
 # one, or a sibling `<repo>-<name>` worktree (git worktree add ../station0-<name>).
 CHECKOUT_PREFIX = re.compile(rf"^{re.escape(str(MAIN_DIR))}(?:-[^/]+)?/(?:\.claude/worktrees/[^/]+/)?")
 
-# USD per 1M tokens (Anthropic API price list, 11/2026). Cache writes: 5 min = 1.25×, 1 h = 2× input.
+# USD per 1M tokens (Anthropic API price list, 12/2026). Cache writes: 5 min = 1.25×, 1 h = 2× input.
 PRICES = {
+    "claude-opus-5-6":   {"in": 4.0,  "out": 20.0, "read": 0.20},
     "claude-opus-5-5":   {"in": 4.0,  "out": 20.0, "read": 0.20},
     "claude-opus-5":     {"in": 5.0,  "out": 25.0, "read": 0.50},
     "claude-fable-5-2":  {"in": 8.0,  "out": 40.0, "read": 0.20},
     "claude-sonnet-5-5": {"in": 2.0,  "out": 10.0, "read": 0.10},
     "claude-haiku-5-5":  {"in": 0.10, "out": 0.50, "read": 0.01},
 }
-FAST_MULTIPLIER = 2.0   # fast mode (Opus 5.5) = 2× the standard price
+FAST_MULTIPLIER = 2.0   # fast mode (Opus 5.5 / 5.6) = 2× the standard price
 IDLE_GAP_S = 5 * 60     # gaps over 5 min do not count as active time
 COMMIT_GRACE_S = 120    # a commit right after the last message still belongs to the session
 # Heredoc handed to git (a commit message) – its text names no written files.
