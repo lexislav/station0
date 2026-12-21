@@ -7,6 +7,73 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.60.4] - 2026-12-21
+
+Fixes from a review of the core and the bundled plugins.
+
+### Security
+- **Group and page roles hold for every spelling of a path.** The admin's
+  access check read ` /shop/x`, `/shop//x` or `~` differently from the page
+  lookup, so an editor outside a group (or below a `Roles:` subtree) could
+  upload files into such a page, import pasted images into it or read its
+  SEO preview. `NavGroups::pagePath()` now spells a path the way
+  `ContentRepository::find()` does, for the check and the store.
+- **Collection roles hold for every spelling of a collection name.**
+  `/admin/collections/PRODUCTS` (or `products-`) opened `products` without
+  its menu group's `roles`; the group lookup now sanitizes the name like
+  the repository.
+- **Admin security headers on encoded admin paths.** `/%61dmin/…` reached
+  the admin without the CSP, `X-Frame-Options` and `nosniff` headers.
+- **No redirect rule can lock you out of the admin.** A pattern or regex
+  that starts at the root (`/{path*}` with `force`, for a domain move)
+  redirected the admin, `/thumb` and the sign-in too. Reserved paths are now
+  never redirected by any rule.
+- **One regex rule can no longer break or change the other rules.** Each
+  pattern / regex sits in its own group in the compiled regex (format 5,
+  recompiled on its own); a regex that does not compile next to the others
+  (`\Q` without `\E`, `(?x)#`, `(*…)` verbs) is refused. When a rule runs
+  out of its backtracking budget, the rules are tried one by one and a
+  warning is logged, so only that rule misses. `from` / `to` with a
+  control character (`/\t/evil.com`) are refused.
+- **The 404 history cannot grow without bound.** A day keeps at most
+  `logLimit` paths in `station0_404_daily`; further misses that day are
+  counted in one row `*` (shown as still open in the trend).
+- **The minimum password length is checked on the server** for password
+  reset links and accounts created on the Users screen (was only the
+  form's `minlength`).
+- **A password change ends the account's other public sign-ins** (member
+  passes): at the sign-in page, in the admin profile and with
+  `console user:reset-password`.
+- **Rate limits count parallel requests.** `RateLimiter::hit()` reads and
+  writes in one transaction; the member sign-in counts an attempt before
+  the password check (`release()` gives it back on success).
+- A page's content file is never served from `/media` on a
+  case-insensitive file system (`/media/x/PAGE.TXT`).
+- `llms.txt` takes the home page's description and intro, and section
+  titles, only from pages visitors may open.
+- The HTML answer of a page varies by `Accept` when the SEO plugin
+  negotiates Markdown (`Vary: Accept`), so a shared cache cannot serve the
+  Markdown version to browsers.
+- Smaller hardening: `session.use_strict_mode`; the local-use NAT64 prefix
+  `64:ff9b:1::/48` is refused by the paste image import; a sign-in link is
+  spent by one request only; list sub-field labels are escaped in the page
+  editor; plugin names `paste` and `media-meta` are reserved.
+
+### Changed
+- **The 404 log keeps another site's referrer as its origin only**
+  (`https://example.com/`): its path may name a person or carry a token.
+  Referrers from the site itself keep their path. Older rows age out.
+- **Analytics deletes past days' salts when the Traffic report is built**,
+  not only with the next counted hit, so a quiet day does not keep
+  yesterday's salt.
+- Dependencies: twig/twig ^3.32.1, slim/slim ^4.16.3, slim/psr7 ^1.9
+  (advisories that did not reach Station0's code).
+
+### Fixed
+- **The test suite runs to the end again.** Shrinking an image set a 120 s
+  time limit for the rest of the process; it now restores the limit it
+  found.
+
 ## [0.60.3] - 2026-12-21
 
 ### Fixed
@@ -2622,6 +2689,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.4]: https://github.com/lexislav/station0/compare/v0.60.3...v0.60.4
 [0.60.3]: https://github.com/lexislav/station0/compare/v0.60.2...v0.60.3
 [0.60.2]: https://github.com/lexislav/station0/compare/v0.60.1...v0.60.2
 [0.60.1]: https://github.com/lexislav/station0/compare/v0.60.0...v0.60.1
