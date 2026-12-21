@@ -755,6 +755,7 @@ return [
     'revision_discarded' => 'The proposal was discarded.',
     'revision_gone' => 'There is no proposal any more (published or discarded meanwhile).',
     'revision_unsubmitted' => 'Not published: the author has not submitted this proposal (or it was returned meanwhile).',
+    'revision_missing'    => 'The proposal cannot be published, it leaves required fields empty:',
     'revision_incomplete' => 'Not published: the proposal leaves required fields empty. Return it to its author.',
     'revision_block' => 'Block %d · %s',
     'revision_body' => 'Text',

@@ -753,6 +753,7 @@ return [
     'revision_discarded' => 'Návrh byl zahozen.',
     'revision_gone' => 'Návrh už neexistuje (mezitím zveřejněn nebo zahozen).',
     'revision_unsubmitted' => 'Nezveřejněno: autor návrh neodeslal ke schválení (nebo mu byl mezitím vrácen).',
+    'revision_missing'    => 'Návrh nejde zveřejnit, nechává prázdná povinná pole:',
     'revision_incomplete' => 'Nezveřejněno: návrh nechává povinná pole prázdná. Vraťte ho autorovi.',
     'revision_block' => 'Blok %d · %s',
     'revision_body' => 'Text',

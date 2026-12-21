@@ -399,6 +399,8 @@ final class RevisionAppTest extends TestCase
         $html = (string) $this->get($this->editor(), '/admin/pages/blog/mine/edit?revision=incomplete')->getBody();
         self::assertStringContainsString('revision-refused', $html);
         self::assertStringContainsString('<strong>Perex</strong>', $html, 'the card names the gap');
+        self::assertStringContainsString('The proposal cannot be published', $html);
+        self::assertStringNotContainsString('save as a draft', $html, 'that would unpublish the live page');
     }
 
     public function testAProposalPostedToARenamedEntryIsKept(): void

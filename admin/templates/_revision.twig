@@ -46,7 +46,7 @@
         {% endif %}
         {% if revision.stale and not revising %}<p class="notice revision-stale" role="status">{{ t.revision_stale }}</p>{% endif %}
 
-        {% if revision.state == 'pending' and not revising %}{% include '@admin/_required_missing.twig' with {requiredMissing: revision.missing ?? [], t: t} only %}{% endif %}
+        {% if revision.state == 'pending' and not revising %}{% include '@admin/_required_missing.twig' with {requiredMissing: revision.missing ?? [], missingText: t.revision_missing, t: t} only %}{% endif %}
 
         <details class="revision-diff-box"{{ not revising ? ' open' }}>
             <summary>{{ t.revision_diff }} <span class="tag subtle">{{ revision.diff|length }}</span></summary>
