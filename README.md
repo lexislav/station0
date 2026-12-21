@@ -243,8 +243,12 @@ as before.
   changes nothing; the list reloads with a notice.
 - **A page moved or renamed while it was open:** its save comes back at the
   new address with the editor's input and a "moved from … to …" notice
-  instead of *Not found*. Admin moves and renames are kept for 30 days in
-  `writable/page-moves.json` (safe to delete).
+  instead of *Not found*; a collection item renamed meanwhile does the same.
+  Admin moves and renames are kept for 30 days in `writable/page-moves.json`
+  (safe to delete).
+- **A slug that is already taken** — by a page at the same level or an item of
+  the same collection — is refused with `422`: nothing is saved or renamed,
+  the form keeps the input and says so.
 
 ## Page visibility
 

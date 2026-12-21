@@ -397,6 +397,45 @@ final class EditConflictAppTest extends TestCase
         self::assertStringContainsString('href="/admin/pages/team/edit?lang=en"', (string) $res->getBody());
     }
 
+    public function testSaveOfAnItemRenamedMeanwhile(): void
+    {
+        $app = $this->app(function (TestSite $site) {
+            $site->configure(['languages' => ['cs' => [], 'en' => []]]);
+            $site->write('site/content/collections/products/chair/item.en.txt', "Title: Chair EN\n---\n");
+        });
+        $url    = '/admin/collections/products/chair';
+        $base   = $this->baseVersion($app, $url . '/edit');
+        $baseEn = $this->baseVersion($app, $url . '/edit?lang=en');
+        $res    = $this->post($app, $url . '/update', ['title' => 'Chair', 'slug' => 'seat'], $url . '/edit');
+        self::assertSame(302, $res->getStatusCode());
+
+        $res  = $this->post($app, $url . '/update', ['title' => 'Mine', 'slug' => 'chair', 'body' => 'My long text', 'base_version' => $base]);
+        $html = (string) $res->getBody();
+        self::assertSame(409, $res->getStatusCode());
+        self::assertStringContainsString('edit-moved', $html);
+        self::assertStringContainsString('renamed from chair to seat', $html);
+        self::assertStringContainsString('href="/admin/collections/products/seat/edit"', $html);
+        self::assertStringContainsString('action="/admin/collections/products/seat/update"', $html);
+        self::assertStringContainsString('name="slug" value="seat"', $html, 'saving again does not rename it back');
+        self::assertStringContainsString('value="Mine"', $html);
+        self::assertStringContainsString('My long text', $html);
+        self::assertStringContainsString('name="force_overwrite" value="1"', $html, "the rename's save changed the file too");
+        self::assertStringContainsString('Title: Chair', (string) file_get_contents($this->file('collections/products/seat/item.txt')));
+
+        // The translation tab: its file only moved along.
+        $res  = $this->post($app, $url . '/update?lang=en', ['title' => 'Mine EN', 'base_version' => $baseEn]);
+        $html = (string) $res->getBody();
+        self::assertSame(409, $res->getStatusCode());
+        self::assertStringContainsString('href="/admin/collections/products/seat/edit?lang=en"', $html);
+        self::assertStringNotContainsString('name="force_overwrite"', $html);
+
+        // Deleted, not renamed: still a 404. A new item at the old slug is that item.
+        $this->post($app, '/admin/collections/products/seat/delete', []);
+        self::assertSame(404, $this->post($app, $url . '/update', ['title' => 'Mine'])->getStatusCode());
+        $this->post($app, '/admin/collections/products/create', ['title' => 'Chair', 'slug' => 'chair']);
+        self::assertSame(302, $this->post($app, $url . '/update', ['title' => 'Mine', 'slug' => 'chair'])->getStatusCode());
+    }
+
     public function testVersionHelper(): void
     {
         self::assertSame(ContentVersion::NONE, ContentVersion::of(null));

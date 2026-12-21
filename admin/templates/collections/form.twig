@@ -59,6 +59,12 @@
                 </p>
             </div>
         {% endif %}
+        {% if movedFrom ?? false %}
+            <div class="error edit-moved" role="alert">
+                <p>{{ t.edit_moved_item|replace({'{from}': movedFrom, '{to}': item.slug}) }}</p>
+                <p><a class="btn" href="{{ movedUrl }}">{{ t.edit_moved_open }}</a></p>
+            </div>
+        {% endif %}
         {% if errorKey ?? false %}<p class="error" role="alert">{{ attribute(t, errorKey) }}</p>{% endif %}
         {% include '@admin/_required_missing.twig' %}
         {{ review.notices(item, contributor, reviewer ?? false, readOnly, isNew or (editLang and not item.translated), t) }}
@@ -155,7 +161,7 @@
             <legend>{{ t.collections_card_item }}</legend>
             <div class="field">
                 <label for="f-slug">{{ t.page_field_slug }}</label>
-                <input type="text" id="f-slug" name="slug" value="{{ item ? item.slug : '' }}" placeholder="{{ t.page_field_slug_hint }}">
+                <input type="text" id="f-slug" name="slug" value="{{ postedSlug ?? (item ? item.slug : '') }}" placeholder="{{ t.page_field_slug_hint }}">
             </div>
             <div class="field">
                 <label for="f-sort">{{ t.collections_field_sort }}</label>

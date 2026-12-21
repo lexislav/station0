@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Saving a collection item no longer deletes front-matter keys the schema
+  does not declare** (a sync key written by an import task, a field dropped
+  from `_collection.yaml`, any key in a free-form collection). The saved
+  form is laid over the stored keys, like on pages. A stored `list` field,
+  which the item form has no input for, is kept too.
+- **Item fields are sanitized like page fields** (`PageFields::sanitizeValue()`):
+  a `markdown` / `textarea` field keeps its leading indentation, single-line
+  fields lose line breaks. **Note:** a `number` field that is not a number
+  (`cheap`, `1,5` posted by a script) is now stored empty. Item fields whose
+  schema name has capitals show their stored value in the form again.
+- **Renaming to a taken slug** answers 422 with a notice and the input kept.
+  Pages answered 500 and lost the input; collection items kept the old slug
+  without a word. A folder that cannot be renamed is reported the same way.
+- **A page created under a taken slug** gets `-2`, `-3`, … like a collection
+  item (was a random suffix).
+- **Saving an item someone renamed meanwhile** shows the form at its new slug
+  with the input and a notice (409), like a moved page; it was a bare 404.
+  A contributor's proposal posted to a moved page keeps its input too (was 403).
+- **A proposal (pending revision) its author has not submitted cannot be
+  published**, nor one that leaves required fields empty — also not with
+  *Publish anyway*. The review card lists the gaps.
+- **Deleting a collection item removes its whole folder**, sub-folders and dot
+  files included; a new item never takes over a leftover folder's files.
+- **Deleting a translation deletes its pending revision**, which stayed in the
+  review queue and could bring the translation back.
+- **Event `lang` means a translation, for pages too.** On multilingual sites
+  `page.*` events of the default language carried its code (and
+  `page.translation.deleted` the default code instead of the deleted one);
+  now they carry none, as `collection.item.*` always did. **Note:** a task
+  or plugin that tests `lang` for the default language's code must test for
+  its absence.
+- The Czech admin translates the seven collection strings it showed in English.
+
 ## [0.60.4] - 2026-12-21
 
 Fixes from a review of the core and the bundled plugins.

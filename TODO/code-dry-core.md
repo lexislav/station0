@@ -4,7 +4,7 @@ status: open
 priority: low
 area: code
 created: 2026-12-21
-related: [TODO/content-page-item-divergences.md, TODO/relations-schema-fields-null.md, TODO/console-bare-repositories.md, TODO/code-atomic-file-write.md, TODO/collections-translation-block-align.md, TODO/pages-computed-title.md, TODO/plugin-admin-layer.md, TODO/plugin-shared-helpers.md]
+related: [TODO/relations-schema-fields-null.md, TODO/console-bare-repositories.md, TODO/code-atomic-file-write.md, TODO/collections-translation-block-align.md, TODO/pages-computed-title.md, TODO/plugin-admin-layer.md, TODO/plugin-shared-helpers.md]
 ---
 
 ## Problem
@@ -50,7 +50,9 @@ normalization (×4), `REVISION_NOTICES` (×2), version / conflict helpers,
 delete flows (`PageController.php:1502-1843` vs
 `CollectionController.php:311-775`).
 → Don't merge the repositories. Extract the pure parts:
-`Support\Translation::mergeMeta()` / `::fields()`, `Support\Fs::removeTree()`,
+`Support\Translation::mergeMeta()` / `::fields()`,
+`Support\Fs::removeTree()` (exists; `ThumbService` and `UploadChunks` still
+have their own),
 `Support\ReviewNote::fromPost()`, `Service\RevisionWorkflow` (action switch,
 stale / version checks, `revisionData()`) given closures per entity;
 `REVISION_NOTICES` → `Support\Revision::NOTICES`. Coverage:

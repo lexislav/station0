@@ -311,7 +311,8 @@ site/content/collections/products/
   the block structure stays there too (see "Shared block fields").
 - An untranslated page opens with the default text and a notice. Saving it
   creates `page.en.txt`.
-- **Delete translation** removes only that file. Deleting the page removes
+- **Delete translation** removes only that file (and its pending revision,
+  a proposed change of the deleted text). Deleting the page removes
   every translation with it (and, since 0.56, its sub-pages).
 - The page tree shows a badge per language. A dashed badge means not translated yet.
   A **filter** above the tree ("Not translated: English") shows only the
@@ -374,7 +375,7 @@ site/content/collections/products/
   (and `translation_created`). Deleting a translation fires
   `page.translation.deleted` with `lang`. Collections: `collection.item.saved`
   with `lang` / `translation_created`, `collection.item.translation.deleted`
-  with `lang`.
+  with `lang`. An event about the default language carries no `lang`.
 - **Site actions** can be posted to under a prefix (`/en/contact/send`).
   The language is then current for the handler. `$ctx->redirect('/contact')`
   goes to `/en/contact`, and `back()` keeps the referring URL. The request

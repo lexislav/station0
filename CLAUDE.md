@@ -386,6 +386,10 @@ version, stale, diff}, `revisionAction`; `POST {adminPath}/pages/{path}/revision
 force-publish | return | discard; publish checks `revision_version` +
 `base`, ⇒ `?revision=conflict`; save of `withRevision()` + delete, events
 `*.saved` + `*.approved`); notices `?revision=` (`REVISION_NOTICES`).
+Only state `pending` with no required gaps is
+published (`requiredMissing()` of `withRevision()`; also force-publish) ⇒ else
+`?revision=unsubmitted` / `incomplete` (`revision.missing` listed on the card).
+`deleteTranslation()` (both repositories) deletes that language's revision.
 `Support\ContentDiff::rows($before, $after)` (key ⇒ [label, value], word
 diff `words()`, `text()`), `diffRows()` in both controllers (fields by
 schema label, other extra keys, blocks `revision_block` / item body).
@@ -526,14 +530,14 @@ Route middleware:
 | `PageRenderer` | `src/Service/PageRenderer.php` | Markdown + block rendering, cache |
 | `BlockRegistry` | `src/Service/BlockRegistry.php` | Block schema/template loading; `defaults()` builds a seeded block from schema defaults |
 | `TemplateBlocks` | `src/Service/TemplateBlocks.php` | Resolves per-template `allowedBlocks` / `defaultBlocks` / `fields` / `blocks` / `textBlock` from `<template>.blocks.yaml` |
-| `PageFields` | `src/Service/PageFields.php` | Page-level fields: typed read, sanitized write into `Page::$extra`, asset-resolved values for templates |
+| `PageFields` | `src/Service/PageFields.php` | Page-level fields: typed read, sanitized write into `Page::$extra`, asset-resolved values for templates; `sanitizeValue()` also for collection items |
 | `Languages` | `src/Service/Languages.php` | `languages` config: codes, default, current request language, prefixes / `url()`, translation file names |
 | `LanguageMiddleware` | `src/Middleware/LanguageMiddleware.php` | Strips the language prefix before routing, sets the current language + Twig globals |
 | `SiteStrings` | `src/Service/SiteStrings.php` | `t('key')` site strings from `site/lang/<lang>.yaml` (fallback default language) |
 | `Visibility` | `src/Support/Visibility.php` | Status / PublishAt / ExpireAt / Listing rules shared by pages and collection items: state, next transition, 404 vs 410, admin form input |
 | `VisibilityHorizon` | `src/Service/VisibilityHorizon.php` | Stores the next scheduled transition as a cache entry; flushes `FileCache` when it passes (checked once per request in `PageRenderer::render()`); each scan dispatches `visibility.changed` for what passed since the previous scan (marker `cache/.visibility-scanned`, survives flushes) |
 | `ContentVersion` | `src/Support/ContentVersion.php` | Optimistic locking of the page / collection-item edit forms: `base_version` (16-hex sha1 of the content file, `none` = no file) checked on update ⇒ 409 + "overwrite anyway" (`force_overwrite=1`) |
-| `PageMoves` | `src/Service/PageMoves.php` | Record of admin page moves / renames (`writable/page-moves.json`): a save to an old address finds the page's new one |
+| `PageMoves` | `src/Service/PageMoves.php` | Record of admin page moves / renames (`writable/page-moves.json`): a save to an old address finds the page's new one; item renames too (keys `item:<name>/<slug>`) |
 | `FrontMatter` | `src/Support/FrontMatter.php` | Front-matter codec (pages + collection items); single-line values verbatim, YAML blocks for multi-line / arrays |
 | `FieldSchema` | `src/Support/FieldSchema.php` | `normalize()` dict-form schema fields → list form (`name`, `item` → `item_fields`) |
 | `RequiredFields` | `src/Support/RequiredFields.php` | `required: true` / list `min:` check of page, block and collection fields when publishing |
@@ -1404,7 +1408,8 @@ Cross-page references (`/media/other-page/...`) are left intact.
 
 Deleting a page (0.56): `ContentRepository::delete()` removes the page's
 folder with everything in it — translations, assets and every sub-page
-(`removeTree()`: no symlink followed); the homepage folder is the pages
+(`Support\Fs::removeTree()`: no symlink followed; also
+`CollectionRepository::delete()`); the homepage folder is the pages
 root, so only its own file goes. `subtreePaths($page)` (index only) =
 the sub-pages it takes: `page.deleted` payload `subpages`, the confirm
 `page_delete_subpages` (tree / records `subtreeCount`, edit form), the
@@ -1565,6 +1570,10 @@ collection_item('banners', 'summer-sale') {# → ?CollectionItem #}
 collection_item('banners/summer-sale')    {# same, one-arg form (options_from: collections value) #}
 render_collection_item(item)             {# → HTML string (markdown or blocks, is_safe html) #}
 ```
+
+**Item saves:** `CollectionController::update()` lays the declared, posted
+fields (`extractExtraFields()`, lower-cased keys, `PageFields::sanitizeValue()`,
+no `list`) over the stored `extra`, so undeclared keys survive.
 
 **Item body:** Same markdown or YAML block-list format as pages. `render_collection_item()` reuses `PageRenderer` internally, using a virtual URL path `_collections/{name}/{slug}` for asset resolution.
 
@@ -1743,7 +1752,7 @@ collection events. Fired by the admin controllers after the change is stored:
 | `collection.item.deleted` | `collection`, `slug`, `title` |
 | `visibility.changed` | `pages` (`path`, `lang`, `transition` publish/expire, `at`), `items` (`collection`, `slug`, …) — from `VisibilityHorizon`, in the first request after a scheduled moment (public ones too); the first scan only sets the marker |
 
-Every payload has `event`. Hook runs use param defaults (a task with a
+Every payload has `event`; `lang` only when it is about a translation. Hook runs use param defaults (a task with a
 required param without default is skipped, logged to `app.log`), source
 `hook`, the admin user as `user`. A failing hook never breaks the admin
 action. Changes made by tasks (via repositories) fire no events, so hooks
@@ -2432,7 +2441,11 @@ via `tests/Admin/PasteJsTest.php`.
   = newest move of the path or an ancestor, followed through later moves)
   ⇒ `update()` / `updateTranslation()` of a missing path re-render the
   form at the new address (`movedForm()`, 409, `movedFrom` / `movedUrl`,
-  `.edit-moved`, + `conflict` when the file changed). The field-by-field
+  `.edit-moved`, + `conflict` when the file changed). Renamed items the same
+  (`CollectionController::movedItem()` / `movedForm()`). Taken slug
+  (`slugAvailable()` of both repositories) ⇒ 422 `slug_taken` /
+  `slug_taken_item` before anything is written; new entries get `-2`, `-3`. The field-by-field
   diff waits for `TODO/content-history.md`. Tests:
-  `tests/Admin/EditConflictAppTest.php`, `tests/Service/PageMovesTest.php`.
+  `tests/Admin/EditConflictAppTest.php`, `tests/Admin/ContentEditingAppTest.php`,
+  `tests/Service/PageMovesTest.php`.
 - For local dev with symlinked library: always start the server from the skeleton dir — `findProjectRoot()` relies on `getcwd()`.

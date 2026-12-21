@@ -285,7 +285,7 @@
             {% elseif page.slug != '' %}
                 <div class="field">
                     <label>{{ t.page_field_slug }}</label>
-                    <input type="text" name="slug" value="{{ page.slug }}" placeholder="my-page-slug">
+                    <input type="text" name="slug" value="{{ postedSlug ?? page.slug }}" placeholder="my-page-slug">
                     <small class="muted"><code>{{ page.urlPath }}</code></small>
                 </div>
             {% endif %}

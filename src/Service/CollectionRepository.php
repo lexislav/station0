@@ -7,6 +7,7 @@ namespace Station0\Service;
 use Station0\Support\BlockMerge;
 use Station0\Support\FieldSchema;
 use Station0\Support\FrontMatter;
+use Station0\Support\Fs;
 use Station0\Support\Placeholders;
 use Station0\Support\Revision;
 use Station0\Support\Slug;
@@ -531,6 +532,10 @@ final class CollectionRepository
         $file = Languages::translationFile($item->filePath, $lang);
         unset($this->bodies[$file]);
         $deleted = is_file($file) && @unlink($file);
+        if ($deleted) {
+            // A pending revision (0.57) of the deleted text goes with it.
+            Revision::delete(Revision::fileFor($item->filePath, $lang));
+        }
         $this->notifyWrite($item->filePath);
         return $deleted;
     }
@@ -549,25 +554,19 @@ final class CollectionRepository
         $this->forgetDir(dirname($item->filePath));
 
         if ($deleted) {
-            $dir = dirname($item->filePath);
-            if (is_dir($dir)) {
-                foreach (glob($dir . '/*') ?: [] as $entry) {
-                    if (is_file($entry)) {
-                        @unlink($entry);
-                    }
-                }
-                $remaining = array_filter(
-                    glob($dir . '/{*,.*}', GLOB_BRACE) ?: [],
-                    fn (string $f) => !in_array(basename($f), ['.', '..', '.DS_Store'], true),
-                );
-                if (empty($remaining)) {
-                    @rmdir($dir);
-                }
-            }
+            // Everything in the folder: translations, revisions, assets, sub-folders,
+            // dot files — nothing a later item of the same slug would inherit.
+            Fs::removeTree(dirname($item->filePath));
         }
         $this->notifyWrite($item->filePath);
 
         return $deleted;
+    }
+
+    /** Is $slug free in the collection — no folder of that name, with or without an item in it? */
+    public function slugAvailable(string $name, string $slug): bool
+    {
+        return !is_dir($this->itemDir($name, $slug));
     }
 
     /**
@@ -584,7 +583,7 @@ final class CollectionRepository
         $parentDir = dirname($oldDir);
         $newDir    = $parentDir . '/' . $newSlug;
 
-        if (is_dir($newDir)) {
+        if (!$this->slugAvailable($item->collection, $newSlug)) {
             throw new \RuntimeException("An item with slug '{$newSlug}' already exists in '{$item->collection}'.");
         }
 

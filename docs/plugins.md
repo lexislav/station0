@@ -503,7 +503,7 @@ everything. The event names and payloads are the ones task hooks use:
 |---|---|
 | `page.saved` | `path`, `title`, `template`, `status`, `created`, `previous_path` (renamed); from a translation tab also `lang`, `translation_created`, `public_path`, `previous_public_path` (translated slug changed); `revision: true` when a pending revision was published (≥ 0.57) |
 | `page.moved` | `path`, `previous_path`, `redirect` (bool, the answer to the move question; true when not asked) |
-| `page.submitted`, `page.approved`, `page.returned` (≥ 0.52) | the `page.saved` payload (`path`, `title`, `template`, `status`, `lang`) + `by` (acting user id), `created_by`, `note` (the return note); `revision: true` for a pending revision (≥ 0.57) |
+| `page.submitted`, `page.approved`, `page.returned` (≥ 0.52) | the `page.saved` payload (`path`, `title`, `template`, `status`, a translation's `lang`) + `by` (acting user id), `created_by`, `note` (the return note); `revision: true` for a pending revision (≥ 0.57) |
 | `page.deleted` | `path`, `title`, `template`, `status`, `subpages` (folder paths of the sub-pages deleted with it, ≥ 0.56), `live`, `public_paths`, `on_delete` (≥ 0.53) |
 | `page.translation.deleted` | `path`, `title`, `template`, `status`, `lang` |
 | `visibility.changed` | `pages` (list of `path`, `lang`, `transition` = `publish` / `expire`, `at`), `items` (`collection`, `slug`, `lang`, `transition`, `at`) — scheduled `PublishAt` / `ExpireAt` that passed; fired by `VisibilityHorizon` in the first request after the moment, public requests included |
@@ -511,6 +511,9 @@ everything. The event names and payloads are the ones task hooks use:
 | `collection.item.deleted` | `collection`, `slug`, `title` |
 | `collection.item.translation.deleted` | `collection`, `slug`, `title`, `lang` |
 | `collection.item.submitted`, `.approved`, `.returned` (≥ 0.52) | `collection`, `slug`, `title`, `status`, `by`, `created_by`, `note`; `revision: true` for a pending revision (≥ 0.57) |
+
+`lang` is there only when the event is about a translation; the default
+language never has one. `collection.item.*` events follow the same rule.
 
 Patterns: `page.*`, `*`, `page.saved:/blog` (path prefix, `previous_path`
 counts too) and `collection.item.saved:prod*`. A listener that throws is

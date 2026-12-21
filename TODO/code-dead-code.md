@@ -1,5 +1,5 @@
 ---
-title: Dead code, missing Czech admin strings, dead lang keys and docs drift
+title: Dead code, dead lang keys and docs drift
 status: open
 priority: medium
 area: code
@@ -13,13 +13,6 @@ detector, then grep over `src/ bin/ admin/ templates/`, tests and the
 skeleton's `site/`). Controller actions, middleware `process()`, PSR-7 /
 Twig interface methods, `ActionContext` / `TaskContext` (site API) and
 `CollectionItem::publishTime/expireTime` (used from Twig) are live.
-
-**1. User-visible: `admin/lang/cs.php` lacks 7 used keys** — the Czech admin
-shows English: `collections_empty`, `collections_hint`,
-`collections_items_empty`, `collections_delete_confirm`,
-`collections_field_sort`, `collections_field_body`,
-`collections_field_body_hint` (e.g. `collections/list.twig:10`,
-`collections/form.twig:136, 224`). Plugin lang files are in parity.
 
 **2. Dead methods / constants / properties** (0 callers outside the
 definition, tests included unless noted):
@@ -96,18 +89,15 @@ since 0.55), `Analytics/AdminController.php:34` `$t`, `Collector.php:41`
 public but missing from the documented API lists.
 
 ## Why it matters / why deferred
-Item 1 is a visible translation gap (five-minute fix). The rest is
-maintenance: dead code misleads readers and reviewers. No behaviour change
+Maintenance: dead code misleads readers and reviewers. No behaviour change
 expected, so it can go in one cleanup PR.
 
 ## Proposed fix
-Add the Czech strings first. Then remove the dead items in one PR, update
+Remove the dead items in one PR, update
 the doc comments / CLAUDE.md rows that mention them, and fix the phpdoc
 drift so PHPStan's list gets shorter.
 
 ## Done when
-- `admin/lang/cs.php` has every key `en.php` has (a test that compares the
-  key sets of en / cs, core and plugin lang files, would keep it so).
 - The listed dead items are removed or explicitly kept with a reason in a
   comment; the full test suite and PHPStan pass.
 - CLAUDE.md and docs updated as listed under 6.
