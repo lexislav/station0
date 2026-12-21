@@ -977,7 +977,7 @@ const i18n = {{ {
             if (sf.type === 'image') {
                 html += `<div class="field field--img${widthClass(sf)}">`
                       + `<div class="img-thumb-upload">`
-                      + `<input type="hidden" data-subfield="${sf.name}" value=""${reqAttr(sf)}>`
+                      + `<input type="hidden" data-subfield="${escHtml(sf.name)}" value=""${reqAttr(sf)}>`
                       + `<label class="img-thumb-wrap" title="${escHtml(i18n.uploadImage.replace(/\n/g, ' '))}">`
                       + `<span class="img-thumb-placeholder">${escHtml(i18n.uploadImage).replace(/\n/g, '<br>')}</span>`
                       + `<button type="button" class="img-thumb-zoom" title="${escHtml(i18n.imgEnlarge)}" aria-label="${escHtml(i18n.imgEnlarge)}">`
@@ -987,10 +987,10 @@ const i18n = {{ {
                       + `</div></div>`;
             } else if (sf.type === 'file') {
                 html += `<div class="field${widthClass(sf)}">`
-                      + `<label>${sf.label}${reqMark(sf)}</label>`
-                      + `<div class="file-upload-widget" data-field="${sf.name}">`
+                      + `<label>${escHtml(sf.label ?? sf.name)}${reqMark(sf)}</label>`
+                      + `<div class="file-upload-widget" data-field="${escHtml(sf.name)}">`
                       + `<div class="input-with-btn">`
-                      + `<input type="text" data-subfield="${sf.name}" value="" placeholder="${escHtml(sf.upload && sf.upload.accept && sf.upload.accept.length ? 'file.' + sf.upload.accept[0] : 'document.pdf')}" readonly${reqAttr(sf)}>`
+                      + `<input type="text" data-subfield="${escHtml(sf.name)}" value="" placeholder="${escHtml(sf.upload && sf.upload.accept && sf.upload.accept.length ? 'file.' + sf.upload.accept[0] : 'document.pdf')}" readonly${reqAttr(sf)}>`
                       + `<button type="button" class="btn btn-sm file-upload-trigger">Upload</button>`
                       + `<button type="button" class="btn btn-sm file-upload-clear" style="display:none">× Clear</button>`
                       + `</div>`
@@ -1007,11 +1007,11 @@ const i18n = {{ {
                       + `<textarea data-subfield="${escHtml(sf.name)}" hidden${reqAttr(sf)}></textarea>`
                       + `<div class="md-editor"></div></div></div>`;
             } else if (sf.type === 'textarea') {
-                html += `<div class="field${widthClass(sf)}"><label>${sf.label}${reqMark(sf)}</label>`
-                      + `<textarea data-subfield="${sf.name}" rows="3" data-autogrow${reqAttr(sf)}></textarea></div>`;
+                html += `<div class="field${widthClass(sf)}"><label>${escHtml(sf.label ?? sf.name)}${reqMark(sf)}</label>`
+                      + `<textarea data-subfield="${escHtml(sf.name)}" rows="3" data-autogrow${reqAttr(sf)}></textarea></div>`;
             } else {
-                html += `<div class="field${widthClass(sf)}"><label>${sf.label}${reqMark(sf)}</label>`
-                      + `<input type="text" data-subfield="${sf.name}" value=""${reqAttr(sf)}></div>`;
+                html += `<div class="field${widthClass(sf)}"><label>${escHtml(sf.label ?? sf.name)}${reqMark(sf)}</label>`
+                      + `<input type="text" data-subfield="${escHtml(sf.name)}" value=""${reqAttr(sf)}></div>`;
             }
         });
         html += `<div class="list-item-btns">`

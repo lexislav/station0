@@ -60,7 +60,12 @@ final class LoginLinks
             return null;
         }
         // Single use — a valid link is spent even if it turned out to be expired.
-        $this->pdo->prepare('DELETE FROM station0_login_links WHERE selector = :s')->execute([':s' => $selector]);
+        // Only the request that deletes the row may use it (two clicks at once).
+        $spend = $this->pdo->prepare('DELETE FROM station0_login_links WHERE selector = :s');
+        $spend->execute([':s' => $selector]);
+        if ($spend->rowCount() !== 1) {
+            return null;
+        }
         return (int) $row['expires'] > ($this->clock)() ? (int) $row['user_id'] : null;
     }
 }

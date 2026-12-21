@@ -170,6 +170,16 @@ final class Visitor
         return $this->issue(PassStore::KIND_MEMBER, 'user:' . $userId, $ttl, $userId, (string) $label, ['email' => $email], $remember);
     }
 
+    /**
+     * End every other public sign-in of the account $userId (after a password
+     * change): a stolen or forgotten pass stops working, this one stays.
+     */
+    public function signOutElsewhere(int $userId): int
+    {
+        $own = $this->pass !== null && $this->pass['userId'] === $userId ? $this->pass['id'] : null;
+        return $this->passes->deleteForUser($userId, $own);
+    }
+
     /** End the public sign-in (the admin session, if any, is left alone). */
     public function signOut(): void
     {

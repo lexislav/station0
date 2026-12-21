@@ -13,13 +13,16 @@ use PDO;
  * (`station0_404_refs`, at most REFS_PER_PATH, flagged internal when they
  * come from this site) and opt-in rule hit counters
  * (`station0_redirect_hits`). Paths are stored without the query string
- * and truncated, the referrer without its query, so no form data or tokens
- * end up in the log. No IP addresses or user agents.
+ * and truncated, a referrer from this site without its query, one from
+ * another site as its origin only, so no form data, tokens or personal
+ * paths end up in the log. No IP addresses or user agents.
  */
 final class Log
 {
     public const MAX_PATH = 512;
     public const REFS_PER_PATH = 10;
+    /** Daily history row of the misses above a day's `cap` paths. */
+    public const OVERFLOW = '*';
 
     /**
      * @param list<string> $ignore glob patterns never logged (`/wp-*`, `*.php`)
@@ -80,21 +83,57 @@ final class Log
             return false;
         }
         $referrer = $referrer !== null && $referrer !== '' ? mb_strcut((string) preg_replace('/[?#].*$/s', '', $referrer), 0, self::MAX_PATH) : null;
+        $internal = $referrer !== null && self::isInternal($referrer, $host);
+        if ($referrer !== null && !$internal) {
+            // Another site's address is kept as its origin only: its path may
+            // name a person or carry a token, and fixing a link needs our pages.
+            $referrer = self::origin($referrer) ?: null;
+        }
         $now = date('c');
         $this->pdo->prepare('INSERT INTO station0_404 (path, hits, first_seen, last_seen, referrer) VALUES (:p, 1, :n, :n, :r)
             ON CONFLICT(path) DO UPDATE SET hits = hits + 1, last_seen = :n, referrer = COALESCE(:r, referrer)')
             ->execute([':p' => $path, ':n' => $now, ':r' => $referrer]);
-        $this->pdo->prepare('INSERT INTO station0_404_daily (day, path, hits) VALUES (?, ?, 1)
-            ON CONFLICT(day, path) DO UPDATE SET hits = hits + 1')
-            ->execute([date('Y-m-d'), $path]);
+        $this->recordDaily(date('Y-m-d'), $path);
         if ($referrer !== null) {
-            $this->recordReferrer($path, $referrer, self::isInternal($referrer, $host), $now);
+            $this->recordReferrer($path, $referrer, $internal, $now);
         }
         // Keep the table bounded; pruning on every 50th write on average is plenty.
         if (random_int(1, 50) === 1) {
             $this->prune();
         }
         return true;
+    }
+
+    /**
+     * Count the miss in the day's history. A day keeps at most `cap` paths
+     * (like the log); misses of further paths go to one overflow row
+     * (OVERFLOW), so a scanner asking for random URLs cannot grow the table
+     * without bound.
+     */
+    private function recordDaily(string $day, string $path): void
+    {
+        $known = $this->pdo->prepare('SELECT 1 FROM station0_404_daily WHERE day = ? AND path = ?');
+        $known->execute([$day, $path]);
+        if ($known->fetchColumn() === false) {
+            $count = $this->pdo->prepare('SELECT COUNT(*) FROM station0_404_daily WHERE day = ?');
+            $count->execute([$day]);
+            if ((int) $count->fetchColumn() >= max(1, $this->cap)) {
+                $path = self::OVERFLOW;
+            }
+        }
+        $this->pdo->prepare('INSERT INTO station0_404_daily (day, path, hits) VALUES (?, ?, 1)
+            ON CONFLICT(day, path) DO UPDATE SET hits = hits + 1')
+            ->execute([$day, $path]);
+    }
+
+    /** `https://example.com/` of a URL (`''` path), or the value cut to its host part. */
+    private static function origin(string $url): string
+    {
+        $parts = parse_url($url);
+        if (!is_array($parts) || !isset($parts['host'])) {
+            return '';
+        }
+        return ($parts['scheme'] ?? 'https') . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') . '/';
     }
 
     private function recordReferrer(string $path, string $referrer, bool $internal, string $now): void
@@ -292,8 +331,8 @@ final class Log
         for ($i = $days - 1; $i >= 0; $i--) {
             $out[$d = self::day(-$i)] = ['day' => $d, 'open' => 0, 'closed' => 0, 'new' => 0];
         }
-        $stmt = $this->pdo->prepare('SELECT d.day, SUM(CASE WHEN l.ignored = 0 THEN d.hits ELSE 0 END) AS open,
-                SUM(CASE WHEN l.ignored = 0 THEN 0 ELSE d.hits END) AS closed
+        $stmt = $this->pdo->prepare('SELECT d.day, SUM(CASE WHEN l.ignored = 0 OR d.path = \'' . self::OVERFLOW . '\' THEN d.hits ELSE 0 END) AS open,
+                SUM(CASE WHEN l.ignored = 0 OR d.path = \'' . self::OVERFLOW . '\' THEN 0 ELSE d.hits END) AS closed
             FROM station0_404_daily d LEFT JOIN station0_404 l ON l.path = d.path
             WHERE d.day >= ? GROUP BY d.day');
         // A gone path has l.ignored NULL ⇒ the ELSE branch: closed.

@@ -111,6 +111,21 @@ final class PluginsTest extends TestCase
         self::assertTrue($this->log->hasErrorThatContains("invalid or reserved plugin name 'pages'"));
     }
 
+    public function testEveryCoreAdminSegmentIsReserved(): void
+    {
+        // A plugin's admin group lives at {adminPath}/{name}: a name equal to a
+        // core segment would clash with its routes (FastRoute throws on every request).
+        $src = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Bootstrap.php');
+        $start = (int) strpos($src, '$app->group($adminPath');
+        $end   = (int) strpos($src, "\n        });", $start);
+        self::assertGreaterThan(0, $start);
+        preg_match_all("~\\$(?:group|authed)->(?:get|post|map|any|group)\\(\\s*(?:\\[[^\\]]*\\],\\s*)?'/([a-z0-9-]+)~", substr($src, $start, $end - $start), $m);
+        self::assertNotEmpty($m[1]);
+        foreach (array_unique($m[1]) as $segment) {
+            self::assertContains($segment, Plugins::RESERVED_NAMES, $segment);
+        }
+    }
+
     public function testDeclarationsAreCollectedPerKind(): void
     {
         $plugins = Plugins::load([FixturePlugin::class => []], '/admin', $this->logger);

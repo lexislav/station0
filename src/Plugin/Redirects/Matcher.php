@@ -13,6 +13,8 @@ final class Matcher
     /** Backtracking budget while matching, so a bad regex rule cannot hang a request. */
     public const BACKTRACK_LIMIT = 100000;
 
+    private ?string $failure = null;
+
     public function __construct(private readonly array $set) {}
 
     public function set(): array
@@ -33,6 +35,7 @@ final class Matcher
      */
     public function match(string $path, string $query = '', bool $force = false, string $lang = '', ?string $publicPath = null): ?array
     {
+        $this->failure = null;
         if (!$force && $lang !== '' && isset($this->set['lang'][$lang])) {
             $hit = $this->lookup($this->set['lang'][$lang], Rules::normalizePath($publicPath ?? $path), $query);
             if ($hit !== null) {
@@ -59,7 +62,16 @@ final class Matcher
         if (($pattern = $maps['regex']) !== null) {
             $limit = ini_get('pcre.backtrack_limit');
             ini_set('pcre.backtrack_limit', (string) self::BACKTRACK_LIMIT);
-            $ok = preg_match($pattern, $path, $m);
+            $ok = @preg_match($pattern, $path, $m);
+            if ($ok === false) {
+                // One rule ran out of its budget (or the set does not compile):
+                // try them one by one, so only that rule is skipped, not all.
+                $this->failure = preg_last_error_msg();
+                $hit = $this->oneByOne($pattern, $path);
+                if ($hit !== null) {
+                    [$ok, $m] = [1, $hit];
+                }
+            }
             ini_set('pcre.backtrack_limit', (string) $limit);
             if ($ok === 1 && isset($m['MARK'])) {
                 $groups = [];
@@ -69,6 +81,32 @@ final class Matcher
                     }
                 }
                 return $this->result((int) $m['MARK'], $groups, $query);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Why the combined regex failed on the last lookup (e.g. "Backtrack limit
+     * exhausted"), null when it did not — for the caller to log.
+     */
+    public function failure(): ?string
+    {
+        return $this->failure;
+    }
+
+    /** The first rule of the combined $pattern that matches $path on its own, as preg_match groups + MARK. */
+    private function oneByOne(string $pattern, string $path): ?array
+    {
+        preg_match_all('/\(\*MARK:(\d+)\)/', $pattern, $marks);
+        foreach ($marks[1] as $i) {
+            $rule = $this->set['rules'][(int) $i] ?? null;
+            if ($rule === null || $rule['type'] === 'exact') {
+                continue;
+            }
+            $one = Rules::delimit('^(?:' . Rules::regexBody($rule) . ')$', $rule['caseless'] ? 'i' : '');
+            if (@preg_match($one, $path, $m) === 1) {
+                return $m + ['MARK' => $i];
             }
         }
         return null;

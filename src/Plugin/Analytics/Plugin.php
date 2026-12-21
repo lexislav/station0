@@ -124,7 +124,15 @@ final class Plugin extends BasePlugin
             return new Store($file, $options['rawDays'], $options['retentionMonths'],
                 sqlite: \Station0\Support\Sqlite::options($c->get('config')));
         });
-        $r->service(Report::class, fn (ContainerInterface $c) => new Report($c->get(Store::class)));
+        $r->service(Report::class, function (ContainerInterface $c): Report {
+            $store = $c->get(Store::class);
+            try {
+                $store->forgetPastSalts();   // a quiet day must not keep yesterday's salt
+            } catch (\Throwable) {
+                // busy / read-only: the next counted hit or the cron rollup does it
+            }
+            return new Report($store);
+        });
         $r->service(Collector::class, fn (ContainerInterface $c) => new Collector(
             fn () => $c->get(Store::class),
             $c->get(ContentRepository::class),

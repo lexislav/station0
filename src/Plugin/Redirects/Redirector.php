@@ -9,6 +9,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Log\LoggerInterface;
 use Slim\Views\Twig;
 use Station0\Middleware\LanguageMiddleware;
+use Station0\Plugin\Plugins;
 
 /**
  * Answers requests from the rules: the 404/410 fallback (notFound resolver)
@@ -42,6 +43,9 @@ final class Redirector
         $lang    = (string) $request->getAttribute(LanguageMiddleware::ATTR_LANG, '');
         $public  = $request->getAttribute(LanguageMiddleware::ATTR_PUBLIC_PATH);
         $hit     = $matcher->match($path, $query, false, $lang, is_string($public) ? $public : null);
+        if ($matcher->failure() !== null) {
+            $this->logger?->warning('Redirects: pattern rules failed on ' . $path . ' (' . $matcher->failure() . '); tried one by one.');
+        }
 
         // Assets travel with their page: /media/old/x.jpg follows the page's subtree rule.
         if ($hit === null && str_starts_with($path, '/media/')) {
@@ -50,7 +54,7 @@ final class Redirector
                 $hit = ['location' => '/media' . $inner['location']] + $inner;
             }
         }
-        if ($hit !== null) {
+        if ($hit !== null && !$this->reserved($path)) {
             return $this->respond($response, $hit, $path, $request);
         }
 
@@ -75,7 +79,23 @@ final class Redirector
         }
         $path = rawurldecode($request->getUri()->getPath());
         $hit  = $this->store->forceMatcher()->match($path, $request->getUri()->getQuery(), true);
-        return $hit !== null ? $this->respond($response, $hit, $path, $request) : null;
+        return $hit !== null && !$this->reserved($path) ? $this->respond($response, $hit, $path, $request) : null;
+    }
+
+    /**
+     * Never redirected, whatever a rule says: the admin, /thumb, the sign-in
+     * and the other reserved paths. A pattern like `/{path*}` with `force`
+     * would otherwise send the admin away and lock everyone out of undoing it.
+     * (Asked only on a hit, so rule-free requests pay nothing.)
+     */
+    private function reserved(string $path): bool
+    {
+        foreach ($this->store->reserved() as $entry) {
+            if (!str_starts_with($entry, '*.') && Plugins::isReserved($path, $entry)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

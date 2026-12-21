@@ -154,12 +154,18 @@ final class Rules
                 $errors[] = 'A regex must be anchored: ^…$.';
             } elseif (preg_match('/\(\?(?:P?<[A-Za-z_]|\')/', $from)) {
                 $errors[] = 'Named groups are not supported in a regex — use (…) and $1, $2 ….';
+            } elseif (str_contains($from, '(*')) {
+                $errors[] = 'Control verbs (*…) are not supported in a regex.';
             } else {
                 set_error_handler(static fn () => true);
                 $ok = @preg_match(self::delimit($from), '') !== false;
                 restore_error_handler();
                 if (!$ok) {
                     $errors[] = 'Invalid regex: ' . preg_last_error_msg() . '.';
+                } elseif (!self::combines($rule)) {
+                    // Valid alone, but it would break or change the other rules
+                    // in the compiled regex (\Q without \E, (?x)#…, a leaking (?i), |).
+                    $errors[] = 'This regex cannot be combined with other rules — wrap alternatives in a group and avoid \Q, (?x) and inline flags outside a group.';
                 }
             }
         } elseif ($rule['type'] === 'pattern') {
@@ -168,6 +174,9 @@ final class Rules
             if (count($names) !== count(array_unique($names))) {
                 $errors[] = 'Each placeholder name may appear once in "from".';
             }
+        }
+        if (preg_match('/[\x00-\x1F\x7F]/', $rule['from'] . (string) $rule['to'])) {
+            $errors[] = '"from" and "to" may not contain control characters (tab, line break …).';
         }
         $sample = self::sampleSource($rule);
         if ($sample === null || !str_starts_with($sample, '/') || str_starts_with($sample, '//')) {
@@ -211,6 +220,26 @@ final class Rules
             }
         }
         return $errors;
+    }
+
+    /**
+     * Does the regex keep to itself inside the compiled alternation
+     * (Compiler: `^(?|(?:body)(*MARK:i)|…)$`)? Its own group holds inline
+     * flags and `|`; a body that eats the group's `)` (`\Q` without `\E`,
+     * `(?x)#`, a trailing `\`) breaks the whole regex: checked with a
+     * canary rule after it, which must still compile and match.
+     */
+    private static function combines(array $rule): bool
+    {
+        $body  = self::regexBody($rule);
+        $own   = $rule['caseless'] ? '(?i:' . $body . ')' : '(?:' . $body . ')';
+        $regex = self::delimit('^(?|' . $own . '(*MARK:0)|/s0-canary(*MARK:1))$');
+        set_error_handler(static fn () => true);
+        try {
+            return @preg_match($regex, '/s0-canary') === 1;
+        } finally {
+            restore_error_handler();
+        }
     }
 
     /** @return list<string> placeholder names of a pattern, in order */

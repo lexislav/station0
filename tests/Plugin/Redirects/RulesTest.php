@@ -55,6 +55,26 @@ final class RulesTest extends TestCase
         self::assertSame([], $this->errors(['from' => '/administration', 'to' => '/x']));
     }
 
+    public function testRegexMustCompileNextToTheOtherRules(): void
+    {
+        // Valid alone, but in the combined regex they would eat its `)` (0.60.4).
+        foreach (['^/a\\Q$', '^/a(?x)#$', '^/a\\$'] as $from) {
+            self::assertNotSame([], $this->errors(['from' => $from, 'type' => 'regex', 'to' => '/x']), $from);
+        }
+        self::assertNotSame([], $this->errors(['from' => '^/(*ACCEPT)a$', 'type' => 'regex', 'to' => '/x']));
+        // Inline flags and alternations stay inside the rule's own group.
+        self::assertSame([], $this->errors(['from' => '^/A(?i)x$', 'type' => 'regex', 'to' => '/x']));
+        self::assertSame([], $this->errors(['from' => '^/a$|^/b$', 'type' => 'regex', 'to' => '/x']));
+    }
+
+    public function testControlCharactersAreRejected(): void
+    {
+        // A browser drops the tab: `/\t/evil.com` would be `//evil.com`.
+        self::assertNotSame([], $this->errors(['from' => '/go', 'to' => "/\t/evil.com"]));
+        self::assertNotSame([], $this->errors(['from' => '/go', 'to' => "/\t\\evil.com"]));
+        self::assertNotSame([], $this->errors(["from" => "/g\no", "to" => "/x"]));
+    }
+
     public function testBadRegexGetsAReadableError(): void
     {
         self::assertSame(['A regex must be anchored: ^…$.'], $this->errors(['from' => '/p/(\d+)', 'type' => 'regex', 'to' => '/x']));

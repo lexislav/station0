@@ -1120,6 +1120,7 @@ final class Bootstrap
             $c->get(UserPrefs::class),
             $c->get(\Station0\Service\TwoFactor::class),
             self::twoFactorIssuer($config),
+            $c->get(\Station0\Service\Visitor::class),
         ));
 
         // Review workflow (0.52): the queue (dashboard, sidebar count) and its e-mails.

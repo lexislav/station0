@@ -574,7 +574,7 @@ Route middleware:
 | `PassStore` | `src/Service/PassStore.php` | `station0_passes` table (hashed tokens, expiry, sliding renewals) |
 | `Members` | `src/Service/Members.php` | Accounts for the public site: find, verify password, create (`member` role), set password |
 | `LoginLinks` | `src/Service/LoginLinks.php` | One-time sign-in links (`station0_login_links`) |
-| `RateLimiter` | `src/Service/RateLimiter.php` | Fixed-window limiter with lockout (`station0_throttle`) |
+| `RateLimiter` | `src/Service/RateLimiter.php` | Fixed-window limiter with lockout (`station0_throttle`); `hit()` in one write transaction, `release()` gives an attempt back (count before the check, 0.60.4) |
 | `MemberAuthController` | `src/Controller/MemberAuthController.php` | Public sign-in routes under `access.loginPath` |
 | `ActionRegistry` | `src/Service/ActionRegistry.php` | Site actions (`site/actions/*.php`): load + validate definitions |
 | `ActionContext` / `ActionState` | `src/Service/Action*.php` | What an action handler gets; session-backed per-action state + flash |
@@ -1621,7 +1621,10 @@ label). Empty groups get no tab.
   `Page::$extra['roles']`, comma list, nearest ancestor-or-self, homepage's
   own value not inherited; `SHARED_KEYS` + `RESERVED_FIELD_NAMES`) — both
   must pass. One check per kind: `NavGroups::canAccessCollection()` /
-  `canAccessPage()` (memoized; `hasRole` null = unrestricted).
+  `canAccessPage()` (memoized; `hasRole` null = unrestricted; paths via
+  `NavGroups::pagePath()` = find()'s spelling, `~` = `/`, bad segment ⇒
+  deny — Upload / Paste store the normalized path; collection names via
+  `Slug::sanitize()`, 0.60.4).
   `CollectionController::canAccess()` on every `{name}` action; admin
   `PageController` `mayOpen()` (edit / update / translation / delete
   translation), `mayOpenSubtree()` (rename, delete, moved page),
@@ -2133,6 +2136,13 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   add `/old/{path*}` → `/new/{path}` with `auto` date. Broken YAML ⇒ no rules,
   writes refused (`RuntimeException`). Invalid rules kept, appended at the
   end. `Store::forConfig($config)` for site tasks.
+- **Safety (0.60.4):** reserved paths (`Store::reserved()`) are never
+  redirected (`Redirector::reserved()`, checked on a hit, force + notFound);
+  Compiler VERSION 5 = each body `(?:…)`; `Rules::combines()` canary check,
+  `(*…)` and control characters refused; `Matcher::failure()` + per-rule
+  retry (`oneByOne()`) when the combined regex fails; `Log::recordDaily()`
+  caps a day at `cap` paths (overflow row `Log::OVERFLOW` `*`, open in the
+  trend); external referrers stored as origin only.
 - **Runtime:** `Redirector::notFound()` is the plugin's notFound resolver
   (GET/HEAD; `/media/old/…` follows auto subtree rules), logs misses via
   `Log` (`station0_404`, ignore globs, cap with pruning, hit counters in

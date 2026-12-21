@@ -135,6 +135,9 @@ final class NavGroups
     /** The group a collection belongs to, or null when ungrouped. */
     public function groupOfCollection(string $collection): ?array
     {
+        // The repository reads every name through Slug::sanitize(), so
+        // `PRODUCTS` or `products-` open `products`: compare the same way.
+        $collection = Slug::sanitize($collection);
         foreach ($this->all() as $group) {
             foreach ($group['collections'] as $col) {
                 if ($col['name'] === $collection) {
@@ -149,7 +152,7 @@ final class NavGroups
     public function groupOfPage(string $urlPath): ?array
     {
         $this->all();
-        $path = '/' . trim($urlPath, '/');
+        $path = self::pagePath($urlPath) ?? '/';
         while (true) {
             if (isset($this->pageGroupIds[$path])) {
                 return $this->find($this->pageGroupIds[$path]);
@@ -214,7 +217,10 @@ final class NavGroups
         if ($this->hasRole === null) {
             return true;
         }
-        $path = '/' . trim($urlPath, '/');
+        $path = self::pagePath($urlPath);
+        if ($path === null) {
+            return false;
+        }
         if (isset($this->pageAccess[$path])) {
             return $this->pageAccess[$path];
         }
@@ -233,7 +239,7 @@ final class NavGroups
     public function rolesOfPage(string $urlPath): array
     {
         $this->all();
-        $path = '/' . trim($urlPath, '/');
+        $path = self::pagePath($urlPath) ?? '/';
         if ($path === '/') {
             return $this->pageRoles['/'] ?? [];
         }
@@ -244,6 +250,27 @@ final class NavGroups
             $path = rtrim(dirname($path), '/') ?: '/';
         }
         return [];
+    }
+
+    /**
+     * A page path spelled the way ContentRepository::find() reads it: trimmed,
+     * empty segments dropped (`/a//b`, ` /a`), `~` = the homepage (as in
+     * /media). null = a path find() refuses (`.`, `..`, `\`, control bytes),
+     * which no check may pass.
+     */
+    public static function pagePath(string $urlPath): ?string
+    {
+        $segments = array_values(array_filter(explode('/', trim($urlPath)), fn (string $s): bool => $s !== ''));
+        if ($segments === ['~']) {
+            return '/';
+        }
+        foreach ($segments as $segment) {
+            if ($segment === '.' || $segment === '..' || str_contains($segment, '\\')
+                || preg_match('/[\x00-\x1F]/', $segment)) {
+                return null;
+            }
+        }
+        return '/' . implode('/', $segments);
     }
 
     /** @return list<string> own `roles` of a collection (_collection.yaml) */

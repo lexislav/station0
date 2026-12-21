@@ -9,6 +9,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Message\UploadedFileInterface;
 use Station0\Service\ContentRepository;
 use Station0\Service\MediaService;
+use Station0\Service\NavGroups;
 use Station0\Service\ThumbService;
 use Station0\Service\UploadChunkException;
 use Station0\Service\UploadChunks;
@@ -57,22 +58,29 @@ final class UploadController
             ]);
         }
 
+        // One spelling for the access check and the store (`~` = homepage,
+        // `/a//b` = `/a/b`), else a check could pass for another page.
+        $pagePath = NavGroups::pagePath($pagePath);
+        if ($pagePath === null) {
+            return $this->json($response->withStatus(404), ['error' => 'Page not found.']);
+        }
+
         // Files belong to the page: the same group / own roles apply.
-        if ($this->canPage !== null && !($this->canPage)('/' . trim($pagePath, '/'))) {
+        if ($this->canPage !== null && !($this->canPage)($pagePath)) {
             return $this->json($response->withStatus(403), ['error' => 'You may not change this page.']);
         }
 
         $field = trim((string) ($body['field'] ?? ''));
         $rule  = null;
         if ($field !== '' && $this->rules !== null && $this->content !== null) {
-            $page = $this->content->in('')->find('/' . trim($pagePath, '/'));
+            $page = $this->content->in('')->find($pagePath);
             $rule = $page !== null ? $this->rules->forPage($page, $field) : null;
         }
 
         return $this->handle(
             $request,
             $response,
-            'page:/' . trim($pagePath, '/') . '|' . $field,
+            'page:' . $pagePath . '|' . $field,
             $rule,
             fn (UploadedFileInterface $file): array => $this->media->storeForPage($pagePath, $file, $rule),
         );

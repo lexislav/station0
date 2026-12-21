@@ -171,6 +171,9 @@ final class RemoteImageFetcher
             if (str_starts_with($bin, str_repeat("\0", 10) . "\xff\xff") || str_starts_with($bin, "\x00\x64\xff\x9b" . str_repeat("\0", 8))) {
                 return self::isPublic((string) inet_ntop(substr($bin, 12, 4)));
             }
+            if (str_starts_with($bin, "\x00\x64\xff\x9b\x00\x01")) {
+                return false;           // 64:ff9b:1::/48, local-use NAT64 (RFC 8215)
+            }
             if (str_starts_with($bin, "\x20\x02")) {
                 return self::isPublic((string) inet_ntop(substr($bin, 2, 4)));
             }

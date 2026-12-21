@@ -107,8 +107,10 @@ identifier from the device.
 
 **Visitor id** = the first 16 hex characters of
 `sha256(daily salt | IP truncated to /24 (IPv4) or /48 (IPv6) | user agent | host)`.
-The salt is random, made on the first hit of a day, and deleted when the
-next day starts (rollup). From then on nobody — the site owner included —
+The salt is random, made on the first hit of a day, and deleted with the
+next day's first counted hit (rollup) or the first look at the Traffic
+report that day, whichever comes first; run `analytics:rollup` from cron
+shortly after midnight to delete it on time on a quiet site. From then on nobody — the site owner included —
 can recompute an id from an IP address, and the same person gets a
 different id every day: no profiles, no tracking across days or sites.
 

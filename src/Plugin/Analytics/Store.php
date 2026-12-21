@@ -349,6 +349,20 @@ final class Store
     // ── Maintenance ──────────────────────────────────────────────────────
 
     /**
+     * Delete the salts (and beacon counters keyed by them) of past days now —
+     * cheap, without the rollup. maintain() does it too, but only on a day's
+     * first counted hit; on a quiet site yesterday's salt would otherwise stay
+     * next to yesterday's hits. Run when the Traffic report is built.
+     */
+    public function forgetPastSalts(): void
+    {
+        $pdo   = $this->pdo();
+        $today = $this->today();
+        $pdo->prepare('DELETE FROM salt WHERE day < ?')->execute([$today]);
+        $pdo->prepare('DELETE FROM beacon_limit WHERE day < ?')->execute([$today]);
+    }
+
+    /**
      * Roll up every finished day that has raw hits and no rollup, delete
      * salts of past days, prune raw hits older than rawDays and rollups
      * older than retentionMonths.

@@ -124,10 +124,20 @@ apply and nothing writes to it until you fix it. The error is in
 Every rule is validated when it is saved.
 
 - **Sources.** `from` must be a local path. It can't be under the admin
-  path, `/thumb`, the member sign-in path or a site action's path.
-- **Regexes.** A regex must be anchored and must compile. Matching runs with
-  a lowered `pcre.backtrack_limit`, so a pathological pattern can't hang a
-  request.
+  path, `/thumb`, the member sign-in path or a site action's path. A pattern
+  or regex that starts at the root (`/{path*}`, `/{slug}`, `^/(.*)$`) is
+  allowed, but **never applies to those paths**: the admin, `/thumb`, the
+  sign-in, action and plugin paths are not redirected by any rule, `force`
+  included, so a rule cannot lock you out of the admin (0.60.4).
+- **Regexes.** A regex must be anchored, must compile, and must compile
+  next to the other rules too (all patterns and regexes are matched by one
+  combined regex, each in its own group): `\Q` without `\E`, `(?x)` with a
+  `#` comment and control verbs `(*…)` are refused. Matching runs with a
+  lowered `pcre.backtrack_limit`, so a pathological pattern can't hang a
+  request; when it runs out, the rules are tried one by one (and a warning
+  logged), so only the pathological rule misses.
+- **Characters.** `from` and `to` may not contain control characters (tab,
+  line break): a browser drops them, so `/\t/evil.com` would lead off-site.
 - **Targets.** Captured values are URL-encoded and only go into the path or
   query of a target, never into its scheme or host. That means
   `to: https://{host}/` and `to: //{x}` are rejected, and a local target is
@@ -312,7 +322,9 @@ Misses are stored in SQLite, in the `station0_404` table. This happens only
 for GET/HEAD requests that end in a 404 and that no rule answered.
 
 - The path is stored without its query string and cut to 512 characters.
-  The referrer is stored without its query string.
+  A referrer from your own site is stored without its query string; one
+  from another site as its origin only (`https://example.com/`), since its
+  path may name a person or carry a token (0.60.4; older rows age out).
 - `ignore404` globs are never logged — not even as ignored rows; the visitor
   still gets the normal 404. The defaults cover scanners probing for other
   software and leaked files:
@@ -355,7 +367,9 @@ for GET/HEAD requests that end in a 404 and that no rule answered.
 
 - **Daily counts** (`station0_404_daily`, day + path + hits) are kept for
   `logDays` days. They stay when a path leaves the log, so the trend
-  still shows misses you have fixed.
+  still shows misses you have fixed. A day keeps at most `logLimit` paths;
+  further misses that day are counted in one row `*` (shown as still open),
+  so a scanner cannot grow the database without bound.
 - **Referrers** (`station0_404_refs`): up to 10 per path, the first ones
   seen, each with its own hit count. A referrer from the request's own host
   (`www.` ignored) is flagged **internal**: a broken link on your site.

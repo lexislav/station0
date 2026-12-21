@@ -49,7 +49,9 @@ final class SecurityHeadersMiddleware implements MiddlewareInterface
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $admin = $this->isAdmin($request->getUri()->getPath());
+        // Slim routes on the decoded path (`/%61dmin/…` opens `/admin/…`),
+        // so the headers follow the same spelling.
+        $admin = $this->isAdmin(rawurldecode($request->getUri()->getPath()));
         if ($admin) {
             // A new value per request, also when one container serves several.
             $this->nonce->reset();

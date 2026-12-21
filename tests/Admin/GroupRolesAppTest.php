@@ -128,6 +128,67 @@ final class GroupRolesAppTest extends TestCase
         self::assertFileDoesNotExist($this->site->dir . '/site/content/pages/sections/news/x.png');
     }
 
+    /** Upload of a 1×1 PNG to $pagePath; the file name the page folder would get. */
+    private function uploadTo(App $app, string $pagePath): \Psr\Http\Message\ResponseInterface
+    {
+        $html = (string) $this->get($app, '/admin/pages/about/edit')->getBody();
+        preg_match('/name="csrf_name" value="([^"]+)"/', $html, $name);
+        preg_match('/name="csrf_value" value="([^"]+)"/', $html, $value);
+        $tmp = tempnam(sys_get_temp_dir(), 's0');
+        file_put_contents($tmp, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
+        $file = new \Slim\Psr7\UploadedFile($tmp, 'x.png', 'image/png', (int) filesize($tmp), UPLOAD_ERR_OK);
+        $request = (new \Slim\Psr7\Factory\ServerRequestFactory())->createServerRequest('POST', '/admin/upload')
+            ->withParsedBody(['pagePath' => $pagePath, 'csrf_name' => $name[1], 'csrf_value' => $value[1]])
+            ->withUploadedFiles(['image' => $file]);
+        return $app->handle($request);
+    }
+
+    public function testUnnormalizedPagePathsGetTheSameCheck(): void
+    {
+        $app = $this->app();
+        // find() reads ` /sections/news` and `/sections//news` as /sections/news,
+        // so the group check must too (0.60.4).
+        foreach ([' /sections/news', '/sections//news', '//sections/news/', "/sections/news\t"] as $path) {
+            $res = $this->uploadTo($app, $path);
+            self::assertContains($res->getStatusCode(), [403, 404], json_encode($path));
+        }
+        self::assertFileDoesNotExist($this->site->dir . '/site/content/pages/sections/news/x.png');
+        self::assertSame(200, $this->uploadTo($app, '/about')->getStatusCode(), 'an open page still takes files');
+
+        $seo = $this->app(Role::EDITOR, null, ['seo' => []]);
+        foreach (['%20%2Fsections%2Fnews', '%2Fsections%2F%2Fnews', '%2F%2Fmag%2F%2Fsecret'] as $q) {
+            self::assertSame(403, $this->get($seo, '/admin/seo/resolve?path=' . $q)->getStatusCode(), $q);
+        }
+    }
+
+    public function testHomepageTokenUploadFollowsTheHomepageRoles(): void
+    {
+        $app = $this->app(Role::EDITOR, function (TestSite $site): void {
+            $site->write('site/content/pages/page.txt', "Title: Home\nStatus: published\nRoles: chief-editor\n---\nHome\n");
+        });
+        self::assertSame(403, $this->uploadTo($app, '/')->getStatusCode());
+        self::assertSame(403, $this->uploadTo($app, '~')->getStatusCode(), '`~` is the homepage (as in /media)');
+        self::assertFileDoesNotExist($this->site->dir . '/site/content/pages/x.png');
+    }
+
+    public function testCollectionNameSpellingsGetTheGroupRoles(): void
+    {
+        $app = $this->app(Role::EDITOR, function (TestSite $site): void {
+            $site->write('site/content/_groups.yaml', "shop: { label: Shop, roles: [chief-editor] }\n");
+            $site->write('site/content/collections/products/_collection.yaml', "label: Products\ngroup: Shop\n");
+            @mkdir($site->dir . '/site/content/collections/products/chair', 0775, true);
+            $site->write('site/content/collections/products/chair/item.txt', "Title: Chair\nStatus: published\n---\n");
+        });
+        // The repository reads every spelling as `products`; so does the check (0.60.4).
+        foreach (['products', 'PRODUCTS', 'Products', 'products-', 'products_'] as $name) {
+            self::assertSame(403, $this->get($app, '/admin/collections/' . $name)->getStatusCode(), $name);
+            self::assertSame(403, $this->get($app, '/admin/collections/' . $name . '/chair/edit')->getStatusCode(), $name);
+        }
+        $res = $this->post($app, '/admin/collections/PRODUCTS/chair/delete', [], '/admin/pages/about/edit');
+        self::assertSame(403, $res->getStatusCode());
+        self::assertFileExists($this->site->dir . '/site/content/collections/products/chair/item.txt');
+    }
+
     public function testChiefEditorAndAdminPass(): void
     {
         foreach ([Role::SUPER_EDITOR, Role::ADMIN] as $role) {

@@ -87,6 +87,8 @@ final class Session
             session_save_path($this->savePath);
         }
         session_name($this->name);
+        // Never take a session id the client made up (session fixation).
+        ini_set('session.use_strict_mode', '1');
         session_set_cookie_params($this->cookie);
         session_cache_limiter('');
     }

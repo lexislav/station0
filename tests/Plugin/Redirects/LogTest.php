@@ -31,6 +31,19 @@ final class LogTest extends TestCase
             ->execute([$day . 'T12:00:00+00:00', $path]);
     }
 
+    public function testDailyHistoryIsCappedPerDay(): void
+    {
+        $log = $this->log(cap: 3);
+        foreach (['/a', '/b', '/c', '/d', '/e', '/a', '/e'] as $path) {
+            $log->record404($path);
+        }
+        $rows = $this->pdo->query('SELECT path, hits FROM station0_404_daily ORDER BY path')->fetchAll(PDO::FETCH_KEY_PAIR);
+        self::assertSame(['*' => 3, '/a' => 2, '/b' => 1, '/c' => 1], array_map('intval', $rows));
+        $today = array_slice($log->trend(1), -1)[0];
+        self::assertSame(7, $today['open'] + $today['closed']);
+        self::assertGreaterThanOrEqual(3, $today['open'], 'the overflow counts as still open');
+    }
+
     public function testRecordsCountsAndStripsQueries(): void
     {
         $log = $this->log();
@@ -41,7 +54,8 @@ final class LogTest extends TestCase
         $entries = $log->entries();
         self::assertSame('/missing', $entries[0]['path']);
         self::assertSame(2, $entries[0]['hits']);
-        self::assertSame('https://example.com/page', $entries[0]['referrer']);
+        // Another site's referrer: its origin only (the path may be personal).
+        self::assertSame('https://example.com/', $entries[0]['referrer']);
         self::assertCount(2, $entries);
     }
 
@@ -186,7 +200,7 @@ final class LogTest extends TestCase
         $log->record404('/gone', 'https://www.site.test/about', 'site.test');
         $log->record404('/gone', 'https://news.example/item', 'site.test');
         for ($i = 0; $i < 15; $i++) {
-            $log->record404('/gone', 'https://spam.example/' . $i, 'site.test');
+            $log->record404('/gone', 'https://spam' . $i . '.example/x', 'site.test');
         }
         $log->record404('/other', 'https://news.example/item', 'site.test');
 

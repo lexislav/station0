@@ -137,9 +137,11 @@ final class Llms
         return $description !== '' ? $line . ': ' . $description : $line;
     }
 
+    /** The home page, when visitors may read it (its description and intro go into a public file). */
     private function home(string $lang): ?Page
     {
-        return $this->pages->in($lang)->find('/');
+        $home = $this->pages->in($lang)->find('/');
+        return $home !== null && $this->seo->isPublic($home) ? $home : null;
     }
 
     // ── Sections ─────────────────────────────────────────────────────────
@@ -210,7 +212,8 @@ final class Llms
             return self::PAGES[strtolower(substr($lang, 0, 2))] ?? 'Pages';
         }
         $page = $this->pages->in($lang)->find($path) ?? $this->pages->in($lang, true)->find($path);
-        return $page !== null ? (Text::plain($page->title) ?: $path) : $path;
+        // A draft or members-only section keeps its title to itself.
+        return $page !== null && $this->seo->isPublic($page) ? (Text::plain($page->title) ?: $path) : $path;
     }
 
     /**

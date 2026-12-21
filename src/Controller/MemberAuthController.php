@@ -99,18 +99,21 @@ final class MemberAuthController
         $ipKey    = 'member-login:ip:' . $this->ip($request);
         $mailKey  = 'member-login:email:' . mb_strtolower($email);
 
-        $wait = max($this->limiter->blocked($ipKey), $this->limiter->blocked($mailKey));
-        if ($wait > 0) {
+        // Counted before the (slow) password check, so parallel guesses
+        // cannot all pass a "not blocked yet"; a right password gives it back.
+        $byIp   = $this->limiter->hit($ipKey, 20, 900);
+        $byMail = $this->limiter->hit($mailKey, 5, 900);
+        if (!$byIp['allowed'] || !$byMail['allowed']) {
+            $wait = max($byIp['retryAfter'], $byMail['retryAfter']);
             return $this->fail('throttled', ['email' => $email, 'retryAfter' => $wait, 'next' => $next]);
         }
 
         $member = $email !== '' && $password !== '' ? $this->members->verify($email, $password) : null;
         if ($member === null) {
-            $this->limiter->hit($ipKey, 20, 900);
-            $this->limiter->hit($mailKey, 5, 900);
             return $this->fail('invalid', ['email' => $email, 'next' => $next]);
         }
 
+        $this->limiter->release($ipKey);
         $this->limiter->reset($mailKey);
         if ($this->usesTwoFactor($member['id'])) {
             return $this->fail('two_factor', ['email' => $email, 'next' => $next]);
@@ -185,6 +188,7 @@ final class MemberAuthController
         }
 
         $this->members->setPassword($current['userId'], $password);
+        $this->visitor->signOutElsewhere($current['userId']);
         $this->state()->flash('notice', 'password_set');
         return $this->redirect($back);
     }
