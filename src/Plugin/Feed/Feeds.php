@@ -252,7 +252,8 @@ final class Feeds
     /**
      * The feed's XML with its validators. The entry list is read from the
      * content index on every request (cheap); the XML is built only when
-     * that list or a file in it changed (key = signature).
+     * that list, a file in it or the way it renders (PageRenderer::signature())
+     * changed (key = signature).
      *
      * @return array{xml: string, etag: string, modified: int}
      */
@@ -262,11 +263,11 @@ final class Feeds
         $flushed  = $this->cache?->flushedAt() ?? 0;
         $modified = $flushed;
         $sig      = [$def, $this->lang(), $this->base, $signedIn, $flushed, $this->o['summary'], $this->o['image'],
-            $this->o['summaryLength'], $this->siteName];
+            $this->o['summaryLength'], $this->siteName, $this->renderer->signature()];
         foreach ($entries as $page) {
             $mtime = $this->mtime($page);
             $modified = max($modified, $mtime, min(time(), PageOrder::dateOf($page) ?? 0));
-            $sig[] = [$page->urlPath, $mtime, $page->title];
+            $sig[] = [$page->urlPath, $mtime, $page->title, $this->renderer->signature($page->template)];
         }
         $hash = sha1(serialize($sig));
         $etag = '"' . substr($hash, 0, 24) . '"';

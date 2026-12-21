@@ -222,7 +222,9 @@ config default, `TemplateBlocks::textBlock()['typography']`, ctor
 `$textTypography`, render key `:x….n`); Twig `|markdown(…, typography:
 false)` (6th param, `Typography::flag()`). Render key also `:s` +
 `BlockRegistry::signature()` (block `schema.yaml` names + mtimes), so a
-schema edit (format / tools / typography) needs no cache:clear. No page
+schema edit (format / tools / typography) needs no cache:clear; the whole
+part is `PageRenderer::signature($template)` ('' = site-wide), also in the
+feed ETag / key and the `seo:md:` / `seo:llms-full:` keys. No page
 switch (`TODO/content-typography-page-switch.md`).
 Reference: `docs/typography.md`. Tests: `tests/Support/TypographyTest.php`,
 `tests/Routing/TypographyAppTest.php`, `TypographyOptOutAppTest.php`.
@@ -1898,7 +1900,7 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
 
 - **`Resolver`** decides everything (indexable, title, description, image,
   canonical, robots flags, alternates); `Head` (the `head()` contribution),
-  `Sitemap` (FileCache `seo:sitemap:{base}`), `Robots`, `Llms` and
+  `Sitemap` (FileCache `seo:sitemap:{base}`; walks `all()`, live per language), `Robots`, `Llms` and
   `Markdown` only format its answers. `discoverable()` = indexable ∧ own
   canonical ∧ not `sitemapExclude` (sitemap + llms files);
   `markdownUrl()` (`/about.md`, home `/index.md`, per language). Per-page values = `PluginFields::values('seo', $page)` memoized in
@@ -1939,8 +1941,8 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
   other languages as H2 + H3 sections, or `perLanguage` ⇒ `/en/llms.txt`,
   `languageFor()`), `/llms-full.txt` (`Markdown::page($p, 2)`, `fullExclude`,
   `fullLimit` → `fullPages` / `fullBytes`, failures logged + skipped).
-  Cache keys `seo:llms:{base}:{lang}`, `seo:llms-full:{base}:{lang}:{variant}`,
-  `seo:md:{base}:{lang}:{path}:{variant}` (variant = signed-in / anonymous;
+  Cache keys `seo:llms:{base}:{lang}`, `seo:llms-full:{base}:{lang}:{variant}{render signature}`,
+  `seo:md:{base}:{lang}:{path}:{variant}{render signature}` (variant = signed-in / anonymous;
   gated `.md` not cached). `Markdown::serve()` — route `/{path:.+}.md`
   (registered after `/media` / `/thumb`, so files win; resolves translated
   slugs itself, 301 from the folder slug) and the `Accept: text/markdown`

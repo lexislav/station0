@@ -103,8 +103,28 @@ final class PageRenderer
         $key = 'page:' . sha1($page->filePath) . ':' . $sourceMtime
             . ($page->lang !== '' ? ':' . $page->lang : '')
             . ($this->variant !== null ? ':' . ($this->variant)() : '')
-            . ($this->typography !== null ? ':t' . $this->typography->signature($this->language()) : '');
-        $text = $this->textBlockOf($page->template);
+            . $this->signature($page->template);
+        $hit = $this->cache->get($key);
+        if ($hit !== null) {
+            return $hit;
+        }
+        $html = $this->renderBody($page->body, $page->urlPath, $this->textBlockOf($page->template), $this->columnsAllowed($page));
+        $this->cache->set($key, $html);
+        return $html;
+    }
+
+    /**
+     * What besides the content decides how a page of $template renders now:
+     * typography in the current language, the text block's options, the block
+     * schemas and template manifests. Part of the render() cache key; a cache
+     * or ETag built from rendered pages (feeds, `.md`, llms-full.txt) needs it
+     * too, or a schema edit stays unseen there until a cache:clear. $template
+     * '' = the site-wide options, for output of many pages.
+     */
+    public function signature(string $template = ''): string
+    {
+        $key  = $this->typography !== null ? ':t' . $this->typography->signature($this->language()) : '';
+        $text = $this->textBlockOf($template, true);
         if ($text['format'] !== MarkdownFormat::FULL || $text['tools'] !== null || !$text['typography']) {
             $key .= ':x' . $text['format'] . '.' . implode(',', $text['tools'] ?? [])
                 . ($text['typography'] ? '' : '.n');
@@ -112,16 +132,7 @@ final class PageRenderer
         // Block schemas decide how their fields render (format, tools,
         // typography): a schema edit is a new key, no cache:clear needed.
         $schemas = $this->blocks->signature();
-        if ($schemas !== '') {
-            $key .= ':s' . $schemas;
-        }
-        $hit = $this->cache->get($key);
-        if ($hit !== null) {
-            return $hit;
-        }
-        $html = $this->renderBody($page->body, $page->urlPath, $text, $this->columnsAllowed($page));
-        $this->cache->set($key, $html);
-        return $html;
+        return $schemas !== '' ? $key . ':s' . $schemas : $key;
     }
 
     /** @return list<array<string, mixed>> */
@@ -153,10 +164,15 @@ final class PageRenderer
         return [['type' => 'text', 'body' => $body]];
     }
 
-    /** @return array{format: string, tools: list<string>|null, typography: bool} */
-    private function textBlockOf(string $template): array
+    /**
+     * $siteDefault: for template '' the config's options (signature()), not
+     * the built-in ones a body without a template (collection item) gets.
+     *
+     * @return array{format: string, tools: list<string>|null, typography: bool}
+     */
+    private function textBlockOf(string $template, bool $siteDefault = false): array
     {
-        $spec = $this->textBlock !== null && $template !== '' ? ($this->textBlock)($template) : null;
+        $spec = $this->textBlock !== null && ($template !== '' || $siteDefault) ? ($this->textBlock)($template) : null;
         return [
             'format'     => MarkdownFormat::normalize($spec['format'] ?? null),
             'tools'      => MarkdownFormat::normalizeTools($spec['tools'] ?? null),

@@ -4,7 +4,7 @@ status: open
 priority: low
 area: plugin
 created: 2026-12-03
-related: [docs/seo.md, src/Plugin/Seo/Resolver.php, src/Plugin/Seo/Head.php, src/Plugin/Seo/Sitemap.php, src/Service/ThumbService.php, TODO/plugin-seo-feed-bugs.md]
+related: [docs/seo.md, src/Plugin/Seo/Resolver.php, src/Plugin/Seo/Head.php, src/Plugin/Seo/Sitemap.php, src/Service/ThumbService.php]
 ---
 
 ## Problem

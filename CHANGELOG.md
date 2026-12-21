@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A custom Traffic period is cut** to the days the statistics keep and to
   3 years, so a date far in the past can't make the report or its CSV run for
   minutes.
+- **The sitemap lists translations that are live while the default page is
+  not** (`Status:` is per language); `seo:indexnow --all` submits them too.
+- **Feeds, `.md` pages and `llms-full.txt` follow a block schema edit**
+  (`format`, `tools`, `typography`) without `cache:clear`, like the HTML
+  pages; a feed also gets a new `ETag`.
 
 ## [0.60.4] - 2026-12-21
 

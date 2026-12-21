@@ -363,6 +363,15 @@ final class SeoIndexNowAppTest extends TestCase
         self::assertSame(0, $code, $out);
         self::assertStringContainsString('5 URL(s)', $out);
 
+        // A translation published before its default page is one of them.
+        $this->site->configure(['languages' => ['cs' => [], 'en' => []]]);
+        $this->site->write('site/content/pages/about/page.txt', "Title: O nás\nStatus: draft\n---\nO nás\n");
+        $this->site->write('site/content/pages/about/page.en.txt', "Title: About\nStatus: published\n---\nAbout\n");
+        [$code, $out] = $console('seo:indexnow', '--all', '--dry-run');
+        self::assertSame(0, $code, $out);
+        self::assertStringContainsString('https://example.com/en/about', $out);
+        self::assertStringNotContainsString("https://example.com/about\n", $out);
+
         [$code, $out] = $console('seo:indexnow');
         self::assertSame(1, $code);
         self::assertStringContainsString('Usage', $out);
