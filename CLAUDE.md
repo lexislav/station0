@@ -2026,7 +2026,9 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   visit with `n ≥ REGULAR_MIN` — regular: CV of gaps ≤ `MAX_CV`, median ≤
   `REGULAR_MEDIAN`; fast: `FAST_MIN` views, median ≤ `FAST_MEDIAN` —
   in `rollup()` and `markBotsToday()` (0.41.1: marker `bots:<day>` = `at|max hit id` in table `marks` (FORMAT 6), skipped when no new hit or younger than `MARK_EVERY` 60 s; `markBots()` writes only changed visits, one transaction); `upgrade()` adds the
-  column and re-rolls days with raw hits), `proxy_check` (per day hits /
+  column and re-rolls days with raw hits; `pdo()` runs schema + upgrade +
+  `user_version` (last) in one `Sqlite::transaction()`, a failure keeps the
+  old version; FORMAT 7: a current version without `bot` is upgraded again), `proxy_check` (per day hits /
   forwarded / private / header, `proxyCheck()`; FORMAT 4, 0.38.1:
   emptied on upgrade — `proxySignal()` skips a header whose nearest
   address equals the peer), `beacon_limit` (FORMAT 5, 0.39: `k` =
@@ -2039,7 +2041,7 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `retentionMonths`.
 - **`Aggregate`** (raw SQL over a WHERE of fixed columns: `f` CTE joined to
   `visits`), **`Report`**: `range()` (today / 7d / 30d / 90d / 12m = 12
-  months from the 1st / custom; prev = same length before; bucket hour /
+  months from the 1st / custom, cut to `Store::oldestKeptDay()` and `MAX_DAYS`; prev = same length before; bucket hour /
   day / month), `run()` = totals + previous + `delta` (Δ %, `bounceRate`
   in percentage points) + series (per bucket visits / bounces +
   `viewsPerVisit` / `bounceRate`, null without visits, `prev…`) + dims;
@@ -2200,7 +2202,8 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   exact 301s). `AdminController::sourcePage()` maps an internal referrer to
   its page's edit form.
   Strings in `src/Plugin/Redirects/lang/{en,cs}.php`.
-- **Console:** `redirects:list|test|add|import|compile|404` (`Console`).
+- **Console:** `redirects:list|test|add|import|compile|404` (`Console`);
+  `Store::import()` skips the row that closes a loop (`closingLoops()`).
 - **Tests:** `tests/Plugin/Redirects/` (+ `--group bench`, excluded by default
   in `phpunit.xml`). `BootsApp::reboot()` = next request on the same site
   (Twig globals freeze after the first render).

@@ -206,7 +206,9 @@ which day, and does not compare a period with one of those days. With
 
 - **Tools → Traffic** (`{adminPath}/analytics`, role editor): period
   (today, 7 / 30 / 90 days, 12 months, custom) compared with the previous
-  period of the same length; KPIs (visitors, visits, page views, views per
+  period of the same length — a custom period is cut to the days kept
+  (`retentionMonths`) and to 3 years back from its end, in the CSV and the
+  console too; KPIs (visitors, visits, page views, views per
   visit, bounce rate, time on page with the beacon) with Δ % — the bounce
   rate, itself a percentage, changes in percentage points (p. b. / pp); a
   chart per hour / day / month with the previous period as a dashed line,

@@ -4,7 +4,7 @@ status: open
 priority: low
 area: plugin
 created: 2026-12-20
-related: [CHANGELOG 0.60.1, docs/analytics.md, docs/redirects.md, src/Plugin/Analytics/Collector.php, src/Plugin/Redirects/Redirector.php, TODO/plugin-redirects-analytics-bugs.md]
+related: [CHANGELOG 0.60.1, docs/analytics.md, docs/redirects.md, src/Plugin/Analytics/Collector.php, src/Plugin/Redirects/Redirector.php]
 ---
 
 ## Problem
@@ -64,10 +64,9 @@ noise of SQLite on network storage and were left for later.
   per-request summary (`analytics: N writes dropped (busy ×a, I/O ×b)`), so
   that a burst does not write 149 lines. `SqliteCheck::LOG_KINDS` must
   still match the message, so `console sqlite:check` keeps counting them.
-- The Collector's after-response job should go through
-  `Support\AfterResponse` first (`TODO/code-after-response-plugins.md`);
-  the retry then lives in one place. A failed FORMAT upgrade on such
-  storage is its own bug (`TODO/plugin-redirects-analytics-bugs.md`).
+- The Collector's job runs through `Support\AfterResponse`, a failed FORMAT
+  upgrade is rolled back and retried on the next open; the retry of a hit
+  belongs in `Collector::flush()`.
 - Pitfalls: don't block the PHP-FPM worker for seconds in a burst (one
   retry, capped wait); keep `record()` idempotent enough that a retry
   after a failed COMMIT doesn't count a view twice (the transaction rolled

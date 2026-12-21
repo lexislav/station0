@@ -408,7 +408,8 @@ php vendor/bin/console redirects:404 [--limit=50] [--clear]
 ```
 
 `redirects:import` is meant for migrating an existing site. Rows whose source
-already has a rule, and invalid rows, are reported and skipped.
+already has a rule, invalid rows and rows that would close a redirect loop
+(with each other or with an existing rule) are reported and skipped.
 
 ## Files
 

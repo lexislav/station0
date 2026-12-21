@@ -24,7 +24,7 @@ deprecate in CHANGELOG then remove / remove now).
 | 7 | Search-log rows moved from the main PDO (`legacy:` closure) | ≤ 0.23 sites | 0.23.1 | `SearchLog.php:27, 57-96`, `Bootstrap.php:1095` | once every site ran ≥ 0.23.1 with the log on |
 | 8 | Analytics option `ipHeader` | sites before the core `proxy` config | deprecated 0.37.0 | `Analytics/Plugin.php:51, 76, 79, 138`, `Collector.php:232-236, 277` | remove option + branch |
 | 9 | Plain 2FA seeds sealed on start (`sealStored()`) | seeds from 0.41 | 0.42.0 | `Bootstrap.php:1008`, `TwoFactor.php:37, 393` | keep while "no libsodium ⇒ plain" is supported |
-| 10 | Analytics `Store::upgrade()` FORMAT 1→6 | `analytics.sqlite` from 0.21–0.41 | 0.37–0.41.1 | `Store.php:110-116, 186-211` | drop the `< 3` branch once no pre-0.38 file exists (see also `TODO/plugin-redirects-analytics-bugs.md`) |
+| 10 | Analytics `Store::upgrade()` FORMAT 1→7 | `analytics.sqlite` from 0.21–0.41 | 0.37–0.41.1 | `Store.php:110-116, 186-211` | drop the `< 3` branch once no pre-0.38 file exists |
 | 11 | Analytics "unsplit" rollup days | days rolled before 0.37 | 0.37 | `Report::unsplitBefore()` `:104, 183`, `traffic.twig:62, 75`, lang `analytics_bots_since`, `analytics_not_comparable_split` | ages out with `retentionMonths` (25) — after ~2029 |
 | 12 | `paths.uploads` mkdir | old `public/uploads` | legacy since page-local media | `Bootstrap.php:1982-2013`; skeleton `site/config.php:235`, `.gitignore:12, 16`; CLAUDE.md "Common gotchas" | nothing reads it — remove from Bootstrap, skeleton config, `.gitignore`, CLAUDE.md |
 | 13 | `/uploads` absolute refs passed through | content linking `/uploads/…` | pre page-local media | `MediaService.php:255` (comment only; generic `/…` passthrough) | nothing to remove; fix the comment |

@@ -13,6 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without the flush for mod_php / `php -S`; they now use the core's
   `Support\AfterResponse`, so the page is sent before the statistics write
   or the ping starts.
+- **A failed upgrade of the analytics database is retried.** The new format
+  version was stored before the upgrade ran, so one that failed (a busy or
+  slow disk right after an update from 0.37 or older) left a database without
+  the `bot` column and every later view was dropped. Schema, upgrade and
+  version are now one transaction (format 7); a database left half upgraded
+  is repaired.
+- **`redirects:import` refuses redirect loops** like the admin form does: the
+  row that closes one is reported and skipped.
+- **A custom Traffic period is cut** to the days the statistics keep and to
+  3 years, so a date far in the past can't make the report or its CSV run for
+  minutes.
 
 ## [0.60.4] - 2026-12-21
 

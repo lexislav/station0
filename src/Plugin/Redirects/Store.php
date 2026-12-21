@@ -338,7 +338,8 @@ final class Store
 
     /**
      * Rows of [from, to, status] (CSV import). Each valid row is added;
-     * existing sources are skipped.
+     * existing sources are skipped, and so is a rule that would close a
+     * redirect loop (as in save()).
      *
      * @param iterable<array> $rows
      * @return array{added: int, errors: list<string>}
@@ -350,6 +351,7 @@ final class Store
         $line   = 0;
         $this->mutate(function (array $rules) use ($rows, &$added, &$errors, &$line): array {
             $ids = array_flip(array_column($rules, 'id'));
+            $new = [];   // index in $rules ⇒ CSV line
             foreach ($rows as $row) {
                 $line++;
                 $row = array_map('trim', array_map('strval', array_values($row)));
@@ -366,16 +368,57 @@ final class Store
                     $problems = ['source already has a rule'];
                 }
                 if ($problems !== []) {
-                    $errors[] = "line {$line}: " . implode(' ', $problems);
+                    $errors[$line] = "line {$line}: " . implode(' ', $problems);
                     continue;
                 }
+                $new[count($rules)] = $line;
                 $rules[] = $rule;
                 $ids[$rule['id']] = true;
-                $added++;
             }
-            return $rules;
+            foreach (self::closingLoops($rules, array_keys($new)) as $i => $loop) {
+                $errors[$new[$i]] = "line {$new[$i]}: This rule makes a redirect loop: {$loop}.";
+                unset($rules[$i], $new[$i]);
+            }
+            $added = count($new);
+            ksort($errors);
+            return array_values($rules);
         });
-        return ['added' => $added, 'errors' => $errors];
+        return ['added' => $added, 'errors' => array_values($errors)];
+    }
+
+    /**
+     * Which of the rules at $candidates to leave out so that none of them
+     * loops, with the loop each would close. The whole set is compiled once;
+     * only when something loops are the rules involved put back one by one,
+     * in order, so the first rules of a loop stay and the one that closes it
+     * goes.
+     *
+     * @param list<array> $rules
+     * @param list<int> $candidates indexes in $rules
+     * @return array<int, string> index ⇒ chain
+     */
+    private static function closingLoops(array $rules, array $candidates): array
+    {
+        $matcher = new Matcher(Compiler::compile($rules));
+        $held = [];
+        foreach ($candidates as $i) {
+            if (self::chainLoop($matcher, $rules[$i]) !== null) {
+                $held[$i] = $rules[$i];
+            }
+        }
+        $loops = [];
+        $kept  = array_diff_key($rules, $held);
+        foreach ($held as $i => $rule) {
+            $try = $kept + [$i => $rule];
+            ksort($try);   // the order decides which pattern matches first
+            $loop = self::loopIn(array_values($try), $rule);
+            if ($loop !== null) {
+                $loops[$i] = $loop;
+            } else {
+                $kept = $try;
+            }
+        }
+        return $loops;
     }
 
     /**
@@ -384,7 +427,11 @@ final class Store
      */
     public static function loopIn(array $rules, array $rule): ?string
     {
-        $matcher = new Matcher(Compiler::compile($rules));
+        return self::chainLoop(new Matcher(Compiler::compile($rules)), $rule);
+    }
+
+    private static function chainLoop(Matcher $matcher, array $rule): ?string
+    {
         $path    = Rules::sampleSource($rule);
         $lang    = (string) ($rule['lang'] ?? '');
         $visited = [$path => true];

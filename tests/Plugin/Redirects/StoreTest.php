@@ -180,6 +180,29 @@ final class StoreTest extends TestCase
         self::assertSame(['/exists → /x', '/index.php → /about', '/2019/05/post.html → /blog/post', '/old-shop → 410'], $this->rules($store));
     }
 
+    public function testImportReportsTheRowThatClosesALoop(): void
+    {
+        $store = $this->store();
+        $store->save(['from' => '/kept', 'to' => '/new-home']);
+        $result = $store->import([
+            ['from', 'to', 'status'],
+            ['/fine', '/target', ''],
+            ['/a', '/b', ''],
+            ['/b', '/c', ''],
+            ['/admin/x', '/y', ''],
+            ['/c', '/a', ''],           // closes /a → /b → /c
+            ['/new-home', '/kept', ''], // closes a loop with the existing rule
+            ['/also-fine', '/target', ''],
+        ]);
+
+        self::assertSame(['/kept → /new-home', '/fine → /target', '/a → /b', '/b → /c', '/also-fine → /target'], $this->rules($store));
+        self::assertSame(4, $result['added']);
+        self::assertCount(3, $result['errors']);
+        self::assertStringStartsWith('line 5: ', $result['errors'][0]);
+        self::assertStringStartsWith('line 6: This rule makes a redirect loop: /c → /a', $result['errors'][1]);
+        self::assertStringStartsWith('line 7: This rule makes a redirect loop: /new-home → /kept', $result['errors'][2]);
+    }
+
     public function testDeleteToParentAddsASubtreeRuleAndRetargetsIncomingRules(): void
     {
         $store = $this->store();
