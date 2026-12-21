@@ -778,6 +778,9 @@ final class Bootstrap
             \Station0\Support\MarkdownFormat::normalizeTools($config['textBlock']['tools'] ?? null),
             // Typography in text blocks (0.55), site default.
             \Station0\Support\Typography::flag($config['textBlock']['typography'] ?? null) !== false,
+            // A template field may not share a key with a plugin's page field.
+            $plugins->pageFieldKeys(),
+            $c->get(Logger::class),
         ));
 
         // Plugin page fields (Registrar::pageFields()), saved with the page.

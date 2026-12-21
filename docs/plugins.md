@@ -255,8 +255,12 @@ $r->pageFields('page', 'meta', 'seo_section_label', [
 - **Storage.** Front matter under the plugin's prefix: field `description` of
   plugin `seo` is stored as `Seo_description` (`seo_description` in
   `Page::$extra`; `PluginFields::prefix()`), so it cannot clash with page
-  metadata. Don't give template page fields names that start with an enabled
-  plugin's prefix. A `boolean` that is off (and has no true `default`)
+  metadata. One key has one owner: a plugin whose stored key an earlier
+  plugin already uses (`my-plugin` + `x` and `my` + `plugin_x` are both
+  `my_plugin_x`) is logged and skipped, and a template page field with the
+  key of an enabled plugin's field is logged and dropped from the form and
+  from `fields`. Don't start template field names with a plugin's prefix at
+  all: a later version of the plugin may add that field. A `boolean` that is off (and has no true `default`)
   is not written, except in a translation, where `false` overrides the
   default language.
 - **Reading.** `$r->get(PluginFields::class)->values('seo', $page)` returns
@@ -315,10 +319,13 @@ $r->settings([
 - **Effect.** Saved values are merged into the options **before** the plugin
   is constructed, so `config()` and `register()` see them on the next
   request — there is nothing to reload. Saving flushes the content cache.
-- **Validation.** On save the plugin is built with the new options; an
+- **Validation.** On save a changed value must fit its field: a `select`
+  value must be one of its options (`''` only when it is an option or the
+  plugin's default), a `number` within `min` / `max` and on `step` (counted
+  from `min`), a `color` `#rrggbb` or empty. Anything else is a 422 with the
+  field's label. Then the plugin is built with the new options; an
   exception from its constructor (`BasePlugin::configure()`) refuses the
-  save with a 422 and its message, and the form keeps the input. A select
-  value outside its options is refused too. A saved file the plugin refuses
+  save with a 422 and its message, and the form keeps the input. A saved file the plugin refuses
   later (hand-edited, or the plugin's rules changed) is logged
   (`Plugin '…': saved settings ignored: …`) and the plugin runs on its config.
 - Uploads, lists and `options_from` selects are not supported in settings yet.
@@ -487,8 +494,10 @@ $r->migration('001-log', 'CREATE TABLE hello_log (path TEXT PRIMARY KEY, hits IN
 
 Pending migrations are applied when the SQLite connection is first opened in
 a request or console run. This happens only if some enabled plugin declares
-migrations. Each one runs in a transaction and is recorded in
-`station0_migrations` as `{plugin}.{id}`. A migration that fails is logged
+migrations. Each one runs in a transaction under SQLite's write lock (so
+no `BEGIN` / `COMMIT` in the SQL) and is recorded in `station0_migrations` as
+`{plugin}.{id}`; of two simultaneous first requests one applies it and the
+other skips it. A migration that fails is logged
 and retried on the next connection. Never edit a shipped migration; add a
 new id.
 

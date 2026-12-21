@@ -116,10 +116,14 @@ final class Report
         return is_string($first) && $first !== '' ? $first : $this->store->today();
     }
 
+    /** Longest custom period, in days (3 years). */
+    public const MAX_DAYS = 1096;
+
     /**
      * A period by name (`today`, `7d`, `30d`, `90d`, `12m`, `custom` with
      * $from / $to as Y-m-d), ending today; plus the previous period of the
-     * same length.
+     * same length. A custom period is cut to the days the store keeps
+     * (`retentionMonths`) and to MAX_DAYS, counted back from its end.
      *
      * @return array{period: string, from: string, to: string, days: int, bucket: string, prevFrom: string, prevTo: string}
      */
@@ -130,8 +134,11 @@ final class Report
             if ($from > $to) {
                 [$from, $to] = [$to, $from];
             }
-            $to = min($to, $today);
-            $from = min($from, $to);
+            // Only days that can hold data, and not more of them than a
+            // report (per-day loops, two queries a day in the export) can take.
+            $oldest = $this->store->oldestKeptDay();
+            $to   = max(min($to, $today), $oldest);
+            $from = max(min($from, $to), $oldest, self::shift($to, 1 - self::MAX_DAYS));
         } else {
             $period = in_array($period, self::PERIODS, true) ? $period : '30d';
             $to = $today;

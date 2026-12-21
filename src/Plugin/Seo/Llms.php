@@ -252,7 +252,7 @@ final class Llms
      */
     public function full(string $lang = '', string $variant = 'anonymous'): string
     {
-        $key = 'seo:llms-full:' . $this->seo->base() . ':' . $lang . ':' . $variant;
+        $key = 'seo:llms-full:' . $this->seo->base() . ':' . $lang . ':' . $variant . $this->markdown->renderSignature();
         if (($hit = $this->cache?->get($key)) !== null) {
             return $hit;
         }

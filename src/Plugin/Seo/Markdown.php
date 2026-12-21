@@ -164,7 +164,7 @@ final class Markdown
     private function cached(Page $page, bool $gated): string
     {
         $key = 'seo:md:' . $this->seo->base() . ':' . $page->lang . ':' . $page->urlPath
-            . ':' . ($this->isSignedIn() ? 'signed-in' : 'anonymous');
+            . ':' . ($this->isSignedIn() ? 'signed-in' : 'anonymous') . $this->renderSignature($page->template);
         if (($hit = $this->cache?->get($key)) !== null) {
             return $hit;
         }
@@ -173,6 +173,12 @@ final class Markdown
             $this->cache?->set($key, $md);
         }
         return $md;
+    }
+
+    /** Part of cache keys of converted pages: a block schema edit is seen without a cache:clear. */
+    public function renderSignature(string $template = ''): string
+    {
+        return $this->renderer->signature($template);
     }
 
     private function plain(ResponseInterface $response, int $status, string $text): ResponseInterface

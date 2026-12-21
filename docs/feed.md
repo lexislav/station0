@@ -162,8 +162,9 @@ page = every feed:
 
 - `Content-Type: application/rss+xml; charset=utf-8` /
   `application/atom+xml; charset=utf-8`; `GET` and `HEAD`.
-- `ETag` (a hash of the entry list, each entry's file time, the options
-  and the last cache flush) and `Last-Modified`; `If-None-Match` (wins)
+- `ETag` (a hash of the entry list, each entry's file time, the options,
+  the block schemas / template manifests / typography the entries render
+  with, and the last cache flush) and `Last-Modified`; `If-None-Match` (wins)
   or `If-Modified-Since` ⇒ `304`. `Cache-Control: public, max-age=300`.
 - The entry list is read from the content index on each request; the XML
   is built only when it changed and kept in the FileCache. A hand edit is

@@ -23,8 +23,7 @@ use Station0\Support\ClientIp;
  * HTML 200 / 304, and it is not: a bot, a prefetch, GPC / DNT (respectGpc),
  * a signed-in editor (countStaff), an excluded path, the admin, /media,
  * /thumb, a site action, the sign-in path or a plugin's reserved path.
- * The write happens after the response (shutdown function +
- * fastcgi_finish_request), and a failing write is logged, never shown.
+ * The write happens after the response (Support\AfterResponse), and a failing write is logged, never shown.
  */
 final class Collector implements MiddlewareInterface
 {
@@ -41,7 +40,7 @@ final class Collector implements MiddlewareInterface
      * @param array{collect: string, countStaff: bool, respectGpc: bool, exclude: list<string>, countryHeader: string, ipHeader: string, geoip: string} $options
      * @param \Closure(string): bool $skipPath  paths never counted (admin, media, actions, reserved …)
      * @param \Closure(): bool       $isStaff   a signed-in admin / editor
-     * @param ?\Closure(callable): void $defer  runs a job after the response (default: register_shutdown_function)
+     * @param \Closure(callable): void $defer  runs a job after the response (Support\AfterResponse::defer())
      */
     public function __construct(
         private readonly \Closure $store,
@@ -50,8 +49,8 @@ final class Collector implements MiddlewareInterface
         private readonly array $options,
         private readonly \Closure $skipPath,
         private readonly \Closure $isStaff,
+        private readonly \Closure $defer,
         private readonly ?LoggerInterface $logger = null,
-        private readonly ?\Closure $defer = null,
         private readonly ?\Closure $geo = null,
     ) {}
 
@@ -335,21 +334,7 @@ final class Collector implements MiddlewareInterface
             return;
         }
         $this->deferred = true;
-        $run = fn () => $this->flush();
-        if ($this->defer !== null) {
-            ($this->defer)($run);
-            return;
-        }
-        register_shutdown_function(static function () use ($run): void {
-            ignore_user_abort(true);
-            if (session_status() === PHP_SESSION_ACTIVE) {
-                session_write_close();
-            }
-            if (function_exists('fastcgi_finish_request')) {
-                fastcgi_finish_request();
-            }
-            $run();
-        });
+        ($this->defer)(fn () => $this->flush());
     }
 
     /** Write what is queued (called after the response; tests call it directly). */

@@ -203,6 +203,29 @@ final class FeedAppTest extends TestCase
         self::assertStringContainsString('Post renamed', (string) $res->getBody());
     }
 
+    public function testABlockSchemaEditIsANewDocument(): void
+    {
+        $app = $this->app(['fullContent' => true], function (TestSite $site) {
+            $site->write('site/templates/blocks/note/schema.yaml', "label: Note\nfields:\n  body: {type: markdown, label: Body}\n");
+            $site->write('site/templates/blocks/note/template.twig', '<div>{{ block.body }}</div>');
+            $site->write('site/content/pages/blog/post/article.txt',
+                "Title: Post\nStatus: published\nPublishedAt: 2026-03-01 10:00\n---\n- type: note\n  body: |\n    ## Noted\n");
+        });
+        $res  = $this->get($app, '/blog/feed.xml');
+        $etag = $res->getHeaderLine('ETag');
+        self::assertStringContainsString('<h2>Noted</h2>', (string) $res->getBody());
+
+        // The field's format narrows (hand edit of the schema, no cache:clear).
+        $schema = 'site/templates/blocks/note/schema.yaml';
+        $this->site->write($schema, "label: Note\nfields:\n  body: {type: markdown, label: Body, format: inline}\n");
+        touch($this->site->dir . '/' . $schema, time() + 5);
+        $app = $this->reboot(null);
+        $res = $this->get($app, '/blog/feed.xml', ['If-None-Match' => $etag]);
+        self::assertSame(200, $res->getStatusCode());
+        self::assertNotSame($etag, $res->getHeaderLine('ETag'));
+        self::assertStringNotContainsString('<h2>Noted</h2>', (string) $res->getBody());
+    }
+
     public function testScheduledEntryAppearsOnTime(): void
     {
         $app = $this->app([], function (TestSite $site) {

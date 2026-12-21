@@ -100,6 +100,7 @@ final class Plugins
                 // A plugin whose register() fails leaves nothing behind.
                 $registrar = new Registrar($plugin, $adminPath);
                 $plugin->register($registrar);
+                self::checkFieldKeys($registrar, $registrars);
                 $meta[$name] = ['class' => $class, 'options' => $options, 'base' => $plugin, 'stored' => []];
 
                 $declared = $registrar->declarations()['settings'][0] ?? null;
@@ -113,6 +114,7 @@ final class Plugins
                             }
                             $withSettings = new Registrar($configured, $adminPath);
                             $configured->register($withSettings);
+                            self::checkFieldKeys($withSettings, $registrars);
                             $registrar = $withSettings;
                             $meta[$name]['stored'] = $stored;
                         }
@@ -161,6 +163,40 @@ final class Plugins
             && !VersionConstraint::satisfies($version, $constraint)) {
             throw new \RuntimeException("{$package['name']} requires station0 {$constraint}, installed {$version}");
         }
+    }
+
+    /**
+     * Two plugins may not store page fields under one front-matter key:
+     * `my-plugin` + field `x` and `my` + field `plugin_x` are both
+     * `my_plugin_x`. The one listed later is skipped.
+     *
+     * @param array<string, Registrar> $loaded
+     */
+    private static function checkFieldKeys(Registrar $registrar, array $loaded): void
+    {
+        $taken = self::fieldKeysOf($loaded);
+        foreach (self::fieldKeysOf([$registrar->name() => $registrar]) as $key => $_) {
+            if (isset($taken[$key])) {
+                throw new \RuntimeException("page field key '{$key}' is already used by the plugin '{$taken[$key]}'");
+            }
+        }
+    }
+
+    /**
+     * @param array<string, Registrar> $registrars
+     * @return array<string, string>
+     */
+    private static function fieldKeysOf(array $registrars): array
+    {
+        $out = [];
+        foreach ($registrars as $name => $registrar) {
+            foreach ($registrar->declarations()['pageFields'] ?? [] as $section) {
+                foreach ($section['fields'] as $field) {
+                    $out[strtolower(PluginFields::prefix($name) . $field['name'])] = $name;
+                }
+            }
+        }
+        return $out;
     }
 
     /**
@@ -312,6 +348,17 @@ final class Plugins
             }
         }
         return $out;
+    }
+
+    /**
+     * Front-matter keys (lower-cased) of the page fields plugins declare ⇒
+     * plugin name. A template's own page field can't use one (TemplateBlocks).
+     *
+     * @return array<string, string>
+     */
+    public function pageFieldKeys(): array
+    {
+        return self::fieldKeysOf($this->registrars);
     }
 
     // ── Runtime helpers ──────────────────────────────────────────────────

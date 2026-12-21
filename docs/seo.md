@@ -336,7 +336,9 @@ Validator (validator.schema.org).
 ## sitemap.xml
 
 `/sitemap.xml` lists every indexable page in every language, except
-templates in `sitemapExclude` and pages whose canonical points elsewhere.
+templates in `sitemapExclude` and pages whose canonical points elsewhere. A
+translation published before its default page is listed too (`Status:` is per
+language), without a link to the default page.
 On multilingual sites each `<url>` carries `xhtml:link` alternates and
 `x-default`. `lastmod` is the page's `Updated:` (per translation), else the
 content file's modification time — never "now". No `priority` /
@@ -488,7 +490,9 @@ versions exist per translation (`/en/about-us.md`; the folder slug
 sections. Editors write it on the home page ("AI readers (llms.txt)" in the
 page form, per language); the `intro` option is the fallback. All files are cached with the page cache (per visitor kind for
 `llms-full.txt` and `.md`, since blocks may list members-only pages) and
-rebuilt after any save, `cache:clear` or scheduled visibility change.
+rebuilt after any save, `cache:clear` or scheduled visibility change;
+`llms-full.txt` and `.md` also after an edit of a block schema or template
+manifest.
 
 No `noai` / `noimageai` meta (not a standard; `ai.training: false` is the
 signal), no AI referral tracking, no generated descriptions.
@@ -600,9 +604,10 @@ or when the key is not valid. So a staging copy with production's
 `canonicalBase` must keep `indexing: false`.
 
 **When.** Events only queue URLs (deduplicated). The queue is sent once, at
-the end of the request: under PHP-FPM after the response
-(`fastcgi_finish_request`), elsewhere in a shutdown function, so the editor
-waits at most `timeout` seconds. Up to `batchSize` URLs go in one POST. A
+the end of the request, after the response (`Support\AfterResponse`): under
+PHP-FPM the connection is closed first (`fastcgi_finish_request`), elsewhere
+the response is flushed first and the connection may stay open until the POST
+ends (at most `timeout` seconds each). Up to `batchSize` URLs go in one POST. A
 failure never breaks the admin save; it is written to
 `writable/logs/indexnow.log` (and `app.log`). The log is cut to its newer
 half above `logLimit`.
