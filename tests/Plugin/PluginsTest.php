@@ -14,6 +14,8 @@ use Station0\Plugin\Registrar;
 use Station0\Service\CollectionItem;
 use Station0\Service\Page;
 use Station0\Tests\Plugin\Fixtures\BrokenRegisterPlugin;
+use Station0\Tests\Plugin\Fixtures\DashedFieldsPlugin;
+use Station0\Tests\Plugin\Fixtures\FieldsPlugin;
 use Station0\Tests\Plugin\Fixtures\FixturePlugin;
 use Station0\Tests\Plugin\Fixtures\ThrowingPlugin;
 
@@ -222,5 +224,67 @@ final class PluginsTest extends TestCase
         self::assertSame([], Migrations::apply($pdo, ['a.001' => $migrations['a.001']], $this->logger));
         $pdo->exec('INSERT INTO a_things (id) VALUES (1)');
         self::assertSame(['a.001'], $pdo->query('SELECT id FROM ' . Migrations::TABLE)->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * Two first requests after an update: both read the list of applied
+     * migrations before either has run one.
+     */
+    public function testConcurrentMigrationIsSkippedWithoutAnError(): void
+    {
+        $file = sys_get_temp_dir() . '/station0-migrations-' . bin2hex(random_bytes(6)) . '.sqlite';
+        $sql  = ['a.001' => 'CREATE TABLE a_things (id INTEGER PRIMARY KEY)'];
+        try {
+            $first = new \PDO('sqlite:' . $file);
+            Migrations::apply($first, ['a.000' => 'CREATE TABLE a_zero (id INTEGER)'], $this->logger);
+
+            // The other request applies a.001 right after this one read the list.
+            $second = new class('sqlite:' . $file) extends \PDO {
+                public ?\Closure $beforeBegin = null;
+
+                public function exec(string $statement): int|false
+                {
+                    if (str_starts_with($statement, 'BEGIN')) {
+                        $this->hook();
+                    }
+                    return parent::exec($statement);
+                }
+
+                public function beginTransaction(): bool
+                {
+                    $this->hook();
+                    return parent::beginTransaction();
+                }
+
+                private function hook(): void
+                {
+                    [$hook, $this->beforeBegin] = [$this->beforeBegin, null];
+                    $hook !== null && $hook();
+                }
+            };
+            $second->beforeBegin = function () use ($first, $sql): void {
+                self::assertSame(['a.001'], Migrations::apply($first, $sql, $this->logger));
+            };
+
+            self::assertSame([], Migrations::apply($second, $sql, $this->logger));
+            self::assertNull($second->beforeBegin);
+            self::assertFalse($this->log->hasErrorRecords());
+            self::assertSame(['a.000', 'a.001'], $first->query('SELECT id FROM ' . Migrations::TABLE . ' ORDER BY id')->fetchAll(\PDO::FETCH_COLUMN));
+        } finally {
+            unset($first, $second);
+            array_map('unlink', glob($file . '*') ?: []);
+        }
+    }
+
+    public function testPluginsWithTheSameStoredFieldKeyAreNotBothLoaded(): void
+    {
+        $plugins = Plugins::load([FieldsPlugin::class => [], DashedFieldsPlugin::class => []], '/admin', $this->logger);
+        self::assertSame(['my'], $plugins->names());
+        self::assertSame(['my_plugin_x' => 'my'], $plugins->pageFieldKeys());
+        self::assertTrue($this->log->hasErrorThatContains("skipped: page field key 'my_plugin_x' is already used by the plugin 'my'"));
+
+        // Different keys under overlapping prefixes are fine.
+        $plugins = Plugins::load([FieldsPlugin::class => ['fields' => ['plugin_y']], DashedFieldsPlugin::class => []], '/admin');
+        self::assertSame(['my', 'my-plugin'], $plugins->names());
     }
 }

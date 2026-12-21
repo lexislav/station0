@@ -17,7 +17,7 @@ folder is `export-ignore`d, so it never ships in the Composer package.
 - **Duration** = first to last message; *active* = without gaps over 5 min.
 - **Tokens:** output = what Claude wrote (thinking included); input = what it read,
   mostly again and again from the cache.
-- **Cost** = estimate from the Anthropic API price list (Opus 5.5: $4 input / $20
+- **Cost** = estimate from the Anthropic API price list (Opus 5.5 / 5.6: $4 input / $20
   output / $0.20 cache read per 1M tokens). With a Claude subscription it is not paid
   separately — it is there for comparison.
 - **Git-only entries** (`<date>-git-<hhmm>.md`) cover the history before Claude Code

@@ -215,6 +215,22 @@ final class PluginHeadFieldsAppTest extends TestCase
         $r->pageFields($target, $id, 'Label', $schema);
     }
 
+    public function testTemplateFieldWithAPluginsKeyIsDropped(): void
+    {
+        $app = $this->app([], Role::ADMIN, function (TestSite $site) {
+            $site->write('site/templates/page.blocks.yaml', "fields:\n"
+                . "  Sample_seo_description: { type: text, label: Clashing }\n"
+                . "  sample_seo_note: { type: text, label: Own note }\n");
+        });
+        $html = (string) $this->get($app, '/admin/pages/about/edit')->getBody();
+        self::assertStringNotContainsString('Clashing', $html);
+        self::assertStringContainsString('Own note', $html);   // same prefix, no shared key
+        self::assertStringContainsString('Sample SEO', $html);
+        self::assertTrue($this->log->hasWarningThatContains(
+            "Template 'page': page field 'Sample_seo_description' dropped, the plugin 'sample-seo' stores its own field under this key",
+        ));
+    }
+
     public static function invalidPageFields(): array
     {
         return [
