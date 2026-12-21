@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Site tasks see the same site in every runner.** `task:run` and the
+  background worker built their own repositories without the site's languages
+  and shared fields, so on a multilingual site `$task->pages()->in('en')`
+  returned the default language, `translate: false` fields were not shared
+  and a saved collection translation kept a copy of shared block fields. The
+  console now uses the web app's services. In a console task on a multilingual
+  site `$page->lang` is now the default language's code (it was empty).
+- `collections:retitle` no longer writes shared block fields into
+  translations.
+- `user:*` console commands use the site's database settings
+  (`sqlite.busyMs`) and connection; commands that don't need the database no
+  longer open it.
+- Relations of blocks inside a Layout block are kept when the schema lookup
+  for its columns fails. A block schema that can't be read (a YAML error in
+  `schema.yaml`) still yields no relations, but is now logged.
+
 ## [0.60.4] - 2026-12-21
 
 Fixes from a review of the core and the bundled plugins.
