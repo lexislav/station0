@@ -1963,7 +1963,7 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
   `page.translation.deleted` (URLs noted by a middleware on the admin delete
   POST, `snapshot()`), `visibility.changed` (`Resolver::indexable($page,
   $now)` — expiry judged at `at - 1`). Queue deduplicated, sent once per
-  request in a shutdown function (`fastcgi_finish_request`), `batchSize`
+  request through `AfterResponse` (required ctor `defer:`), `batchSize`
   per POST through `HttpClient` (`StreamHttpClient`: curl / stream; tests
   `set()` a fake in the container). `blocked()`: indexing off, local
   `canonicalBase` host (`isLocalHost()`), no valid key. Never throws;
@@ -2005,8 +2005,8 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `ClientIp::fromRequest()` (deprecated `ipHeader` = first header value,
   only when that did not resolve) | UA | host, `proxy` =
   `proxySignal()`: forwarding header present while the address is the peer,
-  `!` = private peer) is queued and written after the response (shutdown function +
-  `fastcgi_finish_request`, like IndexNow); `flush()` writes it (tests
+  `!` = private peer) is queued and written after the response (`AfterResponse`,
+  required ctor `defer:`, like IndexNow); `flush()` writes it (tests
   call it). Beacon: `GET /_s0/a` (`beacon()`, reserved path, 204, no-store,
   `sameOrigin()`): `t=p` (beacon mode: records with the script's `pv`,
   dedup `hasPv()`; both: `confirm()` = human), `t=e` (`engage()` ms).

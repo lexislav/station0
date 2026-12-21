@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Analytics writes and IndexNow pings no longer hold the response outside
+  PHP-FPM.** Both plugins had their own copy of the "after the response" step
+  without the flush for mod_php / `php -S`; they now use the core's
+  `Support\AfterResponse`, so the page is sent before the statistics write
+  or the ping starts.
+
 ## [0.60.4] - 2026-12-21
 
 Fixes from a review of the core and the bundled plugins.

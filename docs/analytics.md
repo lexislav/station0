@@ -78,8 +78,8 @@ A **GET** of a **live public page** answered with HTML **200 / 304**. Not:
 - `Sec-GPC: 1` / `DNT: 1` (`respectGpc`), signed-in staff (`countStaff`),
   `excludePaths`.
 
-The write happens **after** the response is sent (shutdown function +
-`fastcgi_finish_request`, as IndexNow), with a short SQLite busy timeout: a
+The write happens **after** the response is sent (`Support\AfterResponse`:
+`fastcgi_finish_request` under PHP-FPM, else the output is flushed first), with a short SQLite busy timeout: a
 hit is dropped rather than waited for. Cost: about 0.1 ms per hit
 (`tests/Plugin/Analytics/WriteBenchTest.php`, `--group bench`).
 

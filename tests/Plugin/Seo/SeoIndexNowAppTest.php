@@ -11,6 +11,7 @@ use Station0\Plugin\Seo\HttpClient;
 use Station0\Plugin\Seo\IndexNow;
 use Station0\Plugin\Seo\Plugin;
 use Station0\Service\VisibilityHorizon;
+use Station0\Support\AfterResponse;
 use Station0\Tests\Plugin\BootsApp;
 use Station0\Tests\Plugin\TestSite;
 
@@ -85,6 +86,21 @@ final class SeoIndexNowAppTest extends TestCase
         self::assertSame('https://example.com/' . self::KEY . '.txt', $post['body']['keyLocation']);
         self::assertSame('application/json; charset=utf-8', $post['headers']['Content-Type']);
         self::assertStringContainsString('ok 200 2 URLs', $this->logText());
+    }
+
+    public function testThePingIsDeferredThroughTheCoreAfterResponse(): void
+    {
+        $app   = $this->app();
+        $after = new AfterResponse(null, manual: true);
+        $app->getContainer()->set(AfterResponse::class, $after);
+        $this->update($app, '/blog/post', ['title' => 'Post 2', 'slug' => 'post']);
+
+        self::assertSame([], $this->http->posts);
+        self::assertSame(1, $after->pending(), 'one job, however many URLs were queued');
+
+        $after->run();
+        self::assertSame(['https://example.com/blog/post', 'https://example.com/blog'], $this->http->posts[0]['body']['urlList']);
+        self::assertCount(1, $this->http->posts);
     }
 
     public function testQueueIsDeduplicatedAndSplitIntoBatches(): void

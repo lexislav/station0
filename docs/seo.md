@@ -600,9 +600,10 @@ or when the key is not valid. So a staging copy with production's
 `canonicalBase` must keep `indexing: false`.
 
 **When.** Events only queue URLs (deduplicated). The queue is sent once, at
-the end of the request: under PHP-FPM after the response
-(`fastcgi_finish_request`), elsewhere in a shutdown function, so the editor
-waits at most `timeout` seconds. Up to `batchSize` URLs go in one POST. A
+the end of the request, after the response (`Support\AfterResponse`): under
+PHP-FPM the connection is closed first (`fastcgi_finish_request`), elsewhere
+the response is flushed first and the connection may stay open until the POST
+ends (at most `timeout` seconds each). Up to `batchSize` URLs go in one POST. A
 failure never breaks the admin save; it is written to
 `writable/logs/indexnow.log` (and `app.log`). The log is cut to its newer
 half above `logLimit`.

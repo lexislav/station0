@@ -6,6 +6,7 @@ namespace Station0\Tests\Plugin\Analytics;
 
 use Delight\Auth\Role;
 use PHPUnit\Framework\TestCase;
+use Station0\Support\AfterResponse;
 
 /** Which requests the analytics plugin counts, and what it keeps. */
 final class CollectorAppTest extends TestCase
@@ -42,6 +43,21 @@ final class CollectorAppTest extends TestCase
         foreach (['203.0.113.42', '203.0.113.0', '203.0.113', 'Mozilla', 'AppleWebKit', 'q=private', 'secret'] as $needle) {
             self::assertStringNotContainsString($needle, $raw, $needle);
         }
+    }
+
+    public function testTheWriteIsDeferredThroughTheCoreAfterResponse(): void
+    {
+        $app   = $this->boot();
+        $after = new AfterResponse(null, manual: true);
+        $this->container->set(AfterResponse::class, $after);
+
+        self::assertSame(200, $this->visit($app, '/about')->getStatusCode());
+        self::assertSame(1, $after->pending());
+        self::assertSame([], $this->hits());
+
+        $after->run();
+        self::assertSame(['/about'], array_column($this->hits(), 'path'));
+        self::assertSame(0, $after->pending());
     }
 
     public function testNoSetCookieOnAnyPublicResponse(): void

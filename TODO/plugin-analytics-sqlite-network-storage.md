@@ -4,7 +4,7 @@ status: open
 priority: low
 area: plugin
 created: 2026-12-20
-related: [CHANGELOG 0.60.1, docs/analytics.md, docs/redirects.md, src/Plugin/Analytics/Collector.php, src/Plugin/Redirects/Redirector.php, TODO/code-after-response-plugins.md, TODO/plugin-redirects-analytics-bugs.md]
+related: [CHANGELOG 0.60.1, docs/analytics.md, docs/redirects.md, src/Plugin/Analytics/Collector.php, src/Plugin/Redirects/Redirector.php, TODO/plugin-redirects-analytics-bugs.md]
 ---
 
 ## Problem
