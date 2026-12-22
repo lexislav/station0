@@ -5,6 +5,24 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Hard line breaks work in the editor's WYSIWYG mode** (text blocks and
+  `markdown` fields): in paragraphs, lists and quotes they show as line
+  breaks, can be edited around and are saved as `\` at the line's end.
+  Shift+Enter makes one. Texts with breaks open in WYSIWYG again; the note
+  and the question that 0.60.8 showed instead are gone. Editing a text with
+  the two-space form writes its breaks as `\`, which renders the same.
+
+### Fixed
+- A line break inside bold, italic or link text joined the words around it
+  once the text was edited in WYSIWYG mode.
+- Pasting into WYSIWYG mode ran neighbouring paragraphs together into one;
+  they stay separate, and a line break in the pasted text stays a line break.
+- *Insert block* at a hard line break left a visible `\` at the end of the
+  text before the block.
+
 ## [0.60.8] - 2026-12-22
 
 Saving a page in the admin no longer damages text nobody edited.

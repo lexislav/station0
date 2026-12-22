@@ -94,8 +94,11 @@
             cut = atStart ? s : e + 1;
         }
         const clean = lines.map(strip);
+        let before = tidy(clean.slice(0, cut).join('\n'));
+        // Cut at a hard line break: its `\` would show as text (two spaces are trimmed).
+        if ((clean[cut] || '').trim() !== '') before = before.replace(/(^|[^\\])((?:\\\\)*)\\$/, '$1$2');
         return {
-            before: tidy(clean.slice(0, cut).join('\n')),
+            before,
             after: tidy(clean.slice(cut).join('\n')),
             atStart,
             original

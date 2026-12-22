@@ -10,8 +10,6 @@
 const out = [];
 const check = (name, got, want) => out.push({ name, ok: JSON.stringify(got) === JSON.stringify(want), got, want });
 const wait = (ms = 30) => new Promise(r => setTimeout(r, ms));
-let asked = 0, answer = true;
-window.confirm = () => { asked++; return answer; };
 function make(value) {
     const box = document.createElement('div'), holder = document.createElement('div');
     box.append(holder);
@@ -19,61 +17,123 @@ function make(value) {
     const m = { box, changes: 0 };
     m.ed = Station0Markdown.create(holder, { value, onChange: () => { m.changes++; } });
     m.tab = i => box.querySelectorAll('.toastui-editor-mode-switch .tab-item')[i].click();
-    m.note = () => !!box.querySelector('.md-breaks-note');
+    m.pm = () => box.querySelector('.toastui-editor-ww-container .ProseMirror');
+    // The caret after `text` (its last character) in the WYSIWYG document.
+    m.after = text => {
+        let at = null;
+        m.ed.wwEditor.view.state.doc.descendants((n, pos) => { if (at === null && n.isText && n.text.includes(text)) at = pos + n.text.indexOf(text) + text.length; });
+        m.ed.setSelection(at, at);
+    };
+    m.type = (text, at) => { m.after(at); m.ed.wwEditor.view.dispatch(m.ed.wwEditor.view.state.tr.insertText(text)); };
+    m.key = o => m.pm().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true, ...o }));
+    m.paste = html => {
+        const dt = new DataTransfer(); dt.setData('text/html', html);
+        m.pm().dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    };
     return m;
 }
 (async () => {
-    const breaks = ['first.\\\nsecond', 'first.  \nsecond', '**first.**\\\nsecond', '- a\\\n  b', '> a\\\n> b'];
-    for (const md of breaks) {
-        const m = make(md);
-        await wait(600);   // a new undo step (ProseMirror joins edits within 500 ms)
-        const n = JSON.stringify(md);
-        check(n + ' unchanged', m.ed.getMarkdown(), md);
-        check(n + ' Markdown mode + note', [m.ed.isMarkdownMode(), m.note()], [true, true]);
-        check(n + ' not dirty', m.changes, 0);
-        m.ed.moveCursorToEnd(); m.ed.insertText('X');
-        check(n + ' edited', m.ed.getMarkdown(), md + 'X');
-        check(n + ' edit is a change', m.changes > 0, true);
-        m.ed.exec('undo');
-        check(n + ' undo', m.ed.getMarkdown(), md);
-    }
-    // No hard break: WYSIWYG, and what ToastUI would rewrite stays as stored.
-    for (const md of ['plain', '', '<https://example.com/x>', '* a\n* b', 'a\nb', '```\na\\\nb  \nc\n```', '`a\\\nb`', 'first.<br>second', 'a  \n\nb', 'end\\\n']) {
+    // [stored, text to type after, what is saved after typing X there]
+    const cases = [
+        ['first.\\\nsecond', 'first.', 'first.X\\\nsecond'],
+        ['first.\\\nsecond', 'second', 'first.\\\nsecondX'],
+        ['first.  \nsecond', 'first.', 'first.X\\\nsecond'],
+        ['a\\\nb\\\nc', 'b', 'a\\\nbX\\\nc'],
+        ['a\\\nb\n\nc\\\nd', 'c', 'a\\\nb\n\ncX\\\nd'],
+        ['a\\\nb\nsoft', 'soft', 'a\\\nb\nsoftX'],
+        ['a\\\n\\\nb', 'b', 'a\\\n\\\nbX'],
+        ['**first.**\\\nsecond', 'second', '**first.**\\\nsecondX'],
+        ['**a\\\nb** c', ' c', '**a**\\\n**b** cX'],
+        ['**a\nb** c', ' c', '**a**\n**b** cX'],
+        ['[a\\\nb](/x) c', ' c', '[a](/x)\\\n[b](/x) cX'],
+        ['* a\\\n  b\n* c', 'a', '* aX\\\n    b\n* c'],
+        ['1. a\\\n   b', 'b', '1. a\\\n    bX'],
+        ['* a\n  * b\\\n    c', 'c', '* a\n    * b\\\n        cX'],
+        ['> a\\\n> b', 'b', '> a\\\n> bX'],
+        ['> a  \n> b\n\nend', 'end', '> a\\\n> b\n\nendX'],
+        ['a\\\nb\n===\n\nc', 'c', 'a b\n===\n\ncX'],
+        ['`a\\\nb` c', ' c', null],
+        ['```\na\\\nb  \nc\n```\n\nd', 'd', '```\na\\\nb  \nc\n```\n\ndX'],
+        ['| a | b |\n| --- | --- |\n| c<br>d | e |\n\nf\\\ng', 'g', '| a | b |\n| --- | --- |\n| c<br>d | e |\n\nf\\\ngX'],
+        ['<https://example.com/x>', 'https://example.com/x', null],
+        ['* a\n* b', 'b', '* a\n* bX'],
+        ['a\nb', 'b', 'a\nbX'],
+        ['plain', 'plain', 'plainX'],
+        ['a  \n\nb', 'b', null],
+        ['end\\\n', 'end', null],
+    ];
+    await Promise.all(cases.map(async ([md, at, want]) => {
+        const n = JSON.stringify(md) + ' @' + at + ': ';
         const m = make(md);
         await wait();
-        const n = JSON.stringify(md);
-        check(n + ' unchanged', m.ed.getMarkdown(), md);
-        check(n + ' WYSIWYG, no note, not dirty', [m.ed.isMarkdownMode(), m.note(), m.changes], [false, false, 0]);
+        check(n + 'WYSIWYG, unchanged, not dirty', [m.ed.isMarkdownMode(), m.ed.getMarkdown(), m.changes], [false, md, 0]);
         m.tab(0); await wait();
-        check(n + ' in Markdown mode', [m.ed.isMarkdownMode(), m.ed.getMarkdown()], [true, md]);
+        check(n + 'Markdown mode', [m.ed.isMarkdownMode(), m.ed.getMarkdown(), m.ed.mdEditor.getMarkdown()], [true, md, md]);
         m.tab(1); await wait();
-        check(n + ' back', [m.ed.isMarkdownMode(), m.ed.getMarkdown()], [false, md]);
+        check(n + 'and back', [m.ed.isMarkdownMode(), m.ed.getMarkdown()], [false, md]);
+        await wait(600);   // a new undo step (ProseMirror joins edits within 500 ms)
+        m.type('X', at);
+        check(n + 'an edit is a change', m.changes > 0, true);
+        if (want !== null) {
+            check(n + 'edited', m.ed.getMarkdown(), want);
+            // Saved, opened and edited again: stable; also over the Markdown mode.
+            const again = make(want); again.type('Y', 'X');
+            check(n + 'edited again', again.ed.getMarkdown(), want.replace('X', 'XY'));
+            again.tab(0); await wait(); again.tab(1); await wait(); again.type('Z', 'XY');
+            check(n + 'edited after switching', again.ed.getMarkdown(), want.replace('X', 'XYZ'));
+        }
+        m.ed.exec('undo');
+        check(n + 'undo', m.ed.getMarkdown(), md);
+    }));
+    check('empty text', make('').ed.getMarkdown(), '');
+
+    // What the editor shows: a marked line per break.
+    const v = make('a\\\n**b**\nc');
+    check('lines', [...v.pm().children].map(p => [p.textContent, p.hasAttribute('data-hard-break')]), [['a', false], ['b', true], ['c', false]]);
+
+    // Keyboard.
+    const k = make('one two'); await wait(600);
+    k.after('one'); k.key({ shiftKey: true });
+    check('Shift+Enter', k.ed.getMarkdown(), 'one\\\n two');
+    k.ed.exec('undo');
+    check('Shift+Enter undone', k.ed.getMarkdown(), 'one two');
+    const kl = make('* one'); kl.after('one'); kl.key({ shiftKey: true });
+    check('Shift+Enter at the end, nothing typed', kl.ed.getMarkdown().includes('\\'), false);
+    kl.ed.wwEditor.view.dispatch(kl.ed.wwEditor.view.state.tr.insertText('two'));
+    check('Shift+Enter in a list', kl.ed.getMarkdown(), '* one\\\n    two');
+    const kt = make('| a |\n| --- |\n| b |'); kt.after('b'); kt.key({ shiftKey: true });
+    check('no backslash in a table', kt.ed.getMarkdown().includes('\\'), false);
+    const e2 = make('a\\\nb'); e2.after('b'); e2.key({}); e2.key({});
+    e2.ed.wwEditor.view.dispatch(e2.ed.wwEditor.view.state.tr.insertText('c'));
+    check('two Enters after a break = a new paragraph', e2.ed.getMarkdown(), 'a\\\nb\n\nc');
+    // Emptying the line after a break leaves no visible backslash.
+    const d = make('a\\\nb\n\nc'); d.after('b');
+    { const view = d.ed.wwEditor.view, at = view.state.selection.from; view.dispatch(view.state.tr.delete(at - 1, at)); }
+    check('emptied line', d.ed.getMarkdown().includes('\\'), false);
+
+    // Clipboard: copied from an editor, and rendered HTML with <br>.
+    const c = make(''); c.paste('<p data-pm-slice="0 0 []">x</p><p data-hard-break="">y</p>');
+    check('copy between editors', c.ed.getMarkdown(), 'x\\\ny');
+    for (const [html, want] of [
+        ['<p>a<br>\nb <strong>c<br>\nd</strong></p><p>e</p>', 'a\\\nb **c**\\\n**d**\n\ne'],
+        ['<ul><li>a<br>\nb<ul><li>c</li></ul></li></ul>', '* a\\\n    b\n    * c'],
+        ['<p>a</p><p>b</p><h2>c</h2><p>d</p>', 'a\n\nb\n\n## c\n\nd'],
+        ['<blockquote><p>a<br>\nb</p></blockquote>', '> a\\\n> b'],
+    ]) {
+        const div = document.createElement('div'); div.innerHTML = html;
+        Station0Markdown.pasteLines(div);
+        div.firstElementChild.setAttribute('data-pm-slice', '0 0 []');
+        const p = make(''); p.paste(div.innerHTML);
+        check('paste ' + html, p.ed.getMarkdown().trim(), want);
     }
-    // The switch asks first; there and back without an edit keeps the breaks.
-    const m = make('one\\\ntwo');
-    asked = 0; answer = false; m.tab(1); await wait();
-    check('declined: stays', [asked, m.ed.isMarkdownMode(), m.ed.getMarkdown()], [1, true, 'one\\\ntwo']);
-    answer = true; m.tab(1); await wait();
-    check('accepted: switched, stored text kept', [asked, m.ed.isMarkdownMode(), m.note(), m.ed.getMarkdown()], [2, false, false, 'one\\\ntwo']);
-    m.tab(0); await wait();
-    check('and back', [m.ed.isMarkdownMode(), m.ed.getMarkdown(), m.ed.mdEditor.getMarkdown()], [true, 'one\\\ntwo', 'one\\\ntwo']);
-    m.ed.moveCursorToEnd(); m.ed.insertText('!');
-    m.tab(1); await wait();
-    check('an edit before the switch is kept', m.ed.getMarkdown(), 'one\\\ntwo!');
-    // Edited in WYSIWYG: the edit wins.
-    const w = make('* a');
-    w.ed.moveCursorToEnd(); w.ed.insertText('b');
-    check('WYSIWYG edit', [/^\* a\s+b$/.test(w.ed.getMarkdown()), w.changes > 0], [true, true]);
-    // setMarkdown() (block split, paste) into a WYSIWYG editor.
-    const s = make('');
-    s.ed.setMarkdown('x\\\ny', false); await wait();
-    check('setMarkdown with a break', [s.ed.isMarkdownMode(), s.note(), s.ed.getMarkdown()], [true, true, 'x\\\ny']);
-    // Insert block: the split parts keep their breaks.
-    const b = make('a\\\nb\n\nc\\\nd');
-    b.ed.setSelection([2, 2], [2, 2]);
+
+    // setMarkdown() (block split, paste) and Insert block at a break.
+    const s = make(''); s.ed.setMarkdown('x\\\ny', false);
+    check('setMarkdown', [s.ed.isMarkdownMode(), s.ed.getMarkdown()], [false, 'x\\\ny']);
+    const b = make('a\\\nb\n\nc\\\nd'); b.after('a');
     const cut = Station0BlockSplit.mark(b.ed);
     const parts = Station0BlockSplit._pure.split(cut.markdown, cut.marker);
-    check('split', [parts.original, (parts.before + '|' + parts.after).includes('c\\\nd')], ['a\\\nb\n\nc\\\nd', true]);
+    check('split at a break', [parts.original, parts.before, parts.after], ['a\\\nb\n\nc\\\nd', 'a', 'b\n\nc\\\nd']);
 })().catch(e => out.push({ name: 'exception', ok: false, got: String(e && e.stack || e) }))
     .finally(() => { document.getElementById('host').remove(); document.getElementById('result').textContent = JSON.stringify(out); document.title = 'done'; });
 </script>

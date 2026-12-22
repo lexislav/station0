@@ -546,7 +546,7 @@ const i18n = {{ {
     const textTools = {{ (textBlock.tools ?? null)|json_encode|raw }};
 
     // Heading picker labels of the shared editor (markdown-field.js).
-    const editorI18n = {{ { style: t.md_text_style, paragraph: t.md_paragraph, heading: t.md_heading, breaksNote: t.md_breaks_note, breaksConfirm: t.md_breaks_confirm }|json_encode|raw }};
+    const editorI18n = {{ { style: t.md_text_style, paragraph: t.md_paragraph, heading: t.md_heading }|json_encode|raw }};
 
     // "Insert block" in the text block's toolbar (block-split.js): splits the
     // text at the cursor and puts a block of the palette between the parts.
