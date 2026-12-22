@@ -5,7 +5,9 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.60.9] - 2026-12-22
+
+The editor's WYSIWYG mode keeps hard line breaks.
 
 ### Added
 - **Hard line breaks work in the editor's WYSIWYG mode** (text blocks and
@@ -2887,6 +2889,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.9]: https://github.com/lexislav/station0/compare/v0.60.8...v0.60.9
 [0.60.8]: https://github.com/lexislav/station0/compare/v0.60.7...v0.60.8
 [0.60.7]: https://github.com/lexislav/station0/compare/v0.60.6...v0.60.7
 [0.60.6]: https://github.com/lexislav/station0/compare/v0.60.5...v0.60.6
