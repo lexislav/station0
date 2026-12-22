@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.60.18] - 2026-12-22
+
 Nothing to change on a site. An index file that has already grown gets small
 with the next rebuild; to do it now, run `php vendor/bin/console
 search:rebuild` and `relations:rebuild` (or delete
@@ -3111,6 +3113,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.18]: https://github.com/lexislav/station0/compare/v0.60.17...v0.60.18
 [0.60.17]: https://github.com/lexislav/station0/compare/v0.60.16...v0.60.17
 [0.60.16]: https://github.com/lexislav/station0/compare/v0.60.15...v0.60.16
 [0.60.15]: https://github.com/lexislav/station0/compare/v0.60.14...v0.60.15

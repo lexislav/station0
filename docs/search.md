@@ -149,7 +149,7 @@ of day is stored**, only the words.
 - Only the first results page counts (`offset: 0`), and a query once per
   request; the admin's ⌘K search is never logged. A template can leave a
   search out with `search(q, {log: false})` (e.g. a "related pages" box).
-- **Only visitors count**: no bots and tools (crawlers, `curl`, uptime
+- **Only visitors count** *(≥ 0.60.18)*: no bots and tools (crawlers, `curl`, uptime
   monitors, Lighthouse, headless browsers), no requests without
   `Accept-Language`, no prefetches — the rule the
   [analytics plugin](analytics.md) uses — and no signed-in admin users. They
