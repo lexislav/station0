@@ -133,6 +133,84 @@ final class DocumentIndexTest extends TestCase
     }
 
     /**
+     * A full rebuild leaves the file a new one would be: no free pages, no
+     * FTS5 markers of the deleted rows piling up with every rebuild.
+     *
+     * @param class-string<DocumentIndex> $class
+     */
+    #[DataProvider('indexes')]
+    public function testRebuildLeavesACompactFile(string $class): void
+    {
+        $this->needs($class);
+        $this->manyPages();
+        $file  = $this->root . '/cache/' . $class::FILE;
+        $pages = function () use ($file): array {
+            $db = new PDO('sqlite:' . $file);
+            return [(int) $db->query('PRAGMA page_count')->fetchColumn(), (int) $db->query('PRAGMA freelist_count')->fetchColumn()];
+        };
+        $this->index($class)->sync();
+        [$new] = $pages();
+        self::assertGreaterThan(10, $new);
+        $count = $this->index($class)->count();
+
+        for ($i = 0; $i < 4; $i++) {
+            self::assertSame(123, $this->index($class)->rebuild()['indexed']);
+        }
+        [$size, $free] = $pages();
+        self::assertSame(0, $free);
+        self::assertLessThanOrEqual($new, $size);
+        self::assertSame($count, $this->index($class)->count());
+
+        // A changed fingerprint (a deploy) takes the same way.
+        file_put_contents($this->root . '/templates/blocks/quote/schema.yaml', "fields:\n  text: { type: textarea }\n");
+        self::assertSame(123, $this->index($class)->sync()['indexed']);
+        self::assertSame(0, $pages()[1]);
+        self::assertLessThanOrEqual($new, $pages()[0]);
+    }
+
+    /**
+     * Another request holds the file when it is to be compacted: given up
+     * after a moment, the rebuilt content stays, nothing above `info` logged.
+     *
+     * @param class-string<DocumentIndex> $class
+     */
+    #[DataProvider('indexes')]
+    public function testRebuildSurvivesAFileThatCannotBeCompacted(string $class): void
+    {
+        $this->needs($class);
+        $log   = new TestHandler();
+        $index = $this->index($class, null, $log);
+        self::assertSame(3, $index->rebuild()['indexed']);
+        $count = $index->count();
+        $db    = (new \ReflectionMethod(DocumentIndex::class, 'db'))->invoke($index);
+
+        $other = new PDO('sqlite:' . $this->root . '/cache/' . $class::FILE);
+        $other->exec('BEGIN IMMEDIATE');
+        $start = hrtime(true);
+        (new \ReflectionMethod(DocumentIndex::class, 'compact'))->invoke($index, $db);
+        self::assertLessThan(2000, (hrtime(true) - $start) / 1e6, 'a visitor does not wait for it');
+        $other->exec('ROLLBACK');
+
+        self::assertSame(['Info'], array_map(fn ($r): string => $r->level->name, $log->getRecords()));
+        self::assertSame(5000, (int) $db->query('PRAGMA busy_timeout')->fetchColumn(), 'the usual wait is back');
+        self::assertSame($count, $index->count());
+    }
+
+    /** 120 pages with a relation and a few hundred words each. */
+    private function manyPages(): void
+    {
+        for ($i = 0; $i < 120; $i++) {
+            mkdir($dir = $this->root . '/pages/p' . $i);
+            $words = [];
+            for ($w = 0; $w < 300; $w++) {
+                $words[] = substr(md5((string) (($i * 7919 + $w * 104729) % 5000)), 0, 8);
+            }
+            file_put_contents($dir . '/page.txt', "Title: Page $i\nStatus: published\nBoss: person-" . str_repeat((string) $i, 60) . "\n---\n" . implode(' ', $words) . "\n");
+            touch($dir . '/page.txt', time() - 100);
+        }
+    }
+
+    /**
      * A schema that can't be read (broken YAML) is unknown to both indexes:
      * the page is still indexed, the reason is logged once per schema.
      *

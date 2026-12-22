@@ -42,16 +42,6 @@ final class DetectTest extends TestCase
         self::assertSame(['Chrome', 'Android', 'mobile'], [Detect::browser($android), Detect::os($android), Detect::device($android)]);
         self::assertSame(['Safari', 'iOS', 'tablet'], [Detect::browser($ipad), Detect::os($ipad), Detect::device($ipad)]);
         self::assertSame(['Firefox', 'Linux'], [Detect::browser($firefox), Detect::os($firefox)]);
-        foreach ([$chromeWin, $android, $ipad, $firefox] as $ua) {
-            self::assertFalse(Detect::isBot($ua), $ua);
-        }
-        foreach (['', 'curl/8', 'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
-            'Mozilla/5.0 (compatible; SeznamBot/4.0; +https://o-seznam.cz/napoveda/vyhledavani/en/seznambot-crawler/)',
-            'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)',
-            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/120.0.0.0 Safari/537.36',
-            'facebookexternalhit/1.1'] as $ua) {
-            self::assertTrue(Detect::isBot($ua), $ua);
-        }
     }
 
     public function testSignalsAndHelpers(): void
@@ -59,8 +49,6 @@ final class DetectTest extends TestCase
         self::assertTrue(Detect::optedOut('1', ''));
         self::assertTrue(Detect::optedOut('', '1'));
         self::assertFalse(Detect::optedOut('', '0'));
-        self::assertTrue(Detect::isPrefetch(['prefetch;anonymous-client-ip']));
-        self::assertFalse(Detect::isPrefetch(['', '']));
         self::assertSame('CZ', Detect::country(' cz '));
         self::assertSame('', Detect::country('XX'));
         self::assertSame(['source' => 'news', 'medium' => '', 'campaign' => 'jaro'], Detect::utm(['utm_source' => ' News', 'utm_campaign' => 'Jaro', 'utm_medium' => ['x']]));

@@ -51,6 +51,9 @@ abstract class DocumentIndex
     /** Extra text columns of `docs`, filled from the extracted content (same keys). */
     protected const DOC_COLUMNS = [];
 
+    /** Wait for readers before compact() gives up. */
+    private const COMPACT_WAIT_MS = 250;
+
     private ?PDO $db = null;
     private bool $opened = false;
     /** Sqlite::identity() of the file this instance opened. */
@@ -162,10 +165,15 @@ abstract class DocumentIndex
                 return $result;
             }
 
-            Sqlite::transaction($db, function (PDO $db) use ($fresh, $gone, $todo, $fingerprint, $stored, &$result): void {
+            $replaced = false;
+            Sqlite::transaction($db, function (PDO $db) use ($fresh, $gone, $todo, $fingerprint, $stored, &$result, &$replaced): void {
                 if (!$fresh) {
-                    $db->exec('DELETE FROM ' . static::TABLE);
-                    $db->exec('DELETE FROM docs');
+                    // Dropped, not emptied: FTS5 keeps a marker for every deleted
+                    // row, so an emptied table grows with each rebuild.
+                    $replaced = $db->query('SELECT 1 FROM docs LIMIT 1')->fetchColumn() !== false;
+                    $db->exec('DROP TABLE ' . static::TABLE);
+                    $db->exec('DROP TABLE docs');
+                    $this->createTables($db);
                 }
                 $delRows = $db->prepare('DELETE FROM ' . static::TABLE . ' WHERE ' . static::TABLE_DOC . ' = ?');
                 $delDoc  = $db->prepare('DELETE FROM docs WHERE id = ?');
@@ -204,6 +212,9 @@ abstract class DocumentIndex
                 }
                 $db->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['fingerprint', $fingerprint]);
             });
+            if ($replaced) {
+                $this->compact($db);
+            }
         } catch (\PDOException $e) {
             // Another process holds the write lock (or the storage failed for
             // a moment): answer from what is stored.
@@ -228,6 +239,28 @@ abstract class DocumentIndex
         }
         $db->exec("DELETE FROM meta WHERE k = 'fingerprint'");
         return $this->sync(true);
+    }
+
+    /**
+     * Give back the pages of the content a full rebuild replaced, and put the
+     * new ones in order: a scattered file is slow on network storage. In
+     * place, no rename (not reliable there). Best effort: with a reader in the
+     * way, or no room for the copy, the file stays larger and works as well.
+     */
+    private function compact(PDO $db): void
+    {
+        $wait = (int) $db->query('PRAGMA busy_timeout')->fetchColumn();
+        try {
+            $db->exec('PRAGMA busy_timeout = ' . min($wait, self::COMPACT_WAIT_MS));
+            $db->exec('VACUUM');
+        } catch (\PDOException $e) {
+            if (Sqlite::isCorrupt($e)) {
+                throw $e;
+            }
+            $this->logger?->info(static::NAME . ' not compacted: ' . $e->getMessage());
+        } finally {
+            $db->exec('PRAGMA busy_timeout = ' . $wait);
+        }
     }
 
     /** Rows in the COUNTED table: indexed documents, stored references. */
@@ -304,16 +337,21 @@ abstract class DocumentIndex
 
     private function open(): PDO
     {
-        $db    = Sqlite::open($this->file, $this->sqlite, 5000);
-        $extra = implode('', array_map(fn (string $column): string => ' ' . $column . ' TEXT NOT NULL,', static::DOC_COLUMNS));
+        $db = Sqlite::open($this->file, $this->sqlite, 5000);
         $db->exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+        $this->createTables($db);
+        // Integrity: a foreign / old file is wiped by the fingerprint check.
+        $db->query('SELECT COUNT(*) FROM ' . static::COUNTED)->fetchColumn();
+        return $db;
+    }
+
+    private function createTables(PDO $db): void
+    {
+        $extra = implode('', array_map(fn (string $column): string => ' ' . $column . ' TEXT NOT NULL,', static::DOC_COLUMNS));
         $db->exec('CREATE TABLE IF NOT EXISTS docs (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,'
             . ' lang TEXT NOT NULL, path TEXT NOT NULL, collection TEXT NOT NULL, slug TEXT NOT NULL,'
             . $extra . ' sig TEXT NOT NULL, at INTEGER NOT NULL)');
         $this->createTable($db);
-        // Integrity: a foreign / old file is wiped by the fingerprint check.
-        $db->query('SELECT COUNT(*) FROM ' . static::COUNTED)->fetchColumn();
-        return $db;
     }
 
     /** What the stored documents depend on besides the content files. */

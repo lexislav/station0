@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Nothing to change on a site. An index file that has already grown gets small
+with the next rebuild; to do it now, run `php vendor/bin/console
+search:rebuild` and `relations:rebuild` (or delete
+`writable/cache/search.sqlite`).
+
+### Fixed
+- **The search index no longer grows with every full rebuild.** After an
+  update or a schema change the old content was deleted row by row inside the
+  file, which left it larger and scattered. On network storage (NFS) a site
+  measured searches for common words about 1.6× slower until the file was
+  deleted by hand. A full rebuild now replaces the tables and compacts the
+  file afterwards; when another request is using it, it stays larger and
+  works as before. The same goes for the relation index.
+- **The search log counts visitors only.** Bots, measuring and monitoring
+  tools (`curl`, Lighthouse, headless browsers …), requests without
+  `Accept-Language` and prefetches are left out, by the same rule as in the
+  `analytics` plugin, and so are signed-in admin users. Searches counted
+  before stay in the log.
+
 ### Docs
 - README: line breaks in `markdown` fields and text blocks, table cells
   included.
