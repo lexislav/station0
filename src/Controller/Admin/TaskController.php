@@ -21,6 +21,8 @@ use Station0\Service\TaskRuns;
  */
 final class TaskController
 {
+    use Responds;
+
     private const HISTORY = 10;
 
     public function __construct(
@@ -131,7 +133,7 @@ final class TaskController
             return $response->withStatus(404);
         }
 
-        $response->getBody()->write((string) json_encode([
+        return $this->json($response, [
             'status'   => $run['status'],
             'finished' => $run['finished'],
             'ok'       => $run['ok'],
@@ -139,10 +141,7 @@ final class TaskController
             'duration' => $run['duration'],
             'lines'    => $run['output'],
             'offset'   => $run['offset'],
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        return $response
-            ->withHeader('Content-Type', 'application/json')
-            ->withHeader('Cache-Control', 'no-store');
+        ])->withHeader('Cache-Control', 'no-store');
     }
 
     // ─── Helpers ───
@@ -171,12 +170,7 @@ final class TaskController
             'history'   => $history,
             'running'   => $this->tasks->isRunning($task['name']),
             'activeNav' => 'tasks',
-            'csrf'      => [
-                'nameKey'  => $this->csrf->getTokenNameKey(),
-                'valueKey' => $this->csrf->getTokenValueKey(),
-                'name'     => $request->getAttribute($this->csrf->getTokenNameKey()),
-                'value'    => $request->getAttribute($this->csrf->getTokenValueKey()),
-            ],
+            'csrf'      => $this->csrfFields($request),
         ]);
     }
 

@@ -97,6 +97,7 @@ final class ProfileAppTest extends TestCase
         $res = $this->post($app, '/admin/profile/password',
             ['current_password' => 'old-secret', 'new_password' => 'brand-new-1', 'new_password_repeat' => 'brand-new-1'], '/admin/profile');
         self::assertSame(429, $res->getStatusCode());
+        self::assertGreaterThan(0, (int) $res->getHeaderLine('Retry-After'));
         self::assertTrue(PasswordHash::verify('old-secret', $this->storedHash()), 'locked: even the right password waits');
     }
 

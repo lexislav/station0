@@ -571,6 +571,38 @@ final class TwoFactorAppTest extends TestCase
         }
         $res = $this->post($app, '/admin/profile/2fa/recovery', ['current_password' => 'old-secret-1', 'code' => Otp::generateTotp($secret)], '/admin/profile');
         self::assertSame(429, $res->getStatusCode());
+        self::assertGreaterThan(0, (int) $res->getHeaderLine('Retry-After'));
+    }
+
+    public function testSetupCodeAttemptsAreLimited(): void
+    {
+        $app = $this->app();
+        $this->post($app, '/admin/profile/2fa/start', [], '/admin/profile');
+        $secret = $this->seedOf(1, true);
+        for ($i = 0; $i < 5; $i++) {
+            $res = $this->post($app, '/admin/profile/2fa/confirm', ['current_password' => 'nope', 'code' => '000000'], '/admin/profile');
+            self::assertSame(422, $res->getStatusCode());
+            self::assertFalse($res->hasHeader('Retry-After'));
+        }
+        $res = $this->post($app, '/admin/profile/2fa/confirm', ['current_password' => 'old-secret-1', 'code' => Otp::generateTotp($secret)], '/admin/profile');
+        self::assertSame(429, $res->getStatusCode());
+        self::assertGreaterThan(0, (int) $res->getHeaderLine('Retry-After'));
+        self::assertFalse($this->enabled(1));
+    }
+
+    public function testTurningOffAttemptsAreLimited(): void
+    {
+        $app = $this->app();
+        [$secret] = $this->enrol($app);
+        for ($i = 0; $i < 5; $i++) {
+            $res = $this->post($app, '/admin/profile/2fa/disable', ['current_password' => 'nope', 'code' => '000000'], '/admin/profile');
+            self::assertSame(422, $res->getStatusCode());
+            self::assertFalse($res->hasHeader('Retry-After'));
+        }
+        $res = $this->post($app, '/admin/profile/2fa/disable', ['current_password' => 'old-secret-1', 'code' => Otp::generateTotp($secret)], '/admin/profile');
+        self::assertSame(429, $res->getStatusCode());
+        self::assertGreaterThan(0, (int) $res->getHeaderLine('Retry-After'));
+        self::assertTrue($this->enabled(1));
     }
 
     public function testFewRecoveryCodesLeftIsAWarning(): void

@@ -254,6 +254,19 @@ final class PasteAppTest extends TestCase
             '/admin/pages/about/edit')->getStatusCode(), 'no URLs');
     }
 
+    public function testImportAnswersForAUrlThatIsNotUtf8(): void
+    {
+        $app = $this->boot([], Role::EDITOR, null, self::prepare(...));
+        $this->fakeFetcher();
+        $res = $this->post($app, '/admin/paste/import', ['pagePath' => '/about', 'urls' => ["ftp://a.example/caf\xe9.png"]],
+            '/admin/pages/about/edit');
+        self::assertSame(200, $res->getStatusCode(), (string) $res->getBody());
+        self::assertSame('application/json', $res->getHeaderLine('Content-Type'));
+        $data = json_decode((string) $res->getBody(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame("ftp://a.example/caf\u{FFFD}.png", $data['images'][0]['url']);
+        self::assertNotSame('', $data['images'][0]['error']);
+    }
+
     public function testImportCanBeTurnedOff(): void
     {
         $app = $this->boot([], Role::EDITOR, null, function (TestSite $site): void {

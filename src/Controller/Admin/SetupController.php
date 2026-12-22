@@ -14,6 +14,8 @@ use Station0\Service\UserRepository;
 
 final class SetupController
 {
+    use Responds;
+
     public function __construct(
         private readonly Auth $auth,
         private readonly UserRepository $users,
@@ -82,15 +84,5 @@ final class SetupController
     private function t(string $key): string
     {
         return $this->lang[$key] ?? $key;
-    }
-
-    private function csrfFields(Request $request): array
-    {
-        return [
-            'nameKey'  => $this->csrf->getTokenNameKey(),
-            'valueKey' => $this->csrf->getTokenValueKey(),
-            'name'     => $request->getAttribute($this->csrf->getTokenNameKey()),
-            'value'    => $request->getAttribute($this->csrf->getTokenValueKey()),
-        ];
     }
 }
