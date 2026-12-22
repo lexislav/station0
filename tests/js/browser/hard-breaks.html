@@ -61,6 +61,31 @@ function make(value) {
         ['plain', 'plain', 'plainX'],
         ['a  \n\nb', 'b', null],
         ['end\\\n', 'end', null],
+        // A paragraph that starts with a break: `\` again, never <br> (the site escapes HTML).
+        ['\\\nb', 'b', '\\\nbX'],
+        ['a\n\n\\\nb **c**\\\nd', 'd', 'a\n\n\\\nb **c**\\\ndX'],
+        ['a\n\n\\\n\\\nb', 'b', 'a\n\n\\\n\\\nbX'],
+        ['# h\n\n\\\nb', 'b', '# h\n\n\\\nbX'],
+        ['* x\n\n\\\nb', 'b', '* x\n\n\\\nbX'],
+        ['* \\\n  b\n* c', 'b', '* \\\n    bX\n* c'],
+        ['* a\n\n  \\\n  b\n* c', 'c', '* a\n\n    \\\n    b\n* cX'],
+        ['> a\n>\n> \\\n> \\+ b', 'b', '> a\n>\n> \\\n> \\+ bX'],
+        ['* a\n\n  b\n* c', 'c', '* a\n\n    b\n* cX'],
+        ['* a\n* \n* c', 'c', '* a\n* \n* cX'],
+        ['a\n\n<br>\nb', 'b', 'a\n\nbX'],      // what 0.60.11 and older wrote
+        // A line that starts like a list item, heading, quote or underline stays text.
+        ['a\\\n\\+ b\\\nc', 'c', 'a\\\n\\+ b\\\ncX'],
+        ['a\\\n1\\. b\\\nc', 'c', 'a\\\n1\\. b\\\ncX'],
+        ['a\\\n1\\) b', 'b', 'a\\\n1\\) bX'],
+        ['a\\\n\\===', 'a', 'aX\\\n\\==='],
+        ['a\n\\+ b', 'b', 'a\n\\+ bX'],
+        ['\\+ b', 'b', '\\+ bX'],
+        ['* a\\\n  \\+ b', 'b', '* a\\\n    \\+ bX'],
+        ['1\\. **b** c', ' c', '1\\. **b** cX'],
+        ['\\- **b** c', ' c', '\\- **b** cX'],
+        ['\\# **b** c', ' c', '\\# **b** cX'],
+        ['+420 777', '777', '+420 777X'],
+        ['-5 and 3.5 #tag', '#tag', '-5 and 3.5 #tagX'],
     ];
     await Promise.all(cases.map(async ([md, at, want]) => {
         const n = JSON.stringify(md) + ' @' + at + ': ';
@@ -106,6 +131,9 @@ function make(value) {
     const e2 = make('a\\\nb'); e2.after('b'); e2.key({}); e2.key({});
     e2.ed.wwEditor.view.dispatch(e2.ed.wwEditor.view.state.tr.insertText('c'));
     check('two Enters after a break = a new paragraph', e2.ed.getMarkdown(), 'a\\\nb\n\nc');
+    const e4 = make('a'); e4.after('a'); for (let i = 0; i < 4; i++) e4.key({});
+    e4.ed.wwEditor.view.dispatch(e4.ed.wwEditor.view.state.tr.insertText('b'));
+    check('many Enters = one blank line, no <br>', e4.ed.getMarkdown(), 'a\n\nb');
     // Emptying the line after a break leaves no visible backslash.
     const d = make('a\\\nb\n\nc'); d.after('b');
     { const view = d.ed.wwEditor.view, at = view.state.selection.from; view.dispatch(view.state.tr.delete(at - 1, at)); }

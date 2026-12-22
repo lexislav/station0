@@ -5,6 +5,25 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.60.12] - 2026-12-22
+
+Editing in WYSIWYG mode no longer turns line starts into `<br>` or lists.
+
+### Fixed
+- **A paragraph that starts with a hard break (a line with only `\`) was saved
+  with a literal `<br>`** once its text was edited in WYSIWYG mode. The site
+  escapes HTML, so readers saw the `<br>` and the `\` and `**` after it. The
+  line is saved as `\` again.
+- Extra empty lines (Enter pressed several times) and a second paragraph in a
+  list item were written as `<br>` too. They are saved as one blank line.
+  Outside tables, a line holding only a `<br>` that an older version wrote
+  goes away the next time its text is edited in WYSIWYG mode; until then it
+  stays in the file.
+- **A line starting with `+ ` or `1) ` became a list item**, after a hard break
+  or at the start of a paragraph, and a line of `===` made the text above it a
+  heading. The same happened to `- `, `1. ` and `# ` when bold text or a link
+  followed. Such a start is now escaped (`\+ `, `1\. `) and stays text.
+
 ## [0.60.11] - 2026-12-22
 
 One rule decides whether a body is a list of blocks: what the page renders.
@@ -2966,6 +2985,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.12]: https://github.com/lexislav/station0/compare/v0.60.11...v0.60.12
 [0.60.11]: https://github.com/lexislav/station0/compare/v0.60.10...v0.60.11
 [0.60.10]: https://github.com/lexislav/station0/compare/v0.60.9...v0.60.10
 [0.60.9]: https://github.com/lexislav/station0/compare/v0.60.8...v0.60.9
