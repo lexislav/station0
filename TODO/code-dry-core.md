@@ -1,5 +1,5 @@
 ---
-title: Core duplication — index base class, page/item twins, Bootstrap split, admin form partials
+title: Core duplication — page/item twins, Bootstrap split, admin form partials
 status: open
 priority: low
 area: code
@@ -8,26 +8,12 @@ related: [TODO/collections-translation-block-align.md, TODO/pages-computed-title
 ---
 
 ## Problem
-**Order (2026-12-22):** part 2 is next, in its own PR (1 and 6 are done);
-3, 4 and 5 wait until their area is next touched (3 with `TODO/content-history.md`).
+**Order (2026-12-22):** 1, 2 and 6 are done; 3, 4 and 5 are postponed on
+purpose until their area is next touched (3 with `TODO/content-history.md`).
 
 Structure findings of the core DRY review of 2026-12-21 that are worth
 acting on (the bugs from the same review have their own files, see
 `related`). Each part is independent.
-
-**2. SearchIndex / RelationIndex machinery twins** (~250 lines):
-`SearchIndex.php:211-437` vs `RelationIndex.php:167-286, 484-586` — `sync()`
-differs only in the row table / extraction / labels; `db()` / `damaged()` /
-`open()` / `meta()` / `fingerprint()` / `warn()` are the same; the
-extraction helpers are near twins (only RelationIndex logs a failing schema
-lookup). The 0.60.1 fingerprint fix had to
-be applied twice.
-→ `abstract class DocumentIndex` (or a composed `Support\SyncedStore`)
-owning open / replace / damaged / warn, meta, `fingerprint(extra)`, `sync()`
-with hooks `schema(PDO)`, `extract(doc)`, `storeRows()`, `dropRows()`,
-`label()`. Do it before a third document index appears. Coverage:
-`SqliteFailureAppTest`, `SearchIndexTest`, `ContentQueryTest` /
-`ContentQueryAppTest`.
 
 **3. Page vs item twins** (repositories and controllers). Repositories:
 save, saveTranslation, the revision API, deleteTranslation,

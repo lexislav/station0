@@ -36,6 +36,10 @@ fields:
     search: false
 ```
 
+While a manifest or a block's `schema.yaml` cannot be read (a typo in the
+YAML), none of the values it describes are indexed; `app.log` says which
+file. They come back with the next search after the file is repaired.
+
 ## Matching
 
 - **Diacritics don't matter**: `cesky` finds *česky*, `ČESKÝ` finds *český*
@@ -206,3 +210,6 @@ what is stored and catches up next time.
   "Shared hosting / network storage".
 - **A document that cannot be read** (broken YAML body…): logged as
   `Search: cannot index …` and skipped.
+- **A schema that cannot be read** (broken YAML in a block's
+  `schema.yaml`): logged as `Search: schema of … not readable`
+  and treated like a missing schema; fixing the file re-indexes everything.

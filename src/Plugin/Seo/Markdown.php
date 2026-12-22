@@ -261,6 +261,9 @@ final class Markdown
             return '';
         }
         $schema = $this->blocks->schema($type);
+        if ($this->blocks->unreadable($type) !== null) {
+            throw new \RuntimeException("block '{$type}' failed to render");   // as in BlockRegistry::render()
+        }
         if ($schema !== null) {
             // `markdown` fields as RichText (`block.x.markdown` = the source in markdown.twig).
             $block = $this->renderer->resolveFields($block, FieldSchema::normalize($schema['fields'] ?? []), $page->urlPath);
