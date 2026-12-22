@@ -8,14 +8,20 @@
     nested: in a column; then `unsupported` = a type the template does not
     allow in columns (or a layout in a layout): a locked placeholder whose
     raw data is posted back unchanged (`.block-raw`). The same placeholder
-    stands for an element of the list that is no block (no `type`). -#}
+    stands for an element of the list that is no block (no `type`) and for a
+    top-level block the form has no fields for: a type without a schema.yaml
+    on this site, or one the page's template does not offer (`siteBlockTypes`
+    tells them apart).
+    A known block with keys its schema gives no input for carries them in
+    `.block-raw` too: blockData() lays the inputs over it. -#}
 {% set _ob = originalBlock ?? null %}
 {% set _nested = nested ?? false %}
 {% set _untyped = (block.type ?? null) is null or block.type is iterable %}
 {% set _unsupported = _untyped or _nested and (block.type == 'columns' or block.type not in (columnsAllowed ?? [])) %}
+{% set _noSchema = not _untyped and not _nested and block.type not in ['text', 'columns'] and blockTypesMap[block.type] is not defined %}
 {% set schema = _untyped ? null : block.type == 'columns' ? {label: t.block_columns, icon: null} : (blockTypesMap[block.type] ?? null) %}
 {% set blockLabel = _untyped ? t.block_untyped : schema.label ?? block.type %}
-{% if _unsupported %}
+{% if _unsupported or _noSchema %}
 <div class="block-item{{ _nested ? ' is-nested' : '' }} is-unsupported" data-type="{{ _untyped ? '' : block.type }}" data-block-id="{{ id }}">
     <script type="application/json" class="block-raw">{{ block|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
     <div class="block-header">
@@ -26,10 +32,23 @@
         </div>
         {% endif %}
     </div>
-    <p class="block-unsupported-note">{{ _untyped ? t.block_untyped_note : t.columns_unsupported }}</p>
+    <p class="block-unsupported-note">{{ _untyped ? t.block_untyped_note : _noSchema ? (block.type in (siteBlockTypes ?? []) ? t.block_not_offered_note : t.block_unknown_note) : t.columns_unsupported }}</p>
 </div>
 {% else %}
 <div class="block-item{{ _nested ? ' is-nested' : '' }}{{ block.type == 'columns' ? ' is-layout' : '' }}" data-type="{{ block.type }}" data-block-id="{{ id }}">
+    {#- Keys without an input (not in the schema, or of an unknown field type). -#}
+    {% set _inputs = ['type'] %}
+    {% if block.type == 'text' %}{% set _inputs = ['type', 'body'] %}
+    {% elseif block.type == 'columns' %}{% set _inputs = ['type', 'layout', 'stack', 'columns'] %}
+    {% else %}
+        {% for f in schema.fields ?? [] %}
+            {% if f.type in ['text', 'image', 'file', 'textarea', 'markdown', 'select', 'boolean', 'number', 'color', 'list'] %}{% set _inputs = _inputs|merge([f.name]) %}{% endif %}
+        {% endfor %}
+    {% endif %}
+    {% if block|filter((v, k) => k not in _inputs) is not empty %}
+    {#- A layout's own keys come from its controls (no `stack` = not reversed). -#}
+    <script type="application/json" class="block-raw">{{ (block.type == 'columns' ? block|filter((v, k) => k not in ['layout', 'stack', 'columns']) : block)|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+    {% endif %}
     <div class="block-header">
         {% if not (lockStructure ?? false) %}
         <button type="button" class="block-handle" title="{{ t.block_drag }}" aria-label="{{ t.block_drag }}: {{ blockLabel }}">
@@ -104,12 +123,13 @@
                 {% for c in 0..(_count - 1) %}
                     {# Blocks of extra stored columns go to the last one (as rendered). #}
                     {% set _list = [] %}
+                    {% set _colRaw = _cols[c] is defined and _cols[c] is iterable ? _cols[c]|filter((v, k) => k != 'blocks') : [] %}
                     {% for k, col in _cols %}
                         {% if k == c or (c == _count - 1 and k > c) %}
                             {% set _list = _list|merge((col.blocks ?? []) is iterable ? col.blocks ?? [] : []) %}
                         {% endif %}
                     {% endfor %}
-                    <div class="col" data-col="{{ c }}">
+                    <div class="col" data-col="{{ c }}"{% if _colRaw is not empty %} data-raw="{{ _colRaw|json_encode|e('html_attr') }}"{% endif %}>
                         <p class="col-head"><span class="col-name">{{ t.columns_column_n|format(c + 1) }}</span><span class="col-width"></span></p>
                         <div class="col-blocks">
                             {% for j, nb in _list %}

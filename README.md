@@ -481,6 +481,11 @@ falls back to the full palette. This mirrors how a page's `AllowedChildTemplates
 front-matter field restricts which child *templates* a page accepts — here it is
 the block types inside a page that are restricted, keyed by template.
 
+A stored block of a type the template does not offer, or that has no
+`schema.yaml` on the site, is a locked part of the page form: it can be removed
+but not edited, and saving keeps it unchanged. Keys of a block that its schema
+does not declare are kept too.
+
 ### Images in text blocks
 
 *(≥ 0.43.1)* The built-in `text` block's editor has **no image button**,

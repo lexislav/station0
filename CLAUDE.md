@@ -794,8 +794,8 @@ offered only when the template's `allowedBlocks` lists `columns`
 (`Support\Layout::LAYOUTS` 1-1 1-2 2-1 1-1-1 1-1-1-1, unknown ⇒ by count),
 `stack: reverse` (2 cols), `columns: [{blocks: […]}]`, extra columns
 folded into the last. `Support\BodyBlocks::parse($body)` = the one "is this
-body a block list?" rule (YAML list whose first element has a `type`, else
-null = Markdown; `PageRenderer::blocksOf()` = `parse() ?? [text block]`);
+body a block list?" rule (YAML list whose first element has a `type`, `[]` =
+no blocks, else null = Markdown; `PageRenderer::blocksOf()` = `parse() ?? [text block]`);
 later elements come as stored, `typeOf()` = the type one renders as (no
 `type` ⇒ `text`, scalar ⇒ null = skipped). Writers never drop them:
 `BlockMerge::align()` puts left-over elements at the end when a list has an
@@ -819,7 +819,17 @@ default)`. `BlockRegistry::available()` never lists `columns`;
 `signature()` adds `*.blocks.yaml` + the site columns template. Admin:
 `_block_item.twig` (`nested`, `.is-layout` picker / `.col-grid` /
 `.col-blocks` recursion, `.is-unsupported` placeholder with `.block-raw`
-JSON, `.layout-remove` question), edit.twig `#col-add-menu`
+JSON, `.layout-remove` question). Data without an input survives a save:
+a top-level type not in `blockTypesMap` (no schema, or not offered by the
+template: `siteBlockTypes` picks the note) is the same placeholder; a known
+block with undeclared keys carries `.block-raw` (Layout: its own keys only),
+list rows / `.col` carry `data-raw`, and `blockData()` / `collectFields()` lay
+the inputs over it (`parseRaw()`). In a shared list `BlockMerge::stripData()`
+drops undeclared row keys equal to the default's. No blocks ⇒ `EMPTY_BODY`:
+`''`, on a translation of a page with blocks `[]` (an empty body there follows
+the default). Tests: `tests/Admin/BuilderRoundTripBrowserTest.php` (the real
+form in headless Chrome, trait `HeadlessChrome`), `BuilderKeptDataAppTest.php`.
+Also edit.twig `#col-add-menu`
 (`columnTypes`), `addBlock(type, into, before)`, `blockData()` /
 `collectBlocks()` (top level), Sortable group `blocks` (`initBlockSortable()`,
 put = `Station0Columns.canPut()`), ← / → `moveToColumn()`, `setLayout()`

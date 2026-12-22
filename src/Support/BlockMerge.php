@@ -317,7 +317,7 @@ final class BlockMerge
             if (!self::hasShared($fields)) {
                 continue;
             }
-            $new = $merge ? self::mergeData($d[$i], $block, $fields) : self::stripData($block, $fields);
+            $new = $merge ? self::mergeData($d[$i], $block, $fields) : self::stripData($block, $fields, $d[$i]);
             if ($new !== $block) {
                 $t[$i]   = $new;
                 $changed = true;
@@ -365,11 +365,16 @@ final class BlockMerge
     }
 
     /**
+     * $default: the default block / list row. A key of a shared list's row
+     * that the schema does not declare is stripped when it equals the
+     * default's: mergeData() put it there and the form posts it back.
+     *
      * @param array<string, mixed>       $data
      * @param list<array<string, mixed>> $fields
+     * @param array<string, mixed>       $default
      * @return array<string, mixed>
      */
-    private static function stripData(array $data, array $fields): array
+    private static function stripData(array $data, array $fields, array $default): array
     {
         foreach ($fields as $field) {
             $name = (string) ($field['name'] ?? '');
@@ -382,10 +387,22 @@ final class BlockMerge
             }
             $itemFields = (array) ($field['item_fields'] ?? []);
             if (($field['type'] ?? '') === 'list' && is_array($data[$name]) && self::hasShared($itemFields)) {
-                $data[$name] = array_map(
-                    fn ($item) => is_array($item) ? self::stripData($item, $itemFields) : $item,
-                    array_values($data[$name]),
-                );
+                $declared = array_flip(array_map(static fn (array $f): string => (string) ($f['name'] ?? ''), $itemFields));
+                $dItems   = is_array($default[$name] ?? null) ? array_values($default[$name]) : [];
+                $items    = array_values($data[$name]);
+                foreach ($items as $k => $item) {
+                    if (!is_array($item)) {
+                        continue;
+                    }
+                    $dItem = is_array($dItems[$k] ?? null) ? $dItems[$k] : [];
+                    foreach (array_diff_key($item, $declared) as $key => $value) {
+                        if (array_key_exists($key, $dItem) && $dItem[$key] === $value) {
+                            unset($item[$key]);
+                        }
+                    }
+                    $items[$k] = self::stripData($item, $itemFields, $dItem);
+                }
+                $data[$name] = $items;
             }
         }
         return $data;

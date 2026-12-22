@@ -28,14 +28,15 @@ final class BodyBlocks
 
     /**
      * The blocks of a page / item body, null = a Markdown body (empty,
-     * broken YAML, a YAML list that is not a block list).
+     * broken YAML, a YAML list that is not a block list). An empty list
+     * (`[]`) is a block list with no blocks: an empty page.
      *
      * The first element decides: a YAML list whose first element has a
      * `type` is a block list. Later elements are returned as stored, also
      * those that are no block (see typeOf()) — a caller that writes the
      * list back must keep them.
      *
-     * @return non-empty-list<mixed>|null
+     * @return list<mixed>|null
      */
     public static function parse(string $body): ?array
     {
@@ -47,6 +48,9 @@ final class BodyBlocks
             $data = Yaml::parse($body);
         } catch (ParseException) {
             return null;
+        }
+        if ($data === []) {
+            return $body[0] === '[' ? [] : null; // `{}` is no list
         }
         return is_array($data) && array_is_list($data) && isset($data[0]['type']) ? $data : null;
     }
