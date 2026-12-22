@@ -967,9 +967,10 @@ final class PageController
         // Each page lives in its own directory named after the slug;
         // the content file inside is named after the template.
         $pageDir = rtrim($childrenDir, '/') . '/' . $slug;
-        if (is_dir($pageDir)) {
-            $slug    .= '-' . substr(bin2hex(random_bytes(2)), 0, 4);
-            $pageDir  = rtrim($childrenDir, '/') . '/' . $slug;
+        // A taken slug gets -2, -3, … like a collection item's.
+        for ($base = $slug, $i = 2; is_dir($pageDir); $i++) {
+            $slug    = $base . '-' . $i;
+            $pageDir = rtrim($childrenDir, '/') . '/' . $slug;
         }
         @mkdir($pageDir, 0775, true);
         $filePath = $pageDir . '/' . $template . '.txt';
@@ -1046,7 +1047,7 @@ final class PageController
         if (($request->getQueryParams()['conflict'] ?? '') === 'delete') {
             $extra['deleteConflict'] = true;
         }
-        // After a revision action (published, returned, discarded, conflict, gone).
+        // After a revision action (REVISION_NOTICES).
         $notice = (string) ($request->getQueryParams()['revision'] ?? '');
         if (in_array($notice, self::REVISION_NOTICES, true)) {
             $extra['revisionNotice'] = $notice;
@@ -1211,6 +1212,12 @@ final class PageController
         return $base === '' || !empty($data['force_overwrite']) ? [] : ['baseVersion' => $base];
     }
 
+    /** A re-rendered form keeps the slug typed into it (the page itself still has the old one). */
+    private static function postedSlug(array $data): array
+    {
+        return isset($data['slug']) && is_scalar($data['slug']) ? ['postedSlug' => trim((string) $data['slug'])] : [];
+    }
+
     /**
      * The file changed since the form was opened (ContentVersion): re-render
      * the form with the editor's input, a notice and "overwrite anyway" (409).
@@ -1220,7 +1227,7 @@ final class PageController
         return $this->renderEditForm($request, $response->withStatus(409), $page, $lang, [
             'conflict'    => true,
             'baseVersion' => (string) $data['base_version'],
-        ]);
+        ] + ($lang === null ? self::postedSlug($data) : []));
     }
 
     /**
@@ -1246,7 +1253,7 @@ final class PageController
         $editKey = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
         return $this->renderEditForm($request, $response->withStatus(409), $page, $lang, [
             // Changed as well (not only moved): "overwrite anyway" at once.
-            'conflict'    => ContentVersion::conflicts($data, $this->versionedFile($page, $lang)),
+            'conflict'    => ContentVersion::conflicts($data, $this->formFile($page, $lang)),
             'movedFrom'   => $from,
             'movedUrl'    => $this->adminPath . '/pages/' . $editKey . '/edit' . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
         ] + self::postedVersion($data));
@@ -1295,8 +1302,8 @@ final class PageController
             return $response->withStatus(404);
         }
         // Their own live page: a contributor's save is a pending revision (0.57).
-        if ($movedFrom === null && $this->rights?->mayRevisePage($page)) {
-            return $this->saveRevision($request, $response, $page, null);
+        if ($this->rights?->mayRevisePage($page)) {
+            return $this->saveRevision($request, $response, $page, null, $movedFrom);
         }
         // A contributor changes only their own unpublished pages.
         if (!$this->mayEdit($page)) {
@@ -1328,7 +1335,7 @@ final class PageController
             // new template's fields and palette, their input kept, nothing saved.
             return $this->renderEditForm($request, $response, $page, null, [
                 'templateSwitched' => true,
-            ] + self::postedVersion($data));
+            ] + self::postedVersion($data) + self::postedSlug($data));
         }
         if ($movedFrom !== null) {
             return $this->movedForm($request, $response, $page, null, $movedFrom, $data);
@@ -1337,6 +1344,21 @@ final class PageController
             return $this->conflictForm($request, $response, $page, null, $data);
         }
         $errorKey = Visibility::validate($page->publishAt, $page->expireAt);
+
+        $newSlug = trim((string) ($data['slug'] ?? ''));
+        if ($newSlug === '' && $page->title !== '') {
+            $newSlug = Slug::fromTitle($page->title);
+        }
+        $renames = $newSlug !== '' && $page->slug !== '' && $newSlug !== $page->slug;
+        if ($renames) {
+            // A rename moves every sub-page's URL too.
+            if (!$this->mayOpenSubtree($page->urlPath) || ($this->rights !== null && !$this->rights->mayEditSubtree($page))) {
+                return $this->forbidden($response);
+            }
+            if (!$this->content->slugAvailable($page, $newSlug)) {
+                $errorKey ??= 'slug_taken';
+            }
+        }
 
         $error = null;
         if ($page->urlPath !== '/') {
@@ -1353,20 +1375,19 @@ final class PageController
                 'error'           => $error,
                 'errorKey'        => $errorKey,
                 'requiredMissing' => $missing,
-            ] + self::postedVersion($data));
+            ] + self::postedVersion($data) + self::postedSlug($data));
         }
 
-        $newSlug = trim((string) ($data['slug'] ?? ''));
-        if ($newSlug === '' && $page->title !== '') {
-            $newSlug = Slug::fromTitle($page->title);
-        }
         $previousPath = $page->urlPath;
-        if ($newSlug !== '' && $page->slug !== '' && $newSlug !== $page->slug) {
-            // A rename moves every sub-page's URL too.
-            if (!$this->mayOpenSubtree($page->urlPath) || ($this->rights !== null && !$this->rights->mayEditSubtree($page))) {
-                return $this->forbidden($response);
+        if ($renames) {
+            try {
+                $this->content->rename($page, $newSlug);
+            } catch (\RuntimeException) {
+                // Taken since the check above, or the folder is not writable.
+                return $this->renderEditForm($request, $response->withStatus(422), $page, null, [
+                    'errorKey' => $this->content->slugAvailable($page, $newSlug) ? 'slug_rename_failed' : 'slug_taken',
+                ] + self::postedVersion($data) + self::postedSlug($data));
             }
-            $this->content->rename($page, $newSlug);
         }
 
         $this->content->save($page);
@@ -1402,8 +1423,8 @@ final class PageController
         if ($page === null) {
             return $response->withStatus(404);
         }
-        if ($movedFrom === null && $this->rights?->mayRevisePage($page)) {
-            return $this->saveRevision($request, $response, $page, $lang);
+        if ($this->rights?->mayRevisePage($page)) {
+            return $this->saveRevision($request, $response, $page, $lang, $movedFrom);
         }
         if (!$this->mayEdit($page)) {
             return $this->forbidden($response);
@@ -1499,7 +1520,7 @@ final class PageController
     // ─── Pending revisions (0.57, Support\Revision) ───
 
     /** `?revision=` notices of the edit form after a revision action. */
-    private const REVISION_NOTICES = ['published', 'returned', 'discarded', 'conflict', 'gone'];
+    private const REVISION_NOTICES = ['published', 'returned', 'discarded', 'conflict', 'gone', 'unsubmitted', 'incomplete'];
 
     /** The file this form's save compares base_version with: a revising contributor's revision, else the live one. */
     private function formFile(Page $page, ?string $lang): ?string
@@ -1520,7 +1541,7 @@ final class PageController
      * (Cmd+S) ⇒ as it was. Slug, template, status and dates are not theirs
      * to change here. Nothing live is written.
      */
-    private function saveRevision(Request $request, Response $response, Page $live, ?string $lang): Response
+    private function saveRevision(Request $request, Response $response, Page $live, ?string $lang, ?string $movedFrom = null): Response
     {
         $data     = (array) $request->getParsedBody();
         $revision = $this->content->revision($live);
@@ -1535,6 +1556,10 @@ final class PageController
         $this->pageFields->apply($page, $this->postedFields($data), $lang !== null ? $this->translatableFields($page->template) : null);
         $this->pluginFields?->apply($page, $this->postedFields($data), $lang !== null);
 
+        // Posted to the page's old address (moved / renamed meanwhile).
+        if ($movedFrom !== null) {
+            return $this->movedForm($request, $response, $page, $lang, $movedFrom, $data);
+        }
         // Two tabs of the same proposal, or one opened before the page changed.
         if (ContentVersion::conflicts($data, $revision['file'] ?? $this->versionedFile($live, $lang))) {
             return $this->conflictForm($request, $response, $page, $lang, $data);
@@ -1583,7 +1608,9 @@ final class PageController
      * conflict), return (editors: back to its author as a draft, with
      * `review_note`), discard (editors, or its author). Publishing checks
      * that the live file is still the one the revision started from and the
-     * revision the one the editor looked at (`revision_version`).
+     * revision the one the editor looked at (`revision_version`). Neither
+     * publish takes a revision its author has not submitted (`unsubmitted`)
+     * or one with empty required fields (`incomplete`).
      */
     public function revision(Request $request, Response $response, array $args): Response
     {
@@ -1630,6 +1657,10 @@ final class PageController
 
             case 'publish':
             case 'force-publish':
+                // Taken back or returned meanwhile: only a submitted change goes live.
+                if ($revision['state'] !== Revision::PENDING) {
+                    return $back('unsubmitted');
+                }
                 $seen = trim((string) ($data['revision_version'] ?? ''));
                 if ($action === 'publish' && (
                     ($seen !== '' && !hash_equals(ContentVersion::of($revision['file']), $seen))
@@ -1638,6 +1669,10 @@ final class PageController
                     return $back('conflict');
                 }
                 $page = $this->content->withRevision($live, $revision);
+                // Checked on submit; the live entry or the schema may have changed since.
+                if ($this->requiredMissing($page, $lang) !== []) {
+                    return $back('incomplete');
+                }
                 $this->content->save($page);
                 $this->content->deleteRevision($live);
                 $this->cache->flush();
@@ -1688,6 +1723,7 @@ final class PageController
                 'version' => ContentVersion::of($revision['file']),
                 'stale'   => $revision['base'] !== ''
                     && !hash_equals(ContentVersion::of($this->versionedFile($live, $lang)), $revision['base']),
+                'missing' => $this->requiredMissing($proposed, $lang),
                 'diff'    => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($proposed, $lang)),
             ];
         }
@@ -1863,11 +1899,14 @@ final class PageController
 
     // ─── Helpers ───
 
-    /** Payload of a page event (see Events). */
+    /**
+     * Payload of a page event (see Events). `lang` only for a translation,
+     * like the collection item events — never the default language's code.
+     */
     private function pagePayload(Page $page, string $urlPath): array
     {
         return ['path' => $urlPath, 'title' => $page->title, 'template' => $page->template, 'status' => $page->status]
-            + ($page->lang !== '' ? ['lang' => $page->lang] : []);
+            + ($this->languages !== null && !$this->languages->isDefault($page->lang) ? ['lang' => $page->lang] : []);
     }
 
     /** Apply the visibility values from Visibility::fromForm() to a page. */

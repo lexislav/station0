@@ -3,11 +3,13 @@
     in a .block-fields grid the caller opens. Uses the form's context (item,
     editLang, sharedFields, isNew, collectionName, originalItem = the item in the
     default language on a translation tab: "Show original" references). -#}
-    {% for field in subset %}
+    {# `list` is a page / block field: an item keeps a stored one, the form has no input for it #}
+    {% for field in subset|filter(f => (f.type ?? 'text') != 'list') %}
         {% set fname = field.name %}
         {% set ftype = field.type ?? 'text' %}
         {% set flabel = field.label ?? fname %}
-        {% set fvalue = item and item.extra[fname] is defined ? item.extra[fname] : (field.default ?? '') %}
+        {# extra keys are lower-cased, whatever the schema's spelling #}
+        {% set fvalue = item and item.extra[fname|lower] is defined ? item.extra[fname|lower] : (field.default ?? '') %}
         {% set _req = field.required is defined and field.required is same as(true) %}
         {% set _mark = _req ? ' <abbr class="req-mark" title="' ~ t.field_required_hint|e('html_attr') ~ '">*</abbr>' : '' %}
         {% set _w = field.width is defined and field.width is not iterable ? (field.width ~ '')|trim|replace({'/': '-'}) : '' %}
@@ -129,7 +131,7 @@
             </div>
         {% endif %}
         {% if (originalItem ?? null) is not null and ftype != 'info' and fname|lower not in sharedFields %}
-            {{ orig.ref(originalItem.extra[fname] ?? '', field, item, t) }}
+            {{ orig.ref(originalItem.extra[fname|lower] ?? '', field, item, t) }}
         {% endif %}
         </div>{# /.fcell #}
     {% endfor %}

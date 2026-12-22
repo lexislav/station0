@@ -355,6 +355,69 @@ final class RevisionAppTest extends TestCase
         self::assertSame(self::LIVE, $this->file('pages/blog/mine/page.txt'));
     }
 
+    public function testADraftProposalCannotBePublished(): void
+    {
+        $this->site();
+        $this->propose(review: 'draft');
+        $this->post($this->writer(), '/admin/collections/products/stool/update', ['title' => 'Stool v2', 'body' => 'x', 'review' => 'draft']);
+        $stool = $this->file('collections/products/stool/item.txt');
+        foreach (['publish', 'force-publish'] as $action) {
+            $res = $this->post($this->editor(), '/admin/pages/blog/mine/revision', ['revision_action' => $action]);
+            self::assertStringEndsWith('?revision=unsubmitted#revision', $res->getHeaderLine('Location'));
+            $res = $this->post($this->editor(), '/admin/collections/products/stool/revision', ['revision_action' => $action]);
+            self::assertStringEndsWith('?revision=unsubmitted#revision', $res->getHeaderLine('Location'));
+        }
+        self::assertSame(self::LIVE, $this->file('pages/blog/mine/page.txt'));
+        self::assertSame($stool, $this->file('collections/products/stool/item.txt'));
+        self::assertFileExists($this->path('pages/blog/mine/page.pending.txt'));
+        self::assertCount(0, $this->eventsNamed('page.approved'));
+
+        $html = (string) $this->get($this->editor(), '/admin/pages/blog/mine/edit?revision=unsubmitted')->getBody();
+        self::assertStringContainsString('revision-refused', $html);
+        // The conflict notice offers "Publish anyway" only for a submitted proposal.
+        $html = (string) $this->get($this->editor(), '/admin/pages/blog/mine/edit?revision=conflict')->getBody();
+        self::assertStringNotContainsString('id="revision-force"', $html);
+    }
+
+    public function testAProposalWithRequiredGapsCannotBePublished(): void
+    {
+        $this->site();
+        $this->propose();
+        $this->post($this->writer(), '/admin/collections/products/stool/update', ['title' => 'Stool v2', 'body' => 'x', 'review' => 'submit']);
+        // The fields became required after the proposals were submitted.
+        $this->site->write('site/templates/page.blocks.yaml', "fields:\n  perex: { type: text, label: Perex, required: true }\n");
+        $this->site->write('site/content/collections/products/_collection.yaml', "fields:\n  brand: { type: text, label: Brand, required: true }\n");
+        $stool = $this->file('collections/products/stool/item.txt');
+        foreach (['publish', 'force-publish'] as $action) {
+            $res = $this->post($this->editor(), '/admin/pages/blog/mine/revision', ['revision_action' => $action]);
+            self::assertStringEndsWith('?revision=incomplete#revision', $res->getHeaderLine('Location'));
+            $res = $this->post($this->editor(), '/admin/collections/products/stool/revision', ['revision_action' => $action]);
+            self::assertStringEndsWith('?revision=incomplete#revision', $res->getHeaderLine('Location'));
+        }
+        self::assertSame(self::LIVE, $this->file('pages/blog/mine/page.txt'));
+        self::assertSame($stool, $this->file('collections/products/stool/item.txt'));
+        $html = (string) $this->get($this->editor(), '/admin/pages/blog/mine/edit?revision=incomplete')->getBody();
+        self::assertStringContainsString('revision-refused', $html);
+        self::assertStringContainsString('<strong>Perex</strong>', $html, 'the card names the gap');
+        self::assertStringContainsString('The proposal cannot be published', $html);
+        self::assertStringNotContainsString('save as a draft', $html, 'that would unpublish the live page');
+    }
+
+    public function testAProposalPostedToARenamedEntryIsKept(): void
+    {
+        $this->site();
+        $this->post($this->editor(), '/admin/pages/blog/mine/update', ['title' => 'My article', 'slug' => 'moved', 'body' => 'Old text about cats.', 'visibility_status' => 'published']);
+        $this->post($this->editor(), '/admin/collections/products/stool/update', ['title' => 'Stool', 'slug' => 'seat', 'body' => 'A stool.', 'visibility_status' => 'published']);
+        $res = $this->propose();
+        self::assertSame(409, $res->getStatusCode());
+        self::assertStringContainsString('value="My better article"', (string) $res->getBody());
+        $res = $this->post($this->writer(), '/admin/collections/products/stool/update', ['title' => 'Stool v2', 'body' => 'Better.', 'review' => 'submit']);
+        self::assertSame(409, $res->getStatusCode());
+        self::assertStringContainsString('value="Stool v2"', (string) $res->getBody());
+        self::assertFileDoesNotExist($this->path('pages/blog/moved/page.pending.txt'));
+        self::assertFileDoesNotExist($this->path('collections/products/seat/item.pending.txt'));
+    }
+
     public function testDiscardAndWhoMayActOnARevision(): void
     {
         $this->site();

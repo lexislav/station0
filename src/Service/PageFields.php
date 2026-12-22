@@ -95,7 +95,7 @@ final class PageFields
             if (!array_key_exists($name, $input)) {
                 continue;
             }
-            $page->extra[strtolower($name)] = self::sanitize($field, $input[$name]);
+            $page->extra[strtolower($name)] = self::sanitizeValue($field, $input[$name]);
         }
     }
 
@@ -109,15 +109,16 @@ final class PageFields
      */
     public static function typed(array $field, mixed $value): mixed
     {
-        return self::cast($field, self::sanitize($field, $value));
+        return self::cast($field, self::sanitizeValue($field, $value));
     }
 
     /**
-     * Stored (front matter) or submitted value → the storable form.
+     * Stored (front matter) or submitted value → the storable form; also
+     * what the collection item form stores (CollectionController).
      *
      * @param array<string, mixed> $field
      */
-    private static function sanitize(array $field, mixed $value): mixed
+    public static function sanitizeValue(array $field, mixed $value): mixed
     {
         $type = (string) ($field['type'] ?? 'text');
 
@@ -176,7 +177,7 @@ final class PageFields
                 if ($subName === '') {
                     continue;
                 }
-                $row[$subName] = self::sanitize($sub, $item[$subName] ?? null);
+                $row[$subName] = self::sanitizeValue($sub, $item[$subName] ?? null);
             }
             $out[] = $row;
         }

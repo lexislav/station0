@@ -246,12 +246,18 @@ an editor publishes the change.
   refused when the proposal changed after the reviewer opened it. Two tabs
   of the author's own proposal conflict like any edit form (409,
   *Overwrite anyway*).
+- **Only a submitted, complete proposal goes live:** *Publish changes* and
+  *Publish anyway* are refused while the proposal is a draft (its author took
+  it back, or another editor returned it meanwhile), and when it leaves
+  required fields empty on a published entry — a field may have become
+  required after the submit. The card lists the gaps; return the proposal
+  to its author.
 - **Queue:** proposals waiting for review are listed in *Waiting for review*
   next to entries in review (tag *change*, count in the sidebar); the
   author's own proposals appear in *My drafts*.
 - **Languages:** each language has its own proposal; publishing one
   writes only that language's file (a proposal on a translation not
-  written yet creates it).
+  written yet creates it). Deleting a translation deletes its proposal.
 - **Storage:** `page.pending.txt` next to `page.txt` (translations
   `page.pending.en.txt`; items `item.pending.txt` /
   `item.pending.en.txt`) — the same front matter format plus

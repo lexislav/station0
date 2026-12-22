@@ -2,7 +2,7 @@
    Included by pages/edit.twig and collections/form.twig inside the main form;
    its buttons post the separate #revision-form (see form() below) with
    `revision_action` = publish | force-publish | return | discard.
-   Variables: revision (null | {state, at, note, version, stale, diff}),
+   Variables: revision (null | {state, at, note, version, stale, missing, diff}),
    revising (the author proposes a change: the form edits the revision),
    reviewer, revisionAction, revisionNotice, t. #}
 {% set revision = revision ?? null %}
@@ -12,8 +12,10 @@
     {% if revisionNotice == 'conflict' %}
         <div class="error revision-conflict" role="alert">
             <p>{{ t.revision_conflict }}</p>
-            {% if revision and reviewer %}<p><button type="submit" class="btn danger" form="revision-form" name="revision_action" value="force-publish" id="revision-force">{{ t.revision_publish_anyway }}</button></p>{% endif %}
+            {% if revision and revision.state == 'pending' and reviewer %}<p><button type="submit" class="btn danger" form="revision-form" name="revision_action" value="force-publish" id="revision-force">{{ t.revision_publish_anyway }}</button></p>{% endif %}
         </div>
+    {% elseif revisionNotice in ['unsubmitted', 'incomplete'] %}
+        <p class="error revision-refused" role="alert">{{ attribute(t, 'revision_' ~ revisionNotice) }}</p>
     {% else %}
         <p class="notice-ok revision-notice" role="status" id="revision-notice">{{ attribute(t, 'revision_' ~ revisionNotice) }}</p>
     {% endif %}
@@ -43,6 +45,8 @@
             </div>
         {% endif %}
         {% if revision.stale and not revising %}<p class="notice revision-stale" role="status">{{ t.revision_stale }}</p>{% endif %}
+
+        {% if revision.state == 'pending' and not revising %}{% include '@admin/_required_missing.twig' with {requiredMissing: revision.missing ?? [], missingText: t.revision_missing, t: t} only %}{% endif %}
 
         <details class="revision-diff-box"{{ not revising ? ' open' }}>
             <summary>{{ t.revision_diff }} <span class="tag subtle">{{ revision.diff|length }}</span></summary>

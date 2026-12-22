@@ -1339,6 +1339,7 @@ final class Bootstrap
             fn (string $kind, string $target, string $lang): array
                 => $c->get(\Station0\Service\ContentQuery::class)->usedBy($kind, $target, $lang),
             $c->get(\Station0\Service\ContentRights::class),
+            new \Station0\Service\PageMoves(dirname((string) $config['paths']['cache']) . '/' . \Station0\Service\PageMoves::FILE),
         ));
 
         $container->set(ThumbService::class, fn ($c) => self::thumbService(

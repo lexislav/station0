@@ -7,6 +7,7 @@ namespace Station0\Service;
 use Psr\Log\LoggerInterface;
 use Station0\Support\BlockMerge;
 use Station0\Support\FrontMatter;
+use Station0\Support\Fs;
 use Station0\Support\PageOrder;
 use Station0\Support\Revision;
 use Station0\Support\Slug;
@@ -733,8 +734,23 @@ final class ContentRepository
         unset($this->bodies[$file]);
         $this->slugMaps = [];
         $deleted = is_file($file) && @unlink($file);
+        if ($deleted) {
+            // A pending revision (0.57) of the deleted text goes with it.
+            Revision::delete(Revision::fileFor($page->filePath, $lang));
+        }
         $this->index->pagesChanged(dirname($page->filePath));
         return $deleted;
+    }
+
+    /**
+     * May rename() give $page the slug $slug: its own, or no folder of that
+     * name next to it (the check rename() makes itself)?
+     */
+    public function slugAvailable(Page $page, string $slug): bool
+    {
+        $slug = Slug::sanitize($slug);
+        return $slug === '' || $slug === $page->slug || $page->filePath === ''
+            || !is_dir(dirname($page->filePath, 2) . '/' . $slug);
     }
 
     /**
@@ -758,7 +774,7 @@ final class ContentRepository
         $parentDir = dirname($oldDir);
         $newDir    = $parentDir . '/' . $newSlug;
 
-        if (is_dir($newDir)) {
+        if (!$this->slugAvailable($page, $newSlug)) {
             throw new \RuntimeException("A page with slug '{$newSlug}' already exists here.");
         }
 
@@ -852,7 +868,7 @@ final class ContentRepository
             return $deleted;
         }
 
-        $deleted = self::removeTree($dir);
+        $deleted = Fs::removeTree($dir);
         $this->index->pagesChanged($dir);
 
         return $deleted;
@@ -924,7 +940,7 @@ final class ContentRepository
             return false;
         }
         $this->forgetDir($dir);
-        $ok = self::removeTree($dir);
+        $ok = Fs::removeTree($dir);
         $this->index->pagesChanged($dir);
         return $ok;
     }
@@ -938,24 +954,6 @@ final class ContentRepository
             }
         }
         return $n;
-    }
-
-    /** rm -r without following symlinks (a link is removed, never entered). */
-    private static function removeTree(string $dir): bool
-    {
-        if (is_link($dir) || !is_dir($dir)) {
-            return @unlink($dir);
-        }
-        $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::CHILD_FIRST,
-        );
-        $ok = true;
-        foreach ($items as $item) {
-            /** @var \SplFileInfo $item */
-            $ok = ($item->isDir() && !$item->isLink() ? @rmdir($item->getPathname()) : @unlink($item->getPathname())) && $ok;
-        }
-        return @rmdir($dir) && $ok;
     }
 
     /** File modification time for a URL path (used for cache invalidation). */

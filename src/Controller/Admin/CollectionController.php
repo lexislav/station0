@@ -21,6 +21,8 @@ use Station0\Support\Events;
 use Station0\Support\ContentVersion;
 use Station0\Support\ContentDiff;
 use Station0\Support\Revision;
+use Station0\Service\PageFields;
+use Station0\Service\PageMoves;
 use Station0\Service\TemplateBlocks;
 use Station0\Support\FieldSchema;
 use Station0\Service\RequiredCheck;
@@ -51,6 +53,8 @@ final class CollectionController
         private readonly ?\Closure $usedBy = null,
         /** Contributor rules (0.52): own drafts only, no publishing; null = unrestricted. */
         private readonly ?ContentRights $rights = null,
+        /** Where items renamed in the admin went (a save to an old slug says so); shared with the pages. */
+        private readonly ?PageMoves $moves = null,
     ) {}
 
     // ─── Languages ───
@@ -196,7 +200,7 @@ final class CollectionController
             collection: $name,
             slug:       Slug::sanitize((string) ($data['slug'] ?? '')),
             title:      trim((string) ($data['title'] ?? '')),
-            body:       trim((string) ($data['body'] ?? '')),
+            body:       rtrim((string) ($data['body'] ?? '')),
             sort:       ($data['sort'] ?? '') !== '' ? (int) $data['sort'] : null,
             extra:      $this->extractExtraFields($data, $schema),
         );
@@ -211,7 +215,7 @@ final class CollectionController
         // Ensure uniqueness by appending -2, -3, …
         $base = $slug;
         $i    = 2;
-        while ($this->collections->find($name, $slug) !== null) {
+        while (!$this->collections->slugAvailable($name, $slug)) {
             $slug = $base . '-' . $i++;
         }
         $item->slug = $slug;
@@ -323,15 +327,49 @@ final class CollectionController
         return $base === '' || !empty($data['force_overwrite']) ? null : $base;
     }
 
+    /** PageMoves key of an item (`:` never is in a page path, so the two kinds cannot meet). */
+    private static function moveKey(string $name, string $slug): string
+    {
+        return 'item:' . Slug::sanitize($name) . '/' . Slug::sanitize($slug);
+    }
+
+    /** The item that was at $slug before a rename in the admin, in $lang; null when none is recorded or it is gone. */
+    private function movedItem(string $name, string $slug, ?string $lang): ?CollectionItem
+    {
+        $to = $this->moves?->resolve(self::moveKey($name, $slug));
+        return $to === null ? null : $this->repoFor($lang)->find($name, basename($to));
+    }
+
+    /**
+     * A save posted to the item's old slug (renamed since the form was
+     * opened): the form again at its new address with the editor's input and
+     * a notice (409), nothing saved — see PageController::movedForm().
+     */
+    private function movedForm(Request $request, Response $response, CollectionItem $item, ?string $lang, string $from, array $data): Response
+    {
+        return $this->invalidForm($request, $response, $item, false, null, $lang, self::postedBase($data), extra: [
+            // Changed as well (not only renamed): "overwrite anyway" at once.
+            'conflict'   => ContentVersion::conflicts($data, $this->formFile($item, $lang)),
+            'movedFrom'  => $from,
+            'movedUrl'   => $this->itemEditUrl($item->collection, $item->slug, $lang),
+            'postedSlug' => null,
+        ]);
+    }
+
+    /** The file this form's save compares base_version with: a revising contributor's revision, else the live one. */
+    private function formFile(CollectionItem $item, ?string $lang): ?string
+    {
+        if ($this->rights?->mayReviseItem($item) && is_file($file = $this->repoFor($lang)->revisionFile($item))) {
+            return $file;
+        }
+        return $this->versionedFile($item, $lang);
+    }
+
     /** `baseVersion` + `reloadUrl` for the edit form; a conflict re-render keeps the posted base. */
     private function versionContext(CollectionItem $item, ?string $lang, ?string $base = null): array
     {
-        $file = $this->versionedFile($item, $lang);
-        if ($this->rights?->mayReviseItem($item) && is_file($revisionFile = $this->repoFor($lang)->revisionFile($item))) {
-            $file = $revisionFile;
-        }
         return [
-            'baseVersion' => $base ?? ContentVersion::of($file),
+            'baseVersion' => $base ?? ContentVersion::of($this->formFile($item, $lang)),
             'reloadUrl'   => $this->adminPath . '/collections/' . $item->collection . '/' . $item->slug . '/edit'
                 . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
         ];
@@ -350,13 +388,17 @@ final class CollectionController
             return $this->updateTranslation($request, $response, $name, $slug, $lang);
         }
 
-        $item = $this->collections->in('')->find($name, $slug);
+        $item      = $this->collections->in('')->find($name, $slug);
+        $movedFrom = null;
+        if ($item === null && ($item = $this->movedItem($name, $slug, null)) !== null) {
+            $movedFrom = $slug;
+        }
         if ($item === null) {
             return $response->withStatus(404);
         }
         // Their own live item: a contributor's save is a pending revision (0.57).
         if ($this->rights?->mayReviseItem($item)) {
-            return $this->saveRevision($request, $response, $item, null);
+            return $this->saveRevision($request, $response, $item, null, $movedFrom);
         }
         if (!$this->mayEdit($item)) {
             return $this->forbidden($response);
@@ -366,37 +408,50 @@ final class CollectionController
         $data = (array) $request->getParsedBody();
 
         $item->title     = trim((string) ($data['title'] ?? $item->title));
-        $item->body      = trim((string) ($data['body'] ?? ''));
+        $item->body      = rtrim((string) ($data['body'] ?? ''));
         $item->sort      = ($data['sort'] ?? '') !== '' ? (int) $data['sort'] : null;
 
-        $schema     = $this->collections->schema($name);
-        $item->extra = $this->extractExtraFields($data, $schema);
+        // Over the stored keys: one the schema does not declare (a task's sync
+        // id, a field dropped from the schema) stays, like on pages.
+        $schema      = $this->collections->schema($name);
+        $item->extra = array_replace($item->extra, $this->extractExtraFields($data, $schema));
 
+        if ($movedFrom !== null) {
+            $this->applyVisibility($item, $data);
+            return $this->movedForm($request, $response, $item, null, $movedFrom, $data);
+        }
         if (ContentVersion::conflicts($data, $this->versionedFile($item, null))) {
             $this->applyVisibility($item, $data);
             return $this->invalidForm($request, $response, $item, false, null, null, (string) $data['base_version']);
         }
         $errorKey = $this->applyVisibility($item, $data) ?? $this->resolveTitle($item);
+        $newSlug  = Slug::sanitize((string) ($data['slug'] ?? ''));
+        $renames  = $newSlug !== '' && $newSlug !== $item->slug;
+        if ($renames && !$this->collections->slugAvailable($name, $newSlug)) {
+            $errorKey ??= 'slug_taken_item';
+        }
         $missing  = $this->requiredMissing($item, false);
         if ($errorKey !== null || $missing !== []) {
             return $this->invalidForm($request, $response, $item, false, $errorKey, null, self::postedBase($data), $missing);
         }
 
-        // Handle optional slug rename.
-        $newSlug = Slug::sanitize((string) ($data['slug'] ?? ''));
-        if ($newSlug !== '' && $newSlug !== $slug) {
+        $previousSlug = $item->slug;
+        if ($renames) {
             try {
                 $this->collections->rename($item, $newSlug);
             } catch (\RuntimeException) {
-                // Ignore rename failure — keep existing slug.
+                // Taken since the check above, or the folder is not writable.
+                return $this->invalidForm($request, $response, $item, false,
+                    $this->collections->slugAvailable($name, $newSlug) ? 'slug_rename_failed' : 'slug_taken_item', null, self::postedBase($data));
             }
+            $this->moves?->record(self::moveKey($name, $previousSlug), self::moveKey($name, $item->slug));
         }
 
         $this->collections->save($item);
         $this->cache->flush();
         $this->events?->dispatch('collection.item.saved', [
             'collection' => $name, 'slug' => $item->slug, 'title' => $item->title, 'created' => false,
-        ] + ($item->slug !== $slug ? ['previous_slug' => $slug] : []));
+        ] + ($item->slug !== $previousSlug ? ['previous_slug' => $previousSlug] : []));
         $this->dispatchReview($item, $before);
 
         return $this->redirectToItems($response, $name);
@@ -409,13 +464,17 @@ final class CollectionController
      */
     private function updateTranslation(Request $request, Response $response, string $name, string $slug, string $lang): Response
     {
-        $repo = $this->repoFor($lang);
-        $item = $repo->find($name, $slug);
+        $repo      = $this->repoFor($lang);
+        $item      = $repo->find($name, $slug);
+        $movedFrom = null;
+        if ($item === null && ($item = $this->movedItem($name, $slug, $lang)) !== null) {
+            $movedFrom = $slug;
+        }
         if ($item === null) {
             return $response->withStatus(404);
         }
         if ($this->rights?->mayReviseItem($item)) {
-            return $this->saveRevision($request, $response, $item, $lang);
+            return $this->saveRevision($request, $response, $item, $lang, $movedFrom);
         }
         if (!$this->mayEdit($item)) {
             return $this->forbidden($response);
@@ -427,14 +486,18 @@ final class CollectionController
         $schema  = $this->collections->schema($name);
 
         $item->title = trim((string) ($data['title'] ?? $item->title));
-        $item->body  = trim((string) ($data['body'] ?? ''));
+        $item->body  = rtrim((string) ($data['body'] ?? ''));
         $shared      = array_flip($this->collections->sharedFields($name));
         foreach ($this->extractExtraFields($data, $schema) as $key => $value) {
-            if (!isset($shared[strtolower((string) $key)])) {
+            if (!isset($shared[$key])) {
                 $item->extra[$key] = $value;
             }
         }
 
+        if ($movedFrom !== null) {
+            $this->applyVisibility($item, $data);
+            return $this->movedForm($request, $response, $item, $lang, $movedFrom, $data);
+        }
         if (ContentVersion::conflicts($data, $this->versionedFile($item, $lang))) {
             $this->applyVisibility($item, $data);
             return $this->invalidForm($request, $response, $item, false, null, $lang, (string) $data['base_version']);
@@ -461,14 +524,14 @@ final class CollectionController
 
     // ─── Pending revisions (0.57, Support\Revision) ───
 
-    private const REVISION_NOTICES = ['published', 'returned', 'discarded', 'conflict', 'gone'];
+    private const REVISION_NOTICES = ['published', 'returned', 'discarded', 'conflict', 'gone', 'unsubmitted', 'incomplete'];
 
     /**
      * A contributor saves their own live item: title, fields and body become
      * its revision (`review=submit` ⇒ waiting for review, `draft` ⇒ not
      * submitted, none ⇒ as it was). Slug, sort, status and dates stay live.
      */
-    private function saveRevision(Request $request, Response $response, CollectionItem $live, ?string $lang): Response
+    private function saveRevision(Request $request, Response $response, CollectionItem $live, ?string $lang, ?string $movedFrom = null): Response
     {
         $repo     = $this->repoFor($lang);
         $data     = (array) $request->getParsedBody();
@@ -477,14 +540,17 @@ final class CollectionController
         $schema   = $this->collections->schema($live->collection);
 
         $item->title = trim((string) ($data['title'] ?? $item->title));
-        $item->body  = trim((string) ($data['body'] ?? ''));
+        $item->body  = rtrim((string) ($data['body'] ?? ''));
         $shared      = $lang !== null ? array_flip($this->collections->sharedFields($live->collection)) : [];
         foreach ($this->extractExtraFields($data, $schema) as $key => $value) {
-            if (!isset($shared[strtolower((string) $key)])) {
+            if (!isset($shared[$key])) {
                 $item->extra[$key] = $value;
             }
         }
 
+        if ($movedFrom !== null) {
+            return $this->movedForm($request, $response, $item, $lang, $movedFrom, $data);
+        }
         if (ContentVersion::conflicts($data, $revision['file'] ?? $this->versionedFile($live, $lang))) {
             return $this->invalidForm($request, $response, $item, false, null, $lang, (string) $data['base_version']);
         }
@@ -567,6 +633,9 @@ final class CollectionController
 
             case 'publish':
             case 'force-publish':
+                if ($revision['state'] !== Revision::PENDING) {
+                    return $back('unsubmitted');
+                }
                 $seen = trim((string) ($data['revision_version'] ?? ''));
                 if ($action === 'publish' && (
                     ($seen !== '' && !hash_equals(ContentVersion::of($revision['file']), $seen))
@@ -575,6 +644,9 @@ final class CollectionController
                     return $back('conflict');
                 }
                 $item = $repo->withRevision($live, $revision);
+                if ($this->requiredMissing($item, $lang !== null) !== []) {
+                    return $back('incomplete');
+                }
                 $lang !== null ? $repo->saveTranslation($item) : $repo->save($item);
                 $repo->deleteRevision($live);
                 $this->cache->flush();
@@ -618,6 +690,7 @@ final class CollectionController
                 'version' => ContentVersion::of($revision['file']),
                 'stale'   => $revision['base'] !== ''
                     && !hash_equals(ContentVersion::of($this->versionedFile($live, $lang)), $revision['base']),
+                'missing' => $this->requiredMissing($proposed, $lang !== null),
                 'diff'    => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($proposed, $lang)),
             ];
         }
@@ -728,7 +801,7 @@ final class CollectionController
     /** "Return to author" stores the editor's note; submitting or publishing clears it. */
     private function applyReviewNote(CollectionItem $item, array $data, string $before): void
     {
-        if (($data['review'] ?? '') === 'return' && $this->rights !== null && !$this->rights->restricted()) {
+        if (($data['review'] ?? '') === 'return' && !($this->rights?->restricted() ?? false)) {
             $note = trim(preg_replace('/\s+/u', ' ', (string) ($data['review_note'] ?? '')) ?? '');
             $item->reviewNote = $note !== '' ? mb_substr($note, 0, 2000) : null;
         } elseif ($item->status !== Visibility::DRAFT || $before === Visibility::PENDING) {
@@ -893,12 +966,14 @@ final class CollectionController
      * (409, ContentVersion).
      *
      * @param list<array<string, mixed>> $missing  Required fields left empty (RequiredFields).
+     * @param array<string, mixed>       $extra    View data over the defaults.
      */
-    private function invalidForm(Request $request, Response $response, CollectionItem $item, bool $isNew, ?string $errorKey, ?string $lang = null, ?string $base = null, array $missing = []): Response
+    private function invalidForm(Request $request, Response $response, CollectionItem $item, bool $isNew, ?string $errorKey, ?string $lang = null, ?string $base = null, array $missing = [], array $extra = []): Response
     {
         $name     = $item->collection;
         $schema   = $this->collections->schema($name);
         $conflict = $errorKey === null && $missing === [];
+        $posted   = ((array) $request->getParsedBody())['slug'] ?? null;
         return $this->twig->render($response->withStatus($conflict ? 409 : 422), '@admin/collections/form.twig', [
             ...$this->navContext($name),
             'collectionName'  => $name,
@@ -918,39 +993,46 @@ final class CollectionController
             'usedBy'          => $isNew ? [] : $this->usedByRows($name, $item->slug, $lang),
             ...$this->reviewData(null),
             ...($isNew || ($live = $this->repoFor($lang)->find($name, $item->slug)) === null ? [] : $this->revisionData($live, $lang)),
+            // The slug as typed; the item still has the old one.
+            'postedSlug'      => !$isNew && is_scalar($posted) ? trim((string) $posted) : null,
+            ...$extra,
         ]);
     }
 
+    /**
+     * Schema fields from the form, keyed as front matter stores them
+     * (lower-cased) and sanitized like page fields. Only declared fields
+     * the form posted — the caller lays them over the stored ones.
+     *
+     * @return array<string, mixed>
+     */
     private function extractExtraFields(array $data, array $schema): array
     {
-        $extra  = [];
-        $fields = FieldSchema::normalize($schema['fields'] ?? []);
-
-        if (empty($fields)) {
-            // Free-form: no schema — nothing extra to extract (body-only mode).
-            return [];
-        }
-
-        foreach ($fields as $field) {
+        $extra = [];
+        foreach (FieldSchema::normalize($schema['fields'] ?? []) as $field) {
             $name = (string) ($field['name'] ?? '');
             if ($name === '' || FieldSchema::isDisplay($field)) {
                 continue;
             }
             $type  = (string) ($field['type'] ?? 'text');
             $value = $data[$name] ?? null;
+            $key   = strtolower($name);
 
+            if ($type === 'list') {
+                continue; // no list field in the item form: a stored one stays
+            }
             if ($type === 'boolean') {
-                $extra[$name] = isset($data[$name]) ? 'true' : 'false';
+                $extra[$key] = isset($data[$name]) ? 'true' : 'false';
             } elseif (FieldSchema::isMultiple($field)) {
                 // Chips post `name[]`; a form without any chip posts the empty
                 // marker `name` = '' — either way the list replaces the stored one.
                 if (array_key_exists($name, $data)) {
-                    $extra[$name] = FieldSchema::multiValues($value);
+                    $extra[$key] = PageFields::sanitizeValue($field, $value);
                 }
             } elseif (is_array($value)) {
                 continue;
             } elseif ($value !== null) {
-                $extra[$name] = trim((string) $value);
+                $extra[$key] = PageFields::sanitizeValue($field, $value);
             }
         }
 
