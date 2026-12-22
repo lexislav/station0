@@ -11,20 +11,6 @@ Saving a page in the admin no longer damages text nobody edited. Also a
 cleanup of dead code found by the review of the core and the bundled plugins,
 and the first step of dropping old back-compat paths.
 
-### Fixed
-- **Hard line breaks (`\` or two spaces at a line's end) were lost** when a
-  page was opened and saved in the admin, even with only the title changed:
-  the editor's WYSIWYG mode dropped them and joined the words around them
-  (`first.second`). Text that nobody edits is now saved exactly as stored
-  (autolinks and list markers too). A text with hard breaks opens in Markdown
-  mode with a note, and switching it to WYSIWYG asks first, because editing
-  it there still loses the breaks. Text blocks and `markdown` fields.
-  **Pages saved in the admin earlier may already have joined words**; the
-  breaks can't be restored from the file, only from a backup or the import
-  source.
-- Empty image captions in galleries are no longer filled in from the file
-  name when the page form opens. An upload still suggests one.
-
 ### Deprecated
 Everything below works as before and is **removed in the next minor release**.
 - `$page->published` / `$item->published` in PHP (site tasks, actions,
@@ -50,6 +36,18 @@ Everything below works as before and is **removed in the next minor release**.
   list form of schema fields (`- {name: subtitle, type: text}`).
 
 ### Fixed
+- **Hard line breaks (`\` or two spaces at a line's end) were lost** when a
+  page was opened and saved in the admin, even with only the title changed:
+  the editor's WYSIWYG mode dropped them and joined the words around them
+  (`first.second`). Text that nobody edits is now saved exactly as stored
+  (autolinks and list markers too). A text with hard breaks opens in Markdown
+  mode with a note, and switching it to WYSIWYG asks first, because editing
+  it there still loses the breaks. Text blocks and `markdown` fields.
+  **Pages saved in the admin earlier may already have joined words**; the
+  breaks can't be restored from the file, only from a backup or the import
+  source.
+- Empty image captions in galleries are no longer filled in from the file
+  name when the page form opens. An upload still suggests one.
 - A block whose `schema.yaml` lists its fields (`- name: …`) starts with its
   default values when a new page is seeded with it (`defaultBlocks`); before,
   only the dict form did.
