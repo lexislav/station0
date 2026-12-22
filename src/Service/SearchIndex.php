@@ -10,6 +10,7 @@ use Psr\Log\LoggerInterface;
 use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
 use Station0\Support\Sqlite;
+use Station0\Support\TableBreaks;
 
 /**
  * Full-text index of pages and collection items (SQLite FTS5) in
@@ -37,7 +38,7 @@ use Station0\Support\Sqlite;
  */
 final class SearchIndex
 {
-    public const FORMAT = 3;  // 3: translations of a body with an untyped element get shared fields
+    public const FORMAT = 4;  // 4: `<br>` in a table cell separates words
     public const FILE   = 'search.sqlite';
 
     /** Highest bm25 weight first: title, path, fields, body. */
@@ -608,7 +609,10 @@ final class SearchIndex
         if (trim($markdown) === '') {
             return '';
         }
-        $this->markdown ??= new GithubFlavoredMarkdownConverter(['html_input' => 'strip', 'allow_unsafe_links' => false]);
+        if ($this->markdown === null) {
+            $this->markdown = new GithubFlavoredMarkdownConverter(['html_input' => 'strip', 'allow_unsafe_links' => false]);
+            TableBreaks::register($this->markdown->getEnvironment());   // else `a<br>b` in a cell reads "ab"
+        }
         try {
             $html = (string) $this->markdown->convert($markdown);
         } catch (\Throwable) {

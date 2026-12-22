@@ -128,6 +128,9 @@ function make(value) {
     check('Shift+Enter in a list', kl.ed.getMarkdown(), '* one\\\n    two');
     const kt = make('| a |\n| --- |\n| b |'); kt.after('b'); kt.key({ shiftKey: true });
     check('no backslash in a table', kt.ed.getMarkdown().includes('\\'), false);
+    const ke = make('| a |\n| --- |\n| b |'); ke.after('b'); ke.key({});
+    ke.ed.wwEditor.view.dispatch(ke.ed.wwEditor.view.state.tr.insertText('+ c'));
+    check('Enter in a table cell', ke.ed.getMarkdown().trim(), '| a |\n| --- |\n| b<br>+ c |');
     const e2 = make('a\\\nb'); e2.after('b'); e2.key({}); e2.key({});
     e2.ed.wwEditor.view.dispatch(e2.ed.wwEditor.view.state.tr.insertText('c'));
     check('two Enters after a break = a new paragraph', e2.ed.getMarkdown(), 'a\\\nb\n\nc');

@@ -734,6 +734,7 @@ final class Bootstrap
             $env->addExtension(new CommonMarkCoreExtension());
             $env->addExtension(new GithubFlavoredMarkdownExtension());
             $env->addExtension(new FrontMatterExtension());
+            \Station0\Support\TableBreaks::register($env);
             return new MarkdownConverter($env);
         });
 
