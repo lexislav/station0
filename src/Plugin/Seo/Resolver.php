@@ -15,6 +15,7 @@ use Station0\Service\Page;
 use Station0\Service\PageFields;
 use Station0\Service\ThumbService;
 use Station0\Support\BodyBlocks;
+use Station0\Support\Text;
 use Station0\Support\Visibility;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
@@ -88,11 +89,7 @@ final class Resolver
     /** A per-language option: a string, or a map keyed by language code. */
     public function pick(mixed $value, string $lang): string
     {
-        if (!is_array($value)) {
-            return (string) ($value ?? '');
-        }
-        $default = $this->languages->default();
-        return (string) ($value[$lang] ?? $value[$default] ?? reset($value) ?: '');
+        return $this->languages->pick($value, $lang);
     }
 
     public function siteName(string $lang): string
@@ -397,7 +394,7 @@ final class Resolver
         $candidates = [(string) ($v['image'] ?? '')];
         if ($html !== null && preg_match_all('/<img\b[^>]*\bsrc="([^"]+)"/i', $html, $m)) {
             foreach ($m[1] as $src) {
-                $candidates[] = self::mediaFromThumb(html_entity_decode($src, ENT_QUOTES));
+                $candidates[] = ThumbService::sourceOf(html_entity_decode($src, ENT_QUOTES));
             }
         }
         $candidates[] = $this->pick($this->o['image'], $this->lang($page));
@@ -423,16 +420,6 @@ final class Resolver
             return null;
         }
         return str_starts_with($src, '/media/') ? $this->mediaImage($src) : $this->staticImage($src);
-    }
-
-    /** `/thumb/1200x0/{sig}/blog/a.jpg(.webp)` ⇒ `/media/blog/a.jpg`. */
-    private static function mediaFromThumb(string $src): string
-    {
-        if (preg_match('#^/thumb/(\d+x\d+(?:-c)?(-webp)?)/[a-f0-9]{12}/(.+)$#', $src, $m)) {
-            $rel = $m[2] !== '' ? preg_replace('/\.webp$/', '', $m[3]) : $m[3];
-            return '/media/' . $rel;
-        }
-        return $src;
     }
 
     /** @return array{url: string, width: ?int, height: ?int, type: ?string}|null */

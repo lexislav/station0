@@ -5,6 +5,29 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Helpers the bundled plugins had copies of are now in the core.
+
+### Changed
+- **Feed URLs use the SEO plugin's `canonicalBase`** when that plugin is on
+  and the option is set, so a feed and the pages' canonical URLs name the
+  same host. Links, images, the feed's own address and the autodiscovery
+  `<link>` change on sites where `canonicalBase` differs from `baseUrl`.
+  The entry ids (`<guid>`, Atom `<id>`) stay as they were, on `baseUrl`, so
+  subscribers don't get every entry again; `<guid>` then says
+  `isPermaLink="false"`. The feed's own `baseUrl` option still wins.
+- Feed `siteName` as a language map: a language missing from it gets the
+  default language's name (before, the first entry of the map).
+- For plugin authors: `Station0\Plugin\Seo\Text` moved to
+  `Station0\Support\Text`; the old name works and is deprecated. New
+  `ThumbService::sourceOf()` (thumbnail URL ⇒ its `/media` URL) and
+  `Languages::pick()` (a string or a language map).
+
+### Fixed
+- Docs: the feed's `baseUrl` never fell back to the address of the request,
+  as a comment said. Set `BASE_URL`; without it feed links are relative.
+
 ## [0.60.7] - 2026-12-22
 
 Cleanup of dead code found by the review of the core and the bundled plugins,

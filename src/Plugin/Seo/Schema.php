@@ -6,6 +6,7 @@ namespace Station0\Plugin\Seo;
 
 use Psr\Log\LoggerInterface;
 use Station0\Service\Page;
+use Station0\Support\Text;
 
 /**
  * The page's JSON-LD: one `@graph` of linked schema.org nodes with stable

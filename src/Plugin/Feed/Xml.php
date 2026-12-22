@@ -10,9 +10,9 @@ namespace Station0\Plugin\Feed;
  * goes into `content:encoded` as CDATA (RSS) or escaped `type="html"`
  * text (Atom).
  *
- * Feed:  title, link (page URL), self (feed URL), description, language,
+ * Feed:  title, link (page URL), self (feed URL), id, description, language,
  *        updated (Unix time), author (site name), generator
- * Entry: title, url, published, updated (Unix time), author, summary
+ * Entry: title, url, id (= url unless the origin changed), published, updated (Unix time), author, summary
  *        (plain text), content (HTML or null), image (enclosure / thumb)
  */
 final class Xml
@@ -53,7 +53,7 @@ final class Xml
             $out[] = '    <item>';
             $out[] = '      <title>' . self::esc($e['title']) . '</title>';
             $out[] = '      <link>' . self::esc($e['url']) . '</link>';
-            $out[] = '      <guid isPermaLink="true">' . self::esc($e['url']) . '</guid>';
+            $out[] = '      <guid isPermaLink="' . ($e['id'] === $e['url'] ? 'true' : 'false') . '">' . self::esc($e['id']) . '</guid>';
             $out[] = '      <pubDate>' . gmdate(DATE_RSS, $e['published']) . '</pubDate>';
             if ($e['author'] !== '') {
                 $out[] = '      <dc:creator>' . self::esc($e['author']) . '</dc:creator>';
@@ -81,7 +81,7 @@ final class Xml
     {
         $out = ['<?xml version="1.0" encoding="UTF-8"?>',
             '<feed xmlns="http://www.w3.org/2005/Atom"' . ($feed['language'] !== '' ? ' xml:lang="' . self::esc($feed['language']) . '"' : '') . '>',
-            '  <id>' . self::esc($feed['self']) . '</id>',
+            '  <id>' . self::esc($feed['id']) . '</id>',
             '  <title>' . self::esc($feed['title']) . '</title>',
         ];
         if ($feed['description'] !== '') {
@@ -95,7 +95,7 @@ final class Xml
         $out[] = '  <generator>' . self::esc($feed['generator']) . '</generator>';
         foreach ($entries as $e) {
             $out[] = '  <entry>';
-            $out[] = '    <id>' . self::esc($e['url']) . '</id>';
+            $out[] = '    <id>' . self::esc($e['id']) . '</id>';
             $out[] = '    <title>' . self::esc($e['title']) . '</title>';
             $out[] = '    <link rel="alternate" type="text/html" href="' . self::esc($e['url']) . '"/>';
             $out[] = '    <published>' . gmdate(DATE_ATOM, $e['published']) . '</published>';

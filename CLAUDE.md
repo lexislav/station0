@@ -636,6 +636,7 @@ Route middleware:
 | `ReviewQueue` | `src/Service/ReviewQueue.php` | Entries in review (all languages) the user may open, own drafts of a contributor — dashboard + sidebar count |
 | `ReviewNotice` | `src/Service/ReviewNotice.php` | Review e-mails: reviewers on submit, the author on publish / return; never throws |
 | `Revision` | `src/Support/Revision.php` | Pending revisions (0.57): `*.pending[.lang].txt` next to the live file — name, read, write, mark, delete |
+| `Text` | `src/Support/Text.php` | HTML / Markdown → one-line plain text, cut at a word (`plain()`, `fromMarkdown()` with its own converter: raw HTML dropped, not escaped); old name `Plugin\Seo\Text` = deprecated subclass |
 | `ContentDiff` | `src/Support/ContentDiff.php` | Field-by-field comparison of two versions (rows, word diff) — revision review |
 | `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` ⊃ `contributor` (`INCLUDES`); `mayPublish()` = editor or above, or no contributor role: `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |
 | `ClientIp` | `src/Support/ClientIp.php` | Client address / https behind trusted proxies (config `proxy`: `trusted` auto \| `*` \| CIDRs, `ipHeader`, `protoHeader`); `fromRequest()`, `isPrivate()` |
@@ -2152,9 +2153,12 @@ Reference: `docs/feed.md`. Code: `src/Plugin/Feed/`. Off unless
   base, flushedAt, options, each entry path + index mtime + title) ⇒ ETag,
   FileCache key `feed:<sha1>` (not for signed-in), Last-Modified = max
   entry mtime / date / flushedAt. Entry: `PageRenderer::render()` (summary
-  fallback, `fullContent` + `absolutize()`), summary fields (`Text::fromMarkdown`
-  of `Seo\Text`), image fields / first `<img>` (`/thumb` ⇒ `/media`),
-  page-local raster only, `mediaRequiresMember` skipped.
+  fallback, `fullContent` + `absolutize()`), summary fields
+  (`Support\Text::fromMarkdown`), image fields / first `<img>` (`/thumb` ⇒ `/media`),
+  page-local raster only, `mediaRequiresMember` skipped. Origin = option
+  `baseUrl` → plugin `seo`'s `canonicalBase` → config `baseUrl` (never the
+  request); ids (`<guid>`, Atom `<id>`, `idOf()`) stay on option / config
+  `baseUrl` (`$idBase`), `isPermaLink="false"` when they differ.
 - **`Xml`**: `rss()` (atom:link self, content:encoded CDATA — `]]>` split,
   dc:creator, enclosure + media:content) / `atom()` (feed author = site
   name, summary text, content html escaped, enclosure link); `esc()` drops

@@ -9,6 +9,7 @@ use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
 use Station0\Service\Page;
 use Station0\Service\PageRenderer;
+use Station0\Support\Text;
 
 /**
  * What the page form's SEO previews show (`/admin/seo/resolve`): the values
