@@ -37,11 +37,6 @@ final class Llms
         private readonly ?LoggerInterface $logger = null,
     ) {}
 
-    public function option(string $key): mixed
-    {
-        return $this->o[$key] ?? null;
-    }
-
     /**
      * Which language a request for the files in $current gets: '' = every
      * language in one file; a code = that language only (`perLanguage`);

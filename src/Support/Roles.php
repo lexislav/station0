@@ -28,6 +28,7 @@ final class Roles
     public const CHIEF_EDITOR = 'chief-editor';
     public const EDITOR       = 'editor';
     public const CONTRIBUTOR  = 'contributor';
+    /** Public-site accounts, outside the ladder; not used in the core, kept to complete the role names. */
     public const MEMBER       = 'member';
 
     /** Role ⇒ the roles it includes directly (admin includes every role). */

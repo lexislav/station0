@@ -628,7 +628,7 @@ Route middleware:
 | `Revision` | `src/Support/Revision.php` | Pending revisions (0.57): `*.pending[.lang].txt` next to the live file — name, read, write, mark, delete |
 | `ContentDiff` | `src/Support/ContentDiff.php` | Field-by-field comparison of two versions (rows, word diff) — revision review |
 | `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` ⊃ `contributor` (`INCLUDES`); `mayPublish()` = editor or above, or no contributor role: `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |
-| `ClientIp` | `src/Support/ClientIp.php` | Client address / https behind trusted proxies (config `proxy`: `trusted` auto \| `*` \| CIDRs, `ipHeader`, `protoHeader`); `fromRequest()`, `isPrivate()`, `forwardHeaderOf()` |
+| `ClientIp` | `src/Support/ClientIp.php` | Client address / https behind trusted proxies (config `proxy`: `trusted` auto \| `*` \| CIDRs, `ipHeader`, `protoHeader`); `fromRequest()`, `isPrivate()` |
 | `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins; `bars()` = `div.s0-chart` > stretched svg + HTML labels (0.60.2, text in a stretched svg is distorted), `parts` = stacked bar (0.60.3: the 404 trend `Redirects\Charts::trend()` uses it); look in `admin.css` "Charts" |
 | `Typography` | `src/Support/Typography.php` | Language rules for rendered text (quotes, non-breaking spaces, dashes): Markdown AST + `\|typo` |
 | `PasteMarkdown` | `src/Support/PasteMarkdown.php` | Clipboard HTML (Word, Google Docs, web) → clean Markdown for the admin editors (`POST {adminPath}/paste`, `PasteController`); `segments()` for "paste as blocks" |
@@ -1151,8 +1151,7 @@ Both keys are optional and **compose**:
   it falls back to the full palette rather than rendering an empty one.
 - **`defaultBlocks`** — applied **only to new pages**: each listed type is
   pre-inserted using its schema's default field values (via
-  `BlockRegistry::defaults()`, which shares the default-resolution logic with
-  `snippet()`), so a seeded block matches a manually added one. **No
+  `BlockRegistry::defaults()`), so a seeded block matches a manually added one. **No
   `defaultBlocks` ⇒ a single empty `text` block** (the historic default).
   Unknown names are dropped, and any default block **must be a member of the
   effective allow-list** — non-members are dropped.
@@ -1728,7 +1727,8 @@ return [
 - **`TaskContext`:** `param()`, `params()`, `event()` / `event('path')`,
   `info/success/warn/error()`, `pages()` (ContentRepository), `collections()`
   (CollectionRepository), `cache()`, `config()`, `path('projectRoot')`,
-  `source` (`cli`/`admin`/`hook`), `user`, `runId`.
+  `source` (`cli`/`admin`/`hook`), `user` (e-mail of who started it, null
+  from the CLI), `runId`, `output()` (lines written so far).
   `CollectionRepository::save()` on a new item (no `filePath`) writes
   `<collection>/<slug>/item.txt`.
 
@@ -1842,7 +1842,7 @@ return [
 ];
 ```
 
-- `ActionContext`: `input()` (trimmed; read passwords from `request()->getParsedBody()`), `ip()`, `state($ns = action name)` → `ActionState` (`get/set/forget/flash/clear`, session-backed), `visitor()`, `members()`, `throttle()`, `pages()`, `collections()`, `mail()`, `log()`, `config('a.b')`, `redirect()` (local paths only), `back()`, `render()`, `json()`. Returning null = `back()`.
+- `ActionContext`: `input()` (trimmed; read passwords from `request()->getParsedBody()`), `method()`, `ip()`, `state($ns = action name)` → `ActionState` (`get/set/forget/flash/clear`, session-backed), `visitor()`, `members()`, `throttle()`, `pages()`, `collections()`, `mail()`, `log()`, `config('a.b')`, `redirect()` (local paths only), `back()`, `render()`, `json()`. Returning null = `back()`.
 - Forms post with the `csrf` fields (global `Guard`; printing them starts the session, so a form page is `private, no-store`). Every action request starts the session. An action path shadows a page with the same path.
 - `action_state('<ns>')` in Twig returns the state and consumes flashed values — read it once per render.
 
@@ -2458,7 +2458,7 @@ via `tests/Admin/PasteJsTest.php`.
   `index.check: mtime`; with `version` it needs `console cache:clear` (or
   `index:rebuild`). Code that writes content files directly (not through
   the repositories) must bump the index the same way.
-- `writable/` and `public/uploads/` live in the **skeleton project root**, not in `vendor/`. Paths come from `$projectRoot` in `site/config.php`.
+- `writable/` lives in the **skeleton project root**, not in `vendor/` (uploads are page-local; `public/uploads/` is legacy). Paths come from `$projectRoot` in `site/config.php`.
 - `bin/console` is exposed via `composer bin` — users run `php vendor/bin/console`.
 - CSRF token: pass `csrf.nameKey / csrf.valueKey / csrf.name / csrf.value` from controllers to templates.
 - Non-live pages (draft / scheduled / expired / archived / under a hidden parent) are 404/410 on the public site, previewable by signed-in editors, always visible in admin.

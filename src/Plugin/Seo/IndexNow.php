@@ -86,6 +86,7 @@ final class IndexNow
         return (bool) preg_match('/^[A-Za-z0-9-]{8,128}$/', $key);
     }
 
+    /** @internal used by tests */
     public function key(): ?string
     {
         return $this->key;
@@ -334,7 +335,10 @@ final class IndexNow
         }
     }
 
-    /** @return list<string> */
+    /**
+     * @internal used by tests
+     * @return list<string>
+     */
     public function queued(): array
     {
         return array_keys($this->queue);

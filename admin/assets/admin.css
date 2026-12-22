@@ -418,6 +418,7 @@ small { font-size: var(--text-xs); }
     transition: background .12s, border-color .12s, color .12s;
 }
 .btn:hover { background: var(--surface-hover); color: var(--text); }
+/* .btn-primary: alias, not used in the core; kept for plugins' admin templates */
 .btn.primary, .btn.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .btn.primary:hover, .btn.btn-primary:hover { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--on-accent); }
 .btn.danger { color: var(--danger); border-color: var(--danger-border); }
@@ -961,11 +962,6 @@ td.row-links > * + * { margin-left: var(--s-3); }
     font-size: .7rem;
     text-align: center;
     box-sizing: border-box;
-}
-.img-thumb-name {
-    font-size: .72rem; color: var(--text-muted);
-    max-width: 80px;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 /* ── Image field (0.46, @admin/_image_field.twig, image-field.js) ─────── */

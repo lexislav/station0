@@ -298,6 +298,7 @@ final class Log
         }
     }
 
+    /** Drop a path from the log, its daily history stays. For site tasks (seeding a log); no caller in the core. */
     public function forget(string $path): void
     {
         $this->pdo->prepare('DELETE FROM station0_404 WHERE path = ?')->execute([$path]);

@@ -4,7 +4,7 @@ status: open
 priority: low
 area: code
 created: 2026-12-21
-related: [TODO/code-dead-code.md, CHANGELOG.md, docs/visibility.md]
+related: [CHANGELOG.md, docs/visibility.md]
 ---
 
 ## Problem

@@ -113,12 +113,6 @@ final class TwoFactor
         return (int) $stmt->fetchColumn();
     }
 
-    /** Whether seeds are stored encrypted (a key and libsodium). */
-    public function encrypts(): bool
-    {
-        return $this->box !== null;
-    }
-
     /**
      * The setup in progress (secret not confirmed yet, `SETUP_TTL` from the
      * start), or null.

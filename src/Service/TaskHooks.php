@@ -25,6 +25,8 @@ use Station0\Support\Events;
  *   page.deleted             path, title, template, subpages (deleted with it)
  *   collection.item.saved    collection, slug, title, created (bool), previous_slug (after a rename)
  *   collection.item.deleted  collection, slug, title
+ *   visibility.changed       pages, items whose scheduled moment passed (VisibilityHorizon)
+ *   page.submitted / .approved / .returned, collection.item.…  review steps (docs/admin-access.md)
  *
  * Multilingual sites: saves from a translation tab add `lang` and
  * `translation_created`; deleting one translation fires
@@ -40,14 +42,6 @@ use Station0\Support\Events;
  */
 final class TaskHooks
 {
-    public const EVENTS = [
-        'page.saved',
-        'page.moved',
-        'page.deleted',
-        'collection.item.saved',
-        'collection.item.deleted',
-    ];
-
     /**
      * @param \Closure(): ?string|null $user  e-mail of the current user
      */

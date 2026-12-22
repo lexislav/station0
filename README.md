@@ -1148,6 +1148,8 @@ Gate the whole public site (or parts of it) behind a sign-in — `site/config.ph
     'redirect'  => '/',             // where anonymous visitors are sent
     'media'     => true,            // also gate /media + /thumb
     'loginPath' => '/login',        // member sign-in: password, e-mail link, new password, sign-out
+    'rememberDays' => 365,          // "remember me" sign-in: days, renewed by visits (default)
+    'sessionHours' => 12,           // without "remember me": hours at most, ends with the browser (default)
 ],
 ```
 

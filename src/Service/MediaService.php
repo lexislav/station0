@@ -275,7 +275,7 @@ final class MediaService
      *
      * @param array<string, mixed>          $data
      * @param list<array<string, mixed>>    $fields
-     * @param (\Closure(mixed, string, string, list<string>|null): mixed)|null $markdown
+     * @param (\Closure(mixed, string, string, list<string>|null, bool): mixed)|null $markdown
      * @return array<string, mixed>
      */
     public function resolveFieldRefs(array $data, array $fields, string $pageUrlPath, ?\Closure $markdown = null): array
@@ -375,6 +375,9 @@ final class MediaService
     /**
      * Resolve a stored asset reference for a collection item to a public URL.
      * Virtual path format: _collections/{collection}/{slug}
+     *
+     * No caller in the core; kept for plugins — resolveRef() for items, whose
+     * image fields hold bare filenames.
      */
     public function resolveCollectionRef(string $value, string $collection, string $slug): string
     {

@@ -1828,7 +1828,7 @@ final class PageController
         $label = fn (string $type): string => $type === BodyBlocks::COLUMNS
             ? (string) ($t['block_columns'] ?? 'Layout')
             : (string) ($types[$type]['label'] ?? $this->blocks->schema($type)['label'] ?? $type);
-        $blockRow = function (array $block, string $title) use ($label): array {
+        $blockRow = function (array $block, string $title): array {
             $type  = (string) ($block['type'] ?? 'text');
             $value = array_diff_key($block, ['type' => true]);
             return [$title, count($value) === 1 ? reset($value) : $value, $type === 'text' ? 'markdown' : 'block'];

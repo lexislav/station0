@@ -31,7 +31,7 @@ final class AdminController
     ];
 
     /**
-     * @param \Closure(string, array): string $t
+     * @param \Closure(string, array<string, string>=): string $t
      * @param \Closure(): list<array{url: string, label: string}> $links
      */
     public function __construct(

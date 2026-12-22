@@ -88,20 +88,11 @@ final class VisibilityHorizon
     }
 
     /**
-     * Pages and collection items whose PublishAt / ExpireAt (legacy
+     * `next` = the next moment anything changes state on its own; with $since,
+     * `pages` / `items` = those whose PublishAt / ExpireAt (legacy
      * PublishedAt) lies in ($since, $now] — what changed state on its own.
      * Only `published` entries schedule (a draft ignores its dates).
      *
-     * @return array{pages: list<array{path: string, lang: string, transition: string, at: int}>,
-     *   items: list<array{collection: string, slug: string, lang: string, transition: string, at: int}>}
-     */
-    public function passed(int $since, int $now): array
-    {
-        $scan = $this->scan($now, $since);
-        return ['pages' => $scan['pages'], 'items' => $scan['items']];
-    }
-
-    /**
      * @return array{next: ?int, pages: list<array<string, mixed>>, items: list<array<string, mixed>>}
      */
     private function scan(int $now, ?int $since = null): array

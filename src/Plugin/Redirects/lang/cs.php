@@ -36,7 +36,6 @@ return [
     'redirects_editor_hint'    => 'Redaktoři přidávají přesné cesty; vzory, regexy a vynucená pravidla smí admin nebo šéfredaktor.',
     'redirects_test'           => 'Otestovat URL',
     'redirects_test_button'    => 'Otestovat',
-    'redirects_test_none'      => 'Žádné pravidlo neodpovídá.',
     'redirects_test_page'      => 'Žádné pravidlo neodpovídá — odpoví živá stránka.',
     'redirects_test_404'       => 'Žádné pravidlo neodpovídá — tato URL vrací 404.',
     'redirects_test_gone'      => 'Odpovídá, vrací 410 Gone.',

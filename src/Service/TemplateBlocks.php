@@ -68,7 +68,7 @@ final class TemplateBlocks
     /** Tab id kept for the plugin / SEO tab of the edit form. */
     public const SEO_TAB = 'seo';
 
-    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, textTypography: ?bool, list: ?array<string, mixed>}> */
+    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, textTypography: ?bool, list: ?array<string, mixed>, columns: array{enabled: bool, allowed: list<string>, layouts: list<string>}}> */
     private array $resolved = [];
 
     public function __construct(
@@ -331,7 +331,7 @@ final class TemplateBlocks
         return ['tabs' => $out, 'meta' => $meta, 'seo' => $seo];
     }
 
-    /** @return array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, list: ?array<string, mixed>} */
+    /** @return array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, textTypography: ?bool, list: ?array<string, mixed>, columns: array{enabled: bool, allowed: list<string>, layouts: list<string>}} */
     private function resolve(string $template): array
     {
         if (isset($this->resolved[$template])) {

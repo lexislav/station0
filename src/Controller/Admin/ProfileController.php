@@ -290,7 +290,7 @@ final class ProfileController
         return $response->withStatus(303)->withHeader('Location', $this->adminPath . '/profile?saved=1');
     }
 
-    /** @param array{error?: ?string, notice?: ?string, codes?: list<string>, open?: string} $tf */
+    /** @param array{error?: ?string, notice?: ?string, noticeArg?: ?int, codes?: list<string>, open?: string} $tf */
     private function render(Request $request, Response $response, ?string $errorKey, ?string $noticeKey = null, ?string $themeErrorKey = null, array $tf = []): Response
     {
         $me = ($this->currentUser)();

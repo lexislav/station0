@@ -37,7 +37,6 @@ return [
     'redirects_editor_hint'    => 'Editors can add exact rules; patterns, regexes and force rules need an admin or a chief editor.',
     'redirects_test'           => 'Test a URL',
     'redirects_test_button'    => 'Test',
-    'redirects_test_none'      => 'No rule matches.',
     'redirects_test_page'      => 'No rule matches — a live page answers.',
     'redirects_test_404'       => 'No rule matches — this URL is a 404.',
     'redirects_test_gone'      => 'Matches, answers 410 Gone.',

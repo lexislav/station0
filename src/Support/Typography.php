@@ -31,9 +31,6 @@ final class Typography
     public const NBSP  = "\u{00A0}";
     public const NNBSP = "\u{202F}";
 
-    /** Option keys a language entry may set (see docs/typography.md). */
-    public const OPTIONS = ['quotes', 'nbsp', 'words', 'dashes', 'ellipsis', 'numbers', 'punctuation'];
-
     /**
      * Built-in rules per base language code. `quotes` = 4 characters:
      * double open, double close, single open, single close. `words` =

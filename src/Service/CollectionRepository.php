@@ -107,7 +107,10 @@ final class CollectionRepository
         $this->index = $index ?? new ContentIndex(null, $this->collectionsDir, $this->languages);
     }
 
-    /** The index this repository reads collections, items and their front matter from. */
+    /**
+     * The index this repository reads collections, items and their front matter
+     * from. No caller in the core; kept as site API, like ContentRepository::index().
+     */
     public function index(): ContentIndex
     {
         return $this->index;
@@ -283,7 +286,8 @@ final class CollectionRepository
     }
 
     /**
-     * Create a new collection directory (with optional label).
+     * Create a new collection directory (with optional label). No caller in
+     * the core; kept for site tasks (imports).
      */
     public function createCollection(string $name, string $label = ''): void
     {

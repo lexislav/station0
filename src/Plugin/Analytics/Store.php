@@ -95,11 +95,6 @@ final class Store
         return date('Y-m-d', $this->now());
     }
 
-    public function file(): string
-    {
-        return $this->file;
-    }
-
     public function pdo(): PDO
     {
         if ($this->pdo !== null) {
@@ -563,6 +558,9 @@ final class Store
                 $n += $st->rowCount();
             }
         }
+        if ($before === null) {
+            $pdo->exec('DELETE FROM marks');   // bookkeeping about the deleted hits, not counted
+        }
         return $n;
     }
 
@@ -570,19 +568,6 @@ final class Store
     public function firstRawDay(): string
     {
         return (string) ($this->pdo()->query('SELECT MIN(day) FROM hits')->fetchColumn() ?: '');
-    }
-
-    /** Days in [from, to] that have a rollup. @return array<string, true> */
-    public function rolledDays(string $from, string $to): array
-    {
-        $st = $this->pdo()->prepare('SELECT day FROM daily WHERE day BETWEEN ? AND ?');
-        $st->execute([$from, $to]);
-        return array_fill_keys(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), true);
-    }
-
-    public function rawDays(): int
-    {
-        return $this->rawDays;
     }
 
     /** The oldest day whose rollup is kept (`retentionMonths`); maintain() prunes what is before it. */

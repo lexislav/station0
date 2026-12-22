@@ -88,12 +88,6 @@ final class UploadRules
         return max(self::MIN_CHUNK, $size);
     }
 
-    /** The limit that applies to a file under $rule (null = no field). */
-    public function limitFor(?array $rule, bool $isImage): int
-    {
-        return $rule['max'] ?? ($isImage ? $this->maxImage : $this->maxFile);
-    }
-
     /**
      * The largest file an upload under $rule may start with — the size check
      * before the first chunk, when the file has not been sniffed yet.

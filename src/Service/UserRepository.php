@@ -20,7 +20,7 @@ final class UserRepository
     ) {}
 
     /**
-     * @return array{id:int, email:string, created_at:int, last_login:?int, roles:string[]}[]
+     * @return array{id:int, email:string, username:?string, created_at:int, last_login:?int, roles:string[]}[]
      */
     public function all(): array
     {
