@@ -857,8 +857,11 @@ editor: unchanged since loading ⇒ the stored text, in either mode.
 (joined the words); its lines of a paragraph are paragraph nodes, so the
 line after a break carries `htmlAttrs` `data-hard-break`. Hooks per editor,
 before the text is loaded: `convertor.toWwConvertors.linebreak` (+
-`softbreak` inside bold / links), `toMdConvertors…paragraph` writes `\`
-(`isBroken()`: text at both ends), `parseDOM` keeps the mark on copy /
+`softbreak` inside bold / links), `toMdConvertors…paragraph` =
+`writeLine()` (0.60.12, replaces ToastUI's outside tables: `\` only with
+text after it, also for a paragraph starting with a break; empty lines never
+`<br>`, the site escapes HTML; `escapeLineStart()` = `+ `, `1. `, `# `, `>`,
+`===` … stay text), `parseDOM` keeps the mark on copy /
 paste, Shift+Enter makes one (not in tables, headings, code). Paste:
 `Station0Markdown.pasteLines()` (paste.js) = `<br>` ⇒ marked line, an
 empty line between paragraphs. `block-split.js` drops the `\` at the cut.

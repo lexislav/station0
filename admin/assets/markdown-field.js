@@ -35,7 +35,9 @@
  * has no node for them and joined the words. It shows every line of a
  * paragraph as a paragraph node of its own, so hardBreaks() marks the line
  * after a hard break (`data-hard-break`) and writes the mark back as `\`.
- * Shift+Enter makes one.
+ * Shift+Enter makes one. Its paragraphs are written by writeLine(): no `<br>`
+ * for empty lines (the site escapes HTML), and a line that starts like a list
+ * item, heading or quote (`+ `, `1. `) is escaped.
  *
  * Toolbars per format (TOOLBARS): full = the heading picker (Paragraph,
  * Heading 2–4; no H1 — the page title is the H1), bold, italic, strike · hr,
@@ -302,22 +304,57 @@
     const isParagraph = node => !!node && node.type.name === 'paragraph';
     const isBreakLine = node => isParagraph(node) && !!node.attrs.htmlAttrs && BREAK in node.attrs.htmlAttrs;
 
+    const isEmptyLine = node => isParagraph(node) && node.childCount === 0;
+
     /**
-     * Is line `i` of `parent` joined to the line above by a hard break? Lines
-     * between may be empty (two breaks in a row), but the run needs text at
-     * both ends: a `\` before a blank line would be a visible backslash.
+     * Markdown at the start of a line that would read as a list item, heading,
+     * quote or heading underline, escaped. ToastUI misses `+`, `1)`, `===` and
+     * every marker whose text goes on in bold, a link …
      */
-    function isBroken(parent, i) {
-        if (!parent || i < 1 || i >= parent.childCount || !isBreakLine(parent.child(i))) return false;
-        let to = i;
-        while (parent.child(to).childCount === 0) {
-            if (++to >= parent.childCount || !isBreakLine(parent.child(to))) return false;
+    function escapeLineStart(line) {
+        return line
+            .replace(/^(\s*)(\d{1,9})([.)])(?=\s|$)/, '$1$2\\$3')
+            .replace(/^(\s*)(?=(?:[-+*]|#{1,6})(?:\s|$)|>|(?:=+|-+)\s*$)/, '$1\\');
+    }
+
+    /**
+     * One line (paragraph node) of the WYSIWYG mode → Markdown. Replaces
+     * ToastUI's convertor, which writes extra empty lines as `<br>`: the site
+     * escapes HTML, so readers would see it and the Markdown after it.
+     *
+     * Empty lines write nothing themselves; the lines with text decide:
+     *   a, b            → a⏎b            a, b(break)          → a\⏎b
+     *   a, '', '', b    → a⏎⏎b           a, ''(break), b(break) → a\⏎\⏎b
+     *   a, '', '', b(break) → a⏎⏎\⏎b     (a paragraph that starts with a break)
+     */
+    function writeLine(state, { node, parent, index = 0 }) {
+        const at = i => (parent && i >= 0 && i < parent.childCount ? parent.child(i) : null);
+        if (isEmptyLine(node)) {
+            // The only line of a list item or quote: end its marker's line.
+            if (!isParagraph(at(index + 1)) && !state.closed && parent && parent.type.name !== 'doc') state.closeBlock(node);
+            return;
         }
-        let from = i - 1;
-        while (isBreakLine(parent.child(from)) && parent.child(from).childCount === 0) {
-            if (--from < 0) return false;
-        }
-        return isParagraph(parent.child(from)) && parent.child(from).childCount > 0;
+
+        // Breaks at the start of the paragraph: the empty lines above, joined by
+        // breaks. The first one may be just the gap after a paragraph.
+        let first = index;
+        while (isBreakLine(at(first)) && isEmptyLine(at(first - 1))) first--;
+        const above = at(first - 1);
+        const joined = isBreakLine(at(first)) && isParagraph(above);   // the line above wrote them
+        const gap = !isBreakLine(at(first)) && isParagraph(above) && !isEmptyLine(above) ? 1 : 0;
+        for (let i = joined ? index : first + gap; i < index; i++) state.write('\\\n');
+
+        state.write();                       // closes the block above, indents
+        const start = state.result.length;
+        state.convertInline(node);
+        state.result = state.result.slice(0, start) + escapeLineStart(state.result.slice(start));
+
+        let next = index + 1, breaks = true;
+        while (isEmptyLine(at(next))) breaks = isBreakLine(at(next++)) && breaks;
+        if (!isParagraph(at(next))) state.closeBlock(node);
+        else if (breaks && isBreakLine(at(next))) for (let i = index; i < next; i++) state.write('\\\n');
+        else if (next === index + 1) state.write('\n');
+        else state.closeBlock(node);
     }
 
     /** The block a Markdown inline node belongs to (through emphasis, links …). */
@@ -355,12 +392,8 @@
         // WYSIWYG → Markdown.
         const write = toMdConvertors.nodeTypeConvertors.paragraph;
         toMdConvertors.nodeTypeConvertors.paragraph = (state, info) => {
-            if (state.stopNewline || !isBroken(info.parent, (info.index || 0) + 1)) {
-                write(state, info);
-                return;
-            }
-            state.convertInline(info.node);
-            state.write('\\\n');
+            if (state.stopNewline) write(state, info);   // inside a table or HTML block
+            else writeLine(state, info);
         };
 
         // Copy / paste and typing re-read the DOM: keep the mark.
