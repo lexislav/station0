@@ -5,7 +5,7 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.60.13] - 2026-12-22
+## [0.60.14] - 2026-12-22
 
 Small fixes in the admin's answers; nothing to change on a site.
 
@@ -29,6 +29,20 @@ Small fixes in the admin's answers; nothing to change on a site.
 - Internal: the admin controllers share one trait for JSON, 403, 429 and CSRF
   fields (`Controller\Admin\Responds`), and `Slug::label()` replaces three
   copies of the same function.
+
+## [0.60.13] - 2026-12-22
+
+Line breaks in table cells show on the page.
+
+### Fixed
+- **A line break in a table cell was shown as a literal `<br>`.** Markdown has
+  no other way to break a line in a table, so that is how the editor saves
+  Enter in a cell. The page now breaks the line there. All other HTML, and
+  `<br>` outside tables, is still escaped. Pages already in the page cache
+  keep their old output until `php vendor/bin/console cache:clear` or the
+  next save.
+- **Search** joined the words around such a break (`c<br>d` was found only as
+  `cd`). The search index is rebuilt once, on first use after the update.
 
 ## [0.60.12] - 2026-12-22
 
@@ -3010,6 +3024,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.14]: https://github.com/lexislav/station0/compare/v0.60.13...v0.60.14
 [0.60.13]: https://github.com/lexislav/station0/compare/v0.60.12...v0.60.13
 [0.60.12]: https://github.com/lexislav/station0/compare/v0.60.11...v0.60.12
 [0.60.11]: https://github.com/lexislav/station0/compare/v0.60.10...v0.60.11

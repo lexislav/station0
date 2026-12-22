@@ -205,6 +205,12 @@ suffix). Admin: `usedBy` closure in `PageController` / `CollectionController`
 (`used_by_delete_warning`). Reference: `docs/content-query.md`. Tests:
 `tests/Service/ContentQueryTest.php`, `tests/Routing/ContentQueryAppTest.php`.
 
+**`<br>` in table cells (0.60.13):** `Support\TableBreaks::register($env)`
+(`DocumentParsedEvent`) turns an attribute-less `<br>` inside a `TableCell`
+into a hard `Newline`; on the shared `MarkdownConverter` environment (pages,
+fields, paste preview) and SearchIndex's own (FORMAT 4). Other HTML stays
+escaped. Tests: `tests/Routing/TableBreaksAppTest.php`.
+
 **Typography (0.32):** `Support\Typography` (config `typography`: `true` =
 site languages / `locale`, `'cs'`, list, or code ⇒ options `quotes` `nbsp`
 `words` `dashes` `ellipsis` `numbers` `punctuation`; `fromConfig()` null =
@@ -314,7 +320,7 @@ codes shown once in the response; `admin-2fa-start:` 5 / h,
 `admin-2fa-setup:` wrong confirm codes / passwords — confirm asks for
 `current_password` (0.42.1); disable / recovery =
 `reconfirm()` password + code, `admin-2fa-off:` / `admin-2fa-codes:`; every
-profile limit counts with `hit()` before the check, 0.60.13;
+profile limit counts with `hit()` before the check, 0.60.14;
 disable refused under the policy; `RECOVERY_LOW` 2 ⇒ `#recovery-low`).
 Profile password change ⇒ `UserRepository::endOtherSessions()`.
 `completeSignIn()` checks `method_exists($auth, 'onLoginSuccessful')`
