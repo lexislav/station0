@@ -108,7 +108,11 @@ final class CollectionController
 
     // ─── Group tab ───
 
-    /** Old group URL; groups now have one view for collections and pages. */
+    /**
+     * Old group URL; groups now have one view for collections and pages.
+     *
+     * @deprecated link to `{adminPath}/groups/{group}`; the redirect is removed in the next minor release
+     */
     public function group(Request $request, Response $response, array $args): Response
     {
         return $response->withStatus(301)->withHeader(

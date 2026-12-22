@@ -73,9 +73,7 @@ either way. Station0 takes the web root from, in order:
 It is used for static thumbnails (`thumbs.static`, `thumbs:clear`) and the
 SEO plugin's image sizes; `Bootstrap::publicDir($config)` returns it and the
 loaded config carries it as `paths.public`. The dev server then runs with
-`php -S localhost:8080 -t www www/index.php`. The old `paths.uploads`
-(`public/uploads`) is created only while its parent folder exists, so a
-renamed web root doesn't bring `public/` back.
+`php -S localhost:8080 -t www www/index.php`.
 
 **One host, HTTPS:** Station0 normalizes the path of a page (see below), but
 choosing `www` or not and `http` → `https` is the web server's job. Rules for
@@ -385,7 +383,9 @@ At render time, the bare filename is resolved against the current page
 references still work — they were never absolute.
 
 To migrate any older absolute `/media/{path}/file.ext` references in stored
-pages to the new bare-filename form:
+pages to the new bare-filename form (**deprecated**, removed in the next minor
+release — run it once before that update; pages in the default language only,
+and unconverted references keep working until the page moves):
 
 ```bash
 php vendor/bin/console assets:relink           # apply
@@ -793,6 +793,27 @@ sub-fields), `textBlock: {typography: false}` in a template manifest or the
 config, `{{ x|markdown(typography: false) }}` for one call. See
 [docs/typography.md](docs/typography.md).
 
+## Field schemas: dict or list
+
+`fields:` in a page manifest (`<template>.blocks.yaml`), a block's
+`schema.yaml` and `_collection.yaml`, the `item:` of a `list` field and a
+task's `params` are normally a **dict** keyed by field name. A **list** of
+fields with a `name` each means the same:
+
+```yaml
+fields:                                       # dict (used throughout the docs)
+  subtitle: { type: text, label: Subtitle }
+  price:    { type: number, label: Price }
+```
+
+```yaml
+fields:                                       # list
+  - { name: subtitle, type: text, label: Subtitle }
+  - { name: price, type: number, label: Price }
+```
+
+Both keep the written order. Give every entry of a list its `name`.
+
 ## Required fields
 
 *(≥ 0.19)* `required: true` makes a field mandatory — in page fields
@@ -1055,12 +1076,16 @@ single collection links straight to its items.
 When a group needs more settings, declare it centrally (optional):
 
 ```yaml
-# site/content/_groups.yaml   (site/content/collections/_groups.yaml still works)
+# site/content/_groups.yaml
 shop:                 # id — `group: shop` and `group: Shop` both match
   label: E-shop       # overrides the inline label
   icon: "🛒"          # text/emoji, or inline <svg …> markup
   roles: [editor]     # who may open its members; admins always may; omit = everyone
 ```
+
+The old place, `site/content/collections/_groups.yaml`, is **deprecated**:
+still read (with a warning in `app.log`, at most once a day), but not from the
+next minor release on — move its groups to `site/content/_groups.yaml`.
 
 Tabs follow the order of `_groups.yaml`, then inline-only groups alphabetically.
 A central group without any member produces no tab. `roles` is enforced
@@ -1296,7 +1321,7 @@ php vendor/bin/console search:rebuild             # rebuild the full-text search
 php vendor/bin/console fields:check [--template=a,b] [--collection=c]   # published content missing required fields
 php vendor/bin/console pages:orphans [--delete]   # sub-page folders left behind by deletes before 0.56
 php vendor/bin/console sqlite:check [--days=7] [--since=…]  # does WAL work on this storage? SQLite errors in app.log since the journal switch
-php vendor/bin/console assets:relink [--dry-run]
+php vendor/bin/console assets:relink [--dry-run]         # deprecated: absolute /media links → bare filenames
 php vendor/bin/console assets:sanitize-svg [--dry-run]   # clean stored SVGs
 php vendor/bin/console assets:shrink [--dry-run]         # shrink stored images (media.shrink, 0.51)
 php vendor/bin/console thumbs:warm [baseUrl]      # pre-generate thumbnails (server must run)

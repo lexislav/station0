@@ -17,7 +17,9 @@ use Station0\Support\Visibility;
  * Same Kirby-style front matter as Page files, incl. Status / PublishAt /
  * ExpireAt (see Visibility); no listing axis and no inheritance.
  *
- * @property bool $published Legacy alias of `$status === 'published'` (pre-0.9).
+ * @property bool $published Deprecated alias of `$status === 'published'` (pre-0.9), removed in the next
+ *                          minor release: read isPublished(), write $status. Twig's `item.published`
+ *                          goes on working through isPublished().
  */
 final class CollectionItem
 {
@@ -124,8 +126,9 @@ final class CollectionItem
         return Visibility::timestamp($this->expireAt);
     }
 
-    // ── Legacy `$item->published` (pre-0.9 property) ──
+    // ── Deprecated `$item->published` (pre-0.9 property; not logged, templates read it often) ──
 
+    /** @deprecated `published`: use isPublished() */
     public function __get(string $name): mixed
     {
         if ($name === 'published') {
@@ -135,6 +138,7 @@ final class CollectionItem
         return null;
     }
 
+    /** @deprecated `published`: use $status */
     public function __set(string $name, mixed $value): void
     {
         if ($name !== 'published') {
@@ -143,6 +147,7 @@ final class CollectionItem
         $this->status = $value ? Visibility::PUBLISHED : Visibility::DRAFT;
     }
 
+    /** @deprecated `published`: use isPublished() */
     public function __isset(string $name): bool
     {
         return $name === 'published';

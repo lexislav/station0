@@ -320,6 +320,8 @@ switch ($command) {
         break;
 
     case 'assets:relink':
+        // Deprecated, removed in the next minor release.
+        fwrite(STDERR, "Upozornění: assets:relink je zastaralý a v příští minor verzi bude odstraněn. Spusť ho naposledy teď; nový obsah ukládá názvy souborů sám.\n");
         $dryRun = in_array('--dry-run', $args, true);
         $repo   = $container->get(ContentRepository::class);
         $changedFiles = 0;
@@ -731,7 +733,7 @@ switch ($command) {
         echo "  sqlite:check [--days=7] [--since=…] Ověří, zda na úložišti webu funguje WAL, a projde chyby SQLite v app.log\n";
         echo "  thumbs:clear                  Smaže vygenerované náhledy obrázků\n";
         echo "  thumbs:warm [baseUrl]         Předgeneruje náhledy všech publikovaných stránek (běžící server)\n";
-        echo "  assets:relink [--dry-run]     Převede absolutní /media/... odkazy na page-local názvy\n";
+        echo "  assets:relink [--dry-run]     Převede absolutní /media/... odkazy na page-local názvy (zastaralé, bude odstraněno)\n";
         echo "  assets:sanitize-svg [--dry-run]  Vyčistí uložená SVG (skripty, on* atributy, externí odkazy)\n";
         echo "  assets:shrink [--dry-run]        Zmenší uložené obrázky podle media.shrink (a dokončí frontu po nahrání)\n";
         echo "  collections:retitle [name…] [--dry-run]  Přepočítá titulky položek podle vzoru title v _collection.yaml\n";

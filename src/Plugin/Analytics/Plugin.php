@@ -18,6 +18,7 @@ use Station0\Service\Page;
 use Station0\Service\Visitor;
 use Station0\Support\AfterResponse;
 use Station0\Support\Charts;
+use Station0\Support\Deprecation;
 
 /**
  * Cookieless visitor statistics — bundled plugin `analytics`
@@ -49,7 +50,7 @@ final class Plugin extends BasePlugin
             'retentionMonths' => 25,         // months of daily rollups
             'geoip'           => '',         // path to a local GeoLite2-Country .mmdb (needs maxmind-db/reader)
             'countryHeader'   => '',         // trusted proxy header with a country code, e.g. CF-IPCountry
-            'ipHeader'        => '',         // deprecated (0.37): core `proxy` config; first value of this header, trusted blindly
+            'ipHeader'        => '',         // deprecated (0.37), removed in the next minor release: core `proxy` config; first value of this header, trusted blindly
             'badges'          => false,      // page views in the page tree / stream records
             'db'              => '',         // database file (default: writable/analytics.sqlite)
         ];
@@ -157,6 +158,13 @@ final class Plugin extends BasePlugin
             fn (callable $job) => $c->get(AfterResponse::class)->defer($job),
             $c->get(Logger::class),
             self::geo($options['geoip'], $c->get(Logger::class)),
+            $options['ipHeader'] === '' ? null : fn () => Deprecation::warn(
+                $c->get(Logger::class),
+                $c->get('config')['paths']['cache'],
+                'analytics-ip-header',
+                "the analytics option 'ipHeader' will be ignored from the next minor release on: "
+                    . "remove it and set the core 'proxy' config (docs/routing.md, \"Behind a proxy\").",
+            ),
         ));
         $r->service(AdminController::class, fn (ContainerInterface $c) => new AdminController(
             $c->get(Report::class),

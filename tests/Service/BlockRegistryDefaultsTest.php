@@ -68,4 +68,17 @@ final class BlockRegistryDefaultsTest extends TestCase
 
         self::assertSame(['type' => 'note', 'body' => ''], $this->fx->registry()->defaults('note'));
     }
+
+    /** A schema may list its fields (`- {name: …}`) instead of keying them by name. */
+    public function testListFormSchemaSeedsTheSameBlock(): void
+    {
+        $this->fx->addBlock('dict', "fields:\n  title: { type: text, default: Hi }\n  rows: { type: list, item: { a: { type: text } } }\n");
+        $this->fx->addBlock('list', "fields:\n  - { name: title, type: text, default: Hi }\n  - { name: rows, type: list, item: [{ name: a, type: text }] }\n");
+        $registry = $this->fx->registry();
+        self::assertSame(['type' => 'dict', 'title' => 'Hi', 'rows' => []], $registry->defaults('dict'));
+        self::assertSame(['type' => 'list', 'title' => 'Hi', 'rows' => []], $registry->defaults('list'));
+        $fields = \Station0\Support\FieldSchema::normalize($registry->schema('list')['fields']);
+        self::assertSame(['title', 'rows'], array_column($fields, 'name'));
+        self::assertSame('a', $fields[1]['item_fields'][0]['name']);
+    }
 }
