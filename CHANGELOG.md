@@ -5,6 +5,34 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+One rule decides whether a body is a list of blocks: what the page renders.
+
+### Fixed
+- **A block list with an element that has no `type`** (written by hand) is
+  now treated as blocks everywhere, as on the page. Before, a translation of
+  such a page did not get the shared (`translate: false`) block fields, and
+  its blocks were not kept in step with the default language.
+  - An element without a `type` counts as the text block it renders as. It
+    stays in the file: translations keep everything that has no counterpart at
+    the end of the list instead of dropping it.
+  - In the page form an element with only a `body` opens as a text block
+    (before, saving the page emptied it); any other one is shown as a locked
+    part and saved back unchanged.
+  - A bare value in the list (`- some words`) no longer ends in an error page;
+    it is skipped.
+- **Relations and FAQ structured data** read a body the way it renders: a
+  Markdown body that happens to be a YAML list no longer counts as blocks.
+  Relations are also found in a list written in brackets (`[{type: …}]`).
+
+### Changed
+- The search and relation indexes are rebuilt once, on first use after the
+  update. Pages already in the page cache keep their old output until
+  `php vendor/bin/console cache:clear` or the next save.
+- New `Station0\Support\BodyBlocks::parse()` (null = Markdown) and
+  `BodyBlocks::typeOf()`; `BlockMerge::parse()` is gone.
+
 ## [0.60.10] - 2026-12-22
 
 Helpers the bundled plugins had copies of are now in the core.

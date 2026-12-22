@@ -793,10 +793,17 @@ offered only when the template's `allowedBlocks` lists `columns`
 `columns`; a list of only `columns` ⇒ unrestricted). Body: `layout`
 (`Support\Layout::LAYOUTS` 1-1 1-2 2-1 1-1-1 1-1-1-1, unknown ⇒ by count),
 `stack: reverse` (2 cols), `columns: [{blocks: […]}]`, extra columns
-folded into the last. Walkers `Support\BodyBlocks` (`isContainer()`,
+folded into the last. `Support\BodyBlocks::parse($body)` = the one "is this
+body a block list?" rule (YAML list whose first element has a `type`, else
+null = Markdown; `PageRenderer::blocksOf()` = `parse() ?? [text block]`);
+later elements come as stored, `typeOf()` = the type one renders as (no
+`type` ⇒ `text`, scalar ⇒ null = skipped). Writers never drop them:
+`BlockMerge::align()` puts left-over elements at the end when a list has an
+untyped one, `PageController::formBlocks()` opens `{body: …}` as text,
+others as the `.is-unsupported` placeholder. Walkers there (`isContainer()`,
 `columns()`, `each()` paths `[i, 'columns', c, 'blocks', j]`, `flatten($b,
 $allowed)`, `supported()`) — used by SearchIndex / RelationIndex (FORMAT
-2; items skip containers), `RequiredFields::missingInBlocks()` (+
+3; items skip containers), `RequiredFields::missingInBlocks()` (+
 `layoutLabel`, `column`), `BlockMerge` (nested keys `i.c.j`, layout /
 stack shared, `alignColumns()`), SEO `Markdown` / `Resolver::faq()`,
 `diffRows()`, `UploadRules::forPage()`. Render: `PageRenderer::renderColumns()`

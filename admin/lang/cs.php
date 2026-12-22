@@ -357,6 +357,8 @@ return [
     'columns_remove_all' => 'Smazat i s bloky (%d)',
     'columns_remove_cancel' => 'Zrušit',
     'columns_stack' => 'Na mobilu nahoře',
+    'block_untyped' => 'Část bez typu bloku',
+    'block_untyped_note' => 'V souboru jí chybí „type“, proto ji tady nejde upravit. Při uložení zůstane beze změny.',
     'columns_unsupported' => 'Šablona tento blok ve sloupci nepodporuje. Zůstane v souboru, na webu se nezobrazí.',
     'columns_unsupported_remove' => 'Odstranit tento blok ze souboru?',
     'page_new' => 'Nová stránka',

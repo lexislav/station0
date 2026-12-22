@@ -120,4 +120,10 @@ final class BlockMarkdownTest extends TestCase
         self::assertStringContainsString('no_such_filter', $html);
         self::assertSame(2, substr_count($html, '--')); // only <!-- and -->
     }
+
+    public function testListElementsWithoutATypeRenderAsTextOrNothing(): void
+    {
+        $html = $this->render("- type: text\n  body: One\n- body: Two\n- bare words\n-\n- type: [odd]\n- type: text\n  body: Three\n");
+        self::assertSame("<p>One</p>\n<p>Two</p>\n<!-- unknown block type:  --><p>Three</p>\n", $html);
+    }
 }

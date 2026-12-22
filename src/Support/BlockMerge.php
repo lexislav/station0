@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Station0\Support;
 
-use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -25,37 +24,12 @@ use Symfony\Component\Yaml\Yaml;
  * shared values are not written into the translation file, so a change in
  * the default language reaches every translation.
  *
- * Both work on YAML block-list bodies only; a markdown body is left alone.
+ * Both work on YAML block-list bodies only (BodyBlocks::parse()); a markdown
+ * body is left alone. An element without a `type` counts as the text block it
+ * renders as; it is never changed or dropped.
  */
 final class BlockMerge
 {
-    /**
-     * Parse a body into a block list; null for markdown / anything else.
-     *
-     * @return list<array<string, mixed>>|null
-     */
-    public static function parse(string $body): ?array
-    {
-        $body = trim($body);
-        if ($body === '') {
-            return null;
-        }
-        try {
-            $data = Yaml::parse($body);
-        } catch (ParseException) {
-            return null;
-        }
-        if (!is_array($data) || $data === [] || !array_is_list($data)) {
-            return null;
-        }
-        foreach ($data as $block) {
-            if (!is_array($block) || !isset($block['type'])) {
-                return null;
-            }
-        }
-        return $data;
-    }
-
     public static function dump(array $blocks): string
     {
         $yaml = Yaml::dump($blocks, 10, 2, Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK | Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
@@ -97,14 +71,15 @@ final class BlockMerge
      */
     public static function matched(string $default, string $translated, \Closure $fieldsOf): array
     {
-        $d = self::parse($default);
-        $t = self::parse($translated);
+        $d = BodyBlocks::parse($default);
+        $t = BodyBlocks::parse($translated);
         $out = [];
         if ($d === null || $t === null) {
             return $out;
         }
         foreach ($t as $i => $block) {
-            if (!isset($d[$i]) || ($d[$i]['type'] ?? null) !== ($block['type'] ?? null)) {
+            $type = BodyBlocks::typeOf($block);
+            if ($type === null || BodyBlocks::typeOf($d[$i] ?? null) !== $type) {
                 continue;
             }
             if (BodyBlocks::isContainer($block)) {
@@ -122,7 +97,7 @@ final class BlockMerge
                 }
                 continue;
             }
-            if (self::hasShared($fieldsOf((string) $block['type']))) {
+            if (self::hasShared($fieldsOf($type))) {
                 $out[$i] = true;
             }
         }
@@ -140,8 +115,8 @@ final class BlockMerge
     public static function locksStructure(string $default, \Closure $fieldsOf): bool
     {
         $locks = false;
-        BodyBlocks::each(self::parse($default) ?? [], function (array $block) use ($fieldsOf, &$locks): void {
-            if (!$locks && !BodyBlocks::isContainer($block) && self::hasShared($fieldsOf((string) $block['type']))) {
+        BodyBlocks::each(BodyBlocks::parse($default) ?? [], function (array $block) use ($fieldsOf, &$locks): void {
+            if (!$locks && !BodyBlocks::isContainer($block) && self::hasShared($fieldsOf(BodyBlocks::typeOf($block) ?? ''))) {
                 $locks = true;
             }
         });
@@ -153,8 +128,11 @@ final class BlockMerge
      * {@see locksStructure()}; else $translated unchanged): for each default
      * block, in order, the first unused translated block of the same type, or
      * a copy of the default block (default text, like a new translation).
-     * Translated blocks left over are dropped. A markdown translation counts
-     * as one text block; an empty one stays empty (it follows the default).
+     * Translated blocks left over are dropped — but when either list has an
+     * element without a `type` (written by hand; what belongs to what is a
+     * guess then), they are kept at the end, so a save loses nothing.
+     * A markdown translation counts as one text block; an empty one stays
+     * empty (it follows the default).
      * Returns $translated unchanged when it already has that structure.
      *
      * @param \Closure(string): list<array<string, mixed>> $fieldsOf
@@ -164,9 +142,13 @@ final class BlockMerge
         if (trim($translated) === '' || !self::locksStructure($default, $fieldsOf)) {
             return $translated;
         }
-        $d = (array) self::parse($default);
-        $t = self::parse($translated) ?? [['type' => 'text', 'body' => trim($translated)]];
-        $out = self::alignList($d, $t);
+        $d = (array) BodyBlocks::parse($default);
+        $t = BodyBlocks::parse($translated) ?? [['type' => 'text', 'body' => trim($translated)]];
+        $keep = false;
+        foreach ([...$d, ...$t] as $block) {
+            $keep = $keep || !is_array($block) || !is_scalar($block['type'] ?? null);
+        }
+        $out = self::alignList($d, $t, $keep);
         return $out === $t ? $translated : self::dump($out);
     }
 
@@ -174,20 +156,22 @@ final class BlockMerge
      * $t in the structure of $d: per default block the first unused
      * translated block of the type, else the default block. A Layout block
      * (0.60) gets the default's layout / stack and its columns aligned the
-     * same way, column by column.
+     * same way, column by column. $keep: what is left of $t goes to the end.
      *
-     * @param list<array<string, mixed>> $d
-     * @param list<array<string, mixed>> $t
-     * @return list<array<string, mixed>>
+     * @param list<mixed> $d
+     * @param list<mixed> $t
+     * @return list<mixed>
      */
-    private static function alignList(array $d, array $t, bool $nested = false): array
+    private static function alignList(array $d, array $t, bool $keep, bool $nested = false): array
     {
+        // In a column an element without a type is not rendered: no text block.
+        $typeOf = static fn (mixed $b): ?string => $nested && !isset($b['type']) ? null : BodyBlocks::typeOf($b);
         $out  = [];
         $used = [];
         foreach ($d as $dBlock) {
             $match = null;
             foreach ($t as $j => $tBlock) {
-                if (!isset($used[$j]) && ($tBlock['type'] ?? null) === $dBlock['type']) {
+                if (!isset($used[$j]) && $typeOf($tBlock) === $typeOf($dBlock)) {
                     $match = $j;
                     break;
                 }
@@ -199,11 +183,11 @@ final class BlockMerge
             $used[$match] = true;
             $block = $t[$match];
             if (!$nested && BodyBlocks::isContainer($block)) {
-                $block = self::alignColumns($dBlock, $block);
+                $block = self::alignColumns($dBlock, $block, $keep);
             }
             $out[] = $block;
         }
-        return $out;
+        return $keep ? [...$out, ...array_values(array_diff_key($t, $used))] : $out;
     }
 
     /**
@@ -211,15 +195,26 @@ final class BlockMerge
      * @param array<string, mixed> $t
      * @return array<string, mixed>
      */
-    private static function alignColumns(array $d, array $t): array
+    private static function alignColumns(array $d, array $t, bool $keep): array
     {
         $t = self::shareLayout($d, $t);
         $tCols = BodyBlocks::nested($t);
+        if ($keep) {
+            // As stored: with the entries nested() leaves out.
+            foreach (is_array($t['columns'] ?? null) ? array_values($t['columns']) : [] as $c => $col) {
+                $tCols[$c] = is_array($col['blocks'] ?? null) ? array_values($col['blocks']) : [];
+            }
+        }
         $cols  = [];
         foreach (BodyBlocks::nested($d) as $c => $dList) {
-            $cols[] = ['blocks' => self::alignList($dList, $tCols[$c] ?? [], true)];
+            $cols[] = ['blocks' => self::alignList($dList, $tCols[$c] ?? [], $keep, true)];
         }
-        if (BodyBlocks::nested($t) === array_column($cols, 'blocks')) {
+        if ($keep) {
+            foreach (array_slice($tCols, count($cols)) as $extra) {
+                $cols[] = ['blocks' => $extra];
+            }
+        }
+        if ($tCols === array_column($cols, 'blocks')) {
             return $t;
         }
         $t['columns'] = $cols;
@@ -265,8 +260,8 @@ final class BlockMerge
     /** @return array{list<array<string, mixed>>, bool} */
     private static function apply(string $default, string $translated, \Closure $fieldsOf, bool $merge): array
     {
-        $d = self::parse($default);
-        $t = self::parse($translated);
+        $d = BodyBlocks::parse($default);
+        $t = BodyBlocks::parse($translated);
         if ($d === null || $t === null) {
             return [[], false];
         }

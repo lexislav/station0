@@ -10,8 +10,6 @@ use Psr\Log\LoggerInterface;
 use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
 use Station0\Support\Sqlite;
-use Symfony\Component\Yaml\Exception\ParseException;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Full-text index of pages and collection items (SQLite FTS5) in
@@ -39,7 +37,7 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class SearchIndex
 {
-    public const FORMAT = 2;  // 2 (0.60): blocks in Layout columns
+    public const FORMAT = 3;  // 3: translations of a body with an untyped element get shared fields
     public const FILE   = 'search.sqlite';
 
     /** Highest bm25 weight first: title, path, fields, body. */
@@ -510,14 +508,7 @@ final class SearchIndex
         if ($body === '') {
             return '';
         }
-        $blocks = null;
-        try {
-            $data = Yaml::parse($body);
-            if (is_array($data) && array_is_list($data) && isset($data[0]['type'])) {
-                $blocks = $data;
-            }
-        } catch (ParseException) {
-        }
+        $blocks = BodyBlocks::parse($body);
         if ($blocks === null) {
             return $this->markdownText($body);
         }

@@ -148,4 +148,38 @@ final class SharedBlockFieldsAppTest extends TestCase
         self::assertMatchesRegularExpression('#id="save-btn"[^>]*>#', $html);
         self::assertDoesNotMatchRegularExpression('#id="save-btn"[^>]*disabled#', $html, 'saving the fix is one click');
     }
+
+    // ── A block list with elements without a `type` ───────────────────────
+
+    public function testMixedBodyIsMergedShownAndSavedWithoutLoss(): void
+    {
+        $loose = "- body: %s\n- note: %s\n- %s\n";
+        $this->app(Role::ADMIN);
+        $this->site->write('site/content/pages/story/page.txt', "Title: Příběh\nStatus: published\n---\n" . self::CS . "\n" . sprintf($loose, 'Bez typu', 'poznámka', 'slova'));
+        $this->site->write('site/content/pages/story/page.en.txt', "Title: Story\n---\n- type: gallery\n  title: Gallery\n  images:\n    - { alt: A }\n" . sprintf($loose, 'No type', 'remark', 'words'));
+
+        $public = (string) $this->get($this->reboot(null), '/en/story')->getBody();
+        self::assertStringContainsString('Gallery:[/media/story/a.jpg|A][/media/story/b.jpg|Béčko]', $public, 'shared images in the translation');
+        self::assertStringContainsString('<p>No type</p>', $public);
+
+        foreach (['' => ['Bez typu', 'poznámka', 'slova'], '?lang=en' => ['No type', 'remark', 'words']] as $query => [$body, $note, $words]) {
+            $app  = $this->reboot(Role::ADMIN);
+            $html = (string) $this->get($app, '/admin/pages/story/edit' . $query)->getBody();
+            self::assertStringContainsString('<textarea data-field="body" hidden>' . $body . '</textarea>', $html, 'editable as text');
+            // What the form posts back for the rest: the placeholders' raw data.
+            preg_match_all('#<script type="application/json" class="block-raw">(.*?)</script>#s', $html, $m);
+            self::assertSame([['note' => $note], $words], array_map(fn (string $j) => json_decode($j, true), $m[1]));
+
+            $posted = "- type: gallery\n  title: Gallery\n  images:\n    - { src: a.jpg, alt: A }\n    - { src: b.jpg, alt: B }\n- type: text\n  body: {$body}\n- note: {$note}\n- {$words}\n";
+            $res = $this->post($app, '/admin/pages/story/update' . $query, [
+                'title' => 'Story', 'slug' => 'story', 'body' => $posted, 'visibility_status' => 'published',
+            ], '/admin/pages/story/edit' . $query);
+            self::assertSame(302, $res->getStatusCode());
+            $file = (string) file_get_contents($this->site->dir . '/site/content/pages/story/page' . ($query === '' ? '' : '.en') . '.txt');
+            foreach ([$body, 'note: ' . $note, '- ' . $words] as $kept) {
+                self::assertStringContainsString($kept, $file);
+            }
+            self::assertSame($query === '', str_contains($file, '.jpg'), 'shared images only in the default file');
+        }
+    }
 }
