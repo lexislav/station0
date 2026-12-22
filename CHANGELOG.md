@@ -5,6 +5,19 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.60.16] - 2026-12-22
+
+Nothing to change on a site. The content index is rebuilt once, with the first
+request after the update.
+
+### Fixed
+- **A typo in a file with `roles:` no longer lifts the restriction.** With
+  broken YAML in a collection's `_collection.yaml` or in `_groups.yaml` its
+  `roles` were not known and every admin user could open what they limit.
+  Such a collection, and the pages and collections of menu groups, are now
+  for admins only until the file is repaired; `app.log` names the file. If an
+  editor suddenly misses a collection or a menu tab, look there.
+
 ## [0.60.15] - 2026-12-22
 
 Nothing to change on a site. The search index is rebuilt once, with the first
@@ -3048,6 +3061,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.16]: https://github.com/lexislav/station0/compare/v0.60.15...v0.60.16
 [0.60.15]: https://github.com/lexislav/station0/compare/v0.60.14...v0.60.15
 [0.60.14]: https://github.com/lexislav/station0/compare/v0.60.13...v0.60.14
 [0.60.13]: https://github.com/lexislav/station0/compare/v0.60.12...v0.60.13

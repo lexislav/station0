@@ -232,6 +232,12 @@ final class CollectionRepository
         return $this->index->collectionSchema(Slug::sanitize($name)) ?? [];
     }
 
+    /** Its _collection.yaml exists but cannot be read: schema() is [] and its `roles` / `group` are unknown. */
+    public function schemaUnreadable(string $name): bool
+    {
+        return $this->index->collectionSchemaUnreadable(Slug::sanitize($name));
+    }
+
     /**
      * The collection's computed title, normalized from the schema's `title`
      * key: a string is the pattern (`from`) with the default input mode,
