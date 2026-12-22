@@ -46,11 +46,6 @@ final class Session
         );
     }
 
-    public function name(): string
-    {
-        return $this->name;
-    }
-
     /** Start (or join) the session. Idempotent. */
     public function start(): void
     {

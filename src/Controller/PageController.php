@@ -18,12 +18,12 @@ use Station0\Support\Visibility;
 
 final class PageController
 {
-    /** @var \Closure(): bool */
+    /** @var \Closure(string): bool */
     private readonly \Closure $canPreview;
 
     /**
-     * @param ?callable(): bool $canPreview  true for a signed-in admin / editor;
-     *        only called for a page that is not live
+     * @param ?callable(string): bool $canPreview  true for a signed-in admin / editor who may
+     *        open the page (its folder path is passed); only called for a page that is not live
      * @param array<string, string> $lang    admin translations (preview bar)
      * @param ?Plugins $plugins              their notFound() resolvers run before a 404 / 410 page
      */

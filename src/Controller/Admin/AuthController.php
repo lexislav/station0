@@ -7,7 +7,6 @@ namespace Station0\Controller\Admin;
 use Delight\Auth\AmbiguousUsernameException;
 use Delight\Auth\AttemptCancelledException;
 use Delight\Auth\Auth;
-use Delight\Auth\InvalidEmailException;
 use Delight\Auth\InvalidOneTimePasswordException;
 use Delight\Auth\NotLoggedInException;
 use Delight\Auth\InvalidPasswordException;
@@ -126,7 +125,7 @@ final class AuthController
             return $this->toSecondStep($request, $response);
         } catch (AttemptCancelledException) {
             $error = $this->t('err_no_admin_access');
-        } catch (AmbiguousUsernameException | InvalidPasswordException | InvalidEmailException) {
+        } catch (AmbiguousUsernameException | InvalidPasswordException) {
             $error = $this->t('err_invalid_credentials');
         } catch (TooManyRequestsException) {
             $error = $this->t('err_too_many_attempts');

@@ -259,7 +259,9 @@ final class StoreTest extends TestCase
     {
         $s = $this->store();
         $this->hit($s, '/a');
+        self::assertTrue($s->markBotsToday());
         self::assertGreaterThan(0, $s->purge());
         self::assertSame('0', (string) $s->pdo()->query('SELECT COUNT(*) FROM hits')->fetchColumn());
+        self::assertSame('0', (string) $s->pdo()->query('SELECT COUNT(*) FROM marks')->fetchColumn(), 'the marker of the deleted hits goes too');
     }
 }

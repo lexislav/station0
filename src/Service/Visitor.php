@@ -133,11 +133,13 @@ final class Visitor
         return $this->current() !== null;
     }
 
+    /** Signed in with a member account. For site actions (`$ctx->visitor()`); no caller in the core. */
     public function isMember(): bool
     {
         return ($this->current()['kind'] ?? null) === PassStore::KIND_MEMBER;
     }
 
+    /** In with a guest pass (grantPass()). For site actions; no caller in the core. */
     public function isGuest(): bool
     {
         return ($this->current()['kind'] ?? null) === PassStore::KIND_GUEST;

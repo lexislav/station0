@@ -1329,11 +1329,9 @@ final class Bootstrap
             $c->get(Twig::class),
             $c->get(Guard::class),
             $c->get(FileCache::class),
-            $c->get(MediaService::class),
             $config['adminPath'],
             $c->get(FieldOptions::class),
             $c->get(NavGroups::class),
-            $c->get(ThumbService::class),
             $c->get(Events::class),
             $c->get(Languages::class),
             fn (string $kind, string $target, string $lang): array
@@ -1420,9 +1418,7 @@ final class Bootstrap
             $c->get(Auth::class),
             $c->get(Twig::class),
             $roles,
-            $config['paths']['projectRoot'],
             $config['paths']['templates'],
-            $station0Root,
             $plugins,
             $c->get(PluginSettings::class),
             $c->get(MailerService::class),
@@ -2000,15 +1996,9 @@ final class Bootstrap
     }
 
     /**
-     * Fills `paths.public` (see publicDir()) once after the config is
-     * loaded, so every consumer sees the same web root. Creates the runtime
-     * dirs; the legacy `paths.uploads` only when its parent exists, so a
-     * config still naming `public/uploads` doesn't bring back a `public/`
-     * folder on a site whose web root is `www/`.
-     */
-    /**
      * Image shrinking (`media.shrink`, 0.51) — shared by the container and
      * `console assets:shrink` (no AfterResponse there: jobs run at once).
+     * `paths.shrinkQueue` is internal (not a documented config key).
      */
     public static function imageShrink(array $config, ?\Station0\Support\AfterResponse $after, ?\Psr\Log\LoggerInterface $logger): \Station0\Service\ImageShrink
     {
@@ -2022,6 +2012,13 @@ final class Bootstrap
         );
     }
 
+    /**
+     * Fills `paths.public` (see publicDir()) once after the config is
+     * loaded, so every consumer sees the same web root. Creates the runtime
+     * dirs; the legacy `paths.uploads` only when its parent exists, so a
+     * config still naming `public/uploads` doesn't bring back a `public/`
+     * folder on a site whose web root is `www/`.
+     */
     public static function preparePaths(array $config): array
     {
         $config['paths']['public'] = self::publicDir($config);

@@ -92,11 +92,6 @@ final class ClientIp
         return $this->anyPeer || $this->trusted !== [];
     }
 
-    public function ipHeader(): string
-    {
-        return $this->ipHeader;
-    }
-
     /** The client address of a request (attribute set in Bootstrap, else resolved here). */
     public function of(ServerRequestInterface $request): string
     {
@@ -152,17 +147,6 @@ final class ClientIp
     {
         $ip = $request->getAttribute(self::ATTRIBUTE);
         return is_string($ip) && $ip !== '' ? $ip : (string) ($request->getServerParams()['REMOTE_ADDR'] ?? '');
-    }
-
-    /** The first proxy header carrying a client address, or null (analytics' unconfigured-proxy check). */
-    public static function forwardHeaderOf(ServerRequestInterface $request): ?string
-    {
-        foreach (self::FORWARD_HEADERS as $name) {
-            if (trim($request->getHeaderLine($name)) !== '') {
-                return $name;
-            }
-        }
-        return null;
     }
 
     private function resolve(string $peer, string $header): string

@@ -1509,7 +1509,6 @@ final class ContentRepository
 
     private function normalizePath(string $path): string
     {
-        $path = '/' . ltrim(trim($path), '/');
-        return $path === '' ? '/' : $path;
+        return '/' . ltrim(trim($path), '/');
     }
 }

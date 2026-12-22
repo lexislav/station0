@@ -60,11 +60,6 @@ final class Feeds
         private readonly string $base,
     ) {}
 
-    public function base(): string
-    {
-        return $this->base;
-    }
-
     /** Current language ('' on a single-language site). */
     public function lang(): string
     {

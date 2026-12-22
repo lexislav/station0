@@ -37,12 +37,6 @@ final class ContentSearch
         return $this->index;
     }
 
-    /** The search log, null when `search.log` is off. */
-    public function log(): ?SearchLog
-    {
-        return $this->log;
-    }
-
     /**
      * Public search. Options: `limit` (1–100, default 10), `offset`,
      * `kinds` ('page' / 'item' or a list), `collections` (names; items only

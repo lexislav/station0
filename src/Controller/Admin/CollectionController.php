@@ -15,8 +15,6 @@ use Station0\Service\FieldOptions;
 use Station0\Service\FileCache;
 use Station0\Service\ListColumns;
 use Station0\Service\Languages;
-use Station0\Service\MediaService;
-use Station0\Service\ThumbService;
 use Station0\Support\Events;
 use Station0\Support\ContentVersion;
 use Station0\Support\ContentDiff;
@@ -38,11 +36,9 @@ final class CollectionController
         private readonly Twig $twig,
         private readonly Guard $csrf,
         private readonly FileCache $cache,
-        private readonly MediaService $media,
         private readonly string $adminPath,
         private readonly FieldOptions $fieldOptions = new FieldOptions(),
         private readonly ?NavGroups $groups = null,
-        private readonly ?ThumbService $thumbs = null,
         private readonly ?Events $events = null,
         private readonly ?Languages $languages = null,
         /**

@@ -23,11 +23,6 @@ final class SettingsStore
 
     public function __construct(private readonly string $dir) {}
 
-    public function dir(): string
-    {
-        return $this->dir;
-    }
-
     public function file(string $plugin): string
     {
         return $this->dir . '/' . $plugin . '.yaml';

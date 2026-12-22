@@ -5,6 +5,28 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Cleanup of dead code found by the review of the core and the bundled plugins.
+
+### Changed
+- `analytics:purge --all` also clears the marker of the last check for
+  probable bots (table `marks`), which belonged to the deleted hits.
+- README: `access.rememberDays` and `access.sessionHours` documented.
+
+### Removed
+- Unused internals, no replacement needed: `BlockRegistry::snippet()` (the
+  old `:::type` format), `UploadRules::limitFor()`,
+  `VisibilityHorizon::passed()`, `TwoFactor::encrypts()`,
+  `ClientIp::forwardHeaderOf()` / `ipHeader()`, `ContentSearch::log()`,
+  `Session::name()`, `SettingsStore::dir()`, `TaskHooks::EVENTS`,
+  `Typography::OPTIONS`, analytics `Store::file()` / `rolledDays()` /
+  `rawDays()`, `Feeds::base()`, `Llms::option()`. Methods that site tasks,
+  actions or plugins may use stay.
+- Constructor arguments nothing read: `CollectionController` (`$media`,
+  `$thumbs`), `SettingsController` (`$projectRoot`, `$station0Root`).
+- Nine unused admin strings and the CSS class `.img-thumb-name`.
+
 ## [0.60.6] - 2026-12-22
 
 ### Fixed

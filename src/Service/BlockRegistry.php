@@ -124,23 +124,12 @@ final class BlockRegistry
     }
 
     /**
-     * Generates a starter YAML snippet for inserting a block into content,
-     * including the opening/closing ::: markers.
-     */
-    public function snippet(string $type): string
-    {
-        $schema = $this->schema($type);
-        $yaml   = $schema !== null ? $this->buildSnippetYaml($schema['fields'] ?? [], 0) : '';
-        return ':::' . $type . "\n" . $yaml . ':::';
-    }
-
-    /**
      * Build a block-data array for $type populated with its schema's default
      * field values — the same starting structure a freshly added block of this
      * type has in the editor. Used to pre-seed new pages with default blocks.
      *
-     * Reuses the per-field default resolution shared with {@see snippet()}, so
-     * a seeded block matches a manually added one of the same type.
+     * Each value comes from {@see fieldDefault()}, so a seeded block
+     * matches a manually added one of the same type.
      *
      * @return array<string, mixed>
      */
@@ -157,49 +146,10 @@ final class BlockRegistry
         return $block;
     }
 
-    /** @param list<array<string, mixed>> $fields */
-    private function buildSnippetYaml(array $fields, int $depth): string
-    {
-        $pad = str_repeat('  ', $depth);
-        $out = '';
-
-        foreach ($fields as $field) {
-            $name = $field['name'];
-            $type = $field['type'] ?? 'text';
-
-            if (FieldSchema::isDisplay($field)) {
-                continue;
-            }
-            if ($type === 'list') {
-                $out       .= $pad . $name . ":\n";
-                $subFields  = $field['item_fields'] ?? [];
-                if (!empty($subFields)) {
-                    $first = true;
-                    foreach ($subFields as $sub) {
-                        $prefix = $first ? $pad . '  - ' : $pad . '    ';
-                        $out   .= $prefix . $sub['name'] . ": \n";
-                        $first  = false;
-                    }
-                } else {
-                    $out .= $pad . "  - \n";
-                }
-            } elseif (FieldSchema::isMultiple($field)) {
-                $out .= $pad . $name . ': ' . Yaml::dump(self::fieldDefault($field), 0) . "\n";
-            } elseif ($type === 'boolean') {
-                $out .= $pad . $name . ': ' . (self::fieldDefault($field) ? 'true' : 'false') . "\n";
-            } else {
-                $out .= $pad . $name . ': ' . self::fieldDefault($field) . "\n";
-            }
-        }
-
-        return $out;
-    }
-
     /**
      * Resolve a single field's default value from its schema definition.
      * The one source of truth for "what does an empty block field start as",
-     * shared by {@see defaults()}, {@see buildSnippetYaml()} and page fields
-     * ({@see PageFields}).
+     * shared by {@see defaults()} and page fields ({@see PageFields}).
      *
      * @param  array<string, mixed> $field
      * @return mixed  string for scalars, bool for booleans, [] for lists.

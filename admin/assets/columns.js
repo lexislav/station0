@@ -13,7 +13,8 @@
  *   Station0Columns.summary(layout, blocks, i18n) — "1 : 2 · 3 bloky"
  *   Station0Columns.plural(n, i18n)      — "1 blok" / "3 bloky" / "5 bloků"
  *   Station0Columns.unwrapOrder(columns) — blocks of a deleted layout kept on
- *       the page: column after column
+ *       the page: column after column (the rule for tests; removeLayout() in
+ *       edit.twig moves the elements in the same order)
  */
 (function () {
     'use strict';

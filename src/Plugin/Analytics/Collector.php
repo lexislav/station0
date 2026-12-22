@@ -37,7 +37,7 @@ final class Collector implements MiddlewareInterface
     private bool $deferred = false;
 
     /**
-     * @param array{collect: string, countStaff: bool, respectGpc: bool, exclude: list<string>, countryHeader: string, ipHeader: string, geoip: string} $options
+     * @param array{collect: string, countStaff: bool, respectGpc: bool, exclude: list<string>, countryHeader: string, ipHeader: string} $options
      * @param \Closure(string): bool $skipPath  paths never counted (admin, media, actions, reserved …)
      * @param \Closure(): bool       $isStaff   a signed-in admin / editor
      * @param \Closure(callable): void $defer  runs a job after the response (Support\AfterResponse::defer())

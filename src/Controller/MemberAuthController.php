@@ -264,9 +264,4 @@ final class MemberAuthController
     {
         return \Station0\Support\ClientIp::fromRequest($request);
     }
-
-    private function t(string $key): string
-    {
-        return $this->lang[$key] ?? $key;
-    }
 }
