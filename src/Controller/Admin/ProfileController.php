@@ -147,21 +147,23 @@ final class ProfileController
         $data = (array) $request->getParsedBody();
         $code = (string) ($data['code'] ?? '');
         $key  = 'admin-2fa-setup:' . $id;
-        if (($wait = $this->throttle->blocked($key)) > 0) {
-            return $this->render($request, $this->tooMany($response, $wait), null, null, null, ['error' => 'err_too_many_attempts']);
+        // Counted before the check (see RateLimiter), taken back when it passes.
+        $hit = $this->throttle->hit($key, TwoFactor::CODE_MAX, TwoFactor::CODE_WINDOW);
+        if (!$hit['allowed']) {
+            return $this->render($request, $this->tooMany($response, $hit['retryAfter']), null, null, null, ['error' => 'err_too_many_attempts']);
         }
         if (!$this->users->verifyPassword($id, (string) ($data['current_password'] ?? ''))) {
-            $this->throttle->hit($key, TwoFactor::CODE_MAX, TwoFactor::CODE_WINDOW);
             return $this->render($request, $response->withStatus(422), null, null, null, ['error' => 'profile_err_current']);
         }
         try {
             $codes = $this->twoFactor->confirm($id, $code);
         } catch (InvalidOneTimePasswordException) {
-            $this->throttle->hit($key, TwoFactor::CODE_MAX, TwoFactor::CODE_WINDOW);
             return $this->render($request, $response->withStatus(422), null, null, null, ['error' => 'profile_2fa_err_code']);
         } catch (TwoFactorMechanismNotInitializedException) {
+            $this->throttle->release($key);
             return $this->render($request, $response->withStatus(422), null, null, null, ['error' => 'profile_2fa_err_expired']);
         } catch (TwoFactorMechanismAlreadyEnabledException) {
+            $this->throttle->release($key);
             return $this->toTwoFactor($response, '');
         }
         $this->throttle->reset($key);
@@ -204,17 +206,17 @@ final class ProfileController
 
     /**
      * Password + code check before a 2FA change of the signed-in account:
-     * null = passed (the code is spent), else the error key. Failures count
-     * against `$key` (`MAX_ATTEMPTS` per `WINDOW`).
+     * null = passed (the code is spent), else the error key. Every attempt
+     * counts against `$key` (`MAX_ATTEMPTS` per `WINDOW`) before it is
+     * checked; passing clears the count.
      */
     private function reconfirm(int $id, array $data, string $key): ?string
     {
-        if ($this->throttle->blocked($key) > 0) {
+        if (!$this->throttle->hit($key, self::MAX_ATTEMPTS, self::WINDOW)['allowed']) {
             return 'err_too_many_attempts';
         }
         $passwordOk = $this->users->verifyPassword($id, (string) ($data['current_password'] ?? ''));
         if (!$passwordOk || !$this->twoFactor?->verify($id, (string) ($data['code'] ?? ''))) {
-            $this->throttle->hit($key, self::MAX_ATTEMPTS, self::WINDOW);
             return $passwordOk ? 'profile_2fa_err_code' : 'profile_err_current';
         }
         $this->throttle->reset($key);
@@ -280,13 +282,15 @@ final class ProfileController
         $new2 = (string) ($data['new_password_repeat'] ?? '');
         $key  = 'admin-password:' . $id;
 
-        if (($wait = $this->throttle->blocked($key)) > 0) {
-            return $this->render($request, $this->tooMany($response, $wait), 'profile_err_throttled');
+        // Counted before the check (see RateLimiter); the right password clears the count.
+        $hit = $this->throttle->hit($key, self::MAX_ATTEMPTS, self::WINDOW);
+        if (!$hit['allowed']) {
+            return $this->render($request, $this->tooMany($response, $hit['retryAfter']), 'profile_err_throttled');
         }
         if (!$this->users->verifyPassword($id, $old)) {
-            $this->throttle->hit($key, self::MAX_ATTEMPTS, self::WINDOW);
             return $this->render($request, $response->withStatus(422), 'profile_err_current');
         }
+        $this->throttle->reset($key);
         if (mb_strlen($new) < Members::MIN_PASSWORD) {
             return $this->render($request, $response->withStatus(422), 'profile_err_short');
         }
@@ -298,7 +302,6 @@ final class ProfileController
         // Other sessions and "remember me" cookies of the account end; this one stays.
         $this->users->endOtherSessions($id);
         $this->visitor?->signOutElsewhere($id);
-        $this->throttle->reset($key);
         return $response->withStatus(303)->withHeader('Location', $this->adminPath . '/profile?saved=1');
     }
 

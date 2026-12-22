@@ -101,6 +101,21 @@ final class ProfileAppTest extends TestCase
         self::assertTrue(PasswordHash::verify('old-secret', $this->storedHash()), 'locked: even the right password waits');
     }
 
+    public function testTheRightPasswordNeverLocks(): void
+    {
+        $app  = $this->app();
+        $send = fn (string $old, string $new) => $this->post($app, '/admin/profile/password',
+            ['current_password' => $old, 'new_password' => $new, 'new_password_repeat' => $new], '/admin/profile')->getStatusCode();
+        for ($i = 0; $i < 4; $i++) {
+            self::assertSame(422, $send('nope', 'brand-new-1'));
+        }
+        // The fifth attempt and more, with a new password that is too short.
+        for ($i = 0; $i < 6; $i++) {
+            self::assertSame(422, $send('old-secret', 'short'));
+        }
+        self::assertSame(303, $send('old-secret', 'brand-new-1'));
+    }
+
     public function testAppearanceIsStoredPerUserAndSetsDataTheme(): void
     {
         $app  = $this->app();

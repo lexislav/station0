@@ -14,6 +14,7 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\App;
 use Station0\Bootstrap;
 use Station0\Service\MailerService;
+use Station0\Service\UserRepository;
 use Station0\Service\RateLimiter;
 use Station0\Support\SecretBox;
 use Station0\Tests\Plugin\BootsApp;
@@ -603,6 +604,45 @@ final class TwoFactorAppTest extends TestCase
         self::assertSame(429, $res->getStatusCode());
         self::assertGreaterThan(0, (int) $res->getHeaderLine('Retry-After'));
         self::assertTrue($this->enabled(1));
+    }
+
+    /**
+     * Requests sent at the same time: each attempt is already counted while
+     * the password is being checked, so they cannot all pass the limit.
+     */
+    public function testProfileAttemptsAreCountedBeforeTheCheck(): void
+    {
+        $app = $this->app();
+        // The repository's own connection notes the counters at each password check.
+        $probe = new class('sqlite:' . $this->site->dir . '/writable/station0.sqlite') extends \PDO {
+            /** @var list<array<string, int>> */
+            public array $seen = [];
+
+            public function prepare(string $query, array $options = []): \PDOStatement|false
+            {
+                if (str_starts_with($query, 'SELECT password FROM users')) {
+                    $this->seen[] = array_map('intval', $this->query('SELECT key, hits FROM station0_throttle')->fetchAll(self::FETCH_KEY_PAIR));
+                }
+                return parent::prepare($query, $options);
+            }
+        };
+        $this->container->set(UserRepository::class, new UserRepository($this->container->get(Auth::class), $probe, []));
+        $this->enrol($app);
+
+        $wrong = ['current_password' => 'nope', 'code' => '000000', 'new_password' => 'x', 'new_password_repeat' => 'x'];
+        foreach (['password' => 'admin-password:1', '2fa/recovery' => 'admin-2fa-codes:1', '2fa/disable' => 'admin-2fa-off:1'] as $path => $key) {
+            foreach ([1, 2] as $n) {
+                $probe->seen = [];
+                self::assertSame(422, $this->post($app, '/admin/profile/' . $path, $wrong, '/admin/profile')->getStatusCode());
+                self::assertSame($n, $probe->seen[0][$key] ?? 0, "$path, attempt $n");
+            }
+        }
+
+        $this->pdo->exec('DELETE FROM users_2fa');
+        $this->post($app, '/admin/profile/2fa/start', [], '/admin/profile');
+        $probe->seen = [];
+        self::assertSame(422, $this->post($app, '/admin/profile/2fa/confirm', $wrong, '/admin/profile')->getStatusCode());
+        self::assertSame(1, $probe->seen[0]['admin-2fa-setup:1'] ?? 0);
     }
 
     public function testFewRecoveryCodesLeftIsAWarning(): void
