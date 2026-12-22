@@ -47,6 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a saved collection translation kept a copy of shared block fields. The
   console now uses the web app's services. In a console task on a multilingual
   site `$page->lang` is now the default language's code (it was empty).
+- **A hook task run inside a request reads the default language.** With the
+  `inline` / `fastcgi` runner or `'background' => false`, a
+  `visibility.changed` task triggered by a visitor of `/en/…` read and saved
+  the English translations; it now sees the same content as `task:run` and
+  the background worker. The page goes on in the visitor's language.
 - `collections:retitle` no longer writes shared block fields into
   translations.
 - `user:*` console commands use the site's database settings

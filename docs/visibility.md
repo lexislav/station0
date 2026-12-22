@@ -94,7 +94,9 @@ event `visibility.changed` with `pages` (`path`, `lang`, `transition` = `publish
 plugin's IndexNow does); site tasks can subscribe with `on: ['visibility.changed']`. The time of the previous scan is
 kept in `writable/cache/.visibility-scanned`, which cache flushes leave alone, so an admin save in between loses
 nothing. The first scan (no marker yet) reports nothing. It fires in the first request that checks the horizon after
-the moment — usually a public page view — so with no traffic it comes late, not never.
+the moment — usually a public page view — so with no traffic it comes late, not never. A subscribed site task always
+reads the site's default language, whatever language that visitor asked for; use `$task->pages()->in('en')` with the
+payload's `lang` for a translation.
 
 ## Listing
 

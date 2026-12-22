@@ -1727,8 +1727,11 @@ inline. File params are moved into the run's `-files/` dir and removed after
 the run. A queued run that never starts within 30 s is reported `failed`
 with the worker's stderr (`<id>.err`) — usually a wrong `php` path.
 The worker and `task:run` use the web app's container, so languages, shared
-fields and collation are the same in every runner (default language current;
-`$task->pages()->in('en')` for a translation).
+fields and collation are the same in every runner. `TaskRegistry::run()`
+makes the default language current for the `run` closure and restores the
+request's in `finally`, so a hook run inside a `/en/…` request (`inline`,
+`fastcgi`) reads the same content (`$task->pages()->in('en')` for a
+translation). Tests: `tests/Multilingual/InlineTaskLanguageAppTest.php`.
 
 ### Run records & semantics
 

@@ -1364,6 +1364,7 @@ final class Bootstrap
             $c->get(FileCache::class),
             $c->get(FieldOptions::class),
             fn (string $role): bool => ($c->get('admin.can'))($role),
+            $c->get(Languages::class),
         ));
 
         $container->set(TaskLauncher::class, fn ($c) => new TaskLauncher(
