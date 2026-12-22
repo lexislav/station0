@@ -125,16 +125,30 @@ broken / foreign (`fp` = paths + languages) / old-`FORMAT` file ⇒ rebuilt.
 `tests/Service/ContentIndexTest.php`, bench `ContentIndexBenchTest`
 (`--group bench`).
 
+**Document indexes (`Service\DocumentIndex`):** abstract base of `SearchIndex`
+and `RelationIndex` (`Bootstrap::documentIndex()` builds both), one document
+per content file. Owns the constructor, `meta` + `docs` tables, `db()` /
+`damaged()` (open, replace a corrupt file, warnings once per instance),
+`fingerprint()` (FORMAT, dirs, languages, manifest + block schema contents
+(xxh128, 0.60.1)), `sync()` (before the first query per instance:
+`ContentIndex::documents()` sigs vs stored, same sig but mtime ≥ `at` ⇒
+again; other fingerprint ⇒ everything; `BEGIN IMMEDIATE`, busy ⇒ stale
+answer), `rebuild()`, `count()`, `schemaFields()` (null = unknown: no
+schemas / lookup threw, logged once per schema), `columnsAllowed()`,
+`shownBlocks()` (Layout columns flattened). A subclass gives the constants
+`FORMAT` `FILE` `NAME` `SUBJECT` `VERB` `TABLE` `TABLE_DOC` `COUNTED`
+`DOC_COLUMNS` and `createTable()`, `writer()`, `extractPage()`,
+`extractItem()`, `unsupported()`. Tables + fingerprint recipe are frozen by
+`tests/Service/DocumentIndexTest.php`: a change without a new FORMAT breaks
+or rebuilds every site's index.
+
 **Search:** `Service\SearchIndex` (container; `Bootstrap::searchIndex()`,
 shared with `console search:rebuild`) — SQLite FTS5 in
 `writable/cache/search.sqlite`: `docs` (key `page:<path>:<lang>` /
 `item:<coll>/<slug>:<lang>`, sig, `at`) + `fts(title, path, fields, body)`,
 tokenizer `unicode61 remove_diacritics 2`, bm25 10/4/2/1. One document per
-content file (translations merged via `in($lang, true)`). `sync()` before the
-first query per instance: `ContentIndex::documents()` sigs vs stored (same
-sig but mtime ≥ `at` ⇒ again), fingerprint (FORMAT, dirs, languages,
-manifest + block schema contents (xxh128, 0.60.1)) ⇒ full rebuild; `BEGIN IMMEDIATE`, busy ⇒
-stale answer. Text: Markdown → CommonMark → text; blocks / fields by schema
+content file (translations merged via `in($lang, true)`). Sync / storage:
+`DocumentIndex`. Text: Markdown → CommonMark → text; blocks / fields by schema
 type (text, textarea, list), `search: false` skips, unknown keys by
 `looseText()`. `matchExpression()` = quoted prefix terms (no FTS syntax from
 input); `markedHtml()` = escaped + `<mark>`. `Service\ContentSearch`:
@@ -190,13 +204,11 @@ pages in hand used only with the index. Bench
 `Service\RelationIndex` (`Bootstrap::relationIndex()`, console
 `relations:rebuild`) — plain SQLite `writable/cache/relations.sqlite`:
 `docs` (same keys / sigs as SearchIndex) + `refs(doc, kind, target,
-field)`; `sync()` against `ContentIndex::documents()` like SearchIndex
-(fingerprint: FORMAT, dirs, languages, manifest + block schema contents).
+field)`; sync / storage: `DocumentIndex`.
 Extraction by schema: page fields (`TemplateBlocks::fields()`), item
 fields (`_collection.yaml`), block fields (body YAML, `<type>.<field>`),
-selects in lists named after the list. `schemaFields()` null = unknown
-(no schemas / lookup threw, logged once per schema) ⇒ Layout columns: every
-nested type. `target()`: `collection:x` ⇒ item
+selects in lists named after the list. `schemaFields()` null
+(unknown) ⇒ Layout columns: every nested type. `target()`: `collection:x` ⇒ item
 `x/<v>`, `collections` ⇒ item `<v>`, `pages` ⇒ page `/<v>`.
 `referrers($kind, $target, $lang)`: translation doc wins over the default
 doc per entity. Query option `references` + `via` (field or `.field`
@@ -467,7 +479,7 @@ CORRUPT 11, `identity($file)` (inode, taken before a store opens it),
 inode under it ⇒ `ALREADY`, else empty tmp renamed over the file ⇒
 `REPLACED`, 0 = lock taken / not writable — 0.60.1: no open() probe, a file
 damaged past its header opens fine; `-wal` / `-shm` /
-`-journal` removed). Used by `RelationIndex` / `SearchIndex` (last ctor arg
+`-journal` removed). Used by `DocumentIndex` (`RelationIndex` / `SearchIndex`, last ctor arg
 `$sqlite`; open failure: corrupt ⇒ replace + reopen, else warn once + no
 index this request; statement failures ⇒ `damaged()`: warn once, corrupt ⇒
 replace; `referrers()` / `search()` / `count()` never throw PDOException),
@@ -565,12 +577,13 @@ Route middleware:
 | `SetupController` | `src/Controller/Admin/SetupController.php` | First-run admin account creation |
 | `ContentRepository` | `src/Service/ContentRepository.php` | Flat-file CRUD, front-matter parsing |
 | `ContentIndex` | `src/Service/ContentIndex.php` | Compiled index of pages + collections (structure, front matter, translations), freshness `mtime` / `version`, change sets |
-| `SearchIndex` | `src/Service/SearchIndex.php` | FTS5 index `writable/cache/search.sqlite`: text extraction, sync against `ContentIndex::documents()`, ranked matches |
+| `DocumentIndex` | `src/Service/DocumentIndex.php` | Base of `SearchIndex` / `RelationIndex`: SQLite file (open, replace when corrupt, warnings), fingerprint, sync against `ContentIndex::documents()`, schema lookups |
+| `SearchIndex` | `src/Service/SearchIndex.php` | FTS5 index `writable/cache/search.sqlite`: text extraction, ranked matches |
 | `ContentQuery` | `src/Service/ContentQuery.php` | `pages()` / `collection(name, {...})` / `referrers()`: where, sort, paging over the index; visibility, language, access per candidate |
 | `StreamRecords` | `src/Service/StreamRecords.php` | Admin stream records view: one page of a stream's children in any state, filters (state, template, select fields, title), direction |
 | `ListColumns` | `src/Service/ListColumns.php` | Columns of an admin content listing (`list:` in `_collection.yaml`, or a stream child template's manifest): normalize, cell values + sort keys, sort; items and pages |
 | `QueryResult` | `src/Service/QueryResult.php` | Iterable page of a query: `items`, `total`, `page`, `pageCount`, `hasNext()` |
-| `RelationIndex` | `src/Service/RelationIndex.php` | Reverse relations of `options_from` selects in `writable/cache/relations.sqlite`, synced against `ContentIndex::documents()` |
+| `RelationIndex` | `src/Service/RelationIndex.php` | Reverse relations of `options_from` selects in `writable/cache/relations.sqlite` |
 | `SearchLog` | `src/Service/SearchLog.php` | Opt-in log of public search queries (`writable/search-log.sqlite`): best-effort record, prune, report for the admin "Search log" |
 | `ContentSearch` | `src/Service/ContentSearch.php` | Search rules: public `site()` (live, language, access, collections opt-in), admin `admin()` (all states, group roles) |
 | `Page` | `src/Service/Page.php` | Page entity |

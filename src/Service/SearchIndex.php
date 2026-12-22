@@ -6,10 +6,7 @@ namespace Station0\Service;
 
 use League\CommonMark\GithubFlavoredMarkdownConverter;
 use PDO;
-use Psr\Log\LoggerInterface;
 use Station0\Support\BodyBlocks;
-use Station0\Support\FieldSchema;
-use Station0\Support\Sqlite;
 use Station0\Support\TableBreaks;
 
 /**
@@ -26,20 +23,22 @@ use Station0\Support\TableBreaks;
  * Tokenizer `unicode61 remove_diacritics 2`: "cesky" finds "česky"; no
  * stemming — every query word is a prefix (`"stran"*` finds "stránky").
  *
- * Freshness: sync() runs before the first query of an instance. It compares
- * the stored signature of each document with ContentIndex::documents() (the
- * index the repositories already keep fresh: admin saves, tasks, hand edits
- * in `mtime` mode, `cache:clear` in `version` mode), indexes what changed and
- * drops what is gone. A change of the schemas (template manifests, block
- * schemas), the languages or FORMAT rebuilds everything.
+ * Storage, sync with the content and behaviour on failures: DocumentIndex.
  *
  * The index holds no visibility or access decisions — ContentSearch applies
  * them per result, so scheduled pages appear on time.
  */
-final class SearchIndex
+final class SearchIndex extends DocumentIndex
 {
     public const FORMAT = 4;  // 4: `<br>` in a table cell separates words
     public const FILE   = 'search.sqlite';
+
+    protected const NAME        = 'Search index';
+    protected const SUBJECT     = 'Search';
+    protected const VERB        = 'index';
+    protected const TABLE       = 'fts';
+    protected const TABLE_DOC   = 'rowid';
+    protected const DOC_COLUMNS = ['title'];
 
     /** Highest bm25 weight first: title, path, fields, body. */
     private const WEIGHTS = '10.0, 4.0, 2.0, 1.0';
@@ -55,35 +54,7 @@ final class SearchIndex
 
     private static ?bool $ftsAvailable = null;
 
-    private ?PDO $db = null;
-    private bool $opened = false;
-    /** Sqlite::identity() of the file this instance opened. */
-    private ?int $seen = null;
-    private bool $synced = false;
-    private bool $warned = false;
     private ?GithubFlavoredMarkdownConverter $markdown = null;
-
-    public function __construct(
-        private readonly ContentIndex $index,
-        private readonly ContentRepository $pages,
-        private readonly CollectionRepository $collections,
-        /** The SQLite file; null = in memory (tests). */
-        private readonly ?string $file = null,
-        /**
-         * Normalized schema fields: fn ('template' | 'block', name) ⇒ list of
-         * fields — for `search: false` and field types. Null = no schemas.
-         *
-         * @var (\Closure(string, string): list<array<string, mixed>>)|null
-         */
-        private readonly ?\Closure $schema = null,
-        /** Site templates dir: manifests and block schemas are part of the fingerprint. */
-        private readonly ?string $templatesDir = null,
-        private readonly ?Languages $languages = null,
-        private readonly ?LoggerInterface $logger = null,
-        /** Sqlite::options() of the site config (journal mode, lock wait). */
-        private readonly array $sqlite = [],
-    ) {
-    }
 
     /** FTS5 with the unicode61 tokenizer is compiled into PHP's SQLite. */
     public static function ftsAvailable(): bool
@@ -101,9 +72,9 @@ final class SearchIndex
         return self::$ftsAvailable;
     }
 
-    public function available(): bool
+    protected function unsupported(): ?string
     {
-        return $this->db() !== null;
+        return self::ftsAvailable() ? null : 'Search unavailable: the PHP SQLite build has no FTS5';
     }
 
     /**
@@ -148,9 +119,7 @@ final class SearchIndex
         if ($db === null) {
             return [];
         }
-        if (!$this->synced) {
-            $this->sync();
-        }
+        $this->sync();
         $where  = ['fts MATCH ?'];
         $params = [$match];
         foreach (['d.lang' => $langs, 'd.kind' => $kinds] as $col => $values) {
@@ -201,267 +170,40 @@ final class SearchIndex
         return $out;
     }
 
-    /**
-     * Bring the index in line with the content: index new and changed
-     * documents, drop removed ones. Once per instance unless $force.
-     *
-     * @return array{indexed: int, removed: int, documents: int}
-     */
-    public function sync(bool $force = false): array
-    {
-        $result = ['indexed' => 0, 'removed' => 0, 'documents' => 0];
-        if ($this->synced && !$force) {
-            return $result;
-        }
-        $db = $this->db();
-        if ($db === null) {
-            return $result;
-        }
-        $this->synced = true;
-
-        $docs = $this->index->documents();
-        $result['documents'] = count($docs);
-        $fingerprint = $this->fingerprint();
-
-        try {
-            $stored = [];
-            $fresh  = $this->meta('fingerprint') === $fingerprint;
-            if ($fresh) {
-                foreach ($db->query('SELECT key, id, sig, at FROM docs')->fetchAll(PDO::FETCH_NUM) as [$key, $id, $sig, $at]) {
-                    $stored[(string) $key] = [(int) $id, (string) $sig, (int) $at];
-                }
-            }
-            $todo = [];
-            foreach ($docs as $key => $doc) {
-                $s = $stored[$key] ?? null;
-                // Same signature but modified in (or after) the second it was
-                // indexed: an edit in that second may be missing — index again.
-                if ($s === null || $s[1] !== $doc['sig'] || $doc['mtime'] >= $s[2]) {
-                    $todo[$key] = $doc;
-                }
-            }
-            $gone = array_diff_key($stored, $docs);
-            if ($fresh && $todo === [] && $gone === []) {
-                return $result;
-            }
-
-            Sqlite::transaction($db, function (PDO $db) use ($fresh, $gone, $todo, $fingerprint, &$stored, &$result): void {
-                if (!$fresh) {
-                    $db->exec('DELETE FROM docs');
-                    $db->exec('DELETE FROM fts');
-                }
-                $delDoc = $db->prepare('DELETE FROM docs WHERE id = ?');
-                $delFts = $db->prepare('DELETE FROM fts WHERE rowid = ?');
-                foreach ($gone as [$id]) {
-                    $delFts->execute([$id]);
-                    $delDoc->execute([$id]);
-                    $result['removed']++;
-                }
-                $insDoc = $db->prepare('INSERT INTO docs (key, kind, lang, path, collection, slug, title, sig, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
-                $updDoc = $db->prepare('UPDATE docs SET title = ?, sig = ?, at = ? WHERE id = ?');
-                $insFts = $db->prepare('INSERT INTO fts (rowid, title, path, fields, body) VALUES (?, ?, ?, ?, ?)');
-                $now    = time();
-                foreach ($todo as $key => $doc) {
-                    $id   = $stored[$key][0] ?? null;
-                    $text = $this->extract($doc);
-                    if ($id !== null) {
-                        $delFts->execute([$id]);
-                        if ($text === null) {
-                            $delDoc->execute([$id]);
-                            $result['removed']++;
-                            continue;
-                        }
-                        $updDoc->execute([$text['title'], $doc['sig'], $now, $id]);
-                    } elseif ($text === null) {
-                        continue;
-                    } else {
-                        $insDoc->execute([$key, $doc['kind'], $doc['lang'], $doc['path'], $doc['collection'], $doc['slug'], $text['title'], $doc['sig'], $now]);
-                        $id = (int) $db->lastInsertId();
-                    }
-                    $insFts->execute([$id, $text['title'], $text['path'], $text['fields'], $text['body']]);
-                    $result['indexed']++;
-                }
-                $db->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['fingerprint', $fingerprint]);
-            });
-        } catch (\PDOException $e) {
-            // Another process holds the write lock (or the storage failed for
-            // a moment): answer from what is stored.
-            $this->logger?->notice('Search index not updated: ' . $e->getMessage());
-            if (Sqlite::isCorrupt($e)) {
-                $this->damaged($e);
-            }
-        }
-        return $result;
-    }
-
-    /**
-     * Drop everything and index all documents again (console search:rebuild).
-     *
-     * @return array{indexed: int, removed: int, documents: int}
-     */
-    public function rebuild(): array
-    {
-        $db = $this->db();
-        if ($db === null) {
-            return ['indexed' => 0, 'removed' => 0, 'documents' => 0];
-        }
-        $db->exec("DELETE FROM meta WHERE k = 'fingerprint'");
-        return $this->sync(true);
-    }
-
-    /** Number of indexed documents. */
-    public function count(): int
-    {
-        $db = $this->db();
-        try {
-            return $db === null ? 0 : (int) $db->query('SELECT COUNT(*) FROM docs')->fetchColumn();
-        } catch (\PDOException $e) {
-            $this->damaged($e);
-            return 0;
-        }
-    }
-
     // ─────────────────── Storage ───────────────────
 
-    private function db(): ?PDO
+    protected function createTable(PDO $db): void
     {
-        if ($this->opened) {
-            return $this->db;
-        }
-        $this->opened = true;
-        if (!self::ftsAvailable()) {
-            $this->warn('Search unavailable: the PHP SQLite build has no FTS5');
-            return null;
-        }
-        $this->seen = Sqlite::identity($this->file);
-        try {
-            $this->db = $this->open();
-        } catch (\Throwable $e) {
-            // Busy, locked, I/O: answer without the index this time; the file
-            // stays (other requests may have it open). Only a damaged file is
-            // replaced — it is disposable.
-            if ($this->file === null || !Sqlite::isCorrupt($e)) {
-                $this->warn('Search index unavailable: ' . $e->getMessage());
-                return null;
-            }
-            $this->logger?->warning('Search index damaged, replacing: ' . $e->getMessage());
-            if (!Sqlite::replace($this->file, $this->seen)) {
-                $this->warn('Search index not replaced (being rebuilt by another request, or not writable)');
-                return null;
-            }
-            try {
-                $this->seen = Sqlite::identity($this->file);
-                $this->db   = $this->open();
-            } catch (\Throwable $e) {
-                $this->warn('Search index not writable: ' . $e->getMessage());
-                $this->db = null;
-            }
-        }
-        return $this->db;
-    }
-
-    /**
-     * A statement failed: log once per instance and stop using the store for
-     * this request. A damaged file is replaced for the next one.
-     */
-    private function damaged(\Throwable $e): void
-    {
-        $this->warn('Search index failed: ' . $e->getMessage());
-        if ($this->file === null || !Sqlite::isCorrupt($e)) {
-            return;
-        }
-        $this->db = null;
-        $result   = Sqlite::replace($this->file, $this->seen);
-        if ($result === Sqlite::REPLACED) {
-            $this->logger?->warning('Search index damaged, replaced: ' . $e->getMessage());
-        } elseif ($result === 0) {
-            $this->logger?->warning('Search index damaged, not replaced (lock taken or not writable): ' . $e->getMessage());
-        }
-    }
-
-    private function open(): PDO
-    {
-        $db = Sqlite::open($this->file, $this->sqlite, 5000);
-        $db->exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
-        $db->exec('CREATE TABLE IF NOT EXISTS docs (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,'
-            . ' lang TEXT NOT NULL, path TEXT NOT NULL, collection TEXT NOT NULL, slug TEXT NOT NULL,'
-            . ' title TEXT NOT NULL, sig TEXT NOT NULL, at INTEGER NOT NULL)');
         $db->exec("CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(title, path, fields, body,"
             . " tokenize = 'unicode61 remove_diacritics 2')");
-        // Integrity: a foreign / old file is wiped by the fingerprint check.
-        $db->query('SELECT COUNT(*) FROM docs')->fetchColumn();
-        return $db;
     }
 
-    private function meta(string $key): ?string
+    protected function writer(PDO $db): \Closure
     {
-        $stmt = $this->db->prepare('SELECT v FROM meta WHERE k = ?');
-        $stmt->execute([$key]);
-        $v = $stmt->fetchColumn();
-        return $v === false ? null : (string) $v;
-    }
-
-    /** What the stored documents depend on besides the content files. */
-    private function fingerprint(): string
-    {
-        $parts = [
-            self::FORMAT,
-            $this->index->pagesDir(),
-            $this->index->collectionsDir(),
-            $this->languages?->enabled() ? $this->languages->codes() : [],
-        ];
-        if ($this->templatesDir !== null) {
-            $files = [...(glob($this->templatesDir . '/*.blocks.yaml') ?: []), ...(glob($this->templatesDir . '/blocks/*/schema.yaml') ?: [])];
-            sort($files);
-            foreach ($files as $f) {
-                // Content, not mtime: a deploy that uploads unchanged files keeps the index (0.60.1).
-                $parts[] = [substr($f, strlen($this->templatesDir)), (string) @hash_file('xxh128', $f)];
-            }
-        }
-        return sha1((string) json_encode($parts));
-    }
-
-    private function warn(string $message): void
-    {
-        if (!$this->warned) {
-            $this->warned = true;
-            $this->logger?->warning($message);
-        }
+        $insert = $db->prepare('INSERT INTO fts (rowid, title, path, fields, body) VALUES (?, ?, ?, ?, ?)');
+        return function (int $id, array $text) use ($insert): void {
+            $insert->execute([$id, $text['title'], $text['path'], $text['fields'], $text['body']]);
+        };
     }
 
     // ─────────────────── Text extraction ───────────────────
 
-    /**
-     * @param array{kind: string, path: string, collection: string, slug: string, lang: string} $doc
-     * @return array{title: string, path: string, fields: string, body: string}|null null = not readable (gone)
-     */
-    private function extract(array $doc): ?array
+    /** @return array{title: string, path: string, fields: string, body: string} */
+    protected function extractPage(Page $page): array
     {
-        try {
-            if ($doc['kind'] === 'page') {
-                $page = $this->pages->in($doc['lang'], true)->find($doc['path']);
-                if ($page === null) {
-                    return null;
-                }
-                $fields = $this->schemaFields('template', $page->template);
-                $text   = [$page->metatitle ?? '', $this->fieldText($page->extra, $fields, true)];
-                // Own slug only: ancestors would make every sub-page match its section's name.
-                $path   = [$page->urlPath === '/' ? '' : basename($page->urlPath), $page->translatedSlug ?? ''];
-                return $this->row($page->title, $path, $text, $page->body, $this->columnsAllowed($page->template));
-            }
-            $item = $this->collections->in($doc['lang'], true)->find($doc['collection'], $doc['slug']);
-            if ($item === null) {
-                return null;
-            }
-            $schema = $this->collections->schema($doc['collection']);
-            $fields = FieldSchema::normalize((array) ($schema['fields'] ?? []));
-            $label  = is_string($schema['label'] ?? null) ? $schema['label'] : '';
-            return $this->row($item->title, [$doc['collection'], $label, $doc['slug']], [$this->fieldText($item->extra, $fields, true)], $item->body, []);
-        } catch (\Throwable $e) {
-            $this->logger?->warning('Search: cannot index ' . $doc['kind'] . ' ' . ($doc['path'] ?: $doc['collection'] . '/' . $doc['slug'])
-                . ($doc['lang'] !== '' ? ' (' . $doc['lang'] . ')' : '') . ': ' . $e->getMessage());
-            return null;
-        }
+        $fields = $this->schemaFields('template', $page->template);
+        $text   = [$page->metatitle ?? '', $this->fieldText($page->extra, $fields, true)];
+        // Own slug only: ancestors would make every sub-page match its section's name.
+        $path   = [$page->urlPath === '/' ? '' : basename($page->urlPath), $page->translatedSlug ?? ''];
+        return $this->row($page->title, $path, $text, $page->body, $this->columnsAllowed($page->template));
+    }
+
+    /** @return array{title: string, path: string, fields: string, body: string} */
+    protected function extractItem(CollectionItem $item, array $fields): array
+    {
+        $label = $this->collections->schema($item->collection)['label'] ?? null;
+        $path  = [$item->collection, is_string($label) ? $label : '', $item->slug];
+        return $this->row($item->title, $path, [$this->fieldText($item->extra, $fields, true)], $item->body, []);
     }
 
     /**
@@ -485,21 +227,7 @@ final class SearchIndex
     }
 
     /**
-     * Types a Layout column of $template shows (TemplateBlocks::columns()),
-     * null = unknown (no schemas: every nested block but a layout).
-     *
-     * @return list<string>|null
-     */
-    private function columnsAllowed(string $template): ?array
-    {
-        $list = $this->schemaFields('columns', $template);
-        return $list === null ? null : array_values(array_filter($list, 'is_string'));
-    }
-
-    /**
-     * Plain text of a body: Markdown, or a YAML list of blocks — the blocks
-     * of Layout columns included (0.60), except those the site does not show
-     * there ($columns = types a column renders; [] = no Layout, collections).
+     * Plain text of a body: Markdown, or a YAML list of blocks (shownBlocks()).
      *
      * @param list<string>|null $columns
      */
@@ -514,13 +242,7 @@ final class SearchIndex
             return $this->markdownText($body);
         }
         $out = [];
-        $blocks = $columns === []
-            ? array_filter($blocks, fn ($b): bool => !BodyBlocks::isContainer($b))
-            : BodyBlocks::flatten($blocks, $columns ?? self::anyButColumns($blocks));
-        foreach ($blocks as $block) {
-            if (!is_array($block)) {
-                continue;
-            }
+        foreach (self::shownBlocks($blocks, $columns) as $block) {
             $type = is_string($block['type'] ?? null) ? $block['type'] : 'text';
             if ($type === 'text') {
                 $out[] = $this->markdownText((string) ($block['body'] ?? ''));
@@ -632,34 +354,5 @@ final class SearchIndex
     {
         $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/', ' ', $text) ?? '';
         return trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
-    }
-
-    /**
-     * Every block type nested in a body's layouts but `columns` (no
-     * allow-list known).
-     *
-     * @param list<mixed> $blocks
-     * @return list<string>
-     */
-    private static function anyButColumns(array $blocks): array
-    {
-        $types = [];
-        BodyBlocks::each(array_values(array_filter($blocks, 'is_array')), function (array $b) use (&$types): void {
-            $types[] = (string) $b['type'];
-        });
-        return array_values(array_diff(array_unique($types), [BodyBlocks::COLUMNS]));
-    }
-
-    /** @return list<array<string, mixed>>|null */
-    private function schemaFields(string $kind, string $name): ?array
-    {
-        if ($this->schema === null || $name === '') {
-            return null;
-        }
-        try {
-            return ($this->schema)($kind, $name);
-        } catch (\Throwable) {
-            return null;
-        }
     }
 }

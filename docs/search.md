@@ -206,3 +206,6 @@ what is stored and catches up next time.
   "Shared hosting / network storage".
 - **A document that cannot be read** (broken YAML body…): logged as
   `Search: cannot index …` and skipped.
+- **A schema that cannot be read** (broken YAML in a block's
+  `schema.yaml`): logged as `Search: schema of … not readable`
+  and treated like a missing schema; fixing the file re-indexes everything.

@@ -1868,23 +1868,7 @@ final class Bootstrap
      */
     public static function searchIndex(array $config, \Psr\Container\ContainerInterface $c): \Station0\Service\SearchIndex
     {
-        $blockFields = self::blockFields($c);
-        return new \Station0\Service\SearchIndex(
-            $c->get(ContentIndex::class),
-            $c->get(ContentRepository::class),
-            $c->get(CollectionRepository::class),
-            $config['paths']['cache'] . '/' . \Station0\Service\SearchIndex::FILE,
-            fn (string $kind, string $name): array => match ($kind) {
-                'block'   => $blockFields($name),
-                // Types a Layout column renders on pages of the template (0.60).
-                'columns' => $c->get(TemplateBlocks::class)->columns($name)['allowed'],
-                default   => $c->get(TemplateBlocks::class)->fields($name),
-            },
-            $config['paths']['templates'],
-            $c->get(Languages::class),
-            $c->get(Logger::class),
-            \Station0\Support\Sqlite::options($config),
-        );
+        return self::documentIndex(\Station0\Service\SearchIndex::class, $config, $c);
     }
 
     /**
@@ -1894,12 +1878,22 @@ final class Bootstrap
      */
     public static function relationIndex(array $config, \Psr\Container\ContainerInterface $c): \Station0\Service\RelationIndex
     {
+        return self::documentIndex(\Station0\Service\RelationIndex::class, $config, $c);
+    }
+
+    /**
+     * @template T of \Station0\Service\DocumentIndex
+     * @param class-string<T> $class
+     * @return T
+     */
+    private static function documentIndex(string $class, array $config, \Psr\Container\ContainerInterface $c): \Station0\Service\DocumentIndex
+    {
         $blockFields = self::blockFields($c);
-        return new \Station0\Service\RelationIndex(
+        return new $class(
             $c->get(ContentIndex::class),
             $c->get(ContentRepository::class),
             $c->get(CollectionRepository::class),
-            $config['paths']['cache'] . '/' . \Station0\Service\RelationIndex::FILE,
+            $config['paths']['cache'] . '/' . $class::FILE,
             fn (string $kind, string $name): array => match ($kind) {
                 'block'   => $blockFields($name),
                 // Types a Layout column renders on pages of the template (0.60).

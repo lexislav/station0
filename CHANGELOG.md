@@ -5,6 +5,20 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Nothing to change on a site; the search and relation indexes are kept as they
+are, nothing is rebuilt after the update.
+
+### Changed
+- **Search says when it cannot read a block's schema.** A `schema.yaml` with
+  broken YAML was treated as a missing one without a word. `app.log` now has
+  one warning per schema (`Search: schema of block '…' not readable: …`), as
+  the relation index already did. What is indexed and found does not change.
+- Internal: the search index and the relation index share one base class
+  (`Service\DocumentIndex`) for opening and repairing their files and for
+  following the content, so a fix there is made once.
+
 ## [0.60.14] - 2026-12-22
 
 Small fixes in the admin's answers; nothing to change on a site.
