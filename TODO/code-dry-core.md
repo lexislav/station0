@@ -8,7 +8,7 @@ related: [TODO/collections-translation-block-align.md, TODO/pages-computed-title
 ---
 
 ## Problem
-**Order (2026-12-22):** parts 6 and 2 are done now, one PR each (1 is done);
+**Order (2026-12-22):** part 2 is next, in its own PR (1 and 6 are done);
 3, 4 and 5 wait until their area is next touched (3 with `TODO/content-history.md`).
 
 Structure findings of the core DRY review of 2026-12-21 that are worth
@@ -76,18 +76,6 @@ with one JSON case table read by both `PlaceholdersTest` and a
 `tests/js/` test — `TODO/pages-computed-title.md` needs the same mirror);
 `MarkdownFormat::TOOLS` / `FORMAT_TOOLS` ↔ `markdown-field.js:66-81` (a test
 comparing the sets).
-
-**6. Small controller helpers**: `csrfFields()` ×5, JSON writers ×5 with
-different flags, `forbidden()` ×2, `labelFromName()` ×3, 429 answers in
-`ProfileController.php:147, 191, 234, 270` without `Retry-After` (others
-send it). Two writers pass an unchecked `json_encode()` result to
-`write()` (`UploadController.php:195`, `PasteController.php:189`) — `false`
-on invalid UTF-8 ⇒ TypeError under strict_types.
-→ A trait `Controller\Admin\Responds` (`json()` with
-`JSON_INVALID_UTF8_SUBSTITUTE` + `private, no-store`, `forbidden()`,
-`csrfFields()`, `tooMany($r, $retry)`), `Slug::label()`. At least fix the
-two `json_encode` calls and the missing `Retry-After` when touching those
-files.
 
 ## Why it matters / why deferred
 No confirmed bug beyond those split out; each copy costs double work on the

@@ -31,6 +31,8 @@ use Station0\Service\ContentRights;
 
 final class CollectionController
 {
+    use Responds;
+
     public function __construct(
         private readonly CollectionRepository $collections,
         private readonly Twig $twig,
@@ -150,7 +152,7 @@ final class CollectionController
         return $this->twig->render($response, '@admin/collections/items.twig', [
             ...$this->navContext($name),
             'collectionName'  => $name,
-            'collectionLabel' => $schema['label'] ?? $this->labelFromName($name),
+            'collectionLabel' => $schema['label'] ?? Slug::label($name),
             'schema'          => $schema,
             'items'           => $items,
             'columns'         => $spec['columns'],
@@ -174,7 +176,7 @@ final class CollectionController
         return $this->twig->render($response, '@admin/collections/form.twig', [
             ...$this->navContext($name),
             'collectionName'  => $name,
-            'collectionLabel' => $schema['label'] ?? $this->labelFromName($name),
+            'collectionLabel' => $schema['label'] ?? Slug::label($name),
             'schema'          => $schema,
             'fields'          => $this->fieldOptions->resolveFields(FieldSchema::normalize($schema['fields'] ?? [])),
             'fieldLayout'     => TemplateBlocks::arrange($schema['tabs'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), true, false),
@@ -278,7 +280,7 @@ final class CollectionController
         return $this->twig->render($response, '@admin/collections/form.twig', [
             ...$this->navContext($name),
             'collectionName'  => $name,
-            'collectionLabel' => $schema['label'] ?? $this->labelFromName($name),
+            'collectionLabel' => $schema['label'] ?? Slug::label($name),
             'schema'          => $schema,
             'fields'          => $this->fieldOptions->resolveFields(FieldSchema::normalize($schema['fields'] ?? [])),
             'fieldLayout'     => TemplateBlocks::arrange($schema['tabs'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), true, false),
@@ -855,12 +857,6 @@ final class CollectionController
         return $this->groups === null || $this->groups->canAccessCollection($name);
     }
 
-    private function forbidden(Response $response): Response
-    {
-        $response->getBody()->write('Forbidden');
-        return $response->withStatus(403);
-    }
-
     /**
      * Which nav tab is active, its label (for the page title) and where "back"
      * leads, for a collection's pages.
@@ -993,7 +989,7 @@ final class CollectionController
         return $this->twig->render($response->withStatus($conflict ? 409 : 422), '@admin/collections/form.twig', [
             ...$this->navContext($name),
             'collectionName'  => $name,
-            'collectionLabel' => $schema['label'] ?? $this->labelFromName($name),
+            'collectionLabel' => $schema['label'] ?? Slug::label($name),
             'schema'          => $schema,
             'fields'          => $this->fieldOptions->resolveFields(FieldSchema::normalize($schema['fields'] ?? [])),
             'fieldLayout'     => TemplateBlocks::arrange($schema['tabs'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), true, false),
@@ -1053,21 +1049,6 @@ final class CollectionController
         }
 
         return $extra;
-    }
-
-    private function labelFromName(string $name): string
-    {
-        return ucwords(str_replace(['-', '_'], ' ', $name));
-    }
-
-    private function csrfFields(Request $request): array
-    {
-        return [
-            'nameKey'  => $this->csrf->getTokenNameKey(),
-            'valueKey' => $this->csrf->getTokenValueKey(),
-            'name'     => $request->getAttribute($this->csrf->getTokenNameKey()),
-            'value'    => $request->getAttribute($this->csrf->getTokenValueKey()),
-        ];
     }
 
     private function redirectToItems(Response $response, string $name): Response

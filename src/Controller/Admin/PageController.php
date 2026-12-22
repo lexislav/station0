@@ -42,6 +42,8 @@ use Symfony\Component\Yaml\Yaml;
 
 final class PageController
 {
+    use Responds;
+
     public function __construct(
         private readonly ContentRepository $content,
         private readonly Twig $twig,
@@ -191,12 +193,6 @@ final class PageController
             // Their own live page is not read-only to its author: a save proposes a revision.
             'readOnly'    => !$this->mayEdit($page) && !($this->rights?->mayRevisePage($page) ?? false),
         ];
-    }
-
-    private function forbidden(Response $response): Response
-    {
-        $response->getBody()->write('Forbidden');
-        return $response->withStatus(403);
     }
 
     // ─── Languages ───
@@ -513,7 +509,7 @@ final class PageController
         $denied = ['ok' => false, 'error' => 'You may not change these pages.', 'forbidden' => true];
         // The tree's order and place are the live site's: editors only.
         if (!$this->mayCreateUnder($parentUrl) || $this->restricted()) {
-            return $this->jsonResponse($response, $denied, 403);
+            return $this->json($response->withStatus(403), $denied);
         }
 
         // Optimistic locking: `versions[<slug>]` = the version of each listed
@@ -527,17 +523,17 @@ final class PageController
             if ($moved !== null && !empty($moved['from'])) {
                 $movedPage = $this->content->find((string) $moved['from']);
                 if ($movedPage === null) {
-                    return $this->jsonResponse($response, ['ok' => false, 'error' => 'Source page not found.', 'conflict' => true], 409);
+                    return $this->json($response->withStatus(409), ['ok' => false, 'error' => 'Source page not found.', 'conflict' => true]);
                 }
                 if (!$this->mayOpenSubtree($movedPage->urlPath)) {
-                    return $this->jsonResponse($response, $denied, 403);
+                    return $this->json($response->withStatus(403), $denied);
                 }
             }
 
             // Only a custom order is kept by hand; a date / title order is computed.
             if ($this->content->childOrderOf($parentUrl) !== PageOrder::CUSTOM) {
                 if ($moved === null) {
-                    return $this->jsonResponse($response, ['ok' => false, 'error' => 'This page orders its children automatically (ChildOrder); only ChildOrder: custom can be reordered by hand.'], 409);
+                    return $this->json($response->withStatus(409), ['ok' => false, 'error' => 'This page orders its children automatically (ChildOrder); only ChildOrder: custom can be reordered by hand.']);
                 }
                 $order = [];
             }
@@ -554,7 +550,7 @@ final class PageController
                 $children = $this->content->records($parentUrl);
                 $slugs    = array_values(array_filter(array_map(static fn (Page $p): string => $p->slug, $children), static fn (string $s): bool => $s !== (string) $data['place']));
                 if (count($slugs) === count($children)) {
-                    return $this->jsonResponse($response, ['ok' => false, 'error' => 'Page not found.'], 404);
+                    return $this->json($response->withStatus(404), ['ok' => false, 'error' => 'Page not found.']);
                 }
                 array_splice($slugs, max(0, min(count($slugs), (int) $data['position'] - 1)), 0, [(string) $data['place']]);
                 $order = $slugs;
@@ -596,8 +592,8 @@ final class PageController
                 }
             }
             if ($stale !== []) {
-                return $this->jsonResponse($response, ['ok' => false, 'conflict' => true, 'pages' => $stale,
-                    'error' => 'These pages were changed by someone else since the list was loaded: ' . implode(', ', $stale)], 409);
+                return $this->json($response->withStatus(409), ['ok' => false, 'conflict' => true, 'pages' => $stale,
+                    'error' => 'These pages were changed by someone else since the list was loaded: ' . implode(', ', $stale)]);
             }
 
             if ($movedPage !== null) {
@@ -638,10 +634,10 @@ final class PageController
             }
             // The new versions of what was written, so the tree's next drag
             // (no reload) carries current ones.
-            return $this->jsonResponse($response, ['ok' => true,
+            return $this->json($response, ['ok' => true,
                 'versions' => array_map(static fn (Page $p): string => ContentVersion::of($p->filePath), $written)]);
         } catch (\Throwable $e) {
-            return $this->jsonResponse($response, ['ok' => false, 'error' => $e->getMessage()], 422);
+            return $this->json($response->withStatus(422), ['ok' => false, 'error' => $e->getMessage()]);
         }
     }
 
@@ -701,10 +697,10 @@ final class PageController
         return $all;
     }
 
-    private function jsonResponse(Response $response, array $payload, int $status = 200): Response
+    /** These answers escape slashes and non-ASCII text. */
+    private function jsonFlags(): int
     {
-        $response->getBody()->write(json_encode($payload));
-        return $response->withStatus($status)->withHeader('Content-Type', 'application/json');
+        return 0;
     }
 
     /**
@@ -848,10 +844,10 @@ final class PageController
     {
         $parentUrl  = (string) ($request->getQueryParams()['parent'] ?? '/');
         if (!$this->mayCreateUnder($parentUrl)) {
-            return $this->jsonResponse($response, ['error' => 'forbidden', 'templates' => []], 403);
+            return $this->json($response->withStatus(403), ['error' => 'forbidden', 'templates' => []]);
         }
         $parentPage = $this->content->find($parentUrl);
-        return $this->jsonResponse($response, ['templates' => $this->availablePageTemplates($parentPage)]);
+        return $this->json($response, ['templates' => $this->availablePageTemplates($parentPage)]);
     }
 
     // ─── Create ───
@@ -2284,15 +2280,5 @@ final class PageController
     private function parseTemplateList(string $raw): array
     {
         return array_values(array_filter(array_map('trim', explode(',', $raw)), 'strlen'));
-    }
-
-    private function csrfFields(Request $request): array
-    {
-        return [
-            'nameKey'  => $this->csrf->getTokenNameKey(),
-            'valueKey' => $this->csrf->getTokenValueKey(),
-            'name'     => $request->getAttribute($this->csrf->getTokenNameKey()),
-            'value'    => $request->getAttribute($this->csrf->getTokenValueKey()),
-        ];
     }
 }

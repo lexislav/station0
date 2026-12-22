@@ -46,6 +46,8 @@ use Station0\Support\PasteMarkdown;
  */
 final class PasteController
 {
+    use Responds;
+
     /** Most URLs one import request takes. */
     public const MAX_IMPORT = 30;
 
@@ -188,12 +190,5 @@ final class PasteController
         $document = (new MarkdownParser($env))->parse($markdown);
         MarkdownFormat::restrict($document, $format, $images, $tools);
         return (string) (new HtmlRenderer($env))->renderDocument($document);
-    }
-
-    private function json(Response $response, array $data): Response
-    {
-        $response->getBody()->write(json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-        return $response->withHeader('Content-Type', 'application/json')
-            ->withHeader('Cache-Control', 'private, no-store');
     }
 }

@@ -36,6 +36,12 @@ final class Slug
         return self::sanitize($title);
     }
 
+    /** A readable label from a folder name or id: "team-members" → "Team Members". */
+    public static function label(string $name): string
+    {
+        return ucwords(str_replace(['-', '_'], ' ', $name));
+    }
+
     /**
      * Slugify an uploaded filename while preserving its extension.
      * "Team Photo.JPG" → "team-photo.jpg"

@@ -364,7 +364,7 @@ final class NavGroups
             }
             $groups[$id]['collections'][] = [
                 'name'  => $name,
-                'label' => (string) ($schema['label'] ?? $this->labelFromName($name)),
+                'label' => (string) ($schema['label'] ?? Slug::label($name)),
             ];
         }
 
@@ -418,7 +418,7 @@ final class NavGroups
     {
         return [
             'id'          => $id,
-            'label'       => $label !== null && $label !== '' ? $label : $this->labelFromName($id),
+            'label'       => $label !== null && $label !== '' ? $label : Slug::label($id),
             'icon'        => trim((string) ($def['icon'] ?? '')),
             'roles'       => self::roleList($def['roles'] ?? []),
             'collections' => [],
@@ -457,10 +457,5 @@ final class NavGroups
             return [];
         }
         return is_array($parsed) ? $parsed : [];
-    }
-
-    private function labelFromName(string $name): string
-    {
-        return ucwords(str_replace(['-', '_'], ' ', $name));
     }
 }

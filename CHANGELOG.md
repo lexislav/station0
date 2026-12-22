@@ -5,6 +5,31 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.60.13] - 2026-12-22
+
+Small fixes in the admin's answers; nothing to change on a site.
+
+### Fixed
+- **Uploads and pasted images: an answer that could not be written.** When the
+  message contained text that is not valid UTF-8 (an image address with
+  broken characters in a pasted article, for example), the admin answered with
+  a server error, and with it the result for every other image of the paste
+  was lost. The broken characters are shown as `�` now, the rest is unaffected.
+  The same goes for the other background answers of the admin (page tree,
+  quick search, image details, task output).
+- **Too many attempts on the profile** (password change, turning two-factor
+  sign-in on or off, new recovery codes): the 429 answer now says how long to
+  wait (`Retry-After`), like the other limits in the admin. The page itself
+  looks the same.
+- **The limit of attempts on the profile also holds for requests sent at the
+  same time.** Each attempt is counted before the password or code is checked,
+  as on the sign-in. The right current password clears the count.
+
+### Changed
+- Internal: the admin controllers share one trait for JSON, 403, 429 and CSRF
+  fields (`Controller\Admin\Responds`), and `Slug::label()` replaces three
+  copies of the same function.
+
 ## [0.60.12] - 2026-12-22
 
 Editing in WYSIWYG mode no longer turns line starts into `<br>` or lists.
@@ -2985,6 +3010,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.13]: https://github.com/lexislav/station0/compare/v0.60.12...v0.60.13
 [0.60.12]: https://github.com/lexislav/station0/compare/v0.60.11...v0.60.12
 [0.60.11]: https://github.com/lexislav/station0/compare/v0.60.10...v0.60.11
 [0.60.10]: https://github.com/lexislav/station0/compare/v0.60.9...v0.60.10
