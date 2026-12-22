@@ -333,7 +333,17 @@ abstract class DocumentIndex
                 $parts[] = [substr($f, strlen($this->templatesDir)), (string) @hash_file('xxh128', $f)];
             }
         }
+        $more = $this->dependencies();
+        if ($more !== []) {
+            $parts[] = $more;
+        }
         return sha1((string) json_encode($parts));
+    }
+
+    /** @return list<string> what else on the site changes the stored documents */
+    protected function dependencies(): array
+    {
+        return [];
     }
 
     private function warn(string $message): void

@@ -74,6 +74,22 @@ final class UnknownBlocksAppTest extends TestCase
         self::assertCount(1, $search->search('Realword'));
     }
 
+    /** Also a type that never had a schema: no other file says that it went. */
+    public function testSearchFollowsATypeThatGoesAndComesBack(): void
+    {
+        $this->site(['pages/about/page.txt' => "Title: About\n---\n- type: bare\n  text: Phantomword\n"]);
+        $found = function (): int {
+            $this->reboot();
+            return count($this->container->get(SearchIndex::class)->search('Phantomword'));
+        };
+        self::assertSame(1, $found());
+        $template = $this->site->dir . '/site/templates/blocks/bare/template.twig';
+        unlink($template);
+        self::assertSame(0, $found());
+        file_put_contents($template, 'BARE');
+        self::assertSame(1, $found());
+    }
+
     public function testRemovesFromTheTickedEntriesInEveryLanguage(): void
     {
         $head = "Title: About\nUpdated: 2020-01-01 10:00:00\nStatus: published\n---\n\n";
