@@ -22,7 +22,8 @@ use Symfony\Component\Yaml\Yaml;
  * in the Structure tree; the tab is a shortcut into their subtree.
  *
  * Central (optional, for extra settings) — site/content/_groups.yaml
- * (the older site/content/collections/_groups.yaml is still read):
+ * (site/content/collections/_groups.yaml is deprecated: still read, removed
+ * in the next minor release):
  *   shop:
  *     label: E-shop        ← overrides the inline label
  *     icon: 🛒             ← text/emoji, or inline <svg …> markup
@@ -64,14 +65,17 @@ final class NavGroups
     /**
      * @param \Closure(string): bool|null $hasRole role-name check for the current user;
      *                                           null = no access control (CLI, tests)
-     * @param string|null $groupsFile site-wide _groups.yaml; the legacy file in the
-     *                                collections directory is read after it
+     * @param string|null $groupsFile site-wide _groups.yaml; the deprecated file in
+     *                                the collections directory is read after it
+     * @param \Closure(string): mixed|null $onLegacyFile called with the path of the
+     *                                deprecated file when it exists
      */
     public function __construct(
         private readonly CollectionRepository $collections,
         private readonly ?\Closure $hasRole = null,
         private readonly ?ContentRepository $pages = null,
         private readonly ?string $groupsFile = null,
+        private readonly ?\Closure $onLegacyFile = null,
     ) {}
 
     /**
@@ -426,7 +430,11 @@ final class NavGroups
     private function central(): array
     {
         $out = [];
-        $files = [$this->groupsFile, rtrim($this->collections->directory(), '/') . '/' . self::FILE];
+        $legacy = rtrim($this->collections->directory(), '/') . '/' . self::FILE;
+        if ($this->onLegacyFile !== null && is_file($legacy)) {
+            ($this->onLegacyFile)($legacy);
+        }
+        $files = [$this->groupsFile, $legacy];
         foreach (array_filter($files) as $file) {
             foreach ($this->parseFile($file) as $key => $def) {
                 $id = Slug::sanitize((string) $key);

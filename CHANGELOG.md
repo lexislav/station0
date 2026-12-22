@@ -7,8 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Saving a page in the admin no longer damages text nobody edited, and dead
-code found by the review of the core and the bundled plugins is gone.
+Saving a page in the admin no longer damages text nobody edited. Also a
+cleanup of dead code found by the review of the core and the bundled plugins,
+and the first step of dropping old back-compat paths.
 
 ### Fixed
 - **Hard line breaks (`\` or two spaces at a line's end) were lost** when a
@@ -24,12 +25,40 @@ code found by the review of the core and the bundled plugins is gone.
 - Empty image captions in galleries are no longer filled in from the file
   name when the page form opens. An upload still suggests one.
 
+### Deprecated
+Everything below works as before and is **removed in the next minor release**.
+- `$page->published` / `$item->published` in PHP (site tasks, actions,
+  plugins): read `isPublished()` or `$page->status`, write
+  `$page->status = 'published'` / `'draft'`. Twig templates need no change:
+  `page.published` goes on working through `isPublished()`.
+- `site/content/collections/_groups.yaml`: move its groups to
+  `site/content/_groups.yaml`. While the old file exists, the admin logs a
+  warning to `app.log`, at most once a day.
+- `{adminPath}/collection-groups/{group}`: link to
+  `{adminPath}/groups/{group}`, where it already redirects.
+- Analytics option `ipHeader` (deprecated since 0.37.0): remove it and set
+  the core `proxy` config (`docs/routing.md`, "Behind a proxy"). While it is
+  set, a counted page view logs a warning to `app.log`, at most once a day.
+- Console `assets:relink`: run it once more before that release if old
+  content still holds absolute `/media/<page>/…` links to its own files. It
+  prints a notice to stderr.
+
 ### Changed
 - `analytics:purge --all` also clears the marker of the last check for
   probable bots (table `marks`), which belonged to the deleted hits.
-- README: `access.rememberDays` and `access.sessionHours` documented.
+- README: `access.rememberDays` and `access.sessionHours` documented, and the
+  list form of schema fields (`- {name: subtitle, type: text}`).
+
+### Fixed
+- A block whose `schema.yaml` lists its fields (`- name: …`) starts with its
+  default values when a new page is seeded with it (`defaultBlocks`); before,
+  only the dict form did.
 
 ### Removed
+- `paths.uploads` (`public/uploads`, unused since files live next to their
+  page): the folder is no longer created and the key in `site/config.php` is
+  ignored, so it can be deleted. An existing folder and its files are left
+  alone.
 - Unused internals, no replacement needed: `BlockRegistry::snippet()` (the
   old `:::type` format), `UploadRules::limitFor()`,
   `VisibilityHorizon::passed()`, `TwoFactor::encrypts()`,

@@ -78,10 +78,12 @@ final class FieldSchema
     }
 
     /**
-     * Convert dict-form schema fields ({name: {...}}) to list form with `name`
-     * injected, recursing `item:` into `item_fields:` for list fields.
+     * Schema fields as a list, each with its `name`. Takes both written forms:
+     * the dict (`subtitle: {type: text}`, the key is injected as `name`) and
+     * the list (`- {name: subtitle, type: text}`; an entry without a `name`
+     * gets ''). `item:` of list fields, in either form, becomes `item_fields:`.
      *
-     * @param array<int|string, mixed> $raw
+     * @param array<int|string, mixed> $raw `fields:` / `item:` / `params` as written
      * @return list<array<string, mixed>>
      */
     public static function normalize(array $raw): array

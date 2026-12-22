@@ -57,6 +57,17 @@ final class PluginConsoleTest extends TestCase
         self::assertStringNotContainsString('neaplikována', $list);
     }
 
+    public function testRelinkStillWorksAndSaysItIsDeprecated(): void
+    {
+        $page = 'site/content/pages/about/page.txt';
+        $this->site->write($page, "Title: About\nStatus: published\n---\n![x](/media/about/x.jpg)\n");
+        [$code, $out] = $this->console('assets:relink');
+        self::assertSame(0, $code, $out);
+        self::assertStringContainsString('zastaralý', $out);
+        self::assertStringContainsString('/about: 1 ref(s)', $out);
+        self::assertStringEndsWith("---\n![x](x.jpg)\n", (string) file_get_contents($this->site->dir . '/' . $page));
+    }
+
     public function testSanitizeSvgCleansStoredFiles(): void
     {
         $clean = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>';

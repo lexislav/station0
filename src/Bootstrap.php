@@ -1249,6 +1249,13 @@ final class Bootstrap
             fn (string $role): bool => ($c->get('admin.can'))($role),
             $c->get(ContentRepository::class),
             $config['paths']['content'] . '/' . NavGroups::FILE,
+            fn (string $file) => \Station0\Support\Deprecation::warn(
+                $c->get(Logger::class),
+                $config['paths']['cache'],
+                'collections-groups',
+                $file . ' will not be read from the next minor release on: move its groups to '
+                    . $config['paths']['content'] . '/' . NavGroups::FILE . '.',
+            ),
         ));
 
         $container->set(FieldOptions::class, fn ($c) => new FieldOptions(
@@ -1529,6 +1536,7 @@ final class Bootstrap
 
                 $authed->get('/collections', [CollectionController::class, 'index'])->setName('admin.collections.index');
                 $authed->get('/groups/{group}', [AdminPageController::class, 'group'])->setName('admin.groups.show');
+                // Deprecated (use /groups/{group}); removed in the next minor release.
                 $authed->get('/collection-groups/{group}', [CollectionController::class, 'group'])->setName('admin.collections.group');
                 $authed->get('/collections/{name}', [CollectionController::class, 'items'])->setName('admin.collections.items');
                 $authed->get('/collections/{name}/new', [CollectionController::class, 'createForm'])->setName('admin.collections.new');
@@ -2015,9 +2023,7 @@ final class Bootstrap
     /**
      * Fills `paths.public` (see publicDir()) once after the config is
      * loaded, so every consumer sees the same web root. Creates the runtime
-     * dirs; the legacy `paths.uploads` only when its parent exists, so a
-     * config still naming `public/uploads` doesn't bring back a `public/`
-     * folder on a site whose web root is `www/`.
+     * dirs.
      */
     public static function preparePaths(array $config): array
     {
@@ -2026,10 +2032,6 @@ final class Bootstrap
             if (!is_dir($dir)) {
                 @mkdir($dir, 0775, true);
             }
-        }
-        $uploads = (string) ($config['paths']['uploads'] ?? '');
-        if ($uploads !== '' && !is_dir($uploads) && is_dir(dirname($uploads))) {
-            @mkdir($uploads, 0775);
         }
         return $config;
     }

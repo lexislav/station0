@@ -73,7 +73,7 @@ by}`, delete the old asset. Question-only sessions write nothing. `scripts/`,
 
 **Console services:** `bin/console` builds one lazy `Bootstrap::container()` for every command and takes repositories, `PDO`, `TaskRegistry` … from it — never `new ContentRepository(…)` there (guard + multilingual task tests: `tests/Multilingual/TaskConsoleTest.php`). `task:*` opens the PDO first (creates the DB, applies plugin migrations).
 
-**Web root:** `Bootstrap::publicDir($config)` = `paths.public` (absolute / relative to projectRoot) → env `PUBLIC_DIR` → first of `PUBLIC_DIRS` (`public`, `www`) with an `index.php` → `public`. `preparePaths()` (createApp + bin/console) sets `paths.public` and creates runtime dirs (`paths.uploads` only when its parent exists). Used by static thumbs, `thumbs:clear`, SEO image sizes. Tests: `tests/Routing/PublicDirTest.php`.
+**Web root:** `Bootstrap::publicDir($config)` = `paths.public` (absolute / relative to projectRoot) → env `PUBLIC_DIR` → first of `PUBLIC_DIRS` (`public`, `www`) with an `index.php` → `public`. `preparePaths()` (createApp + bin/console) sets `paths.public` and creates runtime dirs. Used by static thumbs, `thumbs:clear`, SEO image sizes. Tests: `tests/Routing/PublicDirTest.php`.
 
 **Config factory:** The skeleton provides `site/config.php` as `fn(string $station0Root, string $siteRoot, string $projectRoot): array`. Called by both Bootstrap and bin/console.
 
@@ -482,6 +482,15 @@ WAL but a store file still in WAL), static `advice()` ⇒ `journal-delete` |
 
 **First-run setup:** `AuthMiddleware` detects empty `users` table → redirects to `/admin/setup`. `SetupController` creates the first admin account and logs them in. Once any user exists, `/admin/setup` redirects to `/admin/login`.
 
+**Deprecations** (removed in the next minor release, `TODO/code-legacy-paths.md`):
+`$page->published` / `$item->published` (PHP only; Twig falls back to
+`isPublished()`; never logged), `collections/_groups.yaml` (`NavGroups`
+`$onLegacyFile`) and analytics `ipHeader` (`Collector` `$onIpHeader`, on a
+counted hit) — both logged through `Support\Deprecation::warn()` —,
+`{adminPath}/collection-groups/{group}`, console `assets:relink` (stderr).
+Tests: `tests/Support/DeprecationTest.php`, `tests/Admin/DeprecatedGroupsFileAppTest.php`,
+`ProxyAndBotsAppTest`, `PluginConsoleTest`.
+
 ## PHP namespace & package
 
 - Namespace: `Station0\`
@@ -569,7 +578,8 @@ Route middleware:
 | `ContentVersion` | `src/Support/ContentVersion.php` | Optimistic locking of the page / collection-item edit forms: `base_version` (16-hex sha1 of the content file, `none` = no file) checked on update ⇒ 409 + "overwrite anyway" (`force_overwrite=1`) |
 | `PageMoves` | `src/Service/PageMoves.php` | Record of admin page moves / renames (`writable/page-moves.json`): a save to an old address finds the page's new one; item renames too (keys `item:<name>/<slug>`) |
 | `FrontMatter` | `src/Support/FrontMatter.php` | Front-matter codec (pages + collection items); single-line values verbatim, YAML blocks for multi-line / arrays |
-| `FieldSchema` | `src/Support/FieldSchema.php` | `normalize()` dict-form schema fields → list form (`name`, `item` → `item_fields`) |
+| `FieldSchema` | `src/Support/FieldSchema.php` | `normalize()` schema fields, dict or list form (README "Field schemas") → list with `name`, `item` → `item_fields`; every reader of a raw schema goes through it |
+| `Deprecation` | `src/Support/Deprecation.php` | `warn($logger, $dir, $id, $message)`: `app.log` line at most once a day per id (marker `cache/.deprecated-<id>`) |
 | `RequiredFields` | `src/Support/RequiredFields.php` | `required: true` / list `min:` check of page, block and collection fields when publishing |
 | `RequiredCheck` | `src/Service/RequiredCheck.php` | Required fields of a page (manifest + blocks) or collection item — admin saves and `console fields:check` |
 | `PasswordReset` | `src/Service/PasswordReset.php` | Admin password-reset e-mail after the response; outcomes logged, never shown |
@@ -1438,8 +1448,8 @@ page route in `Bootstrap`.
 stores `filename` in image inputs and inserts it into ToastUI markdown so
 references stay page-local.
 
-**Migration command:** `php vendor/bin/console assets:relink [--dry-run]`
-walks every page and replaces `/media/{this-page-path}/file.ext` → `file.ext`.
+**Migration command (deprecated, see "Deprecations"):**
+`php vendor/bin/console assets:relink [--dry-run]` walks every page and replaces `/media/{this-page-path}/file.ext` → `file.ext`.
 Cross-page references (`/media/other-page/...`) are left intact.
 
 Deleting a page (0.56): `ContentRepository::delete()` removes the page's
@@ -1620,7 +1630,7 @@ no `list`) over the stored `extra`, so undeclared keys survive.
 ```
 GET  /admin/collections                           → list ungrouped collections
 GET  /admin/groups/{group}                        → menu group (page subtrees + collections)
-GET  /admin/collection-groups/{group}             → 301 → /admin/groups/{group}
+GET  /admin/collection-groups/{group}             → 301 → /admin/groups/{group} (deprecated)
 GET  /admin/collections/{name}                    → item list
 GET  /admin/collections/{name}/new                → create form
 POST /admin/collections/{name}/create             → store
@@ -1647,7 +1657,7 @@ A group is an own admin menu tab. Members:
 
 Group id = `Slug::sanitize(group)`, shared by both kinds, so one "Shop" tab can
 hold `/shop` and the `products` collection. Optional central
-`site/content/_groups.yaml` (legacy `collections/_groups.yaml` still read; the
+`site/content/_groups.yaml` (deprecated `collections/_groups.yaml` still read; the
 site-wide file wins per id), keyed by id, adds `label`, `icon` (text/emoji or
 inline `<svg>`), `roles` (list of role names from `config/roles.php`; admin
 always passes) and tab order (declaration order, inline-only groups after, by
@@ -2465,7 +2475,7 @@ via `tests/Admin/PasteJsTest.php`.
   `index.check: mtime`; with `version` it needs `console cache:clear` (or
   `index:rebuild`). Code that writes content files directly (not through
   the repositories) must bump the index the same way.
-- `writable/` lives in the **skeleton project root**, not in `vendor/` (uploads are page-local; `public/uploads/` is legacy). Paths come from `$projectRoot` in `site/config.php`.
+- `writable/` lives in the **skeleton project root**, not in `vendor/` (uploads are page-local). Paths come from `$projectRoot` in `site/config.php`.
 - `bin/console` is exposed via `composer bin` — users run `php vendor/bin/console`.
 - CSRF token: pass `csrf.nameKey / csrf.valueKey / csrf.name / csrf.value` from controllers to templates.
 - Non-live pages (draft / scheduled / expired / archived / under a hidden parent) are 404/410 on the public site, previewable by signed-in editors, always visible in admin.

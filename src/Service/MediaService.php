@@ -252,7 +252,7 @@ final class MediaService
      * Resolve a stored asset reference to a public URL.
      *
      *  - empty / contains "://" / starts with "/"  → returned unchanged
-     *    (external URL or already-absolute /media path or legacy /uploads)
+     *    (external URL, or any absolute path: /media/…, /assets/…)
      *  - bare "filename.ext"                       → /media/{pageUrlPath}/filename.ext
      *
      * Use this when rendering an image-field value or rewriting markdown.

@@ -109,6 +109,31 @@ final class ProxyAndBotsAppTest extends TestCase
         self::assertNull($this->container->get(Report::class)->proxyNotice());
     }
 
+    public function testDeprecatedIpHeaderIsLoggedOnceADay(): void
+    {
+        $lines = fn (): array => array_values(array_filter(
+            array_map(fn ($r) => $r->message, $this->log->getRecords()),
+            fn (string $m) => str_contains($m, 'ipHeader'),
+        ));
+        $app = $this->boot(['ipHeader' => 'X-Forwarded-For']);
+        self::assertSame([], $lines(), 'nothing on boot');
+        $this->visit($app, '/about');
+        $this->visit($app, '/blog');
+        self::assertCount(1, $lines());
+        self::assertStringContainsString("'proxy'", $lines()[0]);
+        self::assertTrue($this->log->hasWarningThatContains('Deprecated: '));
+
+        $this->visit($this->reboot(), '/about');   // the next request
+        self::assertSame([], $lines());
+
+        touch($this->site->dir . '/writable/cache/.deprecated-analytics-ip-header', time() - 86401);
+        $this->visit($this->reboot(), '/about');
+        self::assertCount(1, $lines());
+
+        $this->visit($this->boot(), '/about');     // option not set
+        self::assertSame([], $lines());
+    }
+
     public function testBothModeShowsConfirmedViewsByDefault(): void
     {
         $layout = '<html><head>{{ head_tags() }}</head><body>{{ content|raw }}</body></html>';
