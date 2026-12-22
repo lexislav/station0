@@ -51,6 +51,8 @@ function setup() {
     class Editor {
         constructor(o) { this.o = o; this.md = o.initialValue; this.focused = false; this.destroyed = false; created.push(this); }
         getMarkdown() { return this.md; }
+        setMarkdown(md) { this.md = md; }
+        isMarkdownMode() { return false; }
         focus() { this.focused = true; }
         moveCursorToEnd(f) { this.atEnd = f; }
         destroy() { this.destroyed = true; }

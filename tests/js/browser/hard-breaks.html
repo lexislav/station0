@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- The real ToastUI bundle + markdown-field.js; run headless by tests/Admin/HardBreaksBrowserTest.php. -->
+<div id="host"></div>
+<pre id="result">pending</pre>
+<script src="../../../admin/assets/vendor/toastui-editor-all.min.js"></script>
+<script src="../../../admin/assets/markdown-field.js"></script>
+<script src="../../../admin/assets/block-split.js"></script>
+<script>
+const out = [];
+const check = (name, got, want) => out.push({ name, ok: JSON.stringify(got) === JSON.stringify(want), got, want });
+const wait = (ms = 30) => new Promise(r => setTimeout(r, ms));
+let asked = 0, answer = true;
+window.confirm = () => { asked++; return answer; };
+function make(value) {
+    const box = document.createElement('div'), holder = document.createElement('div');
+    box.append(holder);
+    document.getElementById('host').append(box);
+    const m = { box, changes: 0 };
+    m.ed = Station0Markdown.create(holder, { value, onChange: () => { m.changes++; } });
+    m.tab = i => box.querySelectorAll('.toastui-editor-mode-switch .tab-item')[i].click();
+    m.note = () => !!box.querySelector('.md-breaks-note');
+    return m;
+}
+(async () => {
+    const breaks = ['first.\\\nsecond', 'first.  \nsecond', '**first.**\\\nsecond', '- a\\\n  b', '> a\\\n> b'];
+    for (const md of breaks) {
+        const m = make(md);
+        await wait(600);   // a new undo step (ProseMirror joins edits within 500 ms)
+        const n = JSON.stringify(md);
+        check(n + ' unchanged', m.ed.getMarkdown(), md);
+        check(n + ' Markdown mode + note', [m.ed.isMarkdownMode(), m.note()], [true, true]);
+        check(n + ' not dirty', m.changes, 0);
+        m.ed.moveCursorToEnd(); m.ed.insertText('X');
+        check(n + ' edited', m.ed.getMarkdown(), md + 'X');
+        check(n + ' edit is a change', m.changes > 0, true);
+        m.ed.exec('undo');
+        check(n + ' undo', m.ed.getMarkdown(), md);
+    }
+    // No hard break: WYSIWYG, and what ToastUI would rewrite stays as stored.
+    for (const md of ['plain', '', '<https://example.com/x>', '* a\n* b', 'a\nb', '```\na\\\nb  \nc\n```', '`a\\\nb`', 'first.<br>second', 'a  \n\nb', 'end\\\n']) {
+        const m = make(md);
+        await wait();
+        const n = JSON.stringify(md);
+        check(n + ' unchanged', m.ed.getMarkdown(), md);
+        check(n + ' WYSIWYG, no note, not dirty', [m.ed.isMarkdownMode(), m.note(), m.changes], [false, false, 0]);
+        m.tab(0); await wait();
+        check(n + ' in Markdown mode', [m.ed.isMarkdownMode(), m.ed.getMarkdown()], [true, md]);
+        m.tab(1); await wait();
+        check(n + ' back', [m.ed.isMarkdownMode(), m.ed.getMarkdown()], [false, md]);
+    }
+    // The switch asks first; there and back without an edit keeps the breaks.
+    const m = make('one\\\ntwo');
+    asked = 0; answer = false; m.tab(1); await wait();
+    check('declined: stays', [asked, m.ed.isMarkdownMode(), m.ed.getMarkdown()], [1, true, 'one\\\ntwo']);
+    answer = true; m.tab(1); await wait();
+    check('accepted: switched, stored text kept', [asked, m.ed.isMarkdownMode(), m.note(), m.ed.getMarkdown()], [2, false, false, 'one\\\ntwo']);
+    m.tab(0); await wait();
+    check('and back', [m.ed.isMarkdownMode(), m.ed.getMarkdown(), m.ed.mdEditor.getMarkdown()], [true, 'one\\\ntwo', 'one\\\ntwo']);
+    m.ed.moveCursorToEnd(); m.ed.insertText('!');
+    m.tab(1); await wait();
+    check('an edit before the switch is kept', m.ed.getMarkdown(), 'one\\\ntwo!');
+    // Edited in WYSIWYG: the edit wins.
+    const w = make('* a');
+    w.ed.moveCursorToEnd(); w.ed.insertText('b');
+    check('WYSIWYG edit', [/^\* a\s+b$/.test(w.ed.getMarkdown()), w.changes > 0], [true, true]);
+    // setMarkdown() (block split, paste) into a WYSIWYG editor.
+    const s = make('');
+    s.ed.setMarkdown('x\\\ny', false); await wait();
+    check('setMarkdown with a break', [s.ed.isMarkdownMode(), s.note(), s.ed.getMarkdown()], [true, true, 'x\\\ny']);
+    // Insert block: the split parts keep their breaks.
+    const b = make('a\\\nb\n\nc\\\nd');
+    b.ed.setSelection([2, 2], [2, 2]);
+    const cut = Station0BlockSplit.mark(b.ed);
+    const parts = Station0BlockSplit._pure.split(cut.markdown, cut.marker);
+    check('split', [parts.original, (parts.before + '|' + parts.after).includes('c\\\nd')], ['a\\\nb\n\nc\\\nd', true]);
+})().catch(e => out.push({ name: 'exception', ok: false, got: String(e && e.stack || e) }))
+    .finally(() => { document.getElementById('host').remove(); document.getElementById('result').textContent = JSON.stringify(out); document.title = 'done'; });
+</script>

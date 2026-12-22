@@ -5,6 +5,24 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.60.8] - 2026-12-22
+
+Saving a page in the admin no longer damages text nobody edited.
+
+### Fixed
+- **Hard line breaks (`\` or two spaces at a line's end) were lost** when a
+  page was opened and saved in the admin, even with only the title changed:
+  the editor's WYSIWYG mode dropped them and joined the words around them
+  (`first.second`). Text that nobody edits is now saved exactly as stored
+  (autolinks and list markers too). A text with hard breaks opens in Markdown
+  mode with a note, and switching it to WYSIWYG asks first, because editing
+  it there still loses the breaks. Text blocks and `markdown` fields.
+  **Pages saved in the admin earlier may already have joined words**; the
+  breaks can't be restored from the file, only from a backup or the import
+  source.
+- Empty image captions in galleries are no longer filled in from the file
+  name when the page form opens. An upload still suggests one.
+
 ## [0.60.7] - 2026-12-22
 
 Cleanup of dead code found by the review of the core and the bundled plugins,
@@ -2851,6 +2869,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.8]: https://github.com/lexislav/station0/compare/v0.60.7...v0.60.8
 [0.60.7]: https://github.com/lexislav/station0/compare/v0.60.6...v0.60.7
 [0.60.6]: https://github.com/lexislav/station0/compare/v0.60.5...v0.60.6
 [0.60.5]: https://github.com/lexislav/station0/compare/v0.60.4...v0.60.5
