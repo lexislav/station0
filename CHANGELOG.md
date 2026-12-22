@@ -5,7 +5,7 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.60.17] - 2026-12-22
 
 Blocks whose type the site no longer has: an overview, removed only on request.
 
@@ -3086,6 +3086,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.17]: https://github.com/lexislav/station0/compare/v0.60.16...v0.60.17
 [0.60.16]: https://github.com/lexislav/station0/compare/v0.60.15...v0.60.16
 [0.60.15]: https://github.com/lexislav/station0/compare/v0.60.14...v0.60.15
 [0.60.14]: https://github.com/lexislav/station0/compare/v0.60.13...v0.60.14

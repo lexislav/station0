@@ -863,7 +863,7 @@ put = `Station0Columns.canPut()`), ← / → `moveToColumn()`, `setLayout()`
 `tests/Routing/ColumnsRenderAppTest.php`, `tests/Support/BodyBlocksTest.php`,
 `tests/Admin/ColumnsAdminAppTest.php`, `tests/js/columns.test.mjs` via
 `ColumnsJsTest`.
-**Unknown blocks:** a type with neither schema nor template
+**Unknown blocks (0.60.17):** a type with neither schema nor template
 (`BlockRegistry::typeKnown()` / `known()`; `text`, `columns` always known) is
 not rendered (comment), not searched (`SearchIndex::bodyText()`), a locked
 placeholder in the form (`unknownBlockTypes`, `block_gone`) and never dropped
