@@ -50,6 +50,9 @@ function setup() {
     const created = [];
     class Editor {
         constructor(o) { this.o = o; this.md = o.initialValue; this.focused = false; this.destroyed = false; created.push(this); }
+        // What hardBreaks() hooks into; the real thing: tests/js/browser/hard-breaks.html
+        convertor = { toWwConvertors: {}, toMdConvertors: { nodeTypeConvertors: {} } };
+        wwEditor = { schema: { nodes: { paragraph: { spec: { parseDOM: [] } } }, cached: {} } };
         getMarkdown() { return this.md; }
         setMarkdown(md) { this.md = md; }
         isMarkdownMode() { return false; }
@@ -110,7 +113,7 @@ test('a press builds the editor once, with the format, and puts the caret in it'
     assert.ok(prevented, 'the click moves no selection');
     assert.equal(created.length, 1);
     const ed = created[0];
-    assert.equal(ed.o.initialValue, '- a\n- b');
+    assert.equal(ed.md, '- a\n- b');
     assert.equal(ed.o.theme, 'dark');
     assert.deepEqual(JSON.parse(JSON.stringify(ed.o.toolbarItems)), JSON.parse(JSON.stringify(md.toolbar('basic'))));
     await new Promise(r => setTimeout(r));

@@ -26,14 +26,16 @@
  *                        `parent` (before the moved mode switch, else
  *                        `before`); without a parent at the toolbar's end
  *   opts.i18n          — {style, paragraph, heading: 'Heading %d'} for the
- *                        heading picker, {breaksNote, breaksConfirm} for hard
- *                        line breaks (below)
+ *                        heading picker
  *
  * Stored text is safe from ToastUI's own rewriting (guard()): getMarkdown() of
- * a text nobody changed returns exactly what was loaded, in either mode. Hard
- * line breaks (`\` or two spaces at a line's end) have no node in ToastUI's
- * WYSIWYG mode, which drops them and joins the words: a text with one opens
- * in Markdown mode with a note, and switching it to WYSIWYG asks first.
+ * a text nobody changed returns exactly what was loaded, in either mode.
+ *
+ * Hard line breaks (`\` or two spaces at a line's end): ToastUI's WYSIWYG mode
+ * has no node for them and joined the words. It shows every line of a
+ * paragraph as a paragraph node of its own, so hardBreaks() marks the line
+ * after a hard break (`data-hard-break`) and writes the mark back as `\`.
+ * Shift+Enter makes one.
  *
  * Toolbars per format (TOOLBARS): full = the heading picker (Paragraph,
  * Heading 2–4; no H1 — the page title is the H1), bold, italic, strike · hr,
@@ -80,9 +82,7 @@
     // Heading picker: 0 = paragraph. No H1 — the page title is the page's H1.
     const LEVELS = [0, 2, 3, 4];
 
-    const I18N = { style: 'Text style', paragraph: 'Paragraph', heading: 'Heading %d',
-        breaksNote: 'This text has line breaks inside paragraphs, which the visual editor cannot keep, so it opened as Markdown.',
-        breaksConfirm: 'The visual editor cannot keep the line breaks inside paragraphs: once you edit the text there, they are lost and the words around them join. Switch anyway?' };
+    const I18N = { style: 'Text style', paragraph: 'Paragraph', heading: 'Heading %d' };
 
     // Every button name `tools:` may list (Station0\Support\MarkdownFormat::TOOLS).
     const TOOLS = ['heading', 'bold', 'italic', 'strike', 'hr', 'quote', 'ul', 'ol', 'task',
@@ -295,18 +295,128 @@
 
     // ── Stored text vs. ToastUI's rewriting ────────────────────────────────
 
-    // What may be a hard break; hasHardBreak() then asks the parser (code has none).
-    const MAYBE_BREAK = /(?:\\| {2})\r?\n/;
+    // ── Hard line breaks in the WYSIWYG mode ───────────────────────────────
 
-    /** The Markdown last loaded into `editor` has a hard line break (not one in code). */
-    function hasHardBreak(editor) {
-        const root = editor.toastMark && editor.toastMark.getRootNode();
-        if (!root) return false;
-        const walker = root.walker();
-        for (let step = walker.next(); step; step = walker.next()) {
-            if (step.entering && step.node.type === 'linebreak') return true;
+    const BREAK = 'data-hard-break';
+    const breakAttrs = () => ({ htmlAttrs: { [BREAK]: '' } });
+    const isParagraph = node => !!node && node.type.name === 'paragraph';
+    const isBreakLine = node => isParagraph(node) && !!node.attrs.htmlAttrs && BREAK in node.attrs.htmlAttrs;
+
+    /**
+     * Is line `i` of `parent` joined to the line above by a hard break? Lines
+     * between may be empty (two breaks in a row), but the run needs text at
+     * both ends: a `\` before a blank line would be a visible backslash.
+     */
+    function isBroken(parent, i) {
+        if (!parent || i < 1 || i >= parent.childCount || !isBreakLine(parent.child(i))) return false;
+        let to = i;
+        while (parent.child(to).childCount === 0) {
+            if (++to >= parent.childCount || !isBreakLine(parent.child(to))) return false;
         }
-        return false;
+        let from = i - 1;
+        while (isBreakLine(parent.child(from)) && parent.child(from).childCount === 0) {
+            if (--from < 0) return false;
+        }
+        return isParagraph(parent.child(from)) && parent.child(from).childCount > 0;
+    }
+
+    /** The block a Markdown inline node belongs to (through emphasis, links …). */
+    function blockOf(node) {
+        let p = node.parent;
+        while (p && ['emph', 'strong', 'strike', 'link'].includes(p.type)) p = p.parent;
+        return p;
+    }
+
+    /** Teaches one editor's converters, clipboard and keyboard the hard break. Before its text is loaded. */
+    function hardBreaks(editor, holder) {
+        const { toWwConvertors, toMdConvertors } = editor.convertor;
+        const schema = editor.wwEditor.schema;
+        const paragraph = schema.nodes.paragraph;
+
+        // Markdown → WYSIWYG: a new line; bold, links … go on in it.
+        const newLine = (state, node, attrs) => {
+            const block = blockOf(node);
+            if (!block || block.type !== 'paragraph') {
+                state.addText(' ');        // a heading has one line: never join the words
+                return;
+            }
+            const marks = state.marks;
+            state.closeNode();
+            state.openNode(paragraph, attrs);
+            state.marks = marks;
+        };
+        const softbreak = toWwConvertors.softbreak;
+        toWwConvertors.linebreak = (state, node) => newLine(state, node, breakAttrs());
+        toWwConvertors.softbreak = (state, node, context) => {
+            if (node.parent.type === 'paragraph') softbreak(state, node, context);
+            else newLine(state, node, null);   // ToastUI joins the words here
+        };
+
+        // WYSIWYG → Markdown.
+        const write = toMdConvertors.nodeTypeConvertors.paragraph;
+        toMdConvertors.nodeTypeConvertors.paragraph = (state, info) => {
+            if (state.stopNewline || !isBroken(info.parent, (info.index || 0) + 1)) {
+                write(state, info);
+                return;
+            }
+            state.convertInline(info.node);
+            state.write('\\\n');
+        };
+
+        // Copy / paste and typing re-read the DOM: keep the mark.
+        paragraph.spec.parseDOM.forEach(rule => {
+            rule.getAttrs = dom => (dom.hasAttribute && dom.hasAttribute(BREAK) ? breakAttrs() : null);
+        });
+        delete schema.cached.domParser;
+
+        holder.addEventListener('keydown', e => {
+            if (e.key !== 'Enter' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+            const view = editor.wwEditor.view;
+            if (editor.isMarkdownMode() || !view.dom.contains(e.target)) return;
+            const { $from, $to } = view.state.selection;
+            // Tables write their lines as <br> themselves; headings and code have no hard break.
+            for (let d = $from.depth; d > 0; d--) if (/^table/.test($from.node(d).type.name)) return;
+            if (!isParagraph($from.parent) || !isParagraph($to.parent)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const tr = view.state.tr.deleteSelection();
+            tr.split(tr.selection.from, 1, [{ type: paragraph, attrs: breakAttrs() }]);
+            view.dispatch(tr.scrollIntoView());
+        }, true);
+    }
+
+    /**
+     * Rendered HTML → the lines of the WYSIWYG mode, for a paste: an empty line
+     * between two paragraphs (without it they are lines of one paragraph), and
+     * each <br> of a paragraph or list item starts a marked line.
+     */
+    function pasteLines(root) {
+        const doc = root.ownerDocument;
+        root.querySelectorAll('p + p').forEach(p => {
+            if (!p.closest('li, td, th')) p.before(doc.createElement('p'));
+        });
+        root.querySelectorAll('br').forEach(br => {
+            if (br.closest('td, th, pre, h1, h2, h3, h4, h5, h6')) return;
+            let p = br.closest('p, li');
+            if (!p || !root.contains(p)) return;
+            if (p.tagName === 'LI') {      // a tight list: its text has no <p> yet
+                const line = doc.createElement('p');
+                p.insertBefore(line, p.firstChild);
+                while (line.nextSibling && !/^(UL|OL|P|BLOCKQUOTE|PRE|TABLE|H\d)$/.test(line.nextSibling.nodeName)) line.appendChild(line.nextSibling);
+                if (!line.contains(br)) { line.replaceWith(...line.childNodes); return; }
+                p = line;
+            }
+            const range = doc.createRange();
+            range.setStartAfter(br);
+            range.setEnd(p, p.childNodes.length);
+            const next = doc.createElement('p');
+            next.setAttribute(BREAK, '');
+            next.appendChild(range.extractContents());
+            const text = doc.createTreeWalker(next, 4).nextNode();   // the newline after <br>
+            if (text) text.data = text.data.replace(/^\s+/, '');
+            br.remove();
+            p.after(next);
+        });
     }
 
     /**
@@ -314,33 +424,14 @@
      * stored and what ToastUI makes of it; while the editor still says
      * `loaded`, nobody changed it and `stored` is the answer.
      */
-    function guard(editor, holder, i18n) {
+    function guard(editor) {
         const read = editor.getMarkdown.bind(editor);
         const write = editor.setMarkdown.bind(editor);
         let base = { stored: '', loaded: '' };
-        let note = null;
 
-        /** After a text was written: Markdown mode only for a real hard break. */
-        function settle(md, wasMarkdown) {
-            if (editor.isMarkdownMode() && !wasMarkdown) {
-                if (hasHardBreak(editor)) showNote();
-                else editor.changeMode('wysiwyg', true);
-            }
-            base = { stored: md, loaded: read() };
-        }
         function load(md, cursorToEnd) {
-            const wasMarkdown = editor.isMarkdownMode();
-            // Before writing, so that Undo never brings up a converted text.
-            if (!wasMarkdown && MAYBE_BREAK.test(md)) editor.changeMode('markdown', true);
             write(md, cursorToEnd);
-            settle(md, wasMarkdown);
-        }
-        function showNote() {
-            if (note) return;
-            note = holder.ownerDocument.createElement('p');
-            note.className = 'md-breaks-note';
-            note.textContent = i18n.breaksNote;
-            holder.after(note);
+            base = { stored: md, loaded: read() };
         }
 
         editor.getMarkdown = () => {
@@ -354,7 +445,6 @@
             const source = editor.mdEditor.getMarkdown();
             if (mode === 'wysiwyg') {
                 base = { stored: source === base.loaded ? base.stored : source, loaded: read() };
-                if (note) { note.remove(); note = null; }
                 return;
             }
             // Back in Markdown unchanged: show the stored text, not the converted
@@ -364,16 +454,6 @@
                 load(base.stored, false);
             });
         });
-
-        const sw = holder.querySelector('.toastui-editor-mode-switch');
-        if (sw) sw.addEventListener('click', e => {
-            const tab = e.target.closest('.tab-item');
-            if (!tab || tab !== sw.querySelectorAll('.tab-item')[1]) return;
-            if (!editor.isMarkdownMode() || !hasHardBreak(editor)) return;
-            if (!window.confirm(i18n.breaksConfirm)) { e.preventDefault(); e.stopPropagation(); }
-        }, true);
-
-        return { settle };
     }
 
     // ── Editor ─────────────────────────────────────────────────────────────
@@ -426,12 +506,12 @@
             el: holder,
             height: 'auto',        // grows with the text; the toolbar stays sticky (admin.css)
             minHeight: opts.minHeight || '120px',
-            initialEditType: MAYBE_BREAK.test(opts.value || '') ? 'markdown' : 'wysiwyg',   // settled by guard()
+            initialEditType: 'wysiwyg',
             previewStyle: 'tab',
             theme: opts.dark && opts.dark() ? 'dark' : 'light',
             usageStatistics: false,
             autofocus: false,      // keep the focus (and the scroll position) on the title
-            initialValue: opts.value || '',
+            initialValue: '',      // loaded below, once hard breaks are known
             toolbarItems: items,
             events: {
                 change: () => { if (ready && opts.onChange) opts.onChange(editor.getMarkdown()); }
@@ -447,7 +527,9 @@
             }
         });
 
-        guard(editor, holder, i18n).settle(opts.value || '', false);
+        hardBreaks(editor, holder);
+        guard(editor);
+        editor.setMarkdown(opts.value || '', false);
         ready = true;
 
         if (picker) {
@@ -584,7 +666,7 @@
     }
 
     window.Station0Markdown = {
-        create, remove, init, activate, destroy, toolbar, toolsOf, syncTheme,
+        create, remove, init, activate, destroy, toolbar, toolsOf, syncTheme, pasteLines,
         // Pure helpers + the picker, for tests (tests/js/markdown-field.test.mjs, markdown-lazy.test.mjs).
         _pure: { formatOf, toolsOf, toolbar, TOOLS, levelOfLine, lineWithLevel, labelOf, moveIndex, headingPicker, previewText, LEVELS, I18N }
     };

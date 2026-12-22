@@ -528,7 +528,6 @@ fieldset.visibility .hint { margin: 0 0 var(--s-3); font-size: var(--text-sm); c
 .notice { background: var(--accent-soft); color: var(--accent-strong); }
 .edit-conflict p, .edit-moved p, .revision-conflict p { margin: 0 0 var(--s-2); }
 /* Clean paste (admin/assets/paste.js): what happened to pasted images */
-.md-breaks-note { margin: 0; padding: var(--s-2) var(--s-3); font-size: var(--text-xs); color: var(--text-muted); }
 .paste-notice { position: relative; margin: var(--s-2) 0 0; padding-right: var(--s-8); }
 .paste-notice p { margin: 0; }
 .paste-notice p + p { margin-top: var(--s-1); }

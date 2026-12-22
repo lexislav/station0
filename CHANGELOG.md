@@ -5,6 +5,26 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.60.9] - 2026-12-22
+
+The editor's WYSIWYG mode keeps hard line breaks.
+
+### Added
+- **Hard line breaks work in the editor's WYSIWYG mode** (text blocks and
+  `markdown` fields): in paragraphs, lists and quotes they show as line
+  breaks, can be edited around and are saved as `\` at the line's end.
+  Shift+Enter makes one. Texts with breaks open in WYSIWYG again; the note
+  and the question that 0.60.8 showed instead are gone. Editing a text with
+  the two-space form writes its breaks as `\`, which renders the same.
+
+### Fixed
+- A line break inside bold, italic or link text joined the words around it
+  once the text was edited in WYSIWYG mode.
+- Pasting into WYSIWYG mode ran neighbouring paragraphs together into one;
+  they stay separate, and a line break in the pasted text stays a line break.
+- *Insert block* at a hard line break left a visible `\` at the end of the
+  text before the block.
+
 ## [0.60.8] - 2026-12-22
 
 Saving a page in the admin no longer damages text nobody edited.
@@ -2869,6 +2889,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.9]: https://github.com/lexislav/station0/compare/v0.60.8...v0.60.9
 [0.60.8]: https://github.com/lexislav/station0/compare/v0.60.7...v0.60.8
 [0.60.7]: https://github.com/lexislav/station0/compare/v0.60.6...v0.60.7
 [0.60.6]: https://github.com/lexislav/station0/compare/v0.60.5...v0.60.6

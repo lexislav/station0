@@ -357,6 +357,7 @@
                 // A closed slice: whole blocks, so a pasted heading does not
                 // melt into the paragraph at the caret (ProseMirror's own marker).
                 const doc = parse(out.html);
+                if (window.Station0Markdown) Station0Markdown.pasteLines(doc.body);
                 if (doc.body.firstElementChild) doc.body.firstElementChild.setAttribute('data-pm-slice', '0 0 []');
                 const dt = new DataTransfer();
                 dt.setData('text/html', doc.body.innerHTML);

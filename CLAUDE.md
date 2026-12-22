@@ -832,12 +832,18 @@ the custom item `s0heading` = `headingPicker()` (`.md-heading`: button
 no H1; level read from the WYSIWYG selection / the Markdown line,
 `applyLevel()` = `exec('heading')`, level 0 in Markdown mode rewrites the
 line). Labels: lang `md_text_style`, `md_paragraph`, `md_heading`.
-**Stored text (hard breaks):** `guard()` wraps `getMarkdown()` /
-`setMarkdown()` per editor: unchanged since loading ⇒ the stored text, in
-either mode. ToastUI's WYSIWYG drops hard breaks ⇒ a text with one
-(`hasHardBreak()`, parser node `linebreak`) opens in Markdown mode +
-`.md-breaks-note`; the switch to WYSIWYG confirms (`md_breaks_*`). Real
-bundle in headless Chrome: `tests/js/browser/hard-breaks.html` via
+**Stored text (`guard()`):** wraps `getMarkdown()` / `setMarkdown()` per
+editor: unchanged since loading ⇒ the stored text, in either mode.
+**Hard breaks (`hardBreaks()`):** ToastUI's WYSIWYG has no node for them
+(joined the words); its lines of a paragraph are paragraph nodes, so the
+line after a break carries `htmlAttrs` `data-hard-break`. Hooks per editor,
+before the text is loaded: `convertor.toWwConvertors.linebreak` (+
+`softbreak` inside bold / links), `toMdConvertors…paragraph` writes `\`
+(`isBroken()`: text at both ends), `parseDOM` keeps the mark on copy /
+paste, Shift+Enter makes one (not in tables, headings, code). Paste:
+`Station0Markdown.pasteLines()` (paste.js) = `<br>` ⇒ marked line, an
+empty line between paragraphs. `block-split.js` drops the `\` at the cut.
+Real bundle in headless Chrome: `tests/js/browser/hard-breaks.html` via
 `HardBreaksBrowserTest` (skipped without Chrome). Tests:
 `tests/js/markdown-field.test.mjs` (minimal DOM) via
 `tests/Admin/MarkdownFieldJsTest.php`, `MarkdownFieldAppTest`.
