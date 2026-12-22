@@ -142,4 +142,13 @@ final class PageBuilderLayoutAppTest extends TestCase
         self::assertStringContainsString('id="page-builder-title">Obsahové bloky', $html);
         self::assertStringContainsString('aria-label="Přetažením změníte pořadí, nebo použijte šipky: text"', $html);
     }
+
+    /** A stored empty caption stays empty; only an upload suggests one from the file name. */
+    public function testStoredEmptyCaptionsAreNotFilledIn(): void
+    {
+        $html = $this->html('/admin/pages/about/edit');
+
+        self::assertSame(3, substr_count($html, 'filenameToCaption('), 'the function and the two upload handlers');
+        self::assertSame(2, substr_count($html, 'captionInput.value = filenameToCaption(result.filename);'));
+    }
 }

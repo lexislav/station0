@@ -199,12 +199,12 @@ final class MarkdownFieldAppTest extends TestCase
         self::assertStringContainsString('const textTools = null;', $html);
         self::assertStringContainsString('images: textImages,', $html);
         // Heading picker labels in the admin language.
-        self::assertStringContainsString('const editorI18n = {"style":"Text style","paragraph":"Paragraph","heading":"Heading %d"};', $html);
+        self::assertStringContainsString('const editorI18n = {"style":"Text style","paragraph":"Paragraph","heading":"Heading %d","breaksNote":"This text has line breaks', $html);
         self::assertStringContainsString('i18n: editorI18n', $html);
 
         $collection = (string) $this->get($this->app(), '/admin/collections/products/chair/edit')->getBody();
         self::assertStringNotContainsString('new toastui.Editor', $collection);
-        self::assertStringContainsString('i18n: {"style":"Text style","paragraph":"Paragraph","heading":"Heading %d"}', $collection);
+        self::assertStringContainsString('i18n: {"style":"Text style","paragraph":"Paragraph","heading":"Heading %d","breaksNote":', $collection);
         self::assertStringContainsString('Station0Markdown.syncTheme(dark())', $collection);
 
         $js = (string) file_get_contents(dirname(__DIR__, 2) . '/admin/assets/markdown-field.js');

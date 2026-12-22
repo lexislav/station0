@@ -371,6 +371,8 @@ return [
     'js_upload_network'     => 'Upload failed: network error',
     'js_select_images'      => 'Please select image files.',
     'md_text_style'     => 'Text style',
+    'md_breaks_note'    => 'This text has line breaks inside paragraphs, which the visual editor cannot keep, so it opened as Markdown.',
+    'md_breaks_confirm' => 'The visual editor cannot keep the line breaks inside paragraphs: once you edit the text there, they are lost and the words around them join. Switch anyway?',
     'md_paragraph'      => 'Paragraph',
     'md_heading'        => 'Heading %d',
     'paste_stored'          => '{n} pasted image(s) saved.',

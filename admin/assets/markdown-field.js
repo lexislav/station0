@@ -26,7 +26,14 @@
  *                        `parent` (before the moved mode switch, else
  *                        `before`); without a parent at the toolbar's end
  *   opts.i18n          — {style, paragraph, heading: 'Heading %d'} for the
- *                        heading picker
+ *                        heading picker, {breaksNote, breaksConfirm} for hard
+ *                        line breaks (below)
+ *
+ * Stored text is safe from ToastUI's own rewriting (guard()): getMarkdown() of
+ * a text nobody changed returns exactly what was loaded, in either mode. Hard
+ * line breaks (`\` or two spaces at a line's end) have no node in ToastUI's
+ * WYSIWYG mode, which drops them and joins the words: a text with one opens
+ * in Markdown mode with a note, and switching it to WYSIWYG asks first.
  *
  * Toolbars per format (TOOLBARS): full = the heading picker (Paragraph,
  * Heading 2–4; no H1 — the page title is the H1), bold, italic, strike · hr,
@@ -73,7 +80,9 @@
     // Heading picker: 0 = paragraph. No H1 — the page title is the page's H1.
     const LEVELS = [0, 2, 3, 4];
 
-    const I18N = { style: 'Text style', paragraph: 'Paragraph', heading: 'Heading %d' };
+    const I18N = { style: 'Text style', paragraph: 'Paragraph', heading: 'Heading %d',
+        breaksNote: 'This text has line breaks inside paragraphs, which the visual editor cannot keep, so it opened as Markdown.',
+        breaksConfirm: 'The visual editor cannot keep the line breaks inside paragraphs: once you edit the text there, they are lost and the words around them join. Switch anyway?' };
 
     // Every button name `tools:` may list (Station0\Support\MarkdownFormat::TOOLS).
     const TOOLS = ['heading', 'bold', 'italic', 'strike', 'hr', 'quote', 'ul', 'ol', 'task',
@@ -284,6 +293,89 @@
         editor.focus();
     }
 
+    // ── Stored text vs. ToastUI's rewriting ────────────────────────────────
+
+    // What may be a hard break; hasHardBreak() then asks the parser (code has none).
+    const MAYBE_BREAK = /(?:\\| {2})\r?\n/;
+
+    /** The Markdown last loaded into `editor` has a hard line break (not one in code). */
+    function hasHardBreak(editor) {
+        const root = editor.toastMark && editor.toastMark.getRootNode();
+        if (!root) return false;
+        const walker = root.walker();
+        for (let step = walker.next(); step; step = walker.next()) {
+            if (step.entering && step.node.type === 'linebreak') return true;
+        }
+        return false;
+    }
+
+    /**
+     * Wraps getMarkdown() / setMarkdown() of one editor. `base` = the text as
+     * stored and what ToastUI makes of it; while the editor still says
+     * `loaded`, nobody changed it and `stored` is the answer.
+     */
+    function guard(editor, holder, i18n) {
+        const read = editor.getMarkdown.bind(editor);
+        const write = editor.setMarkdown.bind(editor);
+        let base = { stored: '', loaded: '' };
+        let note = null;
+
+        /** After a text was written: Markdown mode only for a real hard break. */
+        function settle(md, wasMarkdown) {
+            if (editor.isMarkdownMode() && !wasMarkdown) {
+                if (hasHardBreak(editor)) showNote();
+                else editor.changeMode('wysiwyg', true);
+            }
+            base = { stored: md, loaded: read() };
+        }
+        function load(md, cursorToEnd) {
+            const wasMarkdown = editor.isMarkdownMode();
+            // Before writing, so that Undo never brings up a converted text.
+            if (!wasMarkdown && MAYBE_BREAK.test(md)) editor.changeMode('markdown', true);
+            write(md, cursorToEnd);
+            settle(md, wasMarkdown);
+        }
+        function showNote() {
+            if (note) return;
+            note = holder.ownerDocument.createElement('p');
+            note.className = 'md-breaks-note';
+            note.textContent = i18n.breaksNote;
+            holder.after(note);
+        }
+
+        editor.getMarkdown = () => {
+            const md = read();
+            return md === base.loaded ? base.stored : md;
+        };
+        editor.setMarkdown = (md, cursorToEnd) => load(md || '', cursorToEnd);
+
+        // Switching the mode converts the text; that alone is not a change.
+        editor.on('changeMode', mode => {
+            const source = editor.mdEditor.getMarkdown();
+            if (mode === 'wysiwyg') {
+                base = { stored: source === base.loaded ? base.stored : source, loaded: read() };
+                if (note) { note.remove(); note = null; }
+                return;
+            }
+            // Back in Markdown unchanged: show the stored text, not the converted
+            // one (after ToastUI has placed the cursor).
+            setTimeout(() => {
+                if (!editor.isMarkdownMode() || base.stored === base.loaded || read() !== base.loaded) return;
+                load(base.stored, false);
+            });
+        });
+
+        const sw = holder.querySelector('.toastui-editor-mode-switch');
+        if (sw) sw.addEventListener('click', e => {
+            const tab = e.target.closest('.tab-item');
+            if (!tab || tab !== sw.querySelectorAll('.tab-item')[1]) return;
+            if (!editor.isMarkdownMode() || !hasHardBreak(editor)) return;
+            if (!window.confirm(i18n.breaksConfirm)) { e.preventDefault(); e.stopPropagation(); }
+        }, true);
+
+        return { settle };
+    }
+
     // ── Editor ─────────────────────────────────────────────────────────────
 
     function create(holder, opts) {
@@ -295,6 +387,7 @@
         const doc = holder.ownerDocument || document;
 
         let editor = null;
+        let ready = false;     // loading the text is not a change
         let picker = null;
         const items = toolbar(format, images, tools).map(group => group.map(name => {
             if (name !== 'heading') return name;
@@ -333,7 +426,7 @@
             el: holder,
             height: 'auto',        // grows with the text; the toolbar stays sticky (admin.css)
             minHeight: opts.minHeight || '120px',
-            initialEditType: 'wysiwyg',
+            initialEditType: MAYBE_BREAK.test(opts.value || '') ? 'markdown' : 'wysiwyg',   // settled by guard()
             previewStyle: 'tab',
             theme: opts.dark && opts.dark() ? 'dark' : 'light',
             usageStatistics: false,
@@ -341,7 +434,7 @@
             initialValue: opts.value || '',
             toolbarItems: items,
             events: {
-                change: () => { if (opts.onChange) opts.onChange(editor.getMarkdown()); }
+                change: () => { if (ready && opts.onChange) opts.onChange(editor.getMarkdown()); }
             },
             hooks: {
                 addImageBlobHook: async (blob, callback) => {
@@ -353,6 +446,9 @@
                 }
             }
         });
+
+        guard(editor, holder, i18n).settle(opts.value || '', false);
+        ready = true;
 
         if (picker) {
             const refresh = () => { if (!picker.isOpen()) picker.show(currentLevel(editor)); };
