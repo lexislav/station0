@@ -7,12 +7,16 @@ namespace Station0\Service;
 use Psr\Log\LoggerInterface;
 use Station0\Support\FieldSchema;
 use Slim\Views\Twig;
+use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
 final class BlockRegistry
 {
     /** @var array<string, array<string, mixed>|null> */
     private array $schemas = [];
+
+    /** @var array<string, string> block type ⇒ parse error of its schema.yaml */
+    private array $unreadable = [];
 
     public function __construct(
         private readonly string $blocksPath,
@@ -33,14 +37,38 @@ final class BlockRegistry
         ));
     }
 
-    /** @return array<string, mixed>|null */
+    /**
+     * Null = no schema.yaml, or one that cannot be read ({@see unreadable()}):
+     * a typo in it must not take down every page and form that uses the block.
+     *
+     * @return array<string, mixed>|null
+     */
     public function schema(string $type): ?array
     {
         if (!array_key_exists($type, $this->schemas)) {
+            $this->schemas[$type] = null;
             $file = $this->blocksPath . '/' . $type . '/schema.yaml';
-            $this->schemas[$type] = file_exists($file) ? Yaml::parseFile($file) : null;
+            if (file_exists($file)) {
+                try {
+                    $schema = Yaml::parseFile($file);
+                    if (($schema !== null && !is_array($schema)) || !is_array($schema['fields'] ?? [])) {
+                        throw new ParseException('not a map with `fields`');
+                    }
+                    $this->schemas[$type] = $schema;
+                } catch (ParseException $e) {
+                    $this->unreadable[$type] = $e->getMessage();
+                    $this->logger?->error("Block '{$type}': schema.yaml not readable: " . $e->getMessage());
+                }
+            }
         }
         return $this->schemas[$type];
+    }
+
+    /** Why the block's schema.yaml cannot be read, null when it can (or there is none). */
+    public function unreadable(string $type): ?string
+    {
+        $this->schema($type);
+        return $this->unreadable[$type] ?? null;
     }
 
     /**
@@ -79,7 +107,9 @@ final class BlockRegistry
 
     /**
      * A broken block template must not take the page down: it renders as an
-     * HTML comment and the error goes to the log.
+     * HTML comment and the error goes to the log. So does a block whose
+     * schema.yaml cannot be read: without it the values would reach the
+     * template raw (Markdown source, bare file names).
      *
      * $pagePath (the page's URL path) is passed to the template as `page_path`,
      * which the `markdown` filter uses to resolve page-local images.
@@ -100,6 +130,9 @@ final class BlockRegistry
     public function render(string $type, array $data, ?string $pagePath = null, ?array $container = null, array $extra = []): string
     {
         try {
+            if ($this->unreadable($type) !== null) {
+                throw new \RuntimeException('schema.yaml not readable: ' . $this->unreadable($type));
+            }
             $template = $type === \Station0\Support\BodyBlocks::COLUMNS && !$this->exists($type)
                 ? '@station0/blocks/columns.twig'
                 : 'blocks/' . $type . '/template.twig';

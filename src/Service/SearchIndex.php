@@ -30,7 +30,7 @@ use Station0\Support\TableBreaks;
  */
 final class SearchIndex extends DocumentIndex
 {
-    public const FORMAT = 4;  // 4: `<br>` in a table cell separates words
+    public const FORMAT = 5;  // 5: no field values while their schema is not readable
     public const FILE   = 'search.sqlite';
 
     protected const NAME        = 'Search index';
@@ -191,10 +191,9 @@ final class SearchIndex extends DocumentIndex
     /** @return array{title: string, path: string, fields: string, body: string} */
     protected function extractPage(Page $page): array
     {
-        $fields = $this->schemaFields('template', $page->template);
-        $text   = [$page->metatitle ?? '', $this->fieldText($page->extra, $fields, true)];
+        $text = [$page->metatitle ?? '', $this->schemaText('template', $page->template, $page->extra)];
         // Own slug only: ancestors would make every sub-page match its section's name.
-        $path   = [$page->urlPath === '/' ? '' : basename($page->urlPath), $page->translatedSlug ?? ''];
+        $path = [$page->urlPath === '/' ? '' : basename($page->urlPath), $page->translatedSlug ?? ''];
         return $this->row($page->title, $path, $text, $page->body, $this->columnsAllowed($page->template));
     }
 
@@ -249,9 +248,21 @@ final class SearchIndex extends DocumentIndex
                 continue;
             }
             unset($block['type']);
-            $out[] = $this->fieldText($block, $this->schemaFields('block', $type), true);
+            $out[] = $this->schemaText('block', $type, $block);
         }
         return self::clean(implode("\n", $out));
+    }
+
+    /**
+     * Text of values described by a schema. Nothing while that schema is not
+     * readable: which fields have `search: false` is then unknown.
+     *
+     * @param array<string, mixed> $values
+     */
+    private function schemaText(string $kind, string $name, array $values): string
+    {
+        $fields = $this->schemaFields($kind, $name);
+        return $this->schemaBroken($kind, $name) ? '' : $this->fieldText($values, $fields, true);
     }
 
     /**

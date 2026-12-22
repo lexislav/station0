@@ -2069,8 +2069,11 @@ final class PageController
         return [
             'blockTypes'      => $blockTypes,
             'blockTypesMap'   => $blockTypesMap,
-            // Types with a schema on this site, offered by the template or not.
-            'siteBlockTypes'  => $this->blocks->available(),
+            // Types with a (readable) schema on this site, offered by the template or not.
+            'siteBlockTypes'  => array_values(array_filter(
+                $this->blocks->available(),
+                fn (string $type): bool => $this->blocks->unreadable($type) === null,
+            )),
             'sharedBlocks'    => $sharedBlocks,
             'structureLocked' => $structureLocked,
             'pasteTargets'    => self::pasteTargets($blockTypes, $structureLocked),

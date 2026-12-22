@@ -150,7 +150,11 @@ tokenizer `unicode61 remove_diacritics 2`, bm25 10/4/2/1. One document per
 content file (translations merged via `in($lang, true)`). Sync / storage:
 `DocumentIndex`. Text: Markdown → CommonMark → text; blocks / fields by schema
 type (text, textarea, list), `search: false` skips, unknown keys by
-`looseText()`. `matchExpression()` = quoted prefix terms (no FTS syntax from
+`looseText()`; no values at all while their manifest / block schema is not
+readable (`schemaText()`, 0.60.15: `BlockRegistry::unreadable()`,
+`TemplateBlocks::unreadable()`; `schema()` never throws, such a block renders
+as the error comment, tests `tests/Routing/BrokenSchemaAppTest.php`).
+`matchExpression()` = quoted prefix terms (no FTS syntax from
 input); `markedHtml()` = escaped + `<mark>`. `Service\ContentSearch`:
 `site()` (live, current language + content fallback, `AccessPolicy`, items
 only with `search: true` in `_collection.yaml`, gated in members mode) →
@@ -220,7 +224,7 @@ suffix). Admin: `usedBy` closure in `PageController` / `CollectionController`
 **`<br>` in table cells (0.60.13):** `Support\TableBreaks::register($env)`
 (`DocumentParsedEvent`) turns an attribute-less `<br>` inside a `TableCell`
 into a hard `Newline`; on the shared `MarkdownConverter` environment (pages,
-fields, paste preview) and SearchIndex's own (FORMAT 4). Other HTML stays
+fields, paste preview) and SearchIndex's own (since FORMAT 4). Other HTML stays
 escaped. Tests: `tests/Routing/TableBreaksAppTest.php`.
 
 **Typography (0.32):** `Support\Typography` (config `typography`: `true` =

@@ -71,6 +71,9 @@ final class TemplateBlocks
     /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, textTypography: ?bool, list: ?array<string, mixed>, columns: array{enabled: bool, allowed: list<string>, layouts: list<string>}}> */
     private array $resolved = [];
 
+    /** @var array<string, string> template ⇒ parse error of its manifest */
+    private array $unreadable = [];
+
     public function __construct(
         private readonly string $templatesPath,
         private readonly BlockRegistry $blocks,
@@ -433,6 +436,17 @@ final class TemplateBlocks
         return is_scalar($raw) ? filter_var($raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) : null;
     }
 
+    /**
+     * Why the template's manifest cannot be read, null when it can (or there
+     * is none). The template then works as without a manifest; what must know
+     * its fields (`search: false`) asks here.
+     */
+    public function unreadable(string $template): ?string
+    {
+        $this->resolve($template);
+        return $this->unreadable[$template] ?? null;
+    }
+
     /** @return array<string, mixed> */
     private function loadManifest(string $template): array
     {
@@ -445,8 +459,12 @@ final class TemplateBlocks
         }
         try {
             $data = Yaml::parseFile($file);
-        } catch (ParseException) {
+        } catch (ParseException $e) {
+            $this->unreadable[$template] = $e->getMessage();
             return [];
+        }
+        if ($data !== null && !is_array($data)) {
+            $this->unreadable[$template] = 'not a map';
         }
         return is_array($data) ? $data : [];
     }

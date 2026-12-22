@@ -5,16 +5,26 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.60.15] - 2026-12-22
 
-Nothing to change on a site; the search and relation indexes are kept as they
-are, nothing is rebuilt after the update.
+Nothing to change on a site. The search index is rebuilt once, with the first
+search after the update.
+
+### Fixed
+- **A typo in a block's `schema.yaml` no longer takes the page down.** Every
+  page with such a block, and its form in the admin, answered with a server
+  error. Now only the block is missing from the page (an HTML comment, like a
+  block whose template fails), the form shows it as a block that can't be
+  edited and keeps its data, and `app.log` names the file.
+- **Search leaves out values whose schema it cannot read.** With broken YAML
+  in a block's `schema.yaml` or a template's `.blocks.yaml` the `search:
+  false` of its fields was not known, and their text could be found on the
+  site. None of those values are indexed until the file is repaired.
 
 ### Changed
-- **Search says when it cannot read a block's schema.** A `schema.yaml` with
-  broken YAML was treated as a missing one without a word. `app.log` now has
-  one warning per schema (`Search: schema of block '…' not readable: …`), as
-  the relation index already did. What is indexed and found does not change.
+- **Search says when it cannot read a schema.** `app.log` has one warning per
+  schema (`Search: schema of block '…' not readable: …`), as the relation
+  index already did.
 - Internal: the search index and the relation index share one base class
   (`Service\DocumentIndex`) for opening and repairing their files and for
   following the content, so a fix there is made once.
@@ -3038,6 +3048,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.15]: https://github.com/lexislav/station0/compare/v0.60.14...v0.60.15
 [0.60.14]: https://github.com/lexislav/station0/compare/v0.60.13...v0.60.14
 [0.60.13]: https://github.com/lexislav/station0/compare/v0.60.12...v0.60.13
 [0.60.12]: https://github.com/lexislav/station0/compare/v0.60.11...v0.60.12

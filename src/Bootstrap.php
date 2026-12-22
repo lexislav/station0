@@ -1889,16 +1889,29 @@ final class Bootstrap
     private static function documentIndex(string $class, array $config, \Psr\Container\ContainerInterface $c): \Station0\Service\DocumentIndex
     {
         $blockFields = self::blockFields($c);
+        // An unreadable schema is unknown to the indexes, not empty.
+        $readable = static function (?string $error): void {
+            if ($error !== null) {
+                throw new \RuntimeException($error);
+            }
+        };
         return new $class(
             $c->get(ContentIndex::class),
             $c->get(ContentRepository::class),
             $c->get(CollectionRepository::class),
             $config['paths']['cache'] . '/' . $class::FILE,
-            fn (string $kind, string $name): array => match ($kind) {
-                'block'   => $blockFields($name),
-                // Types a Layout column renders on pages of the template (0.60).
-                'columns' => $c->get(TemplateBlocks::class)->columns($name)['allowed'],
-                default   => $c->get(TemplateBlocks::class)->fields($name),
+            function (string $kind, string $name) use ($c, $blockFields, $readable): array {
+                if ($kind === 'block') {
+                    $readable($c->get(BlockRegistry::class)->unreadable($name));
+                    return $blockFields($name);
+                }
+                $templates = $c->get(TemplateBlocks::class);
+                if ($kind === 'columns') {
+                    // Types a Layout column renders on pages of the template (0.60).
+                    return $templates->columns($name)['allowed'];
+                }
+                $readable($templates->unreadable($name));
+                return $templates->fields($name);
             },
             $config['paths']['templates'],
             $c->get(Languages::class),

@@ -158,7 +158,8 @@ final class DocumentIndexTest extends TestCase
         sort($messages);
         self::assertSame($expected, $messages, 'two pages use the template');
         if ($index instanceof SearchIndex) {
-            self::assertSame(['/about'], array_column($index->search('words'), 'path'));
+            self::assertSame([], $index->search('words'), 'a value whose schema is unknown is not indexed');
+            self::assertSame(['/about'], array_column($index->search('about'), 'path'));
         }
     }
 

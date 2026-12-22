@@ -392,6 +392,12 @@ abstract class DocumentIndex
         }
     }
 
+    /** Asked for by schemaFields() and not readable: there is one, but nobody knows what it says. */
+    protected function schemaBroken(string $kind, string $name): bool
+    {
+        return isset($this->schemaErrors[$kind . ':' . $name]);
+    }
+
     /**
      * Types a Layout column of $template shows (TemplateBlocks::columns()),
      * null = unknown (no schemas, or the lookup failed).
