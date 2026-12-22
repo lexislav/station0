@@ -59,6 +59,12 @@ final class NavGroups
     /** @var array<string, list<string>> page URL path → own `Roles:` (only pages that declare it) */
     private array $pageRoles = [];
 
+    /** Roles of what an unreadable file may restrict: only admins pass. */
+    private const UNKNOWN_ROLES = ['admin'];
+
+    /** A groups file cannot be read: the roles of groups it may define are unknown. */
+    private bool $centralBroken = false;
+
     /** @var array<string, bool> memoized canAccessPage() */
     private array $pageAccess = [];
 
@@ -69,6 +75,8 @@ final class NavGroups
      *                                the collections directory is read after it
      * @param \Closure(string): mixed|null $onLegacyFile called with the path of the
      *                                deprecated file when it exists
+     * @param \Closure(string, string): mixed|null $onUnreadable called with the path and
+     *                                error of a groups file that cannot be read
      */
     public function __construct(
         private readonly CollectionRepository $collections,
@@ -76,6 +84,7 @@ final class NavGroups
         private readonly ?ContentRepository $pages = null,
         private readonly ?string $groupsFile = null,
         private readonly ?\Closure $onLegacyFile = null,
+        private readonly ?\Closure $onUnreadable = null,
     ) {}
 
     /**
@@ -277,9 +286,17 @@ final class NavGroups
         return '/' . implode('/', $segments);
     }
 
-    /** @return list<string> own `roles` of a collection (_collection.yaml) */
+    /**
+     * Own `roles` of a collection (_collection.yaml). A file that cannot be
+     * read may restrict it, so it is for admins until repaired.
+     *
+     * @return list<string>
+     */
     public function collectionRoles(string $collection): array
     {
+        if ($this->collections->schemaUnreadable($collection)) {
+            return self::UNKNOWN_ROLES;
+        }
         return self::roleList($this->collections->schema($collection)['roles'] ?? null);
     }
 
@@ -332,7 +349,7 @@ final class NavGroups
         // Seed with central definitions to keep their declared order.
         $groups = [];
         foreach ($central as $id => $def) {
-            $groups[$id] = $this->makeGroup($id, $def['label'] ?? null, $def);
+            $groups[$id] = $this->makeGroup($id, $def['label'] ?? null, $def, true);
         }
 
         $inline = [];
@@ -414,13 +431,14 @@ final class NavGroups
         return null;
     }
 
-    private function makeGroup(string $id, ?string $label, array $def): array
+    private function makeGroup(string $id, ?string $label, array $def, bool $central = false): array
     {
         return [
             'id'          => $id,
             'label'       => $label !== null && $label !== '' ? $label : Slug::label($id),
             'icon'        => trim((string) ($def['icon'] ?? '')),
-            'roles'       => self::roleList($def['roles'] ?? []),
+            // Not in a file read before the broken one: it may be restricted there.
+            'roles'       => $this->centralBroken && !$central ? self::UNKNOWN_ROLES : self::roleList($def['roles'] ?? []),
             'collections' => [],
             'pages'       => [],
         ];
@@ -435,8 +453,14 @@ final class NavGroups
             ($this->onLegacyFile)($legacy);
         }
         $files = [$this->groupsFile, $legacy];
+        $this->centralBroken = false;
         foreach (array_filter($files) as $file) {
-            foreach ($this->parseFile($file) as $key => $def) {
+            $defs = $this->parseFile($file);
+            if ($defs === null) {
+                $this->centralBroken = true;   // a later file may differ from what this one says
+                break;
+            }
+            foreach ($defs as $key => $def) {
                 $id = Slug::sanitize((string) $key);
                 if ($id !== '' && !isset($out[$id])) {
                     $out[$id] = is_array($def) ? $def : [];
@@ -446,16 +470,24 @@ final class NavGroups
         return $out;
     }
 
-    private function parseFile(string $file): array
+    /** @return array<mixed>|null null = not readable */
+    private function parseFile(string $file): ?array
     {
         if (!is_file($file)) {
             return [];
         }
         try {
-            $parsed = Yaml::parseFile($file);
-        } catch (ParseException) {
-            return [];
+            $parsed = Yaml::parseFile($file) ?? [];
+            $error  = is_array($parsed) ? null : 'not a map';
+        } catch (ParseException $e) {
+            $error = $e->getMessage();
         }
-        return is_array($parsed) ? $parsed : [];
+        if ($error !== null) {
+            if ($this->onUnreadable !== null) {
+                ($this->onUnreadable)($file, $error);
+            }
+            return null;
+        }
+        return $parsed;
     }
 }

@@ -52,7 +52,7 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class ContentIndex
 {
-    public const FORMAT = 1;
+    public const FORMAT = 2;  // 2: `ye` = _collection.yaml not readable
 
     public const CHECK_MTIME   = 'mtime';
     public const CHECK_VERSION = 'version';
@@ -342,6 +342,16 @@ final class ContentIndex
     {
         $coll = $this->collectionsData()['n'][$name] ?? null;
         return $coll === null ? null : ($coll['y'] ?? []);
+    }
+
+    /**
+     * The collection has a `_collection.yaml` that cannot be read (broken
+     * YAML): collectionSchema() is [] then, which says nothing about what
+     * the file restricts.
+     */
+    public function collectionSchemaUnreadable(string $name): bool
+    {
+        return ($this->collectionsData()['n'][$name]['ye'] ?? false) === true;
     }
 
     /** @return list<string> slugs of the items (folders with an item.txt), by slug */
@@ -1056,7 +1066,7 @@ final class ContentIndex
         }
 
         $schema = $this->readSchema($abs . '/_collection.yaml', $o);
-        $coll   = ['d' => $mt, 'dat' => $dat, 'ys' => $schema[0], 'yat' => $schema[1], 'y' => $schema[2], 'i' => [], 'e' => []];
+        $coll   = ['d' => $mt, 'dat' => $dat, 'ys' => $schema[0], 'yat' => $schema[1], 'y' => $schema[2], 'ye' => $schema[3], 'i' => [], 'e' => []];
 
         foreach ($slugs as $slug) {
             $slug = (string) $slug;
@@ -1126,25 +1136,30 @@ final class ContentIndex
 
     /**
      * @param array<string, mixed>|null $o previous collection entry
-     * @return array{0: list<int>|null, 1: int, 2: array<string, mixed>|null}
+     * @return array{0: list<int>|null, 1: int, 2: array<string, mixed>|null, 3: bool} signature, read at, schema, unreadable
      */
     private function readSchema(string $file, ?array $o): array
     {
         $st = @stat($file);
         if ($st === false || !is_file($file)) {
-            return [null, 0, null];
+            return [null, 0, null, false];
         }
         $sig = [(int) $st['mtime'], (int) $st['ctime'], (int) $st['size'], (int) $st['ino']];
         if ($o !== null && $o['ys'] === $sig && $sig[0] < $o['yat']) {
-            return [$sig, $o['yat'], $o['y']];
+            return [$sig, $o['yat'], $o['y'], $o['ye']];
         }
         $this->parsed++;
         try {
-            $parsed = Yaml::parseFile($file);
-        } catch (ParseException) {
+            $parsed = Yaml::parseFile($file) ?? [];
+            $error  = is_array($parsed) ? null : 'not a map';
+        } catch (ParseException $e) {
             $parsed = [];
+            $error  = $e->getMessage();
         }
-        return [$sig, time(), is_array($parsed) ? $parsed : []];
+        if ($error !== null) {
+            $this->logger?->error('Collection ' . basename(dirname($file)) . ': _collection.yaml not readable, only admins may open it: ' . $error);
+        }
+        return [$sig, time(), is_array($parsed) ? $parsed : [], $error !== null];
     }
 
     private function applyPendingCollections(): void

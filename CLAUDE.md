@@ -1742,7 +1742,11 @@ label). Empty groups get no tab.
   roles (`roles:` in `_collection.yaml`, `Roles:` page front matter in
   `Page::$extra['roles']`, comma list, nearest ancestor-or-self, homepage's
   own value not inherited; `SHARED_KEYS` + `RESERVED_FIELD_NAMES`) — both
-  must pass. One check per kind: `NavGroups::canAccessCollection()` /
+  must pass. Unreadable file ⇒ admins only (`UNKNOWN_ROLES`, 0.60.16):
+  `_collection.yaml` (`CollectionRepository::schemaUnreadable()`,
+  ContentIndex key `ye`), `_groups.yaml` (`$centralBroken`: every group not
+  defined in a file read before). One check per kind:
+  `NavGroups::canAccessCollection()` /
   `canAccessPage()` (memoized; `hasRole` null = unrestricted; paths via
   `NavGroups::pagePath()` = find()'s spelling, `~` = `/`, bad segment ⇒
   deny — Upload / Paste store the normalized path; collection names via
