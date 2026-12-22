@@ -636,6 +636,7 @@ Route middleware:
 | `ReviewQueue` | `src/Service/ReviewQueue.php` | Entries in review (all languages) the user may open, own drafts of a contributor — dashboard + sidebar count |
 | `ReviewNotice` | `src/Service/ReviewNotice.php` | Review e-mails: reviewers on submit, the author on publish / return; never throws |
 | `Revision` | `src/Support/Revision.php` | Pending revisions (0.57): `*.pending[.lang].txt` next to the live file — name, read, write, mark, delete |
+| `Csv` | `src/Support/Csv.php` | Admin CSV downloads: `response($response, $filename, $rows)`, `write()`, `cell()` defuses formulas (visitor-supplied text) |
 | `Text` | `src/Support/Text.php` | HTML / Markdown → one-line plain text, cut at a word (`plain()`, `fromMarkdown()` with its own converter: raw HTML dropped, not escaped); old name `Plugin\Seo\Text` = deprecated subclass |
 | `ContentDiff` | `src/Support/ContentDiff.php` | Field-by-field comparison of two versions (rows, word diff) — revision review |
 | `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` ⊃ `contributor` (`INCLUDES`); `mayPublish()` = editor or above, or no contributor role: `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |
@@ -2122,7 +2123,7 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `@analytics/traffic.twig`, click-to-filter = `FILTER_OF`, `Charts::bars`;
   `?metric=` = `METRICS` visitors | per_visit | bounce, `rateChart()`,
   kept in `base` / `keep`),
-  `/export` (daily totals or `what=tables`, `csvCell()` defuses). Widget
+  `/export` (daily totals or `what=tables`, `Support\Csv` defuses). Widget
   `traffic` (`Plugin::widget()`), panel `traffic` (30d, `page` filter),
   badge (`badges`, `Report::pageViews()` memoized). Settings (admin).
   Console `analytics:rollup|stats|export|purge`.

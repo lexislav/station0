@@ -9,6 +9,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Views\Twig;
 use Station0\Service\ContentRepository;
 use Station0\Support\Charts;
+use Station0\Support\Csv;
 
 /**
  * Admin "Traffic" page ({adminPath}/analytics) and its CSV export.
@@ -120,33 +121,30 @@ final class AdminController
         $range   = $this->rangeOf($q);
         $filters = Report::cleanFilters($q);
         $report  = $this->report->scoped(($q['views'] ?? '') === 'all' ? '' : Plugin::scopeOf((string) ($this->options['collect'] ?? 'server')));
-        $out     = fopen('php://temp', 'r+');
-        if ($filters === [] && ($q['what'] ?? '') !== 'tables') {
-            fputcsv($out, ['day', 'visitors', 'visits', 'pageviews', 'bounces', 'engaged_ms_avg'], ',', '"', '');
-            foreach ($report->days($range['from'], $range['to']) as $d) {
-                fputcsv($out, [$d['day'], $d['visitors'], $d['visits'], $d['pageviews'], $d['bounces'], $d['engagedAvg'] ?? ''], ',', '"', '');
-            }
-        } else {
-            $data = $report->run($range, $filters, array_keys(self::TABLES), 1000);
-            fputcsv($out, ['table', 'value', 'visitors', 'visits', 'pageviews', 'bounces'], ',', '"', '');
-            foreach ($data['dims'] as $dim => $rows) {
-                foreach ($rows as $r) {
-                    fputcsv($out, array_map(self::csvCell(...), [$dim, $r['value'], $r['visitors'], $r['visits'], $r['pageviews'], $r['bounces']]), ',', '"', '');
-                }
-            }
-        }
-        rewind($out);
-        $response->getBody()->write((string) stream_get_contents($out));
-        return $response
-            ->withHeader('Content-Type', 'text/csv; charset=utf-8')
-            ->withHeader('Content-Disposition', 'attachment; filename="traffic-' . $range['from'] . '-' . $range['to'] . '.csv"')
-            ->withHeader('Cache-Control', 'private, no-store');
+        $rows    = $filters === [] && ($q['what'] ?? '') !== 'tables'
+            ? self::dailyRows($report, $range)
+            : self::tableRows($report->run($range, $filters, array_keys(self::TABLES), 1000)['dims']);
+        return Csv::response($response, 'traffic-' . $range['from'] . '-' . $range['to'] . '.csv', $rows);
     }
 
-    /** Referrers and campaign names are visitor-supplied: keep spreadsheet apps from running one as a formula. */
-    public static function csvCell(string|int $value): string|int
+    /** The daily totals of $range (Report::range()) as CSV rows — also `console analytics:export`. */
+    public static function dailyRows(Report $report, array $range): iterable
     {
-        return is_string($value) && preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+        yield ['day', 'visitors', 'visits', 'pageviews', 'bounces', 'engaged_ms_avg'];
+        foreach ($report->days($range['from'], $range['to']) as $d) {
+            yield [$d['day'], $d['visitors'], $d['visits'], $d['pageviews'], $d['bounces'], $d['engagedAvg'] ?? ''];
+        }
+    }
+
+    /** @param array<string, list<array<string, mixed>>> $dims */
+    private static function tableRows(array $dims): iterable
+    {
+        yield ['table', 'value', 'visitors', 'visits', 'pageviews', 'bounces'];
+        foreach ($dims as $dim => $rows) {
+            foreach ($rows as $r) {
+                yield [$dim, $r['value'], $r['visitors'], $r['visits'], $r['pageviews'], $r['bounces']];
+            }
+        }
     }
 
     private function rangeOf(array $q): array

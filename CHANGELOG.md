@@ -22,7 +22,8 @@ Helpers the bundled plugins had copies of are now in the core.
 - For plugin authors: `Station0\Plugin\Seo\Text` moved to
   `Station0\Support\Text`; the old name works and is deprecated. New
   `ThumbService::sourceOf()` (thumbnail URL ⇒ its `/media` URL) and
-  `Languages::pick()` (a string or a language map).
+  `Languages::pick()` (a string or a language map), `Station0\Support\Csv`
+  (CSV download with cells safe for spreadsheet apps).
 
 ### Fixed
 - Docs: the feed's `baseUrl` never fell back to the address of the request,

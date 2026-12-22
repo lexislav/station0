@@ -10,6 +10,7 @@ use Slim\Views\Twig;
 use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
 use Station0\Service\Page;
+use Station0\Support\Csv;
 
 /**
  * Admin: rule list + form + "Test a URL" ({adminPath}/redirects), the 404
@@ -377,33 +378,23 @@ final class AdminController
         $result = $log->search($filter, 100000);
         $paths  = array_column($result['entries'], 'path');
         $byPath = array_column($result['entries'], null, 'path');
-        $out    = fopen('php://temp', 'r+');
-        fputcsv($out, ['path', 'hits', 'hits_7d', 'first_seen', 'last_seen', 'linked_from_site', 'referrers'], ',', '"', '');
-        foreach (array_chunk($paths, 500) as $chunk) {
-            $series = $log->series($chunk, 7);
-            $refs   = $log->referrers($chunk);
-            foreach ($chunk as $path) {
-                $e = $byPath[$path];
-                $r = $refs[$path] ?? [];
-                fputcsv($out, array_map(self::csvCell(...), [
-                    $path, $e['hits'], array_sum($series[$path] ?? []), $e['first_seen'], $e['last_seen'],
-                    in_array(true, array_column($r, 'internal'), true) ? 1 : 0,
-                    implode(' ', array_column($r, 'referrer') ?: array_filter([(string) $e['referrer']])),
-                ]), ',', '"', '');
+        $rows   = function () use ($log, $paths, $byPath): iterable {
+            yield ['path', 'hits', 'hits_7d', 'first_seen', 'last_seen', 'linked_from_site', 'referrers'];
+            foreach (array_chunk($paths, 500) as $chunk) {
+                $series = $log->series($chunk, 7);
+                $refs   = $log->referrers($chunk);
+                foreach ($chunk as $path) {
+                    $e = $byPath[$path];
+                    $r = $refs[$path] ?? [];
+                    yield [
+                        $path, $e['hits'], array_sum($series[$path] ?? []), $e['first_seen'], $e['last_seen'],
+                        in_array(true, array_column($r, 'internal'), true) ? 1 : 0,
+                        implode(' ', array_column($r, 'referrer') ?: array_filter([(string) $e['referrer']])),
+                    ];
+                }
             }
-        }
-        rewind($out);
-        $response->getBody()->write((string) stream_get_contents($out));
-        return $response
-            ->withHeader('Content-Type', 'text/csv; charset=utf-8')
-            ->withHeader('Content-Disposition', 'attachment; filename="404-' . date('Y-m-d') . '.csv"')
-            ->withHeader('Cache-Control', 'private, no-store');
-    }
-
-    /** Referrers are visitor-supplied: keep spreadsheet apps from running one as a formula. */
-    private static function csvCell(string|int $value): string|int
-    {
-        return is_string($value) && preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+        };
+        return Csv::response($response, '404-' . date('Y-m-d') . '.csv', $rows());
     }
 
     /**

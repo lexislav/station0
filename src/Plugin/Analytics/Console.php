@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Plugin\Analytics;
 
 use Station0\Plugin\Registrar;
+use Station0\Support\Csv;
 
 /** `php vendor/bin/console analytics:*` commands. */
 final class Console
@@ -36,11 +37,7 @@ final class Console
         $r->command('analytics:export', function (array $args) use ($r): int {
             $report = $r->get(Report::class);
             $range  = self::range($report, $args);
-            $out = fopen('php://output', 'w');
-            fputcsv($out, ['day', 'visitors', 'visits', 'pageviews', 'bounces', 'engaged_ms_avg'], ',', '"', '');
-            foreach ($report->days($range['from'], $range['to']) as $d) {
-                fputcsv($out, [$d['day'], $d['visitors'], $d['visits'], $d['pageviews'], $d['bounces'], $d['engagedAvg'] ?? ''], ',', '"', '');
-            }
+            Csv::write(fopen('php://output', 'w'), AdminController::dailyRows($report, $range));
             return 0;
         }, 'Daily totals as CSV: [--period=30d|…] [--from=… --to=…]');
 

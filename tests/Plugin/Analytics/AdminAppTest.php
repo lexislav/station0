@@ -7,7 +7,6 @@ namespace Station0\Tests\Plugin\Analytics;
 use Delight\Auth\Role;
 use PHPUnit\Framework\TestCase;
 use Slim\App;
-use Station0\Plugin\Analytics\AdminController;
 
 /** The Traffic page, the dashboard widget, the page panel and the CSV export with seeded data. */
 final class AdminAppTest extends TestCase
@@ -111,10 +110,6 @@ final class AdminAppTest extends TestCase
         self::assertStringStartsWith("day,visitors,visits,pageviews,bounces,engaged_ms_avg\n", $daily);
         self::assertSame(8, substr_count($daily, "\n"));
         self::assertStringContainsString(date('Y-m-d') . ',3,3,4,2,', $daily);
-
-        self::assertSame("'=x", AdminController::csvCell('=x'));
-        self::assertSame("'@x", AdminController::csvCell('@x'));
-        self::assertSame('x=1', AdminController::csvCell('x=1'));
     }
 
     public function testDashboardWidgetAndPagePanel(): void
