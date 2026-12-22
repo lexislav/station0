@@ -186,6 +186,14 @@ final class SearchIndex extends DocumentIndex
         };
     }
 
+    /** Block types known by their template alone: whether they exist decides about their text. */
+    protected function dependencies(): array
+    {
+        $types = array_map(fn (string $f): string => basename(dirname($f)),
+            $this->templatesDir === null ? [] : (glob($this->templatesDir . '/blocks/*/template.twig') ?: []));
+        return array_values(array_filter($types, fn (string $t): bool => !is_file($this->templatesDir . '/blocks/' . $t . '/schema.yaml')));
+    }
+
     // ─────────────────── Text extraction ───────────────────
 
     /** @return array{title: string, path: string, fields: string, body: string} */
