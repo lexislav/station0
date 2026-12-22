@@ -11,7 +11,8 @@
     stands for an element of the list that is no block (no `type`) and for a
     top-level block the form has no fields for: a type without a schema.yaml
     on this site, or one the page's template does not offer (`siteBlockTypes`
-    tells them apart).
+    tells them apart). `unknownBlockTypes` = types the site no longer has at
+    all: named "Unknown block", also in a column.
     A known block with keys its schema gives no input for carries them in
     `.block-raw` too: blockData() lays the inputs over it. -#}
 {% set _ob = originalBlock ?? null %}
@@ -19,8 +20,9 @@
 {% set _untyped = (block.type ?? null) is null or block.type is iterable %}
 {% set _unsupported = _untyped or _nested and (block.type == 'columns' or block.type not in (columnsAllowed ?? [])) %}
 {% set _noSchema = not _untyped and not _nested and block.type not in ['text', 'columns'] and blockTypesMap[block.type] is not defined %}
+{% set _gone = not _untyped and block.type in (unknownBlockTypes ?? []) %}
 {% set schema = _untyped ? null : block.type == 'columns' ? {label: t.block_columns, icon: null} : (blockTypesMap[block.type] ?? null) %}
-{% set blockLabel = _untyped ? t.block_untyped : schema.label ?? block.type %}
+{% set blockLabel = _untyped ? t.block_untyped : _gone ? t.block_gone|replace({'%s': block.type}) : schema.label ?? block.type %}
 {% if _unsupported or _noSchema %}
 <div class="block-item{{ _nested ? ' is-nested' : '' }} is-unsupported" data-type="{{ _untyped ? '' : block.type }}" data-block-id="{{ id }}">
     <script type="application/json" class="block-raw">{{ block|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
@@ -32,7 +34,8 @@
         </div>
         {% endif %}
     </div>
-    <p class="block-unsupported-note">{{ _untyped ? t.block_untyped_note : _noSchema ? (block.type in (siteBlockTypes ?? []) ? t.block_not_offered_note : t.block_unknown_note) : t.columns_unsupported }}</p>
+    <p class="block-unsupported-note">{{ _untyped ? t.block_untyped_note : _gone ? t.block_gone_note : _noSchema ? (block.type in (siteBlockTypes ?? []) ? t.block_not_offered_note : t.block_unknown_note) : t.columns_unsupported }}
+        {%- if _gone and (admin_user().isAdmin ?? false) %} <a href="{{ app.adminPath }}/settings/unknown-blocks">{{ t.unknown_blocks_link }}</a>{% endif %}</p>
 </div>
 {% else %}
 <div class="block-item{{ _nested ? ' is-nested' : '' }}{{ block.type == 'columns' ? ' is-layout' : '' }}" data-type="{{ block.type }}" data-block-id="{{ id }}">

@@ -613,6 +613,16 @@ translations (`translate: false` fields, block structure) all see the
 blocks inside columns. Collection items do not render layouts. Station0
 before 0.60 renders a stored layout as `<!-- unknown block type: columns -->`.
 
+### Block types you delete
+
+When `site/templates/blocks/<type>/` is gone, stored blocks of that type are
+not shown on the site or found by search, and no save removes them. The page
+form shows each as a locked **Unknown block**; an editor can remove it there
+with ×. **Settings → Block types → Unknown blocks in content** (admins, ≥ 0.60.17) lists
+them all with their data and removes a type from the pages and items you
+select, in every language. This cannot be undone. Put the folder back instead
+and the blocks show again. Contributors' pending revisions are not listed.
+
 ## Editor layout: tabs, side column, widths, instructions
 
 The same manifest arranges the page form. All keys are optional:

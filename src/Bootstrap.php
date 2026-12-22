@@ -1437,6 +1437,20 @@ final class Bootstrap
             $c->get('lang'),
         ));
 
+        // Stored blocks of a type the site no longer has: overview + removal (admins).
+        $container->set(\Station0\Service\UnknownBlocks::class, fn ($c) => new \Station0\Service\UnknownBlocks(
+            $c->get(ContentRepository::class),
+            $c->get(CollectionRepository::class),
+            $c->get(BlockRegistry::class),
+            $c->get(FileCache::class),
+        ));
+        $container->set(\Station0\Controller\Admin\UnknownBlocksController::class, fn ($c) => new \Station0\Controller\Admin\UnknownBlocksController(
+            $c->get(\Station0\Service\UnknownBlocks::class),
+            $c->get(Twig::class),
+            $c->get(Guard::class),
+            $config['adminPath'],
+        ));
+
         // Plugin options editable in the admin (Registrar::settings()).
         $container->set(PluginSettings::class, fn ($c) => new PluginSettings(
             $plugins,
@@ -1587,6 +1601,12 @@ final class Bootstrap
                     ->add($roleMiddleware('admin'));
                 $authed->post('/settings/test-mail', [SettingsController::class, 'testMail'])
                     ->setName('admin.settings.test-mail')
+                    ->add($roleMiddleware('admin'));
+                $authed->get('/settings/unknown-blocks', [\Station0\Controller\Admin\UnknownBlocksController::class, 'index'])
+                    ->setName('admin.settings.unknown-blocks')
+                    ->add($roleMiddleware('admin'));
+                $authed->post('/settings/unknown-blocks/remove', [\Station0\Controller\Admin\UnknownBlocksController::class, 'remove'])
+                    ->setName('admin.settings.unknown-blocks.remove')
                     ->add($roleMiddleware('admin'));
 
                 // Plugin settings pages: {adminPath}/{plugin}/settings (Registrar::settings()).

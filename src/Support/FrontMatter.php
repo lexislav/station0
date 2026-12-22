@@ -112,6 +112,15 @@ final class FrontMatter
         return implode("\n", $lines) . "\n---\n\n" . rtrim($body) . "\n";
     }
 
+    /** The file text $raw with another body; the front matter stays byte for byte. */
+    public static function replaceBody(string $raw, string $body): string
+    {
+        $body = rtrim($body) . "\n";
+        return preg_match('/^---[^\S\n]*$/m', $raw, $m, PREG_OFFSET_CAPTURE)
+            ? substr($raw, 0, $m[0][1]) . "---\n\n" . $body
+            : $body;
+    }
+
     /** @param list<string> $block */
     private static function parseBlock(string $key, string $value, array $block): mixed
     {

@@ -1099,7 +1099,7 @@ final class PageController
         // with a notice: the form can no longer move, add or remove blocks.
         $structureAligned = false;
         if ($lang !== null && ($default = $this->defaultBody($page)) !== null) {
-            $aligned = BlockMerge::align($default, $page->body, $this->blockFieldsOf());
+            $aligned = BlockMerge::align($default, $page->body, $this->blockFieldsOf(), $this->blocks->known(...));
             if ($aligned !== $page->body) {
                 $page->body       = BlockMerge::mergeBody($default, $aligned, $this->blockFieldsOf());
                 $structureAligned = true;
@@ -1516,7 +1516,7 @@ final class PageController
         // Shared block fields match by index: the block structure follows
         // the default language, whatever was posted (see BlockMerge::align()).
         if (array_key_exists('body', $data) && ($default = $this->defaultBody($page)) !== null) {
-            $page->body = BlockMerge::align($default, $page->body, $this->blockFieldsOf());
+            $page->body = BlockMerge::align($default, $page->body, $this->blockFieldsOf(), $this->blocks->known(...));
         }
         $page->metatitle = trim((string) ($data['metatitle'] ?? '')) ?: null;
         $this->pageFields->apply($page, $this->postedFields($data), $this->translatableFields($page->template));
@@ -1626,7 +1626,7 @@ final class PageController
         $page->title     = trim((string) ($data['title'] ?? $page->title)) ?: $live->title;
         $page->body      = (string) ($data['body'] ?? $page->body);
         if ($lang !== null && array_key_exists('body', $data) && ($default = $this->defaultBody($page)) !== null) {
-            $page->body = BlockMerge::align($default, $page->body, $this->blockFieldsOf());
+            $page->body = BlockMerge::align($default, $page->body, $this->blockFieldsOf(), $this->blocks->known(...));
         }
         $page->metatitle = trim((string) ($data['metatitle'] ?? '')) ?: null;
         $this->pageFields->apply($page, $this->postedFields($data), $lang !== null ? $this->translatableFields($page->template) : null);
@@ -2074,6 +2074,8 @@ final class PageController
                 $this->blocks->available(),
                 fn (string $type): bool => $this->blocks->unreadable($type) === null,
             )),
+            // Types in this body the site no longer has (UnknownBlocks).
+            'unknownBlockTypes' => $this->unknownTypes($page->body),
             'sharedBlocks'    => $sharedBlocks,
             'structureLocked' => $structureLocked,
             'pasteTargets'    => self::pasteTargets($blockTypes, $structureLocked),
@@ -2222,6 +2224,19 @@ final class PageController
     private function blockFieldsOf(): \Closure
     {
         return fn (string $type): array => FieldSchema::normalize((array) ($this->blocks->schema($type)['fields'] ?? []));
+    }
+
+    /** @return list<string> */
+    private function unknownTypes(string $body): array
+    {
+        $types = [];
+        BodyBlocks::each(BodyBlocks::parse($body) ?? [], function (array $block) use (&$types): void {
+            $type = $block['type'] ?? null;
+            if (is_scalar($type) && !$this->blocks->known((string) $type)) {
+                $types[(string) $type] = true;
+            }
+        });
+        return array_map('strval', array_keys($types));
     }
 
     /** @return list<string> */

@@ -130,14 +130,17 @@ final class BlockMerge
      * a copy of the default block (default text, like a new translation).
      * Translated blocks left over are dropped — but when either list has an
      * element without a `type` (written by hand; what belongs to what is a
-     * guess then), they are kept at the end, so a save loses nothing.
+     * guess then), they are kept at the end, so a save loses nothing. So are
+     * blocks of a type the site no longer has ($known: type ⇒ bool): the
+     * form cannot show what would go, and nobody asked to delete them.
      * A markdown translation counts as one text block; an empty one stays
      * empty (it follows the default).
      * Returns $translated unchanged when it already has that structure.
      *
      * @param \Closure(string): list<array<string, mixed>> $fieldsOf
+     * @param (\Closure(string): bool)|null $known
      */
-    public static function align(string $default, string $translated, \Closure $fieldsOf): string
+    public static function align(string $default, string $translated, \Closure $fieldsOf, ?\Closure $known = null): string
     {
         if (trim($translated) === '' || !self::locksStructure($default, $fieldsOf)) {
             return $translated;
@@ -148,7 +151,7 @@ final class BlockMerge
         foreach ([...$d, ...$t] as $block) {
             $keep = $keep || !is_array($block) || !is_scalar($block['type'] ?? null);
         }
-        $out = self::alignList($d, $t, $keep);
+        $out = self::alignList($d, $t, $keep, $known);
         return $out === $t ? $translated : self::dump($out);
     }
 
@@ -156,13 +159,14 @@ final class BlockMerge
      * $t in the structure of $d: per default block the first unused
      * translated block of the type, else the default block. A Layout block
      * (0.60) gets the default's layout / stack and its columns aligned the
-     * same way, column by column. $keep: what is left of $t goes to the end.
+     * same way, column by column. $keep: what is left of $t goes to the end;
+     * else only its blocks of an unknown type do.
      *
      * @param list<mixed> $d
      * @param list<mixed> $t
      * @return list<mixed>
      */
-    private static function alignList(array $d, array $t, bool $keep, bool $nested = false): array
+    private static function alignList(array $d, array $t, bool $keep, ?\Closure $known, bool $nested = false): array
     {
         // In a column an element without a type is not rendered: no text block.
         $typeOf = static fn (mixed $b): ?string => $nested && !isset($b['type']) ? null : BodyBlocks::typeOf($b);
@@ -183,11 +187,31 @@ final class BlockMerge
             $used[$match] = true;
             $block = $t[$match];
             if (!$nested && BodyBlocks::isContainer($block)) {
-                $block = self::alignColumns($dBlock, $block, $keep);
+                $block = self::alignColumns($dBlock, $block, $keep, $known);
             }
             $out[] = $block;
         }
-        return $keep ? [...$out, ...array_values(array_diff_key($t, $used))] : $out;
+        $left = array_values(array_diff_key($t, $used));
+        return [...$out, ...($keep ? $left : self::unknown($left, $known))];
+    }
+
+    /**
+     * The blocks of a type the site no longer has, those in Layout columns too.
+     *
+     * @param list<mixed> $blocks
+     * @return list<array<string, mixed>>
+     */
+    private static function unknown(array $blocks, ?\Closure $known): array
+    {
+        $out = [];
+        if ($known !== null) {
+            BodyBlocks::each($blocks, static function (array $b) use ($known, &$out): void {
+                if (is_scalar($b['type'] ?? null) && !$known((string) $b['type'])) {
+                    $out[] = $b;
+                }
+            });
+        }
+        return $out;
     }
 
     /**
@@ -195,7 +219,7 @@ final class BlockMerge
      * @param array<string, mixed> $t
      * @return array<string, mixed>
      */
-    private static function alignColumns(array $d, array $t, bool $keep): array
+    private static function alignColumns(array $d, array $t, bool $keep, ?\Closure $known): array
     {
         $t = self::shareLayout($d, $t);
         $tCols = BodyBlocks::nested($t);
@@ -207,12 +231,13 @@ final class BlockMerge
         }
         $cols  = [];
         foreach (BodyBlocks::nested($d) as $c => $dList) {
-            $cols[] = ['blocks' => self::alignList($dList, $tCols[$c] ?? [], $keep, true)];
+            $cols[] = ['blocks' => self::alignList($dList, $tCols[$c] ?? [], $keep, $known, true)];
         }
-        if ($keep) {
-            foreach (array_slice($tCols, count($cols)) as $extra) {
-                $cols[] = ['blocks' => $extra];
+        foreach (array_slice($tCols, count($cols)) as $extra) {
+            if (!$keep && ($extra = self::unknown($extra, $known)) === []) {
+                continue;
             }
+            $cols[] = ['blocks' => $extra];
         }
         if ($tCols === array_column($cols, 'blocks')) {
             return $t;

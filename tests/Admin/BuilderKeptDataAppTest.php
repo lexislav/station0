@@ -36,7 +36,8 @@ final class BuilderKeptDataAppTest extends TestCase
         $html = $this->form("- type: ghost\n  text: Keep </script> me");
         self::assertStringContainsString('class="block-item is-unsupported" data-type="ghost"', $html);
         self::assertStringContainsString('class="block-raw">{"type":"ghost","text":"Keep \u003C\/script\u003E me"}</script>', $html);
-        self::assertStringContainsString('This site has no form for this type of block', $html);
+        self::assertStringContainsString('Unknown block: ghost', $html);
+        self::assertStringContainsString('The site no longer has this type of block', $html);
     }
 
     public function testATypeTheTemplateDoesNotOfferSaysSo(): void
