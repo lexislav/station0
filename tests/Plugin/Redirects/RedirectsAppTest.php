@@ -596,4 +596,19 @@ final class RedirectsAppTest extends TestCase
         }
         self::assertSame(301, $this->get($this->reboot(null), '/anything')->getStatusCode());
     }
+
+    /** Days under the 404 trend: Mar 5 in an English admin, 5. 3. in a Czech one. */
+    public function testTrendDaysFollowTheAdminLanguage(): void
+    {
+        $app = $this->boot(['redirects' => []], null);
+        $this->get($app, '/missing');
+        $first = strtotime('-29 days');
+        $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
+        self::assertStringContainsString('>' . date('M j', $first) . '</span>', $html);
+        self::assertStringNotContainsString('>' . date('j. n.', $first) . '</span>', $html);
+
+        $this->site->configure(['admin_locale' => 'cs']);
+        $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
+        self::assertStringContainsString('>' . date('j. n.', $first) . '</span>', $html);
+    }
 }

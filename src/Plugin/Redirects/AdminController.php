@@ -355,6 +355,7 @@ final class AdminController
                 'closed' => $this->t('redirects_log_trend_closed'),
                 'new'    => $this->t('redirects_log_trend_new'),
                 'aria'   => $this->t('redirects_log_trend_title'),
+                'day'    => $this->t('chart_day'),
             ]),
             'trendTotals' => [
                 'open'   => array_sum(array_column($trend, 'open')),

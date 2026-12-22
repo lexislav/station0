@@ -665,6 +665,7 @@ return [
     'nav_search_log' => 'Log hledání',
     'search_log_title' => 'Log hledání',
     'search_log_intro' => 'Co návštěvníci hledali na webu, počítáno po dnech. Ukládají se jen slova — žádná IP adresa ani návštěvník.',
+    'chart_day' => 'j. n.',   // date() format of a day under a chart
     'search_log_period' => 'Období',
     'search_log_days' => 'Posledních %d dní',
     'search_log_show' => 'Zobrazit',

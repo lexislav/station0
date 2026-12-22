@@ -19,6 +19,15 @@ namespace Station0\Support;
  */
 final class Charts
 {
+    /**
+     * A day (`2026-03-05`) under a chart, in the admin's language: $format =
+     * the core string `chart_day` (`date()` format: 5. 3. / Mar 5).
+     */
+    public static function dayLabel(string $day, string $format = 'M j'): string
+    {
+        return date($format, (int) strtotime($day));
+    }
+
     /** A small line of values with the last one dotted; '' when there is nothing to draw. */
     public static function spark(array $values, string $title = '', int $width = 64, int $height = 22, string $class = 's0-spark'): string
     {

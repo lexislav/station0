@@ -26,8 +26,13 @@ Helpers the bundled plugins had copies of are now in the core.
   (CSV download with cells safe for spreadsheet apps) and
   `Plugins::systemPaths($container)` (admin, `/thumb`, sign-in, site actions,
   plugin files), which replaces `Redirects\Plugin::reservedPrefixes()`.
+- The redirects and analytics screens use the core admin strings for generic
+  words (Edit, Cancel, Filter …); 14 copies are gone. The texts are the same.
 
 ### Fixed
+- Charts in the admin (Traffic, 404 trend) label days in the admin's
+  language: `Mar 5` in the English admin, `5. 3.` in the Czech one (was
+  Czech style in both). Core string `chart_day`.
 - Redirects: a site task could add a rule from a site action or a file a
   plugin serves (`/robots.txt`, `/sitemap.xml`) through
   `Store::forConfig()`; `save()` and `import()` now refuse it, as the admin

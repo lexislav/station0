@@ -16,7 +16,7 @@
         <p data-delete-incoming hidden data-one="{{ t.redirects_delete_incoming_one }}" data-many="{{ t.redirects_delete_incoming_many }}"></p>
         <p class="choice-hint">{{ t.redirects_delete_hint }}</p>
         <div class="choice-actions">
-            <button type="submit" value="cancel" class="btn">{{ t.redirects_delete_cancel }}</button>
+            <button type="submit" value="cancel" class="btn">{{ t.page_cancel }}</button>
             {% for c in choices %}
             <button type="submit" value="{{ c }}" class="btn{{ c == ask.default ? ' primary' }}"
                     data-delete-choice="{{ c }}"{% if c == ask.default %} autofocus{% endif %}>{{ attribute(t, 'redirects_delete_' ~ c) }}</button>

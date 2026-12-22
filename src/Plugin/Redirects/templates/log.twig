@@ -77,7 +77,7 @@
                     <div class="muted note">{{ c.examples|join(', ') }}</div></td>
                 <td style="white-space:nowrap">{{ t.redirects_log_clusters_count|replace({'{paths}': c.paths, '{hits}': c.hits}) }}</td>
                 <td class="text-right" style="white-space:nowrap">
-                    <a href="{{ base }}?{{ {q: c.prefix ~ '/'}|url_encode }}">{{ t.redirects_log_clusters_show }}</a>
+                    <a href="{{ base }}?{{ {q: c.prefix ~ '/'}|url_encode }}">{{ t.search_log_show }}</a>
                     {% if isAdmin %}
                         &nbsp;<a href="{{ app.adminPath }}/redirects?{{ {from: c.from, to: c.suggest.to ?? '', back: back}|url_encode }}#rule-form">{{ t.redirects_log_clusters_rule }}</a>
                     {% endif %}
@@ -105,7 +105,7 @@
             <option value="{{ d }}" {% if filter.days == d %}selected{% endif %}>{{ attribute(t, 'redirects_log_days_' ~ d) }}</option>
         {% endfor %}
     </select>
-    <button type="submit" class="btn">{{ t.redirects_log_filter }}</button>
+    <button type="submit" class="btn">{{ t.records_filter_apply }}</button>
     {% if filter.q or filter.ref or filter.min or filter.days %}
         <a href="{{ base }}{{ showIgnored ? '?ignored=1' : '' }}">{{ t.redirects_log_filter_reset }}</a>
     {% endif %}
@@ -121,7 +121,7 @@
         <form method="post" action="{{ base }}/clear" data-confirm="{{ t.redirects_log_clear_confirm }}">
             <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
             <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
-            <button type="submit" class="link danger">{{ t.redirects_log_clear }}</button>
+            <button type="submit" class="link danger">{{ t.search_log_clear }}</button>
         </form>
         {% endif %}
     {% endif %}

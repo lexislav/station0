@@ -167,7 +167,7 @@ final class AdminController
         }
         $points = [];
         foreach ($series as $p) {
-            $label = self::bucketLabel($p['key'], $range['bucket']);
+            $label = $this->bucketLabel($p['key'], $range['bucket']);
             $points[] = [
                 'label' => $label,
                 'value' => $p['visitors'],
@@ -191,7 +191,7 @@ final class AdminController
         $fmt = fn (?float $v): string => $v === null ? '–' : number_format($v, $decimals, ',', ' ') . $unit;
         $points = [];
         foreach ($series as $p) {
-            $label = self::bucketLabel($p['key'], $range['bucket']);
+            $label = $this->bucketLabel($p['key'], $range['bucket']);
             $tip = $p[$key] === null ? $t('analytics_tip_no_visits')
                 : $t('analytics_tip_' . $metric, ['{value}' => $fmt($p[$key]), '{visits}' => (string) $p['visits']]);
             if ($p['prevVisitors'] !== null) {
@@ -207,12 +207,12 @@ final class AdminController
         return Charts::bars($points, $t('analytics_chart_aria_' . $metric), 760, 170, 'an-chart', $unit === '' ? '' : '%');
     }
 
-    private static function bucketLabel(string $key, string $bucket): string
+    private function bucketLabel(string $key, string $bucket): string
     {
         return match ($bucket) {
             'hour'  => $key . ':00',
             'month' => date('n/Y', (int) strtotime($key . '-01')),
-            default => date('j. n.', (int) strtotime($key)),
+            default => Charts::dayLabel($key, ($this->t)('chart_day')),
         };
     }
 

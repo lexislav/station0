@@ -45,6 +45,10 @@ against v0.21.0, so this was not worth a core change during the skeleton work.
   without a log row: `forget()` after recording does that), and the
   `ignored` flag (`ignore()` does that).
 
+- Same rewrite, three small date-offset helpers become one: `Log::day()`,
+  `Analytics\Report::shift()` and the `strtotime($today . ' -N days')` lines
+  in `Analytics\Store` (`maintain()`, `proxyCheck()`).
+
 ## Done when
 - `Log` takes a clock; a unit test records misses on two different
   simulated days and checks `first_seen` / `last_seen`, the daily rows and

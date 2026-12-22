@@ -97,6 +97,20 @@ final class AdminAppTest extends TestCase
         self::assertStringContainsString('Nejčtenější stránky', $html);
     }
 
+    /** Days under the chart: Mar 5 in an English admin, 5. 3. in a Czech one. */
+    public function testChartDaysFollowTheAdminLanguage(): void
+    {
+        $app   = $this->seeded();
+        $first = strtotime('-6 days');
+        $html  = (string) $this->visit($app, '/admin/analytics?period=7d')->getBody();
+        self::assertStringContainsString('>' . date('M j', $first) . '</span>', $html);
+        self::assertStringNotContainsString('>' . date('j. n.', $first) . '</span>', $html);
+
+        $this->site->configure(['admin_locale' => 'cs']);
+        $html = (string) $this->visit($this->reboot(Role::EDITOR), '/admin/analytics?period=7d')->getBody();
+        self::assertStringContainsString('>' . date('j. n.', $first) . '</span>', $html);
+    }
+
     public function testCsvExportIsDefused(): void
     {
         $app = $this->seeded();

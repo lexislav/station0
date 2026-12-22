@@ -14,7 +14,7 @@
 {% set listParams = {q: list.q, kind: list.kind, sort: list.sort, p: page > 1 ? page : ''}|filter(v => v) %}
 {% set listUrl = base ~ (listQuery ? '?' ~ listQuery : '') %}
 
-{% if saved %}<p class="tag ok" style="margin-bottom:1rem">{{ t.redirects_saved }}</p>{% endif %}
+{% if saved %}<p class="tag ok" style="margin-bottom:1rem">{{ t.img_meta_saved }}</p>{% endif %}
 {% if broken %}<p class="error">{{ t.redirects_broken }} {{ broken }}</p>{% endif %}
 
 {# ── Toolbar: search + filter, add ── #}
@@ -28,7 +28,7 @@
                 <option value="{{ k }}" {% if list.kind == k %}selected{% endif %}>{{ attribute(t, 'redirects_kind_' ~ k) }}</option>
             {% endfor %}
         </select>
-        <button type="submit" class="btn">{{ t.redirects_log_filter }}</button>
+        <button type="submit" class="btn">{{ t.records_filter_apply }}</button>
         {% if list.q or list.kind %}<a href="{{ base }}{{ list.sort ? '?sort=' ~ list.sort }}">{{ t.redirects_log_filter_reset }}</a>{% endif %}
     </form>
     {% if not showForm %}
@@ -57,7 +57,7 @@
     </div>
     <div class="row">
         <div class="field">
-            <label for="r-status">{{ t.redirects_th_status }}</label>
+            <label for="r-status">{{ t.visibility_status }}</label>
             <select id="r-status" name="status">
                 {% for s in [301, 302, 307, 308, 410] %}
                     <option value="{{ s }}" {% if (form.status ?? 301) == s %}selected{% endif %}>{{ s }}</option>
@@ -99,7 +99,7 @@
     </div>
     {% if not isAdmin %}<p class="muted" style="font-size:.85rem">{{ t.redirects_editor_hint }}</p>{% endif %}
     <button type="submit" class="btn primary">{{ t.redirects_form_save }}</button>
-    <a class="btn" href="{{ form.back is not null ? app.adminPath ~ '/redirects/404' ~ (form.back ? '?' ~ form.back) : listUrl }}">{{ t.redirects_form_cancel }}</a>
+    <a class="btn" href="{{ form.back is not null ? app.adminPath ~ '/redirects/404' ~ (form.back ? '?' ~ form.back) : listUrl }}">{{ t.page_cancel }}</a>
 </form>
 {% endif %}
 
@@ -140,7 +140,7 @@
         <tr>
             <th>{{ _self.sort('from', t.redirects_th_from, list, base) }}</th>
             <th>{{ t.redirects_th_to }}</th>
-            <th>{{ t.redirects_th_status }}</th>
+            <th>{{ t.visibility_status }}</th>
             {% if counting %}<th class="redirects-hits">{{ _self.sort('hits', t.redirects_th_hits, list, base) }}</th>
             <th>{{ _self.sort('last', t.redirects_th_last_hit, list, base) }}</th>{% endif %}
             <th></th>
@@ -173,13 +173,13 @@
             {% endif %}
             <td class="text-right" style="white-space:nowrap">
                 {% if row.editable %}
-                    <a href="{{ base }}?{{ listParams|merge({edit: r.id})|url_encode }}#rule-form">{{ t.redirects_edit }}</a>
+                    <a href="{{ base }}?{{ listParams|merge({edit: r.id})|url_encode }}#rule-form">{{ t.pages_edit }}</a>
                     &nbsp;
                     <form method="post" action="{{ app.adminPath }}/redirects/rules/{{ r.id }}/delete" style="display:inline" data-confirm="{{ t.redirects_delete_confirm }}">
                         <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
                         <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
                         {% if listQuery %}<input type="hidden" name="list" value="{{ listQuery }}">{% endif %}
-                        <button type="submit" class="link danger">{{ t.redirects_delete }}</button>
+                        <button type="submit" class="link danger">{{ t.pages_delete }}</button>
                     </form>
                 {% endif %}
             </td>
