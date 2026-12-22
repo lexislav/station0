@@ -1,5 +1,5 @@
 ---
-title: Legacy / back-compat code paths — decide which to keep, deprecate or remove
+title: Legacy / back-compat code paths — deprecate and remove what was decided
 status: open
 priority: low
 area: code
@@ -10,8 +10,16 @@ related: [TODO/code-dead-code.md, CHANGELOG.md, docs/visibility.md]
 ## Problem
 The dead-code review of 2026-12-21 found 17 paths that only exist for older
 content, configs or sites. None is broken; each costs reading time and
-tests. **Decision needed from the maintainer** for each one (keep /
-deprecate in CHANGELOG then remove / remove now).
+tests.
+
+**Decided by the maintainer on 2026-12-22:**
+- **Remove now:** 12 (`paths.uploads`, also in the skeleton); 13 = fix the
+  comment only.
+- **Deprecate now** (CHANGELOG "Deprecated"; 5 and 8 also log a warning, 14
+  prints one), **remove in the next minor after that:** 3, 5, 6, 8, 14.
+  `assets:relink` is therefore not taught about translation files.
+- **Keep:** 1, 2, 4, 7, 9, 10, 11, 15, 16, 17 (17: document the list form
+  and fix the phpdoc).
 
 | # | What | Supports | Since | Where | Removal path |
 |---|---|---|---|---|---|
@@ -41,12 +49,14 @@ Removing back-compat can break old sites on update, so it needs a decision
 and usually a CHANGELOG deprecation first. Nothing here is urgent.
 
 ## Proposed fix
-Go through the table, mark each row keep / deprecate / remove. For removals:
-a CHANGELOG "Deprecated" line one minor release ahead, a console migration
-where content is affected (1, 4), then the removal. #12 can go now (nothing
-reads it); it touches the skeleton too.
+1. One PR: remove 12, fix 13 and 17, add the deprecations. A separate
+   skeleton PR for 12 (`site/config.php`, `.gitignore`).
+2. In the next minor release: remove 3, 5, 6, 8 and 14 (keep the reserved
+   plugin name of 6 a while).
+
+Start after `TODO/code-dead-code.md` is merged (same files).
 
 ## Done when
-Every row has a decision recorded here (or the row is removed with its
-code); removals have CHANGELOG entries and, where content is affected, a
-console migration with a test.
+- Step 1 released with its CHANGELOG lines and tests for the two warnings.
+- Step 2: the code of 3, 5, 6, 8, 14 is gone, with CHANGELOG "Removed"
+  lines; then delete this file.
