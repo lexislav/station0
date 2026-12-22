@@ -39,6 +39,7 @@ Helpers the bundled plugins had copies of are now in the core.
   does. Such rules already in `_redirects.yaml` still load there.
 - Docs: the feed's `baseUrl` never fell back to the address of the request,
   as a comment said. Set `BASE_URL`; without it feed links are relative.
+
 ## [0.60.8] - 2026-12-22
 
 Saving a page in the admin no longer damages text nobody edited.
