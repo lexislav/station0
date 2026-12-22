@@ -32,6 +32,8 @@ use Station0\Service\Members;
  */
 final class UserController
 {
+    use Responds;
+
     public function __construct(
         private readonly UserRepository $users,
         private readonly Twig $twig,
@@ -201,7 +203,7 @@ final class UserController
             if (!$hit['allowed']) {
                 return $this->renderList(
                     $request,
-                    $response->withStatus(429)->withHeader('Retry-After', (string) $hit['retryAfter']),
+                    $this->tooMany($response, $hit['retryAfter']),
                     $this->t('err_too_many_attempts'),
                 );
             }
@@ -282,15 +284,5 @@ final class UserController
 
         $this->users->delete($id);
         return $response->withStatus(302)->withHeader('Location', $this->adminPath . '/users');
-    }
-
-    private function csrfFields(Request $request): array
-    {
-        return [
-            'nameKey' => $this->csrf->getTokenNameKey(),
-            'valueKey' => $this->csrf->getTokenValueKey(),
-            'name' => $request->getAttribute($this->csrf->getTokenNameKey()),
-            'value' => $request->getAttribute($this->csrf->getTokenValueKey()),
-        ];
     }
 }

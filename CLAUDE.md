@@ -319,7 +319,8 @@ code ⇒ `/profile?saved=recovery`). Profile `#two-factor`: `POST
 codes shown once in the response; `admin-2fa-start:` 5 / h,
 `admin-2fa-setup:` wrong confirm codes / passwords — confirm asks for
 `current_password` (0.42.1); disable / recovery =
-`reconfirm()` password + code, `admin-2fa-off:` / `admin-2fa-codes:`;
+`reconfirm()` password + code, `admin-2fa-off:` / `admin-2fa-codes:`; every
+profile limit counts with `hit()` before the check, 0.60.14;
 disable refused under the policy; `RECOVERY_LOW` 2 ⇒ `#recovery-low`).
 Profile password change ⇒ `UserRepository::endOtherSessions()`.
 `completeSignIn()` checks `method_exists($auth, 'onLoginSuccessful')`
@@ -560,6 +561,7 @@ Route middleware:
 | Class | File | Purpose |
 |---|---|---|
 | `Bootstrap` | `src/Bootstrap.php` | DI setup, routing, middleware, path resolution |
+| `Responds` (trait) | `src/Controller/Admin/Responds.php` | Shared answers of the admin controllers: `json()` (invalid UTF-8 substituted, `private, no-store`; escaping per controller = own `jsonFlags()`), `forbidden()`, `tooMany($response, $retryAfter)` (429 + `Retry-After`), `csrfFields()` — use it, no own copies |
 | `SetupController` | `src/Controller/Admin/SetupController.php` | First-run admin account creation |
 | `ContentRepository` | `src/Service/ContentRepository.php` | Flat-file CRUD, front-matter parsing |
 | `ContentIndex` | `src/Service/ContentIndex.php` | Compiled index of pages + collections (structure, front matter, translations), freshness `mtime` / `version`, change sets |
@@ -608,7 +610,7 @@ Route middleware:
 | `UploadChunks` | `src/Service/UploadChunks.php` | Chunked admin uploads: append in order, resume offset, assemble, prune |
 | `AssetController` | `src/Controller/AssetController.php` | Serves `/media/{path:.+}` and `/thumb/{spec}/{sig}/{path:.+}` |
 | `ThumbService` | `src/Service/ThumbService.php` | `\|thumb` / `\|thumb_srcset` Twig filters: signed thumbnail URLs, lazy GD generation into `cache/thumbs/` |
-| `Slug` | `src/Support/Slug.php` | URL slug + filename slugification |
+| `Slug` | `src/Support/Slug.php` | URL slug + filename slugification; `label()` = folder name → readable label |
 | `CollectionItem` | `src/Service/CollectionItem.php` | Headless content item entity (no URL) |
 | `CollectionRepository` | `src/Service/CollectionRepository.php` | CRUD for Collections + items, reads `_collection.yaml` schemas |
 | `CollectionController` | `src/Controller/Admin/CollectionController.php` | Admin CRUD for collections and items |

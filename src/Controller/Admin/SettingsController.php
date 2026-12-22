@@ -23,6 +23,8 @@ use Station0\Support\PageTemplates;
  */
 final class SettingsController
 {
+    use Responds;
+
     public const TEST_MAX    = 10;
     public const TEST_WINDOW = 3600;
 
@@ -57,7 +59,7 @@ final class SettingsController
             return $this->render($response->withStatus(422), ['to' => $to, 'error' => 'settings_mail_err_address']);
         }
         if (($wait = $this->throttle?->blocked($key) ?? 0) > 0) {
-            return $this->render($response->withStatus(429)->withHeader('Retry-After', (string) $wait),
+            return $this->render($this->tooMany($response, $wait),
                 ['to' => $to, 'error' => 'settings_mail_err_throttled']);
         }
         $this->throttle?->hit($key, self::TEST_MAX, self::TEST_WINDOW);

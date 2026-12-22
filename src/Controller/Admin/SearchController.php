@@ -15,6 +15,8 @@ use Station0\Service\ContentSearch;
  */
 final class SearchController
 {
+    use Responds;
+
     public const LIMIT = 20;
 
     /**
@@ -38,9 +40,12 @@ final class SearchController
             'available' => $index->available(),
             'results'   => $query === '' ? [] : $this->search->admin($query, $this->canCollection, self::LIMIT, $this->canPage, $this->visible),
         ];
-        $response->getBody()->write((string) json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG));
-        return $response
-            ->withHeader('Content-Type', 'application/json; charset=utf-8')
-            ->withHeader('Cache-Control', 'private, no-store');
+        return $this->json($response, $body)->withHeader('Content-Type', 'application/json; charset=utf-8');
+    }
+
+    /** Also `<` and `>` escaped: the results carry HTML (`<mark>`). */
+    private function jsonFlags(): int
+    {
+        return JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG;
     }
 }

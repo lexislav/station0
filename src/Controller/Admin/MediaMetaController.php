@@ -19,6 +19,8 @@ use Station0\Service\MediaService;
  */
 final class MediaMetaController
 {
+    use Responds;
+
     public function __construct(
         private readonly MediaMeta $meta,
         /** @var (\Closure(string, bool): bool)|null page path, write? ⇒ NavGroups::canAccessPage() (+ ContentRights for a write) */
@@ -99,13 +101,5 @@ final class MediaMetaController
         }
         $page = $parts === [MediaService::ROOT_TOKEN] ? '/' : '/' . implode('/', $parts);
         return $this->canPage === null || ($this->canPage)($page, $write);
-    }
-
-    private function json(Response $response, array $data): Response
-    {
-        $response->getBody()->write((string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-        return $response
-            ->withHeader('Content-Type', 'application/json')
-            ->withHeader('Cache-Control', 'private, no-store');
     }
 }

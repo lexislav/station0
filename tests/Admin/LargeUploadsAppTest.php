@@ -118,6 +118,15 @@ final class LargeUploadsAppTest extends TestCase
         self::assertStringContainsString('max 3 kB for this field', $this->json($res)['error']);
     }
 
+    public function testARefusalNamingInvalidUtf8IsStillJson(): void
+    {
+        $res = $this->upload($this->app(), ['pagePath' => '/about'], ["caf\xe9" => $this->file('a.png', 'x')]);
+        self::assertSame(400, $res->getStatusCode(), (string) $res->getBody());
+        self::assertSame('application/json', $res->getHeaderLine('Content-Type'));
+        self::assertSame('private, no-store', $res->getHeaderLine('Cache-Control'));
+        self::assertSame("No file field in request (got: caf\u{FFFD})", $this->json($res)['error']);
+    }
+
     public function testAcceptAndKindOfTheFieldAreEnforced(): void
     {
         $app = $this->app();

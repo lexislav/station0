@@ -200,7 +200,7 @@ final class CollectionRepository
             $schema = $this->schema($name);
             $result[] = [
                 'name'   => $name,
-                'label'  => $schema['label'] ?? $this->labelFromName($name),
+                'label'  => $schema['label'] ?? Slug::label($name),
                 'schema' => $schema,
                 'count'  => count($this->items($name, true)),
             ];
@@ -895,10 +895,5 @@ final class CollectionRepository
             $this->claimedCache[$name] = array_values(array_intersect(array_keys(self::VISIBILITY_KEYS), $names));
         }
         return $this->claimedCache[$name];
-    }
-
-    private function labelFromName(string $name): string
-    {
-        return ucwords(str_replace(['-', '_'], ' ', $name));
     }
 }

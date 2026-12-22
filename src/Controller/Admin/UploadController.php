@@ -34,6 +34,8 @@ use Station0\Support\ByteSize;
  */
 final class UploadController
 {
+    use Responds;
+
     public function __construct(
         private readonly MediaService $media,
         private readonly ?ThumbService $thumbs = null,
@@ -200,9 +202,9 @@ final class UploadController
         return $this->json($response, $result);
     }
 
-    private function json(Response $response, array $data): Response
+    /** These answers escape non-ASCII text. */
+    private function jsonFlags(): int
     {
-        $response->getBody()->write(json_encode($data, JSON_UNESCAPED_SLASHES));
-        return $response->withHeader('Content-Type', 'application/json');
+        return JSON_UNESCAPED_SLASHES;
     }
 }

@@ -30,6 +30,8 @@ use Station0\Service\Members;
 
 final class AuthController
 {
+    use Responds;
+
     public function __construct(
         private readonly Auth $auth,
         private readonly Twig $twig,
@@ -200,7 +202,7 @@ final class AuthController
         $key  = 'admin-2fa:' . $userId;
         $hit  = $this->limiter->hit($key, TwoFactor::CODE_MAX, TwoFactor::CODE_WINDOW);
         if (!$hit['allowed']) {
-            return $this->renderSecondFactor($request, $response->withStatus(429)->withHeader('Retry-After', (string) $hit['retryAfter']), 'err_too_many_attempts');
+            return $this->renderSecondFactor($request, $this->tooMany($response, $hit['retryAfter']), 'err_too_many_attempts');
         }
         try {
             $userId = $this->twoFactor->completeSignIn($code);
@@ -237,16 +239,6 @@ final class AuthController
         ]);
     }
 
-    private function csrfFields(Request $request): array
-    {
-        return [
-            'nameKey' => $this->csrf->getTokenNameKey(),
-            'valueKey' => $this->csrf->getTokenValueKey(),
-            'name' => $request->getAttribute($this->csrf->getTokenNameKey()),
-            'value' => $request->getAttribute($this->csrf->getTokenValueKey()),
-        ];
-    }
-
     public function showForgotPassword(Request $request, Response $response): Response
     {
         return $this->twig->render($response, '@admin/forgot-password.twig', [
@@ -278,7 +270,7 @@ final class AuthController
         $byMail = $this->limiter->hit('admin-forgot:mail:' . sha1(mb_strtolower($email)), self::FORGOT_MAIL_MAX, self::FORGOT_MAIL_WINDOW);
         if (!$byIp['allowed'] || !$byMail['allowed']) {
             $wait = max($byIp['retryAfter'], $byMail['retryAfter']);
-            return $this->forgotError($request, $response->withHeader('Retry-After', (string) $wait), 429, 'err_too_many_attempts');
+            return $this->forgotError($request, $this->tooMany($response, $wait), 429, 'err_too_many_attempts');
         }
 
         $reset = $this->passwordReset;
