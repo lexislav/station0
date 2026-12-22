@@ -4,7 +4,7 @@ status: open
 priority: low
 area: code
 created: 2026-12-21
-related: [TODO/code-atomic-file-write.md, TODO/collections-translation-block-align.md, TODO/pages-computed-title.md, TODO/plugin-admin-layer.md, TODO/plugin-shared-helpers.md]
+related: [TODO/collections-translation-block-align.md, TODO/pages-computed-title.md, TODO/plugin-admin-layer.md, TODO/plugin-shared-helpers.md]
 ---
 
 ## Problem

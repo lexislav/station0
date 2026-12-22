@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Support\AtomicFile;
+use Station0\Support\KeyFile;
+
 /**
  * Resized image previews (thumbnails), generated lazily with GD.
  *
@@ -75,26 +78,39 @@ final class ThumbService
     }
 
     /**
-     * Read the signing key from $file, creating it on first use. The file is
-     * created exclusively, so concurrent first requests agree on one key.
+     * Read the signing key from $file, creating it on first use — kept as a
+     * name for KeyFile::loadOrCreate().
+     *
+     * @throws \RuntimeException the file cannot be read or created
      */
     public static function loadOrCreateKey(string $file): string
     {
-        if (is_file($file)) {
-            return trim((string) file_get_contents($file));
+        return KeyFile::loadOrCreate($file);
+    }
+
+    /**
+     * $img encoded as $mime, in memory: writing straight to a file, GD
+     * reports success even when the disk filled up half way.
+     *
+     * @param int $quality JPEG / WebP quality, PNG compression level
+     * @throws \RuntimeException when GD cannot encode it
+     */
+    public static function encode(\GdImage $img, string $mime, int $quality): string
+    {
+        ob_start();
+        try {
+            $ok = match ($mime) {
+                'image/jpeg' => @imageinterlace($img, true) !== false && @imagejpeg($img, null, $quality),
+                'image/png'  => @imagepng($img, null, $quality),
+                'image/webp' => @imagewebp($img, null, $quality),
+            };
+        } finally {
+            $data = (string) ob_get_clean();
         }
-        if (!is_dir(dirname($file))) {
-            @mkdir(dirname($file), 0775, true);
+        if (!$ok || $data === '') {
+            throw new \RuntimeException('cannot encode');
         }
-        $key = bin2hex(random_bytes(32));
-        $fh  = @fopen($file, 'x');
-        if ($fh === false) {
-            return trim((string) file_get_contents($file)); // another request won the race
-        }
-        fwrite($fh, $key . "\n");
-        fclose($fh);
-        @chmod($file, 0600);
-        return $key;
+        return $data;
     }
 
     /**
@@ -418,17 +434,11 @@ final class ThumbService
         imagecopyresampled($out, $img, 0, 0, $p['sx'], $p['sy'], $p['dw'], $p['dh'], $p['sw'], $p['sh']);
         unset($img);
 
-        $tmp = $dest . '.tmp.' . bin2hex(random_bytes(4));
-        $ok  = match ($outMime) {
-            'image/jpeg' => imageinterlace($out, true) !== false && imagejpeg($out, $tmp, self::JPEG_QUALITY),
-            'image/png'  => imagepng($out, $tmp, self::PNG_LEVEL),
-            'image/webp' => imagewebp($out, $tmp, self::WEBP_QUALITY),
-        };
-        unset($out);
-        if (!$ok || !rename($tmp, $dest)) {
-            @unlink($tmp);
-            throw new \RuntimeException('Cannot write thumbnail');
-        }
+        AtomicFile::write($dest, self::encode($out, $outMime, match ($outMime) {
+            'image/jpeg' => self::JPEG_QUALITY,
+            'image/png'  => self::PNG_LEVEL,
+            'image/webp' => self::WEBP_QUALITY,
+        }));
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Station0\Tests\Plugin\Redirects;
 
 use PHPUnit\Framework\TestCase;
 use Station0\Plugin\Redirects\Store;
+use Station0\Tests\FullDisk;
 
 final class StoreTest extends TestCase
 {
@@ -19,6 +20,7 @@ final class StoreTest extends TestCase
 
     protected function tearDown(): void
     {
+        FullDisk::off();
         exec('rm -rf ' . escapeshellarg($this->dir));
     }
 
@@ -44,6 +46,40 @@ final class StoreTest extends TestCase
         self::assertStringContainsString("- from: /old\n  to: /new\n", $yaml);
         self::assertStringContainsString("status: 410", $yaml);
         self::assertSame('/new', $this->store()->matcher()->match('/old')['location']);
+    }
+
+    public function testAFullDiskKeepsTheRules(): void
+    {
+        $this->store()->save(['from' => '/old', 'to' => '/new']);
+        $yaml = file_get_contents($this->dir . '/_redirects.yaml');
+
+        FullDisk::on($this->dir);
+        try {
+            @$this->store()->save(['from' => '/other', 'to' => '/new']);
+            $failed = false;
+        } catch (\RuntimeException) {
+            $failed = true;
+        }
+        FullDisk::off();
+
+        self::assertSame($yaml, file_get_contents($this->dir . '/_redirects.yaml'));
+        self::assertTrue($failed);
+        self::assertSame('/new', $this->store()->matcher()->match('/old')['location']);
+        self::assertSame([], glob($this->dir . '/{,cache/}{,.}*.tmp*', GLOB_BRACE));
+    }
+
+    /** Only the compiled copy does not fit: the saved rules apply all the same, no older set does. */
+    public function testAnUnwritableCompiledCopyStillRedirects(): void
+    {
+        $this->store()->save(['from' => '/old', 'to' => '/new', 'force' => true]);
+        FullDisk::on($this->dir . '/cache');
+        @$this->store()->save(['from' => '/other', 'to' => '/new', 'force' => true]);
+        @$this->store()->save(['from' => '/plain', 'to' => '/new']);
+        $exact = @$this->store()->matcher()->match('/plain')['location'] ?? null;
+        $force = @$this->store()->forceMatcher()->match('/other', '', true)['location'] ?? null;
+        FullDisk::off();
+        self::assertSame(['/new', '/new'], [$exact, $force]);
+        self::assertSame('/new', $this->store()->forceMatcher()->match('/other', '', true)['location']);
     }
 
     public function testDuplicateLoopsAndInvalidRulesAreRefused(): void

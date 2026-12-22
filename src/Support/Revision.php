@@ -81,7 +81,7 @@ final class Revision
 
     /**
      * Write a revision: the revision keys first, then $fields (already
-     * capitalized front-matter keys), then the body. Atomic (tmp + rename).
+     * capitalized front-matter keys), then the body. Throws when it cannot be written (AtomicFile).
      *
      * @param array<string, mixed> $fields
      */
@@ -99,9 +99,7 @@ final class Revision
                 $head[(string) $key] = $value;
             }
         }
-        $tmp = $file . '.tmp.' . bin2hex(random_bytes(4));
-        file_put_contents($tmp, FrontMatter::serialize($head, $body));
-        rename($tmp, $file);
+        AtomicFile::write($file, FrontMatter::serialize($head, $body));
     }
 
     /** Change only the state / note of a stored revision (return to author). */
@@ -124,9 +122,7 @@ final class Revision
             'RevisionBase'  => $rev['base'],
             'ReviewNote'    => $note,
         ] + $fields;
-        $tmp = $file . '.tmp.' . bin2hex(random_bytes(4));
-        file_put_contents($tmp, FrontMatter::serialize($head, $rev['body']));
-        rename($tmp, $file);
+        AtomicFile::write($file, FrontMatter::serialize($head, $rev['body']));
         return true;
     }
 

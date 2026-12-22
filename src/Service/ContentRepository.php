@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Service;
 
 use Psr\Log\LoggerInterface;
+use Station0\Support\AtomicFile;
 use Station0\Support\BlockMerge;
 use Station0\Support\FrontMatter;
 use Station0\Support\Fs;
@@ -544,6 +545,8 @@ final class ContentRepository
     /**
      * Save a page. Pass $targetFilePath when creating a new file.
      * For updates, $page->filePath is used.
+     *
+     * @throws \RuntimeException when it cannot be written (full disk, permissions); the stored file is unchanged
      */
     public function save(Page $page, ?string $targetFilePath = null): void
     {
@@ -560,19 +563,11 @@ final class ContentRepository
             throw new \RuntimeException('No filePath for save.');
         }
 
-        $dir = dirname($filePath);
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0775, true);
-        }
-
-        $content = $this->serialize($page);
-        $tmp = $filePath . '.tmp.' . bin2hex(random_bytes(4));
-        file_put_contents($tmp, $content);
-        rename($tmp, $filePath);
+        AtomicFile::write($filePath, $this->serialize($page));
 
         unset($this->bodies[$filePath]);
         $this->slugMaps = [];
-        $this->index->pagesChanged($dir);
+        $this->index->pagesChanged(dirname($filePath));
     }
 
     /**
@@ -616,9 +611,7 @@ final class ContentRepository
             $body = BlockMerge::stripBody($this->readBody($page->filePath), $body, $this->blockFields);
         }
 
-        $tmp = $file . '.tmp.' . bin2hex(random_bytes(4));
-        file_put_contents($tmp, FrontMatter::serialize($fields, $body));
-        rename($tmp, $file);
+        AtomicFile::write($file, FrontMatter::serialize($fields, $body));
         unset($this->bodies[$file]);
         $this->slugMaps = [];
         $this->index->pagesChanged(dirname($page->filePath));

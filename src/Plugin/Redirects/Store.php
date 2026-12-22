@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Station0\Plugin\Redirects;
 
 use Psr\Log\LoggerInterface;
+use Station0\Support\AtomicFile;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
  * The rules file `site/content/_redirects.yaml` and its compiled copy.
  *
- * Every write takes a lock, rewrites the YAML (tmp file + rename) and
+ * Every write takes a lock, rewrites the YAML (AtomicFile) and
  * recompiles, so the admin, console and auto rules never step on each other.
  * Hand edits are picked up on the next 404 (mtime check) or by
  * `console redirects:compile`.
@@ -138,7 +139,9 @@ final class Store
                 json_encode($bad['raw'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), implode(' ', $bad['errors'])));
         }
         $set = Compiler::compile($loaded['rules']);
-        Compiler::write($set, $this->compiled);
+        if (!Compiler::write($set, $this->compiled)) {
+            $this->logger?->warning('Redirect rules: the compiled copy ' . $this->compiled . ' cannot be written; the rules are compiled on every lookup.');
+        }
         $this->matcher = $this->forceMatcher = null;
         return $set;
     }
@@ -454,10 +457,7 @@ final class Store
     /** @param callable(list<array>): list<array> $change */
     private function mutate(callable $change): void
     {
-        @mkdir(dirname($this->compiled), 0775, true);
-        $lock = fopen($this->compiled . '.lock', 'c');
-        flock($lock, LOCK_EX);
-        try {
+        AtomicFile::locked($this->compiled . '.lock', function () use ($change): void {
             $current = $this->load();
             if ($current['broken'] !== null) {
                 // Never overwrite a hand-edited file we could not read.
@@ -469,15 +469,9 @@ final class Store
             }
             $rules = $change($current['rules']);
             $yaml  = array_merge(array_map([Rules::class, 'toYaml'], $rules), array_column($current['invalid'], 'raw'));
-            @mkdir(dirname($this->file), 0775, true);
-            $tmp = $this->file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-            file_put_contents($tmp, self::HEADER . ($yaml === [] ? "[]\n" : Yaml::dump($yaml, 2, 2, Yaml::DUMP_COMPACT_NESTED_MAPPING)));
-            rename($tmp, $this->file);
+            AtomicFile::write($this->file, self::HEADER . ($yaml === [] ? "[]\n" : Yaml::dump($yaml, 2, 2, Yaml::DUMP_COMPACT_NESTED_MAPPING)));
             $this->compile();
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
-        }
+        });
     }
 
     /** @return list<mixed> */

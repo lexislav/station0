@@ -1767,7 +1767,7 @@ final class Bootstrap
                 $key = trim($env !== false && $env !== '' ? $env : (string) ($_ENV['TWO_FACTOR_KEY'] ?? ''));
             }
             if ($key === '') {
-                $key = ThumbService::loadOrCreateKey(dirname($config['paths']['cache']) . '/2fa.key');
+                $key = \Station0\Support\KeyFile::loadOrCreate(dirname($config['paths']['cache']) . '/2fa.key');
             }
             return new \Station0\Support\SecretBox($key);
         } catch (\Throwable $e) {
@@ -1908,6 +1908,23 @@ final class Bootstrap
         );
     }
 
+    /**
+     * The generated signing key of `|thumb` URLs. Built for every public page,
+     * so an unreadable or uncreatable file must not end in a 500: a fixed
+     * stand-in (the same in every request, else no thumbnail URL would match)
+     * signs until the file works.
+     */
+    private static function thumbKey(array $config): string
+    {
+        $file = dirname($config['paths']['cache']) . '/thumbs.key';
+        try {
+            return \Station0\Support\KeyFile::loadOrCreate($file);
+        } catch (\RuntimeException $e) {
+            error_log('station0: thumbnail key: ' . $e->getMessage());
+            return hash('sha256', 'station0-thumbs|' . $file);
+        }
+    }
+
     public static function thumbService(array $config, MediaService $media, ?AccessPolicy $access = null): ThumbService
     {
         $thumbs = $config['thumbs'] ?? [];
@@ -1915,8 +1932,7 @@ final class Bootstrap
         return new ThumbService(
             $media,
             $config['paths']['cache'],
-            (string) ($thumbs['secret']
-                ?? ThumbService::loadOrCreateKey(dirname($config['paths']['cache']) . '/thumbs.key')),
+            (string) ($thumbs['secret'] ?? self::thumbKey($config)),
             !empty($thumbs['static']) ? $public : null,
             isset($thumbs['format']) ? (string) $thumbs['format'] : null,
             $access !== null ? fn (string $rel): bool => !$access->mediaRequiresMember($rel) : null,

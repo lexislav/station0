@@ -6,6 +6,7 @@ namespace Station0\Service;
 
 use Psr\Log\LoggerInterface;
 use Station0\Support\AfterResponse;
+use Station0\Support\AtomicFile;
 
 /**
  * Optional shrinking of uploaded images (`media.shrink`, 0.51) — off unless
@@ -152,16 +153,8 @@ final class ImageShrink
             if ($rel === null || !isset(self::RASTER[self::mimeOf($path)])) {
                 return;
             }
-            if (!is_dir($this->queueDir) && !@mkdir($this->queueDir, 0775, true) && !is_dir($this->queueDir)) {
-                throw new \RuntimeException('cannot create ' . $this->queueDir);
-            }
             $job = ['path' => $rel, 'settings' => $settings, 'attempts' => 0, 'queued' => time()];
-            $tmp = $this->queueDir . '/.' . bin2hex(random_bytes(6)) . '.tmp';
-            if (file_put_contents($tmp, json_encode($job, JSON_UNESCAPED_SLASHES)) === false
-                || !rename($tmp, $this->jobFile($rel))) {
-                @unlink($tmp);
-                throw new \RuntimeException('cannot write job');
-            }
+            AtomicFile::write($this->jobFile($rel), (string) json_encode($job, JSON_UNESCAPED_SLASHES));
             $this->scheduleDrain();
         } catch (\Throwable $e) {
             $this->logger?->warning('Image shrink: not queued (' . basename($path) . '): ' . $e->getMessage());
@@ -263,9 +256,13 @@ final class ImageShrink
                 continue;
             }
             // Counted before the work: a job that kills the process (out of
-            // memory, time limit) is not retried for ever.
+            // memory, time limit) is not retried for ever. Not countable
+            // (full disk) ⇒ left for a later drain, no image could be
+            // written now anyway.
             $job['attempts'] = $attempts;
-            @file_put_contents($file, json_encode($job, JSON_UNESCAPED_SLASHES));
+            if (!AtomicFile::tryWrite($file, (string) json_encode($job, JSON_UNESCAPED_SLASHES))) {
+                return $done;
+            }
             // 120 s per image, then the process's own limit again: a limit left
             // behind would cut short whatever runs after the drain (the rest
             // of a console command, a test suite).
@@ -368,38 +365,29 @@ final class ImageShrink
                 return ['reason' => 'too-large'] + $result;
             }
 
-            $tmp = dirname($path) . '/.' . basename($path) . '.shrink-' . bin2hex(random_bytes(4));
-            try {
-                $this->encode($path, $mime, $orient, $plan['dw'], $plan['dh'], $tmp, $settings);
-                clearstatcache(true, $tmp);
-                $newBytes = (int) filesize($tmp);
-                if ($settings['onlySmaller'] && $newBytes >= $bytes) {
-                    return ['status' => 'kept', 'reason' => 'not-smaller', 'newBytes' => $newBytes] + $result;
-                }
+            $data     = $this->encode($path, $mime, $orient, $plan['dw'], $plan['dh'], $settings);
+            $newBytes = strlen($data);
+            if ($settings['onlySmaller'] && $newBytes >= $bytes) {
+                return ['status' => 'kept', 'reason' => 'not-smaller', 'newBytes' => $newBytes] + $result;
+            }
+            $replaced = AtomicFile::write($path, $data, before: static function (string $tmp) use ($path, $bytes, $mtime): bool {
                 // Replaced or removed while we worked (a new upload under the
                 // same name is a new file) ⇒ leave it.
                 clearstatcache(true, $path);
                 if (!is_file($path) || (int) filesize($path) !== $bytes || (int) filemtime($path) !== $mtime) {
-                    return ['reason' => 'changed'] + $result;
-                }
-                $perms = @fileperms($path);
-                if ($perms !== false) {
-                    @chmod($tmp, $perms & 0777);
+                    return false;
                 }
                 // Same mtime: `|thumb` URLs are signed with it, and pages
                 // cached with those URLs must keep working.
                 @touch($tmp, $mtime);
-                if (!@rename($tmp, $path)) {
-                    throw new \RuntimeException('cannot replace the file');
-                }
-                $this->logger?->info(sprintf('Image shrink: %s %d×%d → %d×%d, %s → %s',
-                    $label, $w, $h, $plan['dw'], $plan['dh'], self::size($bytes), self::size($newBytes)));
-                return ['status' => 'shrunk', 'newBytes' => $newBytes] + $result;
-            } finally {
-                if (is_file($tmp)) {
-                    @unlink($tmp);
-                }
+                return true;
+            });
+            if (!$replaced) {
+                return ['reason' => 'changed'] + $result;
             }
+            $this->logger?->info(sprintf('Image shrink: %s %d×%d → %d×%d, %s → %s',
+                $label, $w, $h, $plan['dw'], $plan['dh'], self::size($bytes), self::size($newBytes)));
+            return ['status' => 'shrunk', 'newBytes' => $newBytes] + $result;
         } catch (\Throwable $e) {
             $this->logger?->warning("Image shrink: {$label} failed ({$e->getMessage()}); the original is kept");
             return ['status' => 'failed', 'reason' => $e->getMessage()] + $result;
@@ -407,7 +395,7 @@ final class ImageShrink
     }
 
     /** @param array<string, mixed> $settings */
-    private function encode(string $src, string $mime, int $orient, int $dw, int $dh, string $dest, array $settings): void
+    private function encode(string $src, string $mime, int $orient, int $dw, int $dh, array $settings): string
     {
         $img = match ($mime) {
             'image/jpeg' => @imagecreatefromjpeg($src),
@@ -431,18 +419,12 @@ final class ImageShrink
         imagecopyresampled($out, $img, 0, 0, 0, 0, $dw, $dh, imagesx($img), imagesy($img));
         unset($img);
 
-        $ok = match ($mime) {
-            'image/jpeg' => imageinterlace($out, true) !== false && imagejpeg($out, $dest, $settings['quality']),
-            'image/png'  => imagepng($out, $dest, self::PNG_LEVEL),
-            'image/webp' => imagewebp($out, $dest, $settings['webpQuality']),
-        };
-        unset($out);
-        if (!$ok || !is_file($dest)) {
-            throw new \RuntimeException('cannot encode');
-        }
-        if ($mime === 'image/jpeg') {
-            self::copyIccProfile($src, $dest);
-        }
+        $data = ThumbService::encode($out, $mime, match ($mime) {
+            'image/jpeg' => $settings['quality'],
+            'image/png'  => self::PNG_LEVEL,
+            'image/webp' => $settings['webpQuality'],
+        });
+        return $mime === 'image/jpeg' ? self::withIccProfile($src, $data) : $data;
     }
 
     // ─── Helpers ───
@@ -518,15 +500,15 @@ final class ImageShrink
     }
 
     /**
-     * Copy the source JPEG's ICC profile (APP2 `ICC_PROFILE` segments) into
-     * the re-encoded file, so photos in Adobe RGB / Display P3 keep their
+     * The re-encoded JPEG $out with the source's ICC profile (APP2
+     * `ICC_PROFILE` segments), so photos in Adobe RGB / Display P3 keep their
      * colours. GD writes none; nothing happens when the source has none.
      */
-    private static function copyIccProfile(string $src, string $dest): void
+    private static function withIccProfile(string $src, string $out): string
     {
         $data = (string) @file_get_contents($src, false, null, 0, 4 * 1024 * 1024);
         if (!str_starts_with($data, "\xFF\xD8")) {
-            return;
+            return $out;
         }
         $icc = '';
         $pos = 2;
@@ -542,19 +524,15 @@ final class ImageShrink
             }
             $pos += $size + 2;
         }
-        if ($icc === '') {
-            return;
-        }
-        $out = (string) file_get_contents($dest);
-        if (!str_starts_with($out, "\xFF\xD8")) {
-            return;
+        if ($icc === '' || !str_starts_with($out, "\xFF\xD8")) {
+            return $out;
         }
         // After SOI and GD's JFIF APP0 segment.
         $at = 2;
         if (substr($out, 2, 2) === "\xFF\xE0") {
             $at = 4 + unpack('n', substr($out, 4, 2))[1];
         }
-        file_put_contents($dest, substr($out, 0, $at) . $icc . substr($out, $at));
+        return substr($out, 0, $at) . $icc . substr($out, $at);
     }
 
     /** As ThumbService: ~5 bytes per pixel, the limit raised up to MEMORY_CEILING; false = too large. */
