@@ -97,6 +97,12 @@ final class SearchIndexTest extends TestCase
         $this->assertSame([], $this->pagePaths($this->site('kolibrik')), 'image file names are not text');
     }
 
+    public function testLineBreakInATableCellSeparatesWords(): void
+    {
+        $this->page('/tab', 'Tab', "| a |\n| --- |\n| jablko<br>hruska |");
+        self::assertSame(['/tab'], $this->pagePaths($this->site('hruska')));
+    }
+
     public function testSearchFalseInSchemaSkipsAField(): void
     {
         $this->schema = fn (string $kind, string $name): array => $kind === 'block' && $name === 'quote'
