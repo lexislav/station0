@@ -62,7 +62,7 @@ applies.
 | `badges` | `false` | page views (30 days) as a badge in the page tree and stream records |
 | `geoip` | — | path to a local GeoLite2-Country `.mmdb`; needs `composer require maxmind-db/reader`. Never an online lookup |
 | `countryHeader` | — | a trusted proxy header with a country code, e.g. `CF-IPCountry` behind Cloudflare. Set it only when the proxy always sets it |
-| `ipHeader` | — | **deprecated** *(0.37)*: use the core `proxy` setting (below). Still read when `proxy` does not resolve the address: the header's first value, trusted blindly (spoofable) |
+| `ipHeader` | — | **deprecated** *(0.37)*, removed in the next minor release: use the core `proxy` setting (above). While it is set, `app.log` gets a warning at most once a day. Still read when `proxy` does not resolve the address: the header's first value, trusted blindly (spoofable) |
 | `db` | `writable/analytics.sqlite` | database file |
 
 ## What is counted

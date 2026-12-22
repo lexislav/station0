@@ -40,7 +40,6 @@ final class PublicDirTest extends TestCase
             'cache'       => $this->root . '/writable/cache',
             'sessions'    => $this->root . '/writable/sessions',
             'logs'        => $this->root . '/writable/logs',
-            'uploads'     => $this->root . '/public/uploads',
         ]];
     }
 
@@ -85,10 +84,22 @@ final class PublicDirTest extends TestCase
         self::assertSame($this->root . '/www', $config['paths']['public']);
         self::assertDirectoryExists($this->root . '/writable/logs');
         self::assertDirectoryExists($this->root . '/writable/sessions');
-        self::assertDirectoryDoesNotExist($this->root . '/public', 'legacy uploads path must not recreate public/');
+        self::assertDirectoryDoesNotExist($this->root . '/public');
+    }
 
+    /** An old config may still name the pre page-local upload folder: ignored, and never touched. */
+    public function testPathsUploadsIsIgnored(): void
+    {
         $this->frontController('public');
-        Bootstrap::preparePaths($this->config());
-        self::assertDirectoryExists($this->root . '/public/uploads');
+        $uploads = $this->root . '/public/uploads';
+        $config  = $this->config(['uploads' => $uploads]);
+
+        self::assertSame($this->root . '/public', Bootstrap::preparePaths($config)['paths']['public']);
+        self::assertDirectoryDoesNotExist($uploads);
+
+        mkdir($uploads);
+        file_put_contents($uploads . '/old.jpg', 'x');
+        Bootstrap::preparePaths($config);
+        self::assertFileExists($uploads . '/old.jpg');
     }
 }

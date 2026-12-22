@@ -7,7 +7,9 @@ namespace Station0\Service;
 use Station0\Support\Visibility;
 
 /**
- * @property bool $published Legacy alias of `$status === 'published'` (pre-0.9).
+ * @property bool $published Deprecated alias of `$status === 'published'` (pre-0.9), removed in the next
+ *                          minor release: read isPublished(), write $status. Twig's `page.published`
+ *                          goes on working through isPublished().
  */
 final class Page
 {
@@ -227,8 +229,9 @@ final class Page
         return $this->listing !== Visibility::UNLISTED;
     }
 
-    // ── Legacy `$page->published` (pre-0.9 property) ──
+    // ── Deprecated `$page->published` (pre-0.9 property; not logged, templates read it often) ──
 
+    /** @deprecated `published`: use isPublished() */
     public function __get(string $name): mixed
     {
         if ($name === 'published') {
@@ -238,6 +241,7 @@ final class Page
         return null;
     }
 
+    /** @deprecated `published`: use $status */
     public function __set(string $name, mixed $value): void
     {
         if ($name !== 'published') {
@@ -246,6 +250,7 @@ final class Page
         $this->status = $value ? Visibility::PUBLISHED : Visibility::DRAFT;
     }
 
+    /** @deprecated `published`: use isPublished() */
     public function __isset(string $name): bool
     {
         return $name === 'published';

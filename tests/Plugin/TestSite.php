@@ -22,7 +22,7 @@ final class TestSite
         $this->dir = sys_get_temp_dir() . '/s0-site-' . bin2hex(random_bytes(6));
         foreach (['site/templates', 'site/content/pages/blog/post', 'site/content/pages/about',
             'site/content/pages/quiet', 'site/content/collections/products/chair', 'writable/cache',
-            'writable/sessions', 'writable/logs', 'writable/uploads'] as $d) {
+            'writable/sessions', 'writable/logs'] as $d) {
             @mkdir($this->dir . '/' . $d, 0775, true);
         }
         $this->write('site/templates/page.twig', $pageTemplate ?? '<h1>{{ page.title }}</h1>{{ content|raw }}');
@@ -75,7 +75,6 @@ final class TestSite
                 'cache'          => $dir . '/writable/cache',
                 'sessions'       => $dir . '/writable/sessions',
                 'logs'           => $dir . '/writable/logs',
-                'uploads'        => $dir . '/writable/uploads',
                 'db'             => $dir . '/writable/station0.sqlite',
                 'tasks'          => $dir . '/site/tasks',
                 'actions'        => $dir . '/site/actions',

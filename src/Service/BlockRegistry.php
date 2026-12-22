@@ -137,11 +137,11 @@ final class BlockRegistry
     {
         $block  = ['type' => $type];
         $schema = $this->schema($type);
-        foreach (($schema['fields'] ?? []) as $name => $def) {
-            if (!is_string($name) || !is_array($def) || FieldSchema::isDisplay($def)) {
+        foreach (FieldSchema::normalize((array) ($schema['fields'] ?? [])) as $field) {
+            if ($field['name'] === '' || FieldSchema::isDisplay($field)) {
                 continue;
             }
-            $block[$name] = self::fieldDefault($def);
+            $block[$field['name']] = self::fieldDefault($field);
         }
         return $block;
     }

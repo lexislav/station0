@@ -128,7 +128,10 @@ payload's `lang` for a translation.
 {% if preview %}…{% endif %}   {# true while an editor previews a non-live page #}
 ```
 
-`page.published` still works and is true when `status` is `published`.
+`page.published` is true when `status` is `published`. In PHP (site tasks, actions, plugins) the property
+`$page->published` / `$item->published` is **deprecated** and goes away in the next minor release: read
+`isPublished()` (or `$page->status`), write `$page->status = 'published'` / `'draft'`. Twig's `page.published` and
+`item.published` keep working, through `isPublished()`.
 
 ## Preview for editors
 

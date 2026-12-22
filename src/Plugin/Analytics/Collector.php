@@ -41,6 +41,7 @@ final class Collector implements MiddlewareInterface
      * @param \Closure(string): bool $skipPath  paths never counted (admin, media, actions, reserved …)
      * @param \Closure(): bool       $isStaff   a signed-in admin / editor
      * @param \Closure(callable): void $defer  runs a job after the response (Support\AfterResponse::defer())
+     * @param ?\Closure(): mixed      $onIpHeader called per counted hit while the deprecated `ipHeader` is set
      */
     public function __construct(
         private readonly \Closure $store,
@@ -52,6 +53,7 @@ final class Collector implements MiddlewareInterface
         private readonly \Closure $defer,
         private readonly ?LoggerInterface $logger = null,
         private readonly ?\Closure $geo = null,
+        private readonly ?\Closure $onIpHeader = null,
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -222,6 +224,9 @@ final class Collector implements MiddlewareInterface
 
     private function hit(ServerRequestInterface $request, Page $page, string $referrer, array $extra): array
     {
+        if ($this->onIpHeader !== null) {
+            ($this->onIpHeader)();
+        }
         $server = $request->getServerParams();
         $host   = $request->getUri()->getHost() ?: (string) ($request->getHeaderLine('Host'));
         $ua     = $request->getHeaderLine('User-Agent');

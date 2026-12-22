@@ -32,6 +32,10 @@ Taxonomy` (page front matter; the page and its subtree, the nearest
 ancestor-or-self with `Group:` wins). `roles` accepts a list or a comma
 list; omitted = everyone.
 
+The older `site/content/collections/_groups.yaml` is deprecated and not read
+from the next minor release on: move its groups (their `roles` too) to the
+file above.
+
 Since 0.26 the group's roles are **enforced for pages too**, not only for
 the tab (before, an editor could still open a restricted group's pages
 through the Structure tree).
