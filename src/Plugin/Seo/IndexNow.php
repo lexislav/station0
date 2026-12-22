@@ -9,7 +9,7 @@ use Station0\Service\AccessPolicy;
 use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
 use Station0\Service\Page;
-use Station0\Service\ThumbService;
+use Station0\Support\KeyFile;
 
 /**
  * IndexNow (docs/seo.md): tells Bing, Yandex, Seznam, Naver … right away
@@ -72,7 +72,11 @@ final class IndexNow
         }
         $file = dirname((string) $config['paths']['cache']) . '/indexnow.key';
         if (!isset($memo[$file]) || !is_file($file)) {
-            $memo[$file] = ThumbService::loadOrCreateKey($file);
+            try {
+                $memo[$file] = KeyFile::loadOrCreate($file);
+            } catch (\RuntimeException) {
+                return null;   // unwritable: nothing is sent, pages still render
+            }
         }
         return self::validKey($memo[$file]) ? $memo[$file] : null;
     }

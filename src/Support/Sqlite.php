@@ -95,11 +95,7 @@ final class Sqlite
         if ($old !== null && $old['journal'] === $journal) {
             return;
         }
-        $tmp = $marker . '.tmp-' . bin2hex(random_bytes(4));
-        $data = json_encode(['journal' => $journal, 'from' => $from, 'at' => time()]);
-        if (@file_put_contents($tmp, $data) === false || !@rename($tmp, $marker)) {
-            @unlink($tmp);
-        }
+        AtomicFile::tryWrite($marker, (string) json_encode(['journal' => $journal, 'from' => $from, 'at' => time()]));
     }
 
     /**
@@ -213,29 +209,19 @@ final class Sqlite
      */
     public static function replace(string $file, ?int $seen = null): int
     {
-        $lock = @fopen($file . '.lock', 'c');
-        if ($lock === false) {
-            return 0;
-        }
         try {
-            if (!flock($lock, LOCK_EX | LOCK_NB)) {
-                return 0;
-            }
-            if ($seen !== null && self::identity($file) !== $seen) {
-                return self::ALREADY;
-            }
-            $tmp = $file . '.tmp-' . bin2hex(random_bytes(4));
-            if (@file_put_contents($tmp, '') === false || !@rename($tmp, $file)) {
-                @unlink($tmp);
-                return 0;
-            }
-            foreach (['-wal', '-shm', '-journal'] as $suffix) {
-                @unlink($file . $suffix);
-            }
-            return self::REPLACED;
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
+            return AtomicFile::locked($file . '.lock', static function () use ($file, $seen): int {
+                if ($seen !== null && self::identity($file) !== $seen) {
+                    return self::ALREADY;
+                }
+                AtomicFile::write($file, '');
+                foreach (['-wal', '-shm', '-journal'] as $suffix) {
+                    @unlink($file . $suffix);
+                }
+                return self::REPLACED;
+            }, wait: false) ?? 0;
+        } catch (\RuntimeException) {
+            return 0;
         }
     }
 }

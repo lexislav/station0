@@ -67,7 +67,7 @@ and reverse relations (`referrers()`) build on the index:
   edited in the admin.
 
 Either way, a check that finds a change parses only what changed and writes
-the index again (tmp file + rename, under a lock; a request that finds the
+the index again (as a whole, under a lock; a request that finds the
 lock taken just uses its own result).
 
 A file modified within the same second it was indexed is parsed again on the

@@ -5,6 +5,34 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.60.6] - 2026-12-22
+
+### Fixed
+- **A hook task run inside a request reads the default language.** With the
+  `inline` / `fastcgi` runner or `'background' => false`, a
+  `visibility.changed` task triggered by a visitor of `/en/…` read and saved
+  the English translations; it now sees the same content as `task:run` and
+  the background worker. The page goes on in the visitor's language.
+- **A full disk no longer destroys content.** Saving a page, collection item,
+  translation, pending revision or redirect rule on a full disk (or over a
+  quota) replaced the file with an empty or truncated one and reported
+  success. The write is now checked first: the old file stays, the save
+  answers 500, and no temp file is left. The same goes for `_collection.yaml`,
+  `assets:relink` and `assets:sanitize-svg`. Replaced files keep their
+  permissions.
+- **Image shrinking and thumbnails are safe on a full disk too.** GD reports
+  success for an image cut short, so shrinking could replace an original
+  with a damaged file.
+- **A save that fails after a rename or a move takes it back:** the page or
+  item keeps its address, no redirect is recorded, and a new entry that
+  could not be written leaves its slug free.
+- **An unwritable cache doesn't break public pages:** no truncated cache
+  entries, and redirect rules apply even when their compiled copy cannot be
+  written.
+- **Generated keys** (`thumbs.key`, `2fa.key`, `indexnow.key`) appear complete
+  or not at all, so a request during the very first one can't read an empty
+  key. An empty key file gets a new key; an unreadable one is left alone.
+
 ## [0.60.5] - 2026-12-22
 
 The bugs found by the review of the core and the bundled plugins (the
@@ -2772,6 +2800,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.6]: https://github.com/lexislav/station0/compare/v0.60.5...v0.60.6
 [0.60.5]: https://github.com/lexislav/station0/compare/v0.60.4...v0.60.5
 [0.60.4]: https://github.com/lexislav/station0/compare/v0.60.3...v0.60.4
 [0.60.3]: https://github.com/lexislav/station0/compare/v0.60.2...v0.60.3

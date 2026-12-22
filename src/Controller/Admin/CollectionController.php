@@ -444,10 +444,26 @@ final class CollectionController
                 return $this->invalidForm($request, $response, $item, false,
                     $this->collections->slugAvailable($name, $newSlug) ? 'slug_rename_failed' : 'slug_taken_item', null, self::postedBase($data));
             }
-            $this->moves?->record(self::moveKey($name, $previousSlug), self::moveKey($name, $item->slug));
         }
 
-        $this->collections->save($item);
+        try {
+            $this->collections->save($item);
+        } catch (\Throwable $e) {
+            // Nothing was saved, so the slug must not have changed either.
+            if ($item->slug !== $previousSlug) {
+                try {
+                    $this->collections->rename($item, $previousSlug);
+                } catch (\Throwable) {
+                    // The new slug stands; the old address leads to it.
+                    $this->moves?->record(self::moveKey($name, $previousSlug), self::moveKey($name, $item->slug));
+                }
+                $this->cache->flush();
+            }
+            throw $e;
+        }
+        if ($item->slug !== $previousSlug) {
+            $this->moves?->record(self::moveKey($name, $previousSlug), self::moveKey($name, $item->slug));
+        }
         $this->cache->flush();
         $this->events?->dispatch('collection.item.saved', [
             'collection' => $name, 'slug' => $item->slug, 'title' => $item->title, 'created' => false,

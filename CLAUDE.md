@@ -291,7 +291,7 @@ Delight\Auth's 2FA tables (`users_2fa` seed / `expires_at` NULL = on, a time
 seed is sealed (`Support\SecretBox`: sodium secretbox, `s0e1:` prefix, key
 hashed with a context; `Bootstrap::twoFactorBox()` = config
 `admin.twoFactorKey` → env `TWO_FACTOR_KEY` → `writable/2fa.key` via
-`ThumbService::loadOrCreateKey()`; no libsodium ⇒ null = plain). `start($id)`
+`KeyFile::loadOrCreate()`; no libsodium ⇒ null = plain). `start($id)`
 (own secret, `SETUP_TTL` 1800), `confirm()` (±1 step, earlier codes
 dropped, `RECOVERY_CODES` 6 = Delight's format / selector,
 `logOutEverywhereElse()`), `renewRecoveryCodes()`, `verify()` (TOTP ±1
@@ -423,6 +423,30 @@ failing SMTP to `mail()`); `mail.transport: log` = closure writing
 role admin, `RateLimiter` `admin-mail-test:<id>` `TEST_MAX` 10 / h, renders
 200 / 502 / 422 / 429). Console `mail:test <email>`. Tests:
 `tests/Admin/MailTestAppTest.php`.
+
+**File writes (`Support\AtomicFile`):** the only temp file + rename in the
+code — every new writer uses it. `write($path, $data, $mode, $opcache,
+$before)`: mkdir, temp `.s0-<hex>.tmp` in the same folder, bytes written
+checked, perms of the replaced file kept (new = umask), rename; on failure
+RuntimeException ("Cannot write page.txt: …", no server path), target
+untouched, temp + a folder made for it removed. `$before($tmp)` false ⇒
+called off (ImageShrink: changed check + mtime). `tryWrite()` = false
+instead (FileCache — then forgets the key —, TaskRuns, `content.version`,
+Compiler, `.sqlite-journal`); PageMoves, ContentIndex `persist()`,
+`Sqlite::replace()` catch. Content writers (pages, items, translations,
+revisions, `_collection.yaml`, `_redirects.yaml`, `_media.yaml`, plugin
+settings) throw ⇒ 500, nothing changed. `locked($file, $fn, $wait)` =
+flock around a read-modify-write (null = held, `$wait` false). Images: GD
+returns true for a file cut short by a full disk ⇒ `ThumbService::encode()`
+(in memory) + `write()`. `Support\KeyFile::loadOrCreate()` (thumbs.key,
+2fa.key, indexnow.key; alias `ThumbService::loadOrCreateKey()`): temp +
+`link()` (else lock + write), empty file ⇒ new key, unreadable ⇒ exception,
+never replaced. Controllers: a save failing after a rename / move takes it
+back (`PageController::undoMove()`, `undoReorder()`,
+`CollectionController::update()`), moves are recorded after the save. Tests:
+`tests/FullDisk.php` (a `file` wrapper that runs out of space),
+`tests/Support/AtomicFileTest.php`, `KeyFileTest.php`,
+`tests/Service/FullDiskWritersTest.php`, `tests/Admin/FullDiskAppTest.php`.
 
 **SQLite stores (0.40):** `Support\Sqlite` — `options($config)` (config
 `sqlite`: `journal` wal | delete | truncate | persist, default wal;
@@ -1366,7 +1390,7 @@ fallback), `copyright` shared (`SHARED`). `locate($url)` (`/media/…` ⇒ dir
 + file via `resolveAsset()`), `forUrl()` / `forFile($dir, $file, $lang)`
 (current language), `allLanguages()`, `save()` (one language, empty =
 removed, entry / file dropped when empty, keys in `KEYS` order, values
-whitespace-collapsed ≤ `MAX_LENGTH`, flock in the temp dir + tmp + rename,
+whitespace-collapsed ≤ `MAX_LENGTH`, flock in the temp dir, `AtomicFile`,
 broken YAML ⇒ RuntimeException, never overwritten; on read ignored + one
 warning), `forget()` / `rename()`, static `merge($defaults, $own)`. Not an
 asset extension ⇒ never served, not in `filesForPage()`; travels with the
@@ -1440,13 +1464,14 @@ nothing is resized during page render:
   `sig` = first 12 hex of HMAC-SHA256(`spec|path|source mtime`), so replacing
   the source changes the URL and responses stay `immutable`.
 - Key: `config['thumbs']['secret']`, else `writable/thumbs.key` (generated
-  once, outside `cache/` so `cache:clear` never invalidates rendered URLs).
+  once, outside `cache/` so `cache:clear` never invalidates rendered URLs;
+  unusable file ⇒ fixed stand-in, `Bootstrap::thumbKey()`, never a 500).
 - Config lives in `Bootstrap::thumbService()` (shared with bin/console):
   `thumbs.secret`, `thumbs.static`, `thumbs.format`, `thumbs.markdown`.
 - `AssetController::thumb()` → `ThumbService::resolve()` validates spec + sig,
   finds the source through `MediaService::resolveAsset()` (same traversal /
   source-file guards as `/media`), then generates under `flock` into
-  `cache/thumbs/{aa}/{sha1}.{ext}` (tmp file + rename). If generation fails
+  `cache/thumbs/{aa}/{sha1}.{ext}` (encoded in memory, `AtomicFile`). If generation fails
   (e.g. source too large to decode within the 512 MB ceiling) it 302s to the
   original with `no-store`.
 - Passthrough (returns `src` unchanged): not a `/media/` URL, query string,
@@ -1727,8 +1752,11 @@ inline. File params are moved into the run's `-files/` dir and removed after
 the run. A queued run that never starts within 30 s is reported `failed`
 with the worker's stderr (`<id>.err`) — usually a wrong `php` path.
 The worker and `task:run` use the web app's container, so languages, shared
-fields and collation are the same in every runner (default language current;
-`$task->pages()->in('en')` for a translation).
+fields and collation are the same in every runner. `TaskRegistry::run()`
+makes the default language current for the `run` closure and restores the
+request's in `finally`, so a hook run inside a `/en/…` request (`inline`,
+`fastcgi`) reads the same content (`$task->pages()->in('en')` for a
+translation). Tests: `tests/Multilingual/InlineTaskLanguageAppTest.php`.
 
 ### Run records & semantics
 
@@ -1875,7 +1903,7 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   = option dot paths (`ai.training`), types `Registrar::SETTING_TYPES`
   (text, textarea, number, boolean, color, static select). Stored by
   `SettingsStore` in `site/content/_plugins/{name}.yaml` (flat path ⇒ value,
-  lock in the temp dir, tmp + rename, empty ⇒ file removed); dir passed by
+  lock in the temp dir, `AtomicFile`, empty ⇒ file removed); dir passed by
   `Bootstrap::plugins()` (`paths.content`). `Plugins::load()` builds the
   plugin from config, then — when it declares settings and a file exists —
   `PluginSettings::applicable()` (declared, not set in config, typed via
@@ -1978,7 +2006,7 @@ Reference: `docs/seo.md`. Code: `src/Plugin/Seo/`. Off unless
   fields, content) replaces the body part.
 - **IndexNow** (option `indexnow`, off by default): `IndexNow` service —
   key = env `INDEXNOW_KEY` else `writable/indexnow.key`
-  (`ThumbService::loadOrCreateKey()`), route `/{key}.txt` (exact path,
+  (`KeyFile::loadOrCreate()`), route `/{key}.txt` (exact path,
   reserved via a closure). Listens to `page.saved` / `page.moved` (every
   indexable translation + parent; after a rename / move old URLs of the page
   and subpages, `previous_public_path`), `page.deleted` /
@@ -2152,7 +2180,9 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   (force subset). `Matcher::match($path, $query, $force)`: exact (incl.
   caseless map, lower index wins) then one `preg_match` with a lowered
   backtrack limit.
-- **Store:** YAML read / write under `flock` (tmp + rename) then recompile;
+- **Store:** YAML read / write under `flock` (`AtomicFile`; a failed write
+  keeps the old rules) then recompile (`Compiler::write()` best effort:
+  not writable ⇒ both compiled files removed, compiled per lookup);
   `matcher()` recompiles when the YAML is newer (stat — 404 path / admin
   only); `forceMatcher()` reads only the force file, no stat (per-request
   `when` of `ForceMiddleware`). `recordMove($old, $new)`: drop rules from

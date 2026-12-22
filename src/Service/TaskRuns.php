@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Support\AtomicFile;
+
 /**
  * Run records of site tasks, one per run (console, admin, hook), in
  * <logs>/tasks/runs/:
@@ -177,11 +179,13 @@ final class TaskRuns
         return $ids;
     }
 
+    /** Best effort: a record that cannot be written (full disk) keeps its last state; the task itself runs on. */
     private function write(string $id, array $meta): void
     {
-        $tmp = $this->path($id, '.json.tmp' . bin2hex(random_bytes(3)));
-        file_put_contents($tmp, json_encode($meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        rename($tmp, $this->path($id, '.json'));
+        AtomicFile::tryWrite(
+            $this->path($id, '.json'),
+            (string) json_encode($meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        );
     }
 
     private function path(string $id, string $suffix): string

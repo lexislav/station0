@@ -67,6 +67,8 @@ final class TaskRegistry
         private readonly FileCache $cache,
         private readonly ?FieldOptions $options = null,
         private readonly ?\Closure $hasRole = null,
+        /** Shared with the repositories: a run reads the default language (see run()). */
+        private readonly ?Languages $languages = null,
     ) {
         $this->runs = new TaskRuns(rtrim($this->stateDir, '/') . '/runs');
     }
@@ -205,6 +207,10 @@ final class TaskRegistry
      * Pass $runId to execute a run record created earlier (background runs);
      * otherwise a new record is created.
      *
+     * The task runs in the site's default language, also inside a request in
+     * another one (inline / fastcgi hooks); the request's language is back
+     * when this returns.
+     *
      * @param  \Closure(string, string): void|null $onLine live output sink (level, text)
      * @return array run record (see TaskRuns) + ok, locked, output
      */
@@ -263,8 +269,10 @@ final class TaskRegistry
         }, 1);
         $level = ob_get_level();
 
-        $failure = null;
+        $failure  = null;
+        $language = $this->languages?->current() ?? '';
         try {
+            $this->languages?->setCurrent($this->languages->default());
             $return = ($task['run'])($ctx);
             $exit = match (true) {
                 $return === false => 1,
@@ -275,6 +283,7 @@ final class TaskRegistry
             $exit    = 1;
             $failure = $e;
         } finally {
+            $this->languages?->setCurrent($language);
             // Close buffers the task left open, then our own.
             while (ob_get_level() > $level) {
                 ob_end_clean();

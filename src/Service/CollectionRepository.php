@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Support\AtomicFile;
 use Station0\Support\BlockMerge;
 use Station0\Support\FieldSchema;
 use Station0\Support\FrontMatter;
@@ -277,11 +278,7 @@ final class CollectionRepository
     public function saveSchema(string $name, array $schema): void
     {
         unset($this->claimedCache[$name]);
-        $dir = $this->collectionDir($name);
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0775, true);
-        }
-        file_put_contents($dir . '/_collection.yaml', Yaml::dump($schema, 4));
+        AtomicFile::write($this->collectionDir($name) . '/_collection.yaml', Yaml::dump($schema, 4));
         $this->index->collectionChanged(Slug::sanitize($name));
     }
 
@@ -354,6 +351,8 @@ final class CollectionRepository
     /**
      * Save an item. A new item (no filePath) goes to <collection>/<slug>/item.txt
      * unless $targetFilePath says otherwise.
+     *
+     * @throws \RuntimeException when it cannot be written (full disk, permissions); the stored file is unchanged
      */
     public function save(CollectionItem $item, ?string $targetFilePath = null): void
     {
@@ -374,15 +373,7 @@ final class CollectionRepository
 
         $this->applyComputedTitle($item, $filePath);
 
-        $dir = dirname($filePath);
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0775, true);
-        }
-
-        $content = $this->serialize($item);
-        $tmp     = $filePath . '.tmp.' . bin2hex(random_bytes(4));
-        file_put_contents($tmp, $content);
-        rename($tmp, $filePath);
+        AtomicFile::write($filePath, $this->serialize($item));
 
         $item->filePath = $filePath;
         unset($this->bodies[$filePath]);
@@ -429,9 +420,7 @@ final class CollectionRepository
             $body = BlockMerge::stripBody($this->readBody($item->filePath), $body, $this->blockFields);
         }
 
-        $tmp = $file . '.tmp.' . bin2hex(random_bytes(4));
-        file_put_contents($tmp, FrontMatter::serialize($fields, $body));
-        rename($tmp, $file);
+        AtomicFile::write($file, FrontMatter::serialize($fields, $body));
         unset($this->bodies[$file]);
         $this->notifyWrite($item->filePath);
 

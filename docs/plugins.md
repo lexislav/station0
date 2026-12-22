@@ -311,7 +311,7 @@ $r->settings([
   Don't declare your own `/settings` admin route next to it.
 - **Storage.** `site/content/_plugins/{name}.yaml`, a flat map of the paths
   that differ from the plugin without saved settings (written under a lock,
-  tmp file + rename; nothing left ⇒ the file is removed). It travels with the
+  replaced as a whole; nothing left ⇒ the file is removed). It travels with the
   content, like `_redirects.yaml`.
 - **Precedence.** `defaults()` ← saved settings ← the plugin's entry in
   `site/config.php`. A key set in the config wins: its input is read-only,

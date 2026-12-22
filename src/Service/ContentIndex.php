@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Service;
 
 use Psr\Log\LoggerInterface;
+use Station0\Support\AtomicFile;
 use Station0\Support\FrontMatter;
 use Station0\Support\Revision;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -24,7 +25,7 @@ use Symfony\Component\Yaml\Yaml;
  * read from the file when a template asks for one (Page::$body is lazy).
  *
  * Persistence (`$cacheDir` set): `content-index.php`, a `var_export` array
- * served from opcache, written tmp + rename under a non-blocking lock.
+ * served from opcache, written (AtomicFile) under a non-blocking lock.
  * `content.version` holds a random token that every write through the
  * repositories (and `console cache:clear`) replaces.
  *
@@ -133,14 +134,7 @@ final class ContentIndex
     /** Marks all content as changed (console cache:clear, deploy scripts). */
     public static function bumpVersion(string $cacheDir): void
     {
-        $file = rtrim($cacheDir, '/') . '/' . self::VERSION_FILE;
-        if (!is_dir(dirname($file))) {
-            @mkdir(dirname($file), 0775, true);
-        }
-        $tmp = $file . '.tmp.' . bin2hex(random_bytes(4));
-        if (@file_put_contents($tmp, bin2hex(random_bytes(8))) !== false) {
-            @rename($tmp, $file);
-        }
+        AtomicFile::tryWrite(rtrim($cacheDir, '/') . '/' . self::VERSION_FILE, bin2hex(random_bytes(8)));
     }
 
     /** Called with the changed files after each refresh (kind, op, path, lang, collection, slug). */
@@ -595,33 +589,16 @@ final class ContentIndex
             'pages'       => $pages ? $this->pages : ($this->stored['pages'] ?? null),
             'collections' => $collections ? $this->collections : ($this->stored['collections'] ?? null),
         ];
-        $dir = dirname($file);
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0775, true);
-        }
-        $lock = @fopen($file . '.lock', 'c');
-        if ($lock === false) {
-            return $this->writeFailed($file);
-        }
         try {
-            if (!flock($lock, LOCK_EX | LOCK_NB)) {
-                return false;
-            }
-            $tmp = $file . '.tmp.' . bin2hex(random_bytes(4));
-            $php = "<?php\n// Station0 content index — generated, do not edit (php vendor/bin/console index:rebuild)\nreturn "
-                . self::export($data) . ";\n";
-            if (@file_put_contents($tmp, $php) === false || !@rename($tmp, $file)) {
-                @unlink($tmp);
-                return $this->writeFailed($file);
-            }
-            if (function_exists('opcache_invalidate')) {
-                @opcache_invalidate($file, true);
-            }
-            $this->stored = $data;
-            return true;
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
+            return AtomicFile::locked($file . '.lock', function () use ($file, $data): bool {
+                $php = "<?php\n// Station0 content index — generated, do not edit (php vendor/bin/console index:rebuild)\nreturn "
+                    . self::export($data) . ";\n";
+                AtomicFile::write($file, $php, opcache: true);
+                $this->stored = $data;
+                return true;
+            }, wait: false) ?? false;
+        } catch (\RuntimeException) {
+            return $this->writeFailed($file);
         }
     }
 
