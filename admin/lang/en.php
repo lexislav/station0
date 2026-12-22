@@ -667,6 +667,7 @@ return [
     'nav_search_log' => 'Search log',
     'search_log_title' => 'Search log',
     'search_log_intro' => 'What visitors searched for on the site, counted per day. Only the words are kept — no IP address or visitor.',
+    'chart_day' => 'M j',   // date() format of a day under a chart
     'search_log_period' => 'Period',
     'search_log_days' => 'Last %d days',
     'search_log_show' => 'Show',

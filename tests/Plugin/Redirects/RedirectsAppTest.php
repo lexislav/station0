@@ -528,4 +528,87 @@ final class RedirectsAppTest extends TestCase
         self::assertSame(0, $code);
         self::assertStringContainsString('308  /from-cli → /about', $out);
     }
+
+    // ── Store::forConfig() (site tasks) ──────────────────────────────────
+
+    private function taskStore(): \Station0\Plugin\Redirects\Store
+    {
+        return \Station0\Plugin\Redirects\Store::forConfig($this->site->config());
+    }
+
+    /** The site with an action (that declares a function), the SEO plugin and a member sign-in. */
+    private function siteWithSystemPaths(string $rules = ''): \Slim\App
+    {
+        $fn = 's0_test_' . bin2hex(random_bytes(6));
+        return $this->boot(['redirects' => [], 'seo' => []], prepare: function ($site) use ($fn, $rules) {
+            $site->configure(['access' => ['loginPath' => '/login']]);
+            $site->write('site/actions/contact.php', "<?php\nfunction {$fn}() {}\n"
+                . "return ['path' => '/contact/send', 'handler' => fn (\$ctx) => \$ctx->redirect('/')];\n");
+            if ($rules !== '') {
+                $site->write('site/content/_redirects.yaml', $rules);
+            }
+        });
+    }
+
+    public function testATaskCannotAddARuleTheAdminWouldRefuse(): void
+    {
+        $this->siteWithSystemPaths();
+        foreach (['/contact/send', '/robots.txt', '/sitemap.xml', '/admin/pages', '/thumb/x', '/login'] as $from) {
+            try {
+                $this->taskStore()->save(['from' => $from, 'to' => '/about']);
+                self::fail('accepted ' . $from);
+            } catch (\InvalidArgumentException $e) {
+                self::assertStringContainsString('cannot be under', $e->getMessage());
+            }
+        }
+        $result = $this->taskStore()->import([['/contact/send', '/about'], ['/old', '/about']]);
+        self::assertSame(1, $result['added']);
+        self::assertStringContainsString('/contact/send', $result['errors'][0]);
+        self::assertSame(['/old'], array_column($this->taskStore()->load()['rules'], 'from'));
+    }
+
+    public function testRulesStoredBeforeTheCheckStillLoadInATask(): void
+    {
+        $this->siteWithSystemPaths("- from: /contact/send\n  to: /about\n- from: /robots.txt\n  to: /about\n");
+        $store = $this->taskStore();
+        self::assertSame(['/contact/send', '/robots.txt'], array_column($store->load()['rules'], 'from'));
+        self::assertSame([], $store->load()['invalid']);
+
+        $store->save(['from' => '/new', 'to' => '/about']);   // adding another one keeps them
+        self::assertSame(['/contact/send', '/robots.txt', '/new'], array_column($this->taskStore()->load()['rules'], 'from'));
+
+        // Its target may change; a new source under a reserved path may not.
+        $rule = $store->load()['rules'][0];
+        $store->save(['from' => '/contact/send', 'to' => '/quiet'], $rule['id']);
+        self::assertSame('/quiet', $this->taskStore()->load()['rules'][0]['to']);
+        $this->expectException(\InvalidArgumentException::class);
+        $store->save(['from' => '/sitemap.xml', 'to' => '/quiet'], $rule['id']);
+    }
+
+    /** What 0.60.4 added stays: a rule written by a task never takes a system path. */
+    public function testReservedPathsAreNotRedirectedByAStoredRule(): void
+    {
+        $this->siteWithSystemPaths("- from: /{path*}\n  to: /about\n  force: true\n- from: /robots.txt\n  to: /about\n  force: true\n");
+        $this->taskStore()->compile();   // compiled with the rules in, as a task does
+        foreach (['/admin/login', '/login', '/robots.txt'] as $path) {
+            $res = $this->get($this->reboot(null), $path);
+            self::assertNotContains($res->getStatusCode(), [301, 308], $path);
+        }
+        self::assertSame(301, $this->get($this->reboot(null), '/anything')->getStatusCode());
+    }
+
+    /** Days under the 404 trend: Mar 5 in an English admin, 5. 3. in a Czech one. */
+    public function testTrendDaysFollowTheAdminLanguage(): void
+    {
+        $app = $this->boot(['redirects' => []], null);
+        $this->get($app, '/missing');
+        $first = strtotime('-29 days');
+        $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
+        self::assertStringContainsString('>' . date('M j', $first) . '</span>', $html);
+        self::assertStringNotContainsString('>' . date('j. n.', $first) . '</span>', $html);
+
+        $this->site->configure(['admin_locale' => 'cs']);
+        $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
+        self::assertStringContainsString('>' . date('j. n.', $first) . '</span>', $html);
+    }
 }

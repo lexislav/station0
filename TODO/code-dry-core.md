@@ -4,10 +4,13 @@ status: open
 priority: low
 area: code
 created: 2026-12-21
-related: [TODO/collections-translation-block-align.md, TODO/pages-computed-title.md, TODO/plugin-admin-layer.md, TODO/plugin-shared-helpers.md]
+related: [TODO/collections-translation-block-align.md, TODO/pages-computed-title.md, TODO/plugin-admin-layer.md]
 ---
 
 ## Problem
+**Order (2026-12-22):** parts 1, 6 and 2 are done now, one PR each; 3, 4 and 5
+wait until their area is next touched (3 with `TODO/content-history.md`).
+
 Structure findings of the core DRY review of 2026-12-21 that are worth
 acting on (the bugs from the same review have their own files, see
 `related`). Each part is independent.

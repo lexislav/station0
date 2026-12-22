@@ -5,6 +5,41 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.60.10] - 2026-12-22
+
+Helpers the bundled plugins had copies of are now in the core.
+
+### Changed
+- **Feed URLs use the SEO plugin's `canonicalBase`** when that plugin is on
+  and the option is set, so a feed and the pages' canonical URLs name the
+  same host. Links, images, the feed's own address and the autodiscovery
+  `<link>` change on sites where `canonicalBase` differs from `baseUrl`.
+  The entry ids (`<guid>`, Atom `<id>`) stay as they were, on `baseUrl`, so
+  subscribers don't get every entry again; `<guid>` then says
+  `isPermaLink="false"`. The feed's own `baseUrl` option still wins.
+- Feed `siteName` as a language map: a language missing from it gets the
+  default language's name (before, the first entry of the map).
+- For plugin authors: `Station0\Plugin\Seo\Text` moved to
+  `Station0\Support\Text`; the old name works and is deprecated. New
+  `ThumbService::sourceOf()` (thumbnail URL ⇒ its `/media` URL) and
+  `Languages::pick()` (a string or a language map), `Station0\Support\Csv`
+  (CSV download with cells safe for spreadsheet apps) and
+  `Plugins::systemPaths($container)` (admin, `/thumb`, sign-in, site actions,
+  plugin files), which replaces `Redirects\Plugin::reservedPrefixes()`.
+- The redirects and analytics screens use the core admin strings for generic
+  words (Edit, Cancel, Filter …); 14 copies are gone. The texts are the same.
+
+### Fixed
+- Charts in the admin (Traffic, 404 trend) label days in the admin's
+  language: `Mar 5` in the English admin, `5. 3.` in the Czech one (was
+  Czech style in both). Core string `chart_day`.
+- Redirects: a site task could add a rule from a site action or a file a
+  plugin serves (`/robots.txt`, `/sitemap.xml`) through
+  `Store::forConfig()`; `save()` and `import()` now refuse it, as the admin
+  does. Such rules already in `_redirects.yaml` still load there.
+- Docs: the feed's `baseUrl` never fell back to the address of the request,
+  as a comment said. Set `BASE_URL`; without it feed links are relative.
+
 ## [0.60.9] - 2026-12-22
 
 The editor's WYSIWYG mode keeps hard line breaks.
@@ -2889,6 +2924,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.10]: https://github.com/lexislav/station0/compare/v0.60.9...v0.60.10
 [0.60.9]: https://github.com/lexislav/station0/compare/v0.60.8...v0.60.9
 [0.60.8]: https://github.com/lexislav/station0/compare/v0.60.7...v0.60.8
 [0.60.7]: https://github.com/lexislav/station0/compare/v0.60.6...v0.60.7

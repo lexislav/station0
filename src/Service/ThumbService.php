@@ -184,6 +184,19 @@ final class ThumbService
     }
 
     /**
+     * The `/media` URL behind a thumbnail URL (the reverse of url()):
+     * `/thumb/1200x0/{sig}/blog/a.jpg(.webp)` ⇒ `/media/blog/a.jpg`.
+     * Anything else is returned unchanged.
+     */
+    public static function sourceOf(string $url): string
+    {
+        if (preg_match('#^/thumb/(\d+x\d+(?:-c)?(-webp)?)/[a-f0-9]{12}/(.+)$#', $url, $m)) {
+            return '/media/' . ($m[2] !== '' ? preg_replace('/\.webp$/', '', $m[3]) : $m[3]);
+        }
+        return $url;
+    }
+
+    /**
      * `srcset` value with one width-constrained candidate per requested width.
      * Widths at or above the original's collapse into a single entry for the
      * original itself (converted when $format asks for it). Empty string for

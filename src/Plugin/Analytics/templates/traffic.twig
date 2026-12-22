@@ -29,7 +29,7 @@
 {% endif %}
 
 <div class="an-controls">
-    <nav class="filter-pills" aria-label="{{ t.analytics_period }}">
+    <nav class="filter-pills" aria-label="{{ t.search_log_period }}">
         {% for p in periods %}
             <a href="{{ root }}?{{ filters|merge({period: p})|merge(keep)|url_encode }}" {{ range.period == p ? 'aria-current="true" class="active"' }}>{{ attribute(t, 'analytics_period_' ~ p) }}</a>
         {% endfor %}
@@ -39,7 +39,7 @@
         {% for k, v in filters|merge(keep) %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
         <label>{{ t.analytics_from }} <input type="date" name="from" value="{{ range.from }}" max="{{ range.to }}"></label>
         <label>{{ t.analytics_to }} <input type="date" name="to" value="{{ range.to }}"></label>
-        <button type="submit" class="btn btn-sm{{ range.period == 'custom' ? ' primary' }}">{{ t.analytics_apply }}</button>
+        <button type="submit" class="btn btn-sm{{ range.period == 'custom' ? ' primary' }}">{{ t.search_log_show }}</button>
     </form>
     <a class="an-export" href="{{ root }}/export?{{ state|url_encode }}">{{ t.analytics_export }}</a>
 </div>
@@ -51,7 +51,7 @@
         <a class="tag an-chip" href="{{ root }}?{{ state|filter((v, k) => k != f.key)|url_encode }}" title="{{ t.analytics_filter_remove }}">
             {{ attribute(t, 'analytics_f_' ~ f.key) }}: <strong>{{ f.label ?: f.value }}</strong>{% if f.label and f.label != f.value %} <code>{{ f.value }}</code>{% endif %} ×</a>
     {% endfor %}
-    <a href="{{ root }}?{{ base|url_encode }}">{{ t.analytics_filter_clear }}</a>
+    <a href="{{ root }}?{{ base|url_encode }}">{{ t.records_filter_clear }}</a>
 </div>
 {% endif %}
 {% if coverage %}
@@ -141,7 +141,7 @@
 
 <p class="muted an-foot">{{ t.analytics_foot }}
     {% for link in links %} · <a href="{{ link.url }}">{{ attribute(t, link.label) }}</a>{% endfor %}
-    {% if admin_user().isAdmin ?? false %} · <a href="{{ root }}/settings">{{ t.analytics_settings }}</a>{% endif %}
+    {% if admin_user().isAdmin ?? false %} · <a href="{{ root }}/settings">{{ t.settings_plugin_settings }}</a>{% endif %}
 </p>
 
 <style>

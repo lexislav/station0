@@ -6,6 +6,7 @@ namespace Station0\Plugin\Seo;
 
 use Psr\Http\Message\ServerRequestInterface;
 use Station0\Service\Page;
+use Station0\Support\Text;
 
 /**
  * The plugin's `head_tags()` contribution: title, description, robots,

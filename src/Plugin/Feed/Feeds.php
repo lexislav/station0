@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Station0\Plugin\Feed;
 
-use Station0\Plugin\Seo\Text;
 use Station0\Service\AccessPolicy;
 use Station0\Service\ContentQuery;
 use Station0\Service\ContentRepository;
@@ -15,6 +14,7 @@ use Station0\Service\Page;
 use Station0\Service\PageRenderer;
 use Station0\Service\ThumbService;
 use Station0\Support\PageOrder;
+use Station0\Support\Text;
 
 /**
  * The feeds of a site (bundled plugin `feed`, docs/feed.md): which exist,
@@ -45,6 +45,9 @@ final class Feeds
 
     /**
      * @param array<string, mixed> $o normalized plugin options (Plugin::configure())
+     * @param string $base origin of every URL
+     * @param ?string $idBase origin in the ids (`<guid>`, Atom `<id>`) when it differs from
+     *        $base: readers know an entry by its id, so a new URL host must not change it
      */
     public function __construct(
         private readonly array $o,
@@ -58,6 +61,7 @@ final class Feeds
         private readonly ?FileCache $cache,
         private readonly string $siteName,
         private readonly string $base,
+        private readonly ?string $idBase = null,
     ) {}
 
     /** Current language ('' on a single-language site). */
@@ -257,7 +261,7 @@ final class Feeds
         $entries  = $this->entries($def);
         $flushed  = $this->cache?->flushedAt() ?? 0;
         $modified = $flushed;
-        $sig      = [$def, $this->lang(), $this->base, $signedIn, $flushed, $this->o['summary'], $this->o['image'],
+        $sig      = [$def, $this->lang(), $this->base, $this->idBase, $signedIn, $flushed, $this->o['summary'], $this->o['image'],
             $this->o['summaryLength'], $this->siteName, $this->renderer->signature()];
         foreach ($entries as $page) {
             $mtime = $this->mtime($page);
@@ -299,6 +303,7 @@ final class Feeds
             'title'       => $this->title($def),
             'link'        => $link,
             'self'        => $this->url($def),
+            'id'          => $this->idOf($this->url($def)),
             'description' => $description,
             'language'    => $this->languageTag(),
             'updated'     => $updated ?: $modified,
@@ -315,10 +320,12 @@ final class Feeds
             $html = $this->renderer->render($page, $this->pages->mtime($page->urlPath));
         } catch (\Throwable) {
         }
+        $url       = $this->pageUrl($page);
         $published = PageOrder::dateOf($page, fn (Page $p): ?int => $this->mtime($p)) ?? time();
         return [
             'title'     => trim((string) preg_replace('/\s+/u', ' ', $page->title)),
-            'url'       => $this->pageUrl($page),
+            'url'       => $url,
+            'id'        => $this->idOf($url),
             'published' => $published,
             'updated'   => max($published, $this->updatedOf($page)),
             'author'    => trim((string) $page->author),
@@ -363,7 +370,7 @@ final class Feeds
         }
         if ($html !== null && preg_match_all('/<img\b[^>]*\bsrc="([^"]+)"/i', $html, $m)) {
             foreach ($m[1] as $src) {
-                $candidates[] = self::fromThumb(html_entity_decode($src, ENT_QUOTES));
+                $candidates[] = ThumbService::sourceOf(html_entity_decode($src, ENT_QUOTES));
             }
         }
         foreach ($candidates as $src) {
@@ -396,15 +403,6 @@ final class Feeds
             ];
         }
         return null;
-    }
-
-    /** `/thumb/1200x0/{sig}/blog/a.jpg(.webp)` ⇒ `/media/blog/a.jpg`. */
-    private static function fromThumb(string $src): string
-    {
-        if (preg_match('#^/thumb/(\d+x\d+(?:-c)?(-webp)?)/[a-f0-9]{12}/(.+)$#', $src, $m)) {
-            return '/media/' . ($m[2] !== '' ? preg_replace('/\.webp$/', '', $m[3]) : $m[3]);
-        }
-        return $src;
     }
 
     /** Site-relative `href` / `src` / `poster` / `srcset` URLs made absolute (feed readers have no base). */
@@ -448,6 +446,12 @@ final class Feeds
         return $this->base . '/' . ltrim($path, '/');
     }
 
+    /** The permanent id of one of our URLs: the same address on $idBase. */
+    private function idOf(string $url): string
+    {
+        return $this->idBase === null ? $url : $this->idBase . substr($url, strlen($this->base));
+    }
+
     /** `Updated:` of the page, else the newest of its files. */
     private function updatedOf(Page $page): int
     {
@@ -479,10 +483,6 @@ final class Feeds
     /** A per-language option: a string, or a map keyed by language code. */
     private function pick(mixed $value): string
     {
-        if (!is_array($value)) {
-            return trim((string) ($value ?? ''));
-        }
-        $lang = $this->lang() ?: $this->languages->default();
-        return trim((string) ($value[$lang] ?? $value[$this->languages->default()] ?? reset($value) ?: ''));
+        return trim($this->languages->pick($value, $this->lang()));
     }
 }

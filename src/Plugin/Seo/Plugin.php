@@ -737,17 +737,8 @@ final class Plugin extends BasePlugin
         if (str_contains($last, '.')) {
             return false;
         }
-        $roots = ['/media', '/thumb', rtrim((string) ($c->get('config')['adminPath'] ?? '/admin'), '/')];
-        try {
-            $roots[] = $c->get(AccessPolicy::class)->loginPath();
-            array_push($roots, ...$c->get(Plugins::class)->reservedPaths());
-            foreach ($c->get(\Station0\Service\ActionRegistry::class)->all() as $action) {
-                $roots[] = $action['path'];
-            }
-        } catch (\Throwable) {
-        }
-        foreach ($roots as $root) {
-            if (is_string($root) && $root !== '' && $root !== '/' && Plugins::isReserved($path, $root)) {
+        foreach (['/media', ...Plugins::systemPaths($c)] as $root) {
+            if (Plugins::isReserved($path, $root)) {
                 return false;
             }
         }

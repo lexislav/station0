@@ -56,7 +56,7 @@ final class Plugin extends BasePlugin
             'includeUnlisted' => false,       // `Listing: unlisted` pages in feeds
             'autodiscovery'   => true,        // <link rel="alternate"> in head_tags()
             'siteName'        => null,        // string | [lang => string]; default: config `name`
-            'baseUrl'         => null,        // origin of every URL; default: config `baseUrl`, else the request's
+            'baseUrl'         => null,        // origin of every URL; default: seo `canonicalBase`, else config `baseUrl`
             'language'        => null,        // language tag of a single-language site; default: config `locale`
         ];
     }
@@ -178,12 +178,16 @@ final class Plugin extends BasePlugin
             $config = $c->get('config');
             $languages = $c->get(Languages::class);
             $siteName = $options['siteName'] ?? (string) ($config['name'] ?? '');
-            if (is_array($siteName)) {
-                $lang = $languages->current() ?: $languages->default();
-                $siteName = (string) ($siteName[$lang] ?? reset($siteName) ?: '');
-            }
+            $siteName = $languages->pick($siteName, $languages->current());
             $options['language'] ??= (string) ($config['locale'] ?? '');
-            $base = rtrim((string) ($options['baseUrl'] ?? $config['baseUrl'] ?? ''), '/');
+            // URLs on the same host as the pages' canonicals; ids stay on
+            // `baseUrl`, where they were before the SEO plugin named a host.
+            $idBase = rtrim((string) ($options['baseUrl'] ?? $config['baseUrl'] ?? ''), '/');
+            $base   = $idBase;
+            $seo    = $c->has(Plugins::class) ? $c->get(Plugins::class)->get('seo') : null;
+            if ($options['baseUrl'] === null && $seo instanceof BasePlugin) {
+                $base = rtrim((string) $seo->config('canonicalBase'), '/') ?: $idBase;
+            }
             return new Feeds(
                 $options,
                 $c->get(ContentQuery::class),
@@ -196,6 +200,7 @@ final class Plugin extends BasePlugin
                 $c->has(FileCache::class) ? $c->get(FileCache::class) : null,
                 trim($siteName),
                 $base,
+                $idBase === $base ? null : $idBase,
             );
         });
 

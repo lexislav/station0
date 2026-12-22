@@ -19,6 +19,7 @@ use Station0\Service\Page;
 use Station0\Service\PageRenderer;
 use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
+use Station0\Support\Text;
 
 /**
  * The Markdown version of a page — `/about.md` and `Accept: text/markdown`,

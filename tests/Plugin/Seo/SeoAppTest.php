@@ -10,7 +10,6 @@ use Slim\App;
 use Station0\Plugin\Seo\AiBots;
 use Station0\Plugin\Seo\Plugin;
 use Station0\Plugin\Seo\Resolver;
-use Station0\Plugin\Seo\Text;
 use Station0\Tests\Plugin\BootsApp;
 use Station0\Tests\Plugin\TestSite;
 
@@ -311,9 +310,6 @@ final class SeoAppTest extends TestCase
         ]));
         self::assertSame('pt-BR', Resolver::hreflang('pt-br'));
         self::assertSame('cs_CZ', Resolver::ogLocale('cs-cz'));
-        self::assertSame('Hello world and more…', Text::plain('<p>Hello <b>world</b></p> and more text here', 21));
-        self::assertSame('Built on Twig 3. Every page', Text::plain("Built on **Twig 3.** Every page"));
-        self::assertSame('Intro One Two', Text::plain("## Intro\n\n- One\n2. Two"));
         self::assertSame(['ClaudeBot'], array_values(array_diff(AiBots::blocked(false, true, ['GPTBot' => 'allow']), array_diff(AiBots::TRAINING, ['ClaudeBot']))));
         self::assertNotContains('GPTBot', AiBots::blocked(false, true, ['GPTBot' => 'allow']));
     }
