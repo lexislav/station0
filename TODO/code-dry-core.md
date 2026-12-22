@@ -1,5 +1,5 @@
 ---
-title: Core duplication — block parsers, index base class, page/item twins, Bootstrap split, admin form partials
+title: Core duplication — index base class, page/item twins, Bootstrap split, admin form partials
 status: open
 priority: low
 area: code
@@ -8,26 +8,12 @@ related: [TODO/collections-translation-block-align.md, TODO/pages-computed-title
 ---
 
 ## Problem
-**Order (2026-12-22):** parts 1, 6 and 2 are done now, one PR each; 3, 4 and 5
-wait until their area is next touched (3 with `TODO/content-history.md`).
+**Order (2026-12-22):** parts 6 and 2 are done now, one PR each (1 is done);
+3, 4 and 5 wait until their area is next touched (3 with `TODO/content-history.md`).
 
 Structure findings of the core DRY review of 2026-12-21 that are worth
 acting on (the bugs from the same review have their own files, see
 `related`). Each part is independent.
-
-**1. Five "is this body a block list?" parsers** with different rules:
-`PageRenderer::blocksOf()` (`:139-154`, list ∧ first element has `type`),
-`BlockMerge::parse()` (`:37-58`, every element has `type`, else null),
-`SearchIndex.php:507-525` (copy of `blocksOf()`), `RelationIndex.php:360-375`
-(starts with `-` ∧ list, no `type` check), `Seo/Resolver.php:676-686`
-`faq()` (any list). A body whose later element lacks `type` renders and is
-indexed as blocks, but translations don't merge / align it
-(`BlockMerge::parse()` null); a Markdown body that is a YAML list of maps is
-walked by RelationIndex / SEO but rendered as text.
-→ One `BodyBlocks::parse(string $body): ?array` (null = Markdown), one rule;
-`blocksOf()` = `parse() ?? [text block]`; the other call sites use it.
-Decide which rule wins (the stricter one renders a broken body as Markdown).
-Tests: `BodyBlocksTest`, `BlockMarkdownTest` + the mixed case.
 
 **2. SearchIndex / RelationIndex machinery twins** (~250 lines):
 `SearchIndex.php:211-437` vs `RelationIndex.php:167-286, 484-586` — `sync()`

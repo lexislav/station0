@@ -969,7 +969,7 @@ final class PageController
             // template's default blocks; edited blocks are kept.
             $blocks = $switching && !empty($data['reseed'])
                 ? $this->seedBlocks($template)
-                : $this->renderer->parseBlocks($draft->body);
+                : $this->formBlocks($draft->body);
             $vars = $switching
                 ? ['templateSwitched' => true]
                 : ['error' => $error, 'errorKey' => $errorKey, 'requiredMissing' => $missing];
@@ -1115,7 +1115,7 @@ final class PageController
             'structureAligned'   => $structureAligned,
             'page'               => $page,
             'breadcrumb'         => $this->breadcrumbFor($page->urlPath),
-            'blocks'             => $this->renderer->parseBlocks($page->body),
+            'blocks'             => $this->formBlocks($page->body),
             ...$this->editorData($page, $lang),
             'availableTemplates' => $lang === null ? $this->availablePageTemplates($parentPage) : [],
             'csrf'               => $this->csrfFields($request),
@@ -1216,8 +1216,26 @@ final class PageController
             'metatitle' => (string) $default->metatitle,
             'fields'    => $this->pageFields->values($default, $this->translatableFields($page->template)),
             'plugins'   => $plugins,
-            'blocks'    => $this->renderer->parseBlocks($default->body),
+            'blocks'    => $this->formBlocks($default->body),
         ];
+    }
+
+    /**
+     * The body's blocks for the page builder. An element without a `type`
+     * that has only a `body` renders as text, so it opens as a text block;
+     * the form shows any other element that is no block as a placeholder and
+     * posts it back unchanged (_block_item.twig).
+     *
+     * @return list<mixed>
+     */
+    private function formBlocks(string $body): array
+    {
+        return array_map(
+            static fn (mixed $b): mixed => is_array($b) && array_keys($b) === ['body'] && is_scalar($b['body'])
+                ? ['type' => 'text'] + $b
+                : $b,
+            $this->renderer->parseBlocks($body),
+        );
     }
 
     /** The content file a save of $page writes: the translation's in $lang, else the page's own. */

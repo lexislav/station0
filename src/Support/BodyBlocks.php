@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Station0\Support;
 
+use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Yaml;
+
 /**
- * Walks a page body's blocks including the blocks nested in a Layout block
+ * Reads a body as blocks (parse(): the one rule for "is this body a block
+ * list?") and walks the blocks including the blocks nested in a Layout block
  * (`type: columns`, 0.60). One level only: a layout inside a layout is not
  * a container (it is an unsupported block, see supported()).
  *
@@ -21,6 +25,45 @@ namespace Station0\Support;
 final class BodyBlocks
 {
     public const COLUMNS = 'columns';
+
+    /**
+     * The blocks of a page / item body, null = a Markdown body (empty,
+     * broken YAML, a YAML list that is not a block list).
+     *
+     * The first element decides: a YAML list whose first element has a
+     * `type` is a block list. Later elements are returned as stored, also
+     * those that are no block (see typeOf()) — a caller that writes the
+     * list back must keep them.
+     *
+     * @return non-empty-list<mixed>|null
+     */
+    public static function parse(string $body): ?array
+    {
+        $body = trim($body);
+        if ($body === '') {
+            return null;
+        }
+        try {
+            $data = Yaml::parse($body);
+        } catch (ParseException) {
+            return null;
+        }
+        return is_array($data) && array_is_list($data) && isset($data[0]['type']) ? $data : null;
+    }
+
+    /**
+     * The type a top-level element of a block list renders as: a map
+     * without `type` is a `text` block; null = nothing to render (a scalar,
+     * a `type` that is not a scalar).
+     */
+    public static function typeOf(mixed $block): ?string
+    {
+        if (!is_array($block)) {
+            return null;
+        }
+        $type = $block['type'] ?? 'text';
+        return is_scalar($type) ? (string) $type : null;
+    }
 
     /** @param array<string, mixed>|mixed $block */
     public static function isContainer(mixed $block): bool

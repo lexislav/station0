@@ -521,4 +521,14 @@ final class ContentQueryTest extends TestCase
         }
         touch($path, $t);
     }
+
+    /** Relations come from what the page renders as blocks (BodyBlocks::parse()). */
+    public function testRelationsReadABodyLikeThePageRendersIt(): void
+    {
+        $related = "- type: related\n  items:\n    - page: /blog/alpha\n";
+        $this->page('/flow', 'Flow list', '[{type: related, items: [{page: /blog/alpha}]}]');
+        $this->page('/mixed', 'Mixed list', "- type: text\n  body: A\n- body: B\n- words\n" . $related);
+        $this->page('/text', 'Markdown', "- Price: 10\n" . $related);
+        $this->assertSame(['/flow', '/mixed'], $this->paths($this->query()->referrers('/blog/alpha')));
+    }
 }

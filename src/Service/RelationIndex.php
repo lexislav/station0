@@ -9,8 +9,6 @@ use Psr\Log\LoggerInterface;
 use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
 use Station0\Support\Sqlite;
-use Symfony\Component\Yaml\Exception\ParseException;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Reverse relations — which pages and collection items point at a page or
@@ -44,7 +42,7 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class RelationIndex
 {
-    public const FORMAT = 2;  // 2 (0.60): blocks in Layout columns
+    public const FORMAT = 3;  // 3: bodies read by BodyBlocks::parse(), like the page renders
     public const FILE   = 'relations.sqlite';
 
     private ?PDO $db = null;
@@ -363,19 +361,7 @@ final class RelationIndex
      */
     private function bodyRefs(string $body, array &$refs, ?array $columns = null): void
     {
-        $body = trim($body);
-        if ($body === '' || !str_starts_with($body, '-')) {
-            return;
-        }
-        try {
-            $blocks = Yaml::parse($body);
-        } catch (ParseException) {
-            return;
-        }
-        if (!is_array($blocks) || !array_is_list($blocks)) {
-            return;
-        }
-        $blocks = array_values(array_filter($blocks, 'is_array'));
+        $blocks = array_values(array_filter(BodyBlocks::parse($body) ?? [], 'is_array'));
         if ($columns === []) {
             $blocks = array_filter($blocks, fn (array $b): bool => !BodyBlocks::isContainer($b));
         } else {

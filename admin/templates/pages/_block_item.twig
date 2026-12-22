@@ -7,14 +7,16 @@
     and of the same type (like BlockMerge), for "Show original"; null = none.
     nested: in a column; then `unsupported` = a type the template does not
     allow in columns (or a layout in a layout): a locked placeholder whose
-    raw data is posted back unchanged (`.block-raw`). -#}
+    raw data is posted back unchanged (`.block-raw`). The same placeholder
+    stands for an element of the list that is no block (no `type`). -#}
 {% set _ob = originalBlock ?? null %}
 {% set _nested = nested ?? false %}
-{% set _unsupported = _nested and (block.type == 'columns' or block.type not in (columnsAllowed ?? [])) %}
-{% set schema = block.type == 'columns' ? {label: t.block_columns, icon: null} : (blockTypesMap[block.type] ?? null) %}
-{% set blockLabel = schema.label ?? block.type %}
+{% set _untyped = (block.type ?? null) is null or block.type is iterable %}
+{% set _unsupported = _untyped or _nested and (block.type == 'columns' or block.type not in (columnsAllowed ?? [])) %}
+{% set schema = _untyped ? null : block.type == 'columns' ? {label: t.block_columns, icon: null} : (blockTypesMap[block.type] ?? null) %}
+{% set blockLabel = _untyped ? t.block_untyped : schema.label ?? block.type %}
 {% if _unsupported %}
-<div class="block-item is-nested is-unsupported" data-type="{{ block.type }}" data-block-id="{{ id }}">
+<div class="block-item{{ _nested ? ' is-nested' : '' }} is-unsupported" data-type="{{ _untyped ? '' : block.type }}" data-block-id="{{ id }}">
     <script type="application/json" class="block-raw">{{ block|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
     <div class="block-header">
         <span class="block-label"><span class="block-label-icon" aria-hidden="true">{{ icons.icon('lock', 14) }}</span>{{ blockLabel }}</span>
@@ -24,7 +26,7 @@
         </div>
         {% endif %}
     </div>
-    <p class="block-unsupported-note">{{ t.columns_unsupported }}</p>
+    <p class="block-unsupported-note">{{ _untyped ? t.block_untyped_note : t.columns_unsupported }}</p>
 </div>
 {% else %}
 <div class="block-item{{ _nested ? ' is-nested' : '' }}{{ block.type == 'columns' ? ' is-layout' : '' }}" data-type="{{ block.type }}" data-block-id="{{ id }}">

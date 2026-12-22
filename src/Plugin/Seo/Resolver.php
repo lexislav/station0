@@ -17,8 +17,6 @@ use Station0\Service\ThumbService;
 use Station0\Support\BodyBlocks;
 use Station0\Support\Text;
 use Station0\Support\Visibility;
-use Symfony\Component\Yaml\Exception\ParseException;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Everything the SEO plugin says about a page, in one place: whether it is
@@ -671,17 +669,9 @@ final class Resolver
         if ($f === false || !str_contains($page->body, (string) $f['block'])) {
             return [];
         }
-        try {
-            $blocks = Yaml::parse(trim($page->body));
-        } catch (ParseException) {
-            return [];
-        }
-        if (!is_array($blocks) || !array_is_list($blocks)) {
-            return [];
-        }
         $out = [];
         // FAQ blocks in Layout columns count too (0.60).
-        foreach (BodyBlocks::flatten($blocks) as $block) {
+        foreach (BodyBlocks::flatten(BodyBlocks::parse($page->body) ?? []) as $block) {
             if (!is_array($block) || ($block['type'] ?? null) !== $f['block'] || !is_array($block[$f['items']] ?? null)) {
                 continue;
             }

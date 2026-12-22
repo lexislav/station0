@@ -85,6 +85,9 @@ block **at the same position and of the same type**, and then:
   default item, the other subfields from the translated item at that
   position (or the default item when the translation has fewer items).
 
+A body is a block list when its first element has a `type`. A later element
+without one (written by hand) counts as the text block it renders as.
+
 ```yaml
 # site/templates/blocks/gallery/schema.yaml
 fields:
@@ -117,9 +120,9 @@ block order, count and types in every translation:
 - Saving a translation re-aligns the posted body to the default structure
   (`BlockMerge::align()`): for each default block, in order, the first unused
   translated block of the same type, else a copy of the default block
-  (default text, as in a new translation). Extra blocks are dropped; a
-  Markdown body counts as one text block. A body posted from the form passes
-  unchanged.
+  (default text, as in a new translation). Extra blocks are dropped (kept at
+  the end when either list has an element without a `type`); a Markdown body
+  counts as one text block. A body posted from the form passes unchanged.
 - A translation stored out of step (before this rule, by hand, or after
   blocks were added to the default) opens re-aligned, with a notice, and Save
   enabled — check the text and save.

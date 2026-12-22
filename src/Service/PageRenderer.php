@@ -14,8 +14,6 @@ use Station0\Support\Layout;
 use Station0\Support\MarkdownFormat;
 use Station0\Support\RichText;
 use Station0\Support\Typography;
-use Symfony\Component\Yaml\Exception\ParseException;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Renders a page body that is stored as a YAML list of typed blocks.
@@ -142,26 +140,15 @@ final class PageRenderer
     }
 
     /**
-     * A page body as blocks: a YAML block list, else one `text` block
-     * (plain Markdown), [] when empty.
+     * A page body as blocks: a YAML block list (BodyBlocks::parse()), else
+     * one `text` block (plain Markdown), [] when empty.
      *
      * @return list<array<string, mixed>>
      */
     public static function blocksOf(string $body): array
     {
         $body = trim($body);
-        if ($body === '') {
-            return [];
-        }
-        try {
-            $data = Yaml::parse($body);
-            if (is_array($data) && array_is_list($data) && isset($data[0]['type'])) {
-                return $data;
-            }
-        } catch (ParseException) {}
-
-        // Legacy / plain markdown → treat as a single text block
-        return [['type' => 'text', 'body' => $body]];
+        return $body === '' ? [] : BodyBlocks::parse($body) ?? [['type' => 'text', 'body' => $body]];
     }
 
     /**
@@ -216,7 +203,10 @@ final class PageRenderer
     {
         $html = '';
         foreach ($this->parseBlocks($body) as $block) {
-            $html .= is_array($block) && BodyBlocks::isContainer($block) && $columns !== null
+            if (!is_array($block)) {
+                continue; // not a block (a bare value in the list)
+            }
+            $html .= BodyBlocks::isContainer($block) && $columns !== null
                 ? $this->renderColumns($block, $pageUrlPath, $text, $columns)
                 : $this->renderBlock($block, $pageUrlPath, $text);
         }
@@ -280,7 +270,7 @@ final class PageRenderer
      */
     private function renderBlock(array $block, string $pageUrlPath, ?array $text = null, ?array $container = null): string
     {
-        $type = $block['type'] ?? 'text';
+        $type = BodyBlocks::typeOf($block) ?? '';
 
         if ($type === 'text') {
             // In a column, Markdown images are thumbnailed to the column's width.
@@ -291,7 +281,7 @@ final class PageRenderer
                 $text['format'] ?? MarkdownFormat::FULL, $text['tools'] ?? null, $text['typography'] ?? true, $width);
         }
 
-        if ($this->blocks->exists($type)) {
+        if ($type !== '' && $this->blocks->exists($type)) {
             $resolved = $this->resolveBlockAssets($block, $pageUrlPath, $container !== null);
             return $this->blocks->render($type, $resolved, $pageUrlPath, $container);
         }

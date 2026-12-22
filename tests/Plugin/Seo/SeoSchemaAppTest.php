@@ -440,4 +440,16 @@ final class SeoSchemaAppTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         Plugin::schemaMap(['p' => ['type' => 'not a type']]);
     }
+
+    public function testFaqFollowsWhatThePageRendersAsBlocks(): void
+    {
+        $faq = "- type: faq\n  items:\n    - question: Do you ship?\n      answer: Yes.\n";
+        $app = $this->app([], function (TestSite $site) use ($faq) {
+            // First element without a type: the whole body renders as Markdown.
+            $site->write('site/content/pages/about/page.txt', "Title: About\nStatus: published\n---\n- Price: 10\n" . $faq);
+            $site->write('site/content/pages/blog/page.txt', "Title: Blog\nStatus: published\n---\n- type: text\n  body: A\n- body: B\n- words\n" . $faq);
+        });
+        self::assertSame('WebPage', $this->graph($this->html($app, '/about'))['https://example.com/about#webpage']['@type']);
+        self::assertSame('FAQPage', $this->graph($this->html($this->reboot(null), '/blog'))['https://example.com/blog#webpage']['@type']);
+    }
 }

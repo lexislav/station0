@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Tests\Support;
 
 use PHPUnit\Framework\TestCase;
+use Station0\Service\PageRenderer;
 use Station0\Support\BlockMerge;
 use Station0\Support\BodyBlocks;
 use Station0\Support\FieldSchema;
@@ -146,5 +147,46 @@ final class BodyBlocksTest extends TestCase
         ], $missing);
         // Not allowed in columns ⇒ not checked.
         self::assertSame([], RequiredFields::missingInBlocks($blocks, $schemaOf, false, ['text']));
+    }
+
+    /** One rule for "is this body a block list?": a YAML list whose first element has a `type`. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('bodies')]
+    public function testParse(string $body, ?array $expected): void
+    {
+        self::assertSame($expected, BodyBlocks::parse($body));
+        // What visitors see follows the same rule.
+        $markdown = trim($body) === '' ? [] : [['type' => 'text', 'body' => trim($body)]];
+        self::assertSame($expected ?? $markdown, PageRenderer::blocksOf($body));
+    }
+
+    /** @return iterable<string, array{string, ?list<mixed>}> */
+    public static function bodies(): iterable
+    {
+        yield 'empty' => ['', null];
+        yield 'white space' => [" \n\n", null];
+        yield 'Markdown' => ["# Title\n\nSome *text*: with a colon.", null];
+        yield 'Markdown list' => ["- one\n- two", null];
+        yield 'Markdown that is a YAML list of maps' => ["- Price: 10\n- Weight: 2 kg", null];
+        yield 'typed element only later' => ["- Price: 10\n- type: text\n  body: A", null];
+        yield 'first type empty' => ["- type:\n  body: A", null];
+        yield 'YAML map' => ["type: text\nbody: A", null];
+        yield 'empty list' => ['[]', null];
+        yield 'broken YAML' => ["- type: text\n  body: 'open\n- type: text", null];
+        yield 'blocks' => ["\n- type: text\n  body: A\n- type: price\n", [['type' => 'text', 'body' => 'A'], ['type' => 'price']]];
+        yield 'flow list' => ['[{type: text, body: A}]', [['type' => 'text', 'body' => 'A']]];
+        yield 'mixed list, as stored' => [
+            "- type: text\n  body: A\n- body: B\n- just words\n-\n",
+            [['type' => 'text', 'body' => 'A'], ['body' => 'B'], 'just words', null],
+        ];
+    }
+
+    public function testTypeOf(): void
+    {
+        self::assertSame('quote', BodyBlocks::typeOf(['type' => 'quote']));
+        self::assertSame('2024', BodyBlocks::typeOf(['type' => 2024]));
+        self::assertSame('text', BodyBlocks::typeOf(['body' => 'x']), 'rendered as text');
+        self::assertNull(BodyBlocks::typeOf(['type' => ['a']]));
+        self::assertNull(BodyBlocks::typeOf('words'));
+        self::assertNull(BodyBlocks::typeOf(null));
     }
 }
