@@ -170,7 +170,8 @@ final class BodyBlocksTest extends TestCase
         yield 'typed element only later' => ["- Price: 10\n- type: text\n  body: A", null];
         yield 'first type empty' => ["- type:\n  body: A", null];
         yield 'YAML map' => ["type: text\nbody: A", null];
-        yield 'empty list' => ['[]', null];
+        yield 'empty list' => [" [ ]\n", []];
+        yield 'empty map' => ['{}', null];
         yield 'broken YAML' => ["- type: text\n  body: 'open\n- type: text", null];
         yield 'blocks' => ["\n- type: text\n  body: A\n- type: price\n", [['type' => 'text', 'body' => 'A'], ['type' => 'price']]];
         yield 'flow list' => ['[{type: text, body: A}]', [['type' => 'text', 'body' => 'A']]];

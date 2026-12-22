@@ -57,7 +57,9 @@ English body (markdown or block list)
 When a page is read in English, `page.en.txt` is merged over `page.txt`:
 
 - Keys in the translation win. Keys it doesn't have fall back to the default file.
-- An empty translated body falls back to the default body.
+- An empty translated body falls back to the default body. A body of `[]` (no
+  blocks) is an empty page in that language: the admin stores it when an
+  editor removes every block on the translation tab.
 - **Structure keys always come from the default file:** `Template`, `Sort`,
   `AllowedChildTemplates`, `ChildOrder`, `Group`, `Listing`, `Cascade` and `Access`.
 - **Shared page fields:** a template field with `translate: false` is read

@@ -1429,12 +1429,24 @@ const i18n = {{ {
             const raw = el.querySelector(':scope > .block-raw');
             try { return JSON.parse(raw.textContent); } catch { return { type: el.dataset.type }; }
         }
+        // Keys the form has no input for, kept under what the inputs say.
+        const rawEl = el.querySelector(':scope > .block-raw');
+        const kept  = rawEl ? parseRaw(rawEl.textContent) : {};
         if (el.classList.contains('is-layout')) {
             const rev = el.querySelector(':scope > .block-fields .layout-stack-opt[data-stack="reverse"]');
-            return Cols.data(layoutGrid(el).dataset.layout, rev && rev.getAttribute('aria-checked') === 'true' ? 'reverse' : '',
+            const data = Cols.data(layoutGrid(el).dataset.layout, rev && rev.getAttribute('aria-checked') === 'true' ? 'reverse' : '',
                 layoutCols(el).map(col => colBlocks(col).map(blockData)));
+            layoutCols(el).forEach((col, c) => { data.columns[c] = { ...parseRaw(col.dataset.raw), ...data.columns[c] }; });
+            return { ...kept, ...data };
         }
-        return collectFields(el, { type: el.dataset.type });
+        return collectFields(el, { ...kept, type: el.dataset.type });
+    }
+    // `.block-raw` / `data-raw` JSON as an object ({} = none).
+    function parseRaw(json) {
+        try {
+            const raw = JSON.parse(json || '{}');
+            return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+        } catch { return {}; }
     }
 
     // ── Event delegation ───────────────────────────────────────────────────
@@ -1689,7 +1701,7 @@ const i18n = {{ {
             const name = listEl.dataset.field;
             into[name] = [];
             listEl.querySelectorAll('.list-item').forEach(itemEl => {
-                const item = {};
+                const item = parseRaw(itemEl.dataset.raw);
                 itemEl.querySelectorAll('[data-subfield]').forEach(sf => {
                     item[sf.dataset.subfield] = sf.value;
                 });
@@ -1699,6 +1711,10 @@ const i18n = {{ {
         return into;
     }
 
+    // The body without blocks. In a translation an empty body means "follow the
+    // default language", so removing every block there is said with `[]`.
+    const EMPTY_BODY = {{ (editLang and original is not null and original.blocks is not empty ? '[]' : '')|json_encode|raw }};
+
     // Top-level blocks in DOM order; a Layout block carries its columns.
     function collectBlocks() {
         return blockItems().map(blockData);
@@ -1707,7 +1723,8 @@ const i18n = {{ {
     form.addEventListener('submit', () => {
         if (bodyField) {
             syncTextEditors();
-            bodyField.value = jsyaml.dump(collectBlocks(), { lineWidth: -1 });
+            const blocks = collectBlocks();
+            bodyField.value = blocks.length ? jsyaml.dump(blocks, { lineWidth: -1 }) : EMPTY_BODY;
         }
         if (pageFieldsEls.length && fieldsField) {
             const values = {};

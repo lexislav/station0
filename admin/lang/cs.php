@@ -359,6 +359,8 @@ return [
     'columns_stack' => 'Na mobilu nahoře',
     'block_untyped' => 'Část bez typu bloku',
     'block_untyped_note' => 'V souboru jí chybí „type“, proto ji tady nejde upravit. Při uložení zůstane beze změny.',
+    'block_unknown_note' => 'Web pro tento typ bloku nemá formulář, proto ho tady nejde upravit. Při uložení zůstane beze změny.',
+    'block_not_offered_note' => 'Šablona tento blok nenabízí, proto ho tady nejde upravit. Při uložení zůstane beze změny.',
     'columns_unsupported' => 'Šablona tento blok ve sloupci nepodporuje. Zůstane v souboru, na webu se nezobrazí.',
     'columns_unsupported_remove' => 'Odstranit tento blok ze souboru?',
     'page_new' => 'Nová stránka',

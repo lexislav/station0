@@ -1787,6 +1787,7 @@ fieldset.edit-section { border: 1px solid var(--border); border-radius: var(--ra
 }
 .block-item.is-unsupported { background: var(--surface-sunken); border-style: dashed; }
 .block-item.is-unsupported > .block-header { cursor: default; background: none; }
+.block-item.is-unsupported > .block-header > .block-actions { margin-left: auto; }
 .block-unsupported-note { margin: 0; padding: var(--s-2) var(--s-3); font-size: var(--text-sm); color: var(--text-muted); }
 .layout-remove {
     padding: var(--s-3); background: var(--surface); border: 1px solid var(--danger-border, var(--danger)); border-radius: var(--radius);

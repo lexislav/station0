@@ -193,7 +193,10 @@
                  {% if _scope %}data-upload-field="{{ _scope }}.{{ field.name }}"{% endif %}
                  data-item-fields="{{ upload_fields(_scope ? field.item_fields|default([]) : (field.item_fields|default([]))|map(sf => sf|merge({max_size: null, accept: null})))|json_encode|e('html_attr') }}">
                 {% for item in _value is iterable ? _value : [] %}
-                    <div class="list-item">
+                    {#- Keys of the row its sub-fields do not declare: laid under the inputs on save. -#}
+                    {% set _names = (field.item_fields|default([]))|map(sf => sf.name) %}
+                    {% set _rowRaw = item is iterable and item|keys|filter(k => k not in _names) is not empty ? item : null %}
+                    <div class="list-item"{% if _rowRaw is not null %} data-raw="{{ _rowRaw|json_encode|e('html_attr') }}"{% endif %}>
                         {% if not _sharedSub %}<button type="button" class="list-item-handle" title="{{ t.list_item_drag }}" aria-label="{{ t.list_item_drag }}">{{ icons.icon('grip', 14) }}</button>{% endif %}
                         {% for subfield in field.item_fields %}
                             {% set _subShared = _sharedSub and subfield.translate is defined and subfield.translate is same as(false) %}

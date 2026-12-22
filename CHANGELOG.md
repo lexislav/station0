@@ -8,8 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 One rule decides whether a body is a list of blocks: what the page renders.
+Saving a page no longer drops block data the form has no input for.
 
 ### Fixed
+- **Saving a page emptied blocks the form could not edit.** A block whose type
+  has no `schema.yaml` on the site, or is not in the template's
+  `allowedBlocks` (after a template switch, for example), lost everything but
+  its type. It is now a locked part with a note, saved back unchanged; it can
+  still be removed.
+- **Keys a block's schema does not declare** (`id: intro` written by hand) are
+  kept when the page is saved, also in list rows, in Layout blocks, their
+  columns and the blocks inside. What the editor changes or empties in the
+  form still wins.
+- **A page whose blocks were all removed showed `[]`.** It is saved with an
+  empty body now, and a stored `[]` is an empty page. In a translation, where
+  an empty body means "follow the default language", removing every block is
+  stored as `[]`: that language's page is empty, the others are not affected.
 - **A block list with an element that has no `type`** (written by hand) is
   now treated as blocks everywhere, as on the page. Before, a translation of
   such a page did not get the shared (`translate: false`) block fields, and

@@ -284,6 +284,8 @@ return [
     'columns_stack' => 'On mobile first',
     'block_untyped' => 'Part without a block type',
     'block_untyped_note' => 'It has no “type” in the file, so it can’t be edited here. Saving keeps it unchanged.',
+    'block_unknown_note' => 'This site has no form for this type of block, so it can’t be edited here. Saving keeps it unchanged.',
+    'block_not_offered_note' => 'This template does not offer this block, so it can’t be edited here. Saving keeps it unchanged.',
     'columns_unsupported' => 'This template does not allow this block in a column. It stays in the file but is not shown on the site.',
     'columns_unsupported_remove' => 'Remove this block from the file?',
     'page_new' => 'New page',

@@ -13,42 +13,17 @@ use PHPUnit\Framework\TestCase;
  */
 final class HardBreaksBrowserTest extends TestCase
 {
+    use HeadlessChrome;
+
     public function testStoredTextSurvivesTheEditor(): void
     {
-        $chrome = $this->chrome();
-        if ($chrome === null) {
-            $this->markTestSkipped('Chrome not installed');
-        }
-        $profile = sys_get_temp_dir() . '/s0-chrome-' . bin2hex(random_bytes(4));
-        $page = 'file://' . dirname(__DIR__) . '/js/browser/hard-breaks.html';
-        exec(escapeshellarg($chrome) . ' --headless --disable-gpu --no-first-run --no-sandbox --user-data-dir='
-            . escapeshellarg($profile) . ' --virtual-time-budget=20000 --dump-dom ' . escapeshellarg($page) . ' 2>/dev/null', $out);
-        \Station0\Support\Fs::removeTree($profile);
+        $dom = $this->dumpDom('file://' . dirname(__DIR__) . '/js/browser/hard-breaks.html');
 
-        $this->assertSame(1, preg_match('~<pre id="result">(.*?)</pre>~s', implode("\n", $out), $m), 'no result from Chrome');
+        $this->assertSame(1, preg_match('~<pre id="result">(.*?)</pre>~s', $dom, $m), 'no result from Chrome');
         $rows = json_decode(html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5), true);
         $this->assertIsArray($rows, $m[1]);
         $this->assertGreaterThan(50, count($rows));
         $failed = array_filter($rows, static fn (array $r): bool => !$r['ok']);
         $this->assertSame([], array_values($failed));
-    }
-
-    private function chrome(): ?string
-    {
-        $env = (string) getenv('CHROME_BIN');
-        if ($env !== '') {
-            return is_executable($env) ? $env : null;
-        }
-        $mac = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-        if (is_executable($mac)) {
-            return $mac;
-        }
-        foreach (['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'] as $name) {
-            $path = trim((string) shell_exec('command -v ' . $name . ' 2>/dev/null'));
-            if ($path !== '') {
-                return $path;
-            }
-        }
-        return null;
     }
 }
