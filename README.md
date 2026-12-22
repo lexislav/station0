@@ -720,6 +720,9 @@ fields:
   without `width:` takes a row of its own. (Until 0.44.1 a plain textarea.)
   `textarea` sub-fields are multi-line (until 0.32 they were one-line
   inputs).
+- **Line breaks:** Shift+Enter in the WYSIWYG mode, `\` at the line's end in
+  Markdown *(≥ 0.60.9)*. In a table cell it is Enter, stored as `<br>` — the
+  only HTML that is not escaped on the page *(≥ 0.60.13)*. Text blocks too.
 - **Search** indexes the text without Markdown syntax; `required: true`
   counts an empty or whitespace-only text as missing.
 
