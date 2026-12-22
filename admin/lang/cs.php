@@ -446,6 +446,8 @@ return [
     'js_upload_network' => 'Nahrání selhalo: chyba sítě',
     'js_select_images'  => 'Vyberte prosím soubory obrázků.',
     'md_text_style'     => 'Styl odstavce',
+    'md_breaks_note'    => 'Text obsahuje zalomení řádků uvnitř odstavců, která vizuální editor neumí zachovat, proto se otevřel jako Markdown.',
+    'md_breaks_confirm' => 'Vizuální editor neumí zachovat zalomení řádků uvnitř odstavců: jakmile v něm text upravíte, zmizí a slova kolem nich se spojí. Přesto přepnout?',
     'md_paragraph'      => 'Odstavec',
     'md_heading'        => 'Nadpis %d',
     'paste_stored'      => 'Uložené vložené obrázky: {n}.',
