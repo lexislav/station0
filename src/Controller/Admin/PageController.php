@@ -604,7 +604,6 @@ final class PageController
                 $previousPath = $movedPage->urlPath;
                 $this->content->move($movedPage, $parentUrl);
                 if ($movedPage->urlPath !== $previousPath) {
-                    $this->moves?->record($previousPath, $movedPage->urlPath);
                     // `redirect=0`: the editor declined a redirect from the old
                     // address (the redirects plugin asks on a drag & drop move).
                     $movedEvent = ['path' => $movedPage->urlPath, 'previous_path' => $previousPath,
@@ -612,15 +611,21 @@ final class PageController
                 }
             }
 
-            $written = [];
-            foreach ($writes as [$page, $sort]) {
-                $page ??= $movedPage;
-                if ($page === null || $page->sort === $sort) {
-                    continue;
+            $written = $sorted = [];
+            try {
+                foreach ($writes as [$page, $sort]) {
+                    $page ??= $movedPage;
+                    if ($page === null || $page->sort === $sort) {
+                        continue;
+                    }
+                    $sorted[]   = [$page, $page->sort];
+                    $page->sort = $sort;
+                    $this->content->save($page);
+                    $written[$page->slug] = $page;
                 }
-                $page->sort = $sort;
-                $this->content->save($page);
-                $written[$page->slug] = $page;
+            } catch (\Throwable $e) {
+                $this->undoReorder($sorted, $movedPage, $movedEvent ?? null);
+                throw $e;
             }
             if ($movedPage !== null) {
                 $written[$movedPage->slug] = $movedPage;
@@ -628,6 +633,7 @@ final class PageController
 
             $this->cache->flush();
             if (isset($movedEvent)) {
+                $this->moves?->record($movedEvent['previous_path'], $movedEvent['path']);
                 $this->events?->dispatch('page.moved', $movedEvent);
             }
             // The new versions of what was written, so the tree's next drag
@@ -636,6 +642,34 @@ final class PageController
                 'versions' => array_map(static fn (Page $p): string => ContentVersion::of($p->filePath), $written)]);
         } catch (\Throwable $e) {
             return $this->jsonResponse($response, ['ok' => false, 'error' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * A reorder stopped half way (a `Sort:` could not be written): the
+     * positions written so far go back as far as the disk allows, and the
+     * moved page returns to its parent.
+     *
+     * @param list<array{0: Page, 1: ?int}> $sorted pages touched, with their previous Sort; the last one was not written
+     * @param array{path: string, previous_path: string, redirect: bool}|null $moved
+     */
+    private function undoReorder(array $sorted, ?Page $movedPage, ?array $moved): void
+    {
+        array_pop($sorted);
+        foreach ($sorted as [$page, $sort]) {
+            $page->sort = $sort;
+            try {
+                $this->content->save($page);
+            } catch (\Throwable) {
+                // Its new position stays; nothing but the order differs.
+            }
+        }
+        if ($movedPage !== null && $moved !== null) {
+            $previous = $moved['previous_path'];
+            $this->undoMove($movedPage, $previous,
+                fn () => $this->content->move($movedPage, rtrim(dirname($previous), '/') ?: '/'), $moved['redirect']);
+        } else {
+            $this->cache->flush();
         }
     }
 
@@ -972,7 +1006,6 @@ final class PageController
             $slug    = $base . '-' . $i;
             $pageDir = rtrim($childrenDir, '/') . '/' . $slug;
         }
-        @mkdir($pageDir, 0775, true);
         $filePath = $pageDir . '/' . $template . '.txt';
 
         $page = new Page(
@@ -1390,7 +1423,15 @@ final class PageController
             }
         }
 
-        $this->content->save($page);
+        try {
+            $this->content->save($page);
+        } catch (\Throwable $e) {
+            // Nothing was saved, so the address must not have changed either.
+            if ($page->urlPath !== $previousPath) {
+                $this->undoMove($page, $previousPath, fn () => $this->content->rename($page, basename($previousPath)));
+            }
+            throw $e;
+        }
         $this->cache->flush();
         if ($page->urlPath !== $previousPath) {
             $this->moves?->record($previousPath, $page->urlPath);
@@ -1401,6 +1442,27 @@ final class PageController
 
         $editKey = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
         return $response->withStatus(302)->withHeader('Location', $this->adminPath . '/pages/' . $editKey . '/edit');
+    }
+
+    /**
+     * $page left $previousPath, but what belonged to the move could not be
+     * written: take it back ($undo — a folder rename needs no disk space).
+     * When that fails too, the new address stands and is announced like any
+     * move, so the old one still leads to the page.
+     */
+    private function undoMove(Page $page, string $previousPath, \Closure $undo, bool $redirect = true): void
+    {
+        try {
+            $undo();
+        } catch (\Throwable) {
+            // Announced below.
+        }
+        // Rendered in between, a page may hold the address that is gone again.
+        $this->cache->flush();
+        if ($page->urlPath !== $previousPath) {
+            $this->moves?->record($previousPath, $page->urlPath);
+            $this->events?->dispatch('page.moved', ['path' => $page->urlPath, 'previous_path' => $previousPath, 'redirect' => $redirect]);
+        }
     }
 
     /**

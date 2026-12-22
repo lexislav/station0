@@ -13,7 +13,7 @@ namespace Station0\Support;
  * prefix are plain text from before encryption (`isSealed()`).
  *
  * The key is any string with enough entropy (64 hex characters as written
- * by `ThumbService::loadOrCreateKey()`); it is hashed to the 32-byte box key
+ * by `KeyFile::loadOrCreate()`); it is hashed to the 32-byte box key
  * with a context, so the same key file can never decrypt another kind of
  * value by accident.
  */

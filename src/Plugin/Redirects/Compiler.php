@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Station0\Plugin\Redirects;
 
+use Station0\Support\AtomicFile;
+
 /**
  * Normalized rules → the compiled rule set (a plain array, written to
  * `writable/cache/redirects.php` and served from opcache):
@@ -116,19 +118,23 @@ final class Compiler
         return (string) preg_replace('/\.php$/', '.force.php', $file);
     }
 
-    /** Write the compiled set and its force subset as PHP files (tmp + rename, opcache refreshed). */
-    public static function write(array $set, string $file): void
+    /**
+     * Write the compiled set and its force subset as PHP files. False when
+     * one could not be written: both are removed then, so an older set is
+     * not used in its place — the next lookup compiles again.
+     */
+    public static function write(array $set, string $file): bool
     {
-        @mkdir(dirname($file), 0775, true);
         // Force file first: a reader that sees the new main file also gets the matching force file.
         foreach ([self::forceFile($file) => self::forceSubset($set), $file => $set] as $path => $data) {
-            $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
-            file_put_contents($tmp, "<?php\n// Compiled from _redirects.yaml — do not edit; regenerated automatically.\nreturn "
-                . var_export($data, true) . ";\n");
-            rename($tmp, $path);
-            if (function_exists('opcache_invalidate')) {
-                @opcache_invalidate($path, true);
+            $php = "<?php\n// Compiled from _redirects.yaml — do not edit; regenerated automatically.\nreturn "
+                . var_export($data, true) . ";\n";
+            if (!AtomicFile::tryWrite($path, $php, opcache: true)) {
+                @unlink(self::forceFile($file));
+                @unlink($file);
+                return false;
             }
         }
+        return true;
     }
 }

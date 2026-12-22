@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Support\AtomicFile;
+
 final class FileCache
 {
     public function __construct(private readonly string $dir)
@@ -23,12 +25,12 @@ final class FileCache
         return $data === false ? null : $data;
     }
 
+    /** Best effort: what cannot be written is a miss next time, never an error (nor an older value). */
     public function set(string $key, string $value): void
     {
-        $path = $this->path($key);
-        $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
-        file_put_contents($tmp, $value);
-        rename($tmp, $path);
+        if (!AtomicFile::tryWrite($this->path($key), $value)) {
+            $this->forget($key);
+        }
     }
 
     public function forget(string $key): void

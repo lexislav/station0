@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Support\AtomicFile;
+
 /**
  * A short record of admin page moves and renames (`writable/page-moves.json`),
  * so a save posted to a page's old address — an editor had the form open
@@ -12,7 +14,7 @@ namespace Station0\Service;
  *
  * Entries `{f: from, t: to, at: unix time}`, oldest first; the newest
  * {@see KEEP} within {@see MAX_AGE} are kept. Folder paths (`Page::$urlPath`),
- * the same in every language. Written under an exclusive lock, tmp + rename;
+ * the same in every language. Written under an exclusive lock (AtomicFile);
  * a broken or unreadable file reads as empty — the record is a convenience,
  * never a reason for a save to fail.
  */
@@ -43,31 +45,19 @@ final class PageMoves
         if ($from === $to || $from === '/') {
             return;
         }
-        $dir = dirname($this->file);
-        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
-            return;
-        }
-        $lock = @fopen($this->file . '.lock', 'c');
-        if ($lock === false) {
-            return;
-        }
         try {
-            flock($lock, LOCK_EX);
-            $now     = $this->now();
-            $entries = array_values(array_filter(
-                $this->entries(),
-                fn (array $e): bool => $e['at'] > $now - self::MAX_AGE,
-            ));
-            $entries[] = ['f' => $from, 't' => $to, 'at' => $now];
-            $entries   = array_slice($entries, -self::KEEP);
-            $tmp = $this->file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-            if (@file_put_contents($tmp, json_encode($entries, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) !== false) {
-                @rename($tmp, $this->file);
-            }
-            @unlink($tmp);
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
+            AtomicFile::locked($this->file . '.lock', function () use ($from, $to): void {
+                $now     = $this->now();
+                $entries = array_values(array_filter(
+                    $this->entries(),
+                    fn (array $e): bool => $e['at'] > $now - self::MAX_AGE,
+                ));
+                $entries[] = ['f' => $from, 't' => $to, 'at' => $now];
+                $entries   = array_slice($entries, -self::KEEP);
+                AtomicFile::write($this->file, (string) json_encode($entries, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            });
+        } catch (\RuntimeException) {
+            // Only a convenience for old addresses: the move itself is done.
         }
     }
 

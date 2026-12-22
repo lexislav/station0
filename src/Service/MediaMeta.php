@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Support\AtomicFile;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -283,7 +284,7 @@ final class MediaMeta
     }
 
     /**
-     * Read-modify-write under an exclusive lock, tmp + rename. A broken file
+     * Read-modify-write under an exclusive lock (AtomicFile). A broken file
      * is never overwritten.
      *
      * @param \Closure(array<string, array<string, mixed>>): array<string, array<string, mixed>> $change
@@ -294,12 +295,7 @@ final class MediaMeta
             throw new \RuntimeException('Folder not found.');
         }
         $path = $dir . '/' . self::FILE;
-        $lock = fopen(sys_get_temp_dir() . '/station0-media-' . sha1($dir) . '.lock', 'c');
-        if ($lock === false) {
-            throw new \RuntimeException('Cannot lock the image defaults.');
-        }
-        try {
-            flock($lock, LOCK_EX);
+        AtomicFile::locked(sys_get_temp_dir() . '/station0-media-' . sha1($dir) . '.lock', function () use ($dir, $path, $change): void {
             clearstatcache(true, $path);
             $raw = is_file($path) ? (string) file_get_contents($path) : '';
             if ($raw !== '') {
@@ -316,19 +312,11 @@ final class MediaMeta
                     @unlink($path);
                 }
             } else {
-                $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
-                $yaml = "# Image defaults per file (alt, title, caption, copyright) — station0 docs/media.md\n"
-                    . Yaml::dump($data, 4, 2);
-                if (file_put_contents($tmp, $yaml) === false || !rename($tmp, $path)) {
-                    @unlink($tmp);
-                    throw new \RuntimeException('Cannot write ' . self::FILE . '.');
-                }
+                AtomicFile::write($path, "# Image defaults per file (alt, title, caption, copyright) — station0 docs/media.md\n"
+                    . Yaml::dump($data, 4, 2));
             }
             unset($this->memo[$dir]);
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
-        }
+        });
     }
 
     // ─── Values ───

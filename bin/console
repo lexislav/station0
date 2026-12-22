@@ -358,7 +358,7 @@ switch ($command) {
             echo ($dryRun ? '[dry] ' : '') . "{$page->urlPath}: {$count} ref(s)\n";
 
             if (!$dryRun) {
-                file_put_contents($page->filePath, $head . $newBody);
+                \Station0\Support\AtomicFile::write($page->filePath, $head . $newBody);
             }
         }
 
@@ -398,7 +398,7 @@ switch ($command) {
                 $cleaned++;
                 echo ($dryRun ? '[dry] ' : '') . "{$rel}: " . implode(', ', array_unique($clean['removed'])) . "\n";
                 if (!$dryRun) {
-                    file_put_contents($file->getPathname(), $clean['svg']);
+                    \Station0\Support\AtomicFile::write($file->getPathname(), $clean['svg']);
                 }
             }
         }

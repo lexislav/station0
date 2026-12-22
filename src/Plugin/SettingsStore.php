@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Station0\Plugin;
 
+use Station0\Support\AtomicFile;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -12,7 +13,7 @@ use Symfony\Component\Yaml\Yaml;
  *
  *   ai.training: false
  *
- * Writes take a lock and replace the file (tmp + rename); no overrides left
+ * Writes take a lock and replace the file (AtomicFile); no overrides left
  * ⇒ the file is removed.
  */
 final class SettingsStore
@@ -67,30 +68,15 @@ final class SettingsStore
     /** @param array<string, scalar|null> $values dot path ⇒ value; [] removes the file */
     public function write(string $plugin, array $values): void
     {
-        if (!is_dir($this->dir) && !@mkdir($this->dir, 0775, true) && !is_dir($this->dir)) {
-            throw new \RuntimeException("Cannot create {$this->dir}.");
-        }
         $file = $this->file($plugin);
         // The lock lives outside the content dir, so no stray file ends up in git.
-        $lock = fopen(sys_get_temp_dir() . '/station0-settings-' . sha1($file) . '.lock', 'c');
-        if ($lock === false) {
-            throw new \RuntimeException("Cannot lock {$file}.");
-        }
-        flock($lock, LOCK_EX);
-        try {
+        AtomicFile::locked(sys_get_temp_dir() . '/station0-settings-' . sha1($file) . '.lock', static function () use ($file, $values): void {
             if ($values === []) {
                 @unlink($file);
                 return;
             }
             ksort($values);
-            $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-            if (file_put_contents($tmp, self::HEADER . Yaml::dump($values, 1)) === false || !rename($tmp, $file)) {
-                @unlink($tmp);
-                throw new \RuntimeException("Cannot write {$file}.");
-            }
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
-        }
+            AtomicFile::write($file, self::HEADER . Yaml::dump($values, 1));
+        });
     }
 }
