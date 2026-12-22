@@ -5,7 +5,7 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.60.6] - 2026-12-22
 
 ### Fixed
 - **A hook task run inside a request reads the default language.** With the
@@ -2800,6 +2800,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.6]: https://github.com/lexislav/station0/compare/v0.60.5...v0.60.6
 [0.60.5]: https://github.com/lexislav/station0/compare/v0.60.4...v0.60.5
 [0.60.4]: https://github.com/lexislav/station0/compare/v0.60.3...v0.60.4
 [0.60.3]: https://github.com/lexislav/station0/compare/v0.60.2...v0.60.3
