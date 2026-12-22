@@ -294,6 +294,52 @@ final class FeedAppTest extends TestCase
         self::assertStringContainsString('href="https://example.com/en/news/feed.xml"', (string) $this->get($app, '/en/news/post-en')->getBody());
     }
 
+    /** @return array{0: \SimpleXMLElement, 1: \SimpleXMLElement} RSS and Atom of /blog with the SEO plugin on */
+    private function withSeo(array $seo, array $feed = []): array
+    {
+        $out = [];
+        foreach (['rss', 'atom'] as $format) {
+            $this->app();
+            $config = $this->site->config();
+            $this->site->configure(['plugins' => ['feed' => $feed + ['format' => $format, 'fullContent' => true], 'seo' => $seo]] + $config);
+            $out[] = $this->xml($this->reboot(null), '/blog/feed.xml');
+        }
+        return $out;
+    }
+
+    public function testUrlsFollowTheSeoCanonicalBaseAndIdsStay(): void
+    {
+        [$rss, $atom] = $this->withSeo(['canonicalBase' => 'https://www.example.org/']);
+        self::assertSame('https://www.example.org/blog', (string) $rss->channel->link);
+        $self = $rss->channel->children('http://www.w3.org/2005/Atom')->link->attributes();
+        self::assertSame('https://www.example.org/blog/feed.xml', (string) $self['href']);
+        $post = $rss->channel->item[1];
+        self::assertSame('https://www.example.org/blog/post', (string) $post->link);
+        self::assertStringStartsWith('https://www.example.org/media/', (string) $post->enclosure['url']);
+        self::assertStringContainsString('href="https://www.example.org/about"',
+            (string) $post->children('http://purl.org/rss/1.0/modules/content/')->encoded);
+        // Subscribers know the entry by its id: unchanged.
+        self::assertSame('https://example.com/blog/post', (string) $post->guid);
+        self::assertSame('false', (string) $post->guid['isPermaLink']);
+
+        self::assertSame('https://example.com/blog/feed.xml', (string) $atom->id);
+        self::assertSame('https://example.com/blog/post', (string) $atom->entry[1]->id);
+        self::assertSame('https://www.example.org/blog/post', (string) $atom->entry[1]->link['href']);
+    }
+
+    public function testFeedBaseUrlWinsAndWithoutCanonicalBaseNothingChanges(): void
+    {
+        [$rss, $atom] = $this->withSeo(['canonicalBase' => 'https://www.example.org'], ['baseUrl' => 'https://feeds.example.net']);
+        self::assertSame('https://feeds.example.net/blog/post', (string) $rss->channel->item[1]->link);
+        self::assertSame('https://feeds.example.net/blog/post', (string) $rss->channel->item[1]->guid);
+        self::assertSame('https://feeds.example.net/blog/post', (string) $atom->entry[1]->id);
+
+        [$rss] = $this->withSeo([]);
+        self::assertSame('https://example.com/blog/post', (string) $rss->channel->item[1]->link);
+        self::assertSame('https://example.com/blog/post', (string) $rss->channel->item[1]->guid);
+        self::assertSame('true', (string) $rss->channel->item[1]->guid['isPermaLink']);
+    }
+
     public function testReservedPathsAndAbsentWhenNotListed(): void
     {
         $this->app();

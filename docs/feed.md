@@ -41,7 +41,7 @@ Each entry has:
 | | RSS 2.0 | Atom 1.0 |
 |---|---|---|
 | title | `<title>` | `<title>` |
-| page URL (absolute, in the feed's language) | `<link>`, `<guid isPermaLink="true">` | `<id>`, `<link rel="alternate">` |
+| page URL (absolute, in the feed's language) | `<link>`, `<guid>` | `<id>`, `<link rel="alternate">` |
 | date | `<pubDate>` | `<published>`; `<updated>` = `Updated:` or the file time |
 | author (`Author:` front matter) | `<dc:creator>` | `<author><name>` (feed level: the site name) |
 | summary (plain text) | `<description>` | `<summary type="text">` |
@@ -88,7 +88,7 @@ Atom leaves `<subtitle>` out), language = the site language (`cs-cz`).
     'includeUnlisted' => false,
     'autodiscovery'   => true,     // <link rel="alternate"> in head_tags()
     'siteName'        => null,     // string | [lang => string]; default: config `name`
-    'baseUrl'         => null,     // origin of every URL; default: config `baseUrl`
+    'baseUrl'         => null,     // origin of every URL; default: seo `canonicalBase`, else config `baseUrl`
     'language'        => null,     // single-language site; default: config `locale`
 ],
 ```
@@ -96,6 +96,16 @@ Atom leaves `<subtitle>` out), language = the site language (`cs-cz`).
 `limit` and `fullContent` can also be changed by an admin under
 **Settings → Plugins → feed** (a key set in `site/config.php` wins and is
 shown read-only there).
+
+**Host of the URLs.** With the SEO plugin on and its `canonicalBase` set,
+feed URLs use that origin, so the feed and the pages' canonical URLs name
+the same host; else config `baseUrl` (`BASE_URL`). The feed's own `baseUrl`
+wins over both. The address of the request is never used, so one of them
+must be set: with an empty `baseUrl` the links would be relative, which is
+not a valid feed. The entry ids (`<guid>`, Atom `<id>`) stay on config
+`baseUrl` (or the feed's own `baseUrl`): readers recognize an entry by its
+id, so naming another host in `canonicalBase` does not show every entry as
+new again. `<guid isPermaLink>` is `false` while the two differ.
 
 **Own feeds.** A list replaces the automatic per-stream feeds:
 

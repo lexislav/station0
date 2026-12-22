@@ -196,7 +196,7 @@ final class PluginHeadFieldsAppTest extends TestCase
         $app = $this->boot([HeadFieldsPlugin::class => [], 'redirects' => []]);
         self::assertSame("User-agent: *\n", (string) $this->get($app, '/robots.txt')->getBody());
 
-        $reserved = \Station0\Plugin\Redirects\Plugin::reservedPrefixes($this->container());
+        $reserved = \Station0\Plugin\Plugins::systemPaths($this->container());
         self::assertContains('/robots.txt', $reserved);
         self::assertNotSame([], \Station0\Plugin\Redirects\Rules::validate(
             \Station0\Plugin\Redirects\Rules::normalize(['from' => '/robots.txt', 'to' => '/x']),

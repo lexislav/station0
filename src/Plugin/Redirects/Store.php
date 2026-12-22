@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Station0\Plugin\Redirects;
 
 use Psr\Log\LoggerInterface;
+use Station0\Bootstrap;
+use Station0\Plugin\Plugins;
 use Station0\Support\AtomicFile;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
@@ -28,18 +30,31 @@ final class Store
     /** @var list<string>|null */
     private ?array $reservedList = null;
 
+    /** @var list<string>|null */
+    private ?array $refusedList = null;
+
     /**
      * @param list<string>|\Closure(): list<string> $reserved path prefixes rules
      *        may not redirect from (a closure is called on first validation)
+     * @param ?\Closure(): list<string> $refused  more such prefixes, for new rules
+     *        only: a stored rule from one of them still loads (forConfig())
      */
     public function __construct(
         private readonly string $file,
         private readonly string $compiled,
         private readonly array|\Closure $reserved = [],
         private readonly ?LoggerInterface $logger = null,
+        private readonly ?\Closure $refused = null,
     ) {}
 
-    /** The store of a site, from its config — e.g. in a site task: Store::forConfig($task->config()). */
+    /**
+     * The store of a site, from its config — e.g. in a site task:
+     * Store::forConfig($task->config()).
+     *
+     * New rules (save(), import()) are checked like in the admin: not from
+     * a site action or a path a plugin serves (`/robots.txt`) either. Rules
+     * stored before that was checked here still load.
+     */
     public static function forConfig(array $config, ?LoggerInterface $logger = null): self
     {
         return new self(
@@ -47,7 +62,20 @@ final class Store
             $config['paths']['cache'] . '/redirects.php',
             array_values(array_filter([$config['adminPath'] ?? '/admin', '/thumb', $config['access']['loginPath'] ?? null])),
             $logger,
+            // The site's container, built only when a rule is added.
+            function () use ($config): array {
+                $root = dirname(__DIR__, 3);
+                return Plugins::systemPaths(Bootstrap::container(
+                    $config, require $root . '/config/roles.php', $root, Bootstrap::plugins($config)));
+            },
         );
+    }
+
+    /** Prefixes a new rule may not redirect from. @return list<string> */
+    private function refused(): array
+    {
+        return $this->refusedList ??= array_values(array_unique(
+            [...$this->reserved(), ...($this->refused !== null ? ($this->refused)() : [])]));
     }
 
     /** @return list<string> */
@@ -164,7 +192,9 @@ final class Store
     public function save(array $raw, ?string $replaceId = null): array
     {
         $rule   = Rules::normalize($raw);
-        $errors = Rules::validate($rule, $this->reserved());
+        // A stored rule keeps its source when only the rest of it changes.
+        $stored = $replaceId !== null && $replaceId === $rule['id'] && $this->find($replaceId) !== null;
+        $errors = Rules::validate($rule, $stored ? $this->reserved() : $this->refused());
         if ($errors !== []) {
             throw new \InvalidArgumentException(implode("\n", $errors));
         }
@@ -363,7 +393,7 @@ final class Store
                 }
                 try {
                     $rule = Rules::normalize(['from' => $row[0], 'to' => $row[1] ?? '', 'status' => ($row[2] ?? '') !== '' ? $row[2] : 301]);
-                    $problems = Rules::validate($rule, $this->reserved());
+                    $problems = Rules::validate($rule, $this->refused());
                 } catch (\InvalidArgumentException $e) {
                     $problems = [$e->getMessage()];
                 }

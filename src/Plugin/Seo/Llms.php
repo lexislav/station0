@@ -9,6 +9,7 @@ use Station0\Service\ContentRepository;
 use Station0\Service\FileCache;
 use Station0\Service\Languages;
 use Station0\Service\Page;
+use Station0\Support\Text;
 
 /**
  * `/llms.txt` (llmstxt.org) and `/llms-full.txt`. The pages are exactly the

@@ -32,7 +32,7 @@ final class ChartsTest extends TestCase
         $html = \Station0\Plugin\Redirects\Charts::trend([
             ['day' => '2026-12-19', 'open' => 2, 'closed' => 1, 'new' => 1],
             ['day' => '2026-12-20', 'open' => 4, 'closed' => 0, 'new' => 2],
-        ], ['open' => '{n} open', 'closed' => '{n} closed', 'new' => '{n} new']);
+        ], ['open' => '{n} open', 'closed' => '{n} closed', 'new' => '{n} new', 'day' => 'j. n.']);
 
         self::assertStringStartsWith('<div class="s0-chart r404-chart" style="height: 140px">', $html);
         $svg = substr($html, strpos($html, '<svg'), strpos($html, '</svg>') - strpos($html, '<svg'));

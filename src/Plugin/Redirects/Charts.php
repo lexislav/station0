@@ -16,7 +16,7 @@ final class Charts
      * a `<title>` tooltip each.
      *
      * @param list<array{day: string, open: int, closed: int, new: int}> $trend
-     * @param array{open: string, closed: string, new: string, aria?: string} $labels  `{n}` placeholders
+     * @param array{open: string, closed: string, new: string, aria?: string, day?: string} $labels  `{n}` placeholders; `day` = date format
      * @return string '' when no day has a count
      */
     public static function trend(array $trend, array $labels, int $width = 760, int $height = 140): string
@@ -24,7 +24,7 @@ final class Charts
         $points = [];
         foreach ($trend as $d) {
             $points[] = [
-                'label' => date('j. n.', (int) strtotime($d['day'])),
+                'label' => \Station0\Support\Charts::dayLabel($d['day'], $labels['day'] ?? 'M j'),
                 'tip'   => $d['day'] . ' — ' . strtr($labels['open'], ['{n}' => (string) $d['open']])
                     . ', ' . strtr($labels['closed'], ['{n}' => (string) $d['closed']])
                     . ', ' . strtr($labels['new'], ['{n}' => (string) $d['new']]),

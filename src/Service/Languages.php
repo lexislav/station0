@@ -153,6 +153,18 @@ final class Languages
     }
 
     /**
+     * A per-language option: a string, or a map keyed by language code
+     * (that language, else the default one, else the first entry).
+     */
+    public function pick(mixed $value, string $code): string
+    {
+        if (!is_array($value)) {
+            return (string) ($value ?? '');
+        }
+        return (string) ($value[$code] ?? $value[$this->default()] ?? reset($value) ?: '');
+    }
+
+    /**
      * Split a request path into [language, unprefixed path]. A path without a
      * known non-default prefix belongs to the default language. The prefix
      * is matched case-insensitively (`/EN/about` is English; PageController

@@ -210,6 +210,15 @@ final class ThumbServiceTest extends TestCase
         self::assertSame([100, 200], array_slice(getimagesize($res['path']), 0, 2));
     }
 
+    public function testSourceOfReversesTheUrl(): void
+    {
+        self::assertSame('/media/blog/a.jpg', ThumbService::sourceOf('/thumb/1200x0/0123456789ab/blog/a.jpg'));
+        self::assertSame('/media/blog/a.jpg', ThumbService::sourceOf('/thumb/300x300-c-webp/0123456789ab/blog/a.jpg.webp'));
+        self::assertSame('/media/blog/a.webp', ThumbService::sourceOf('/thumb/300x0/0123456789ab/blog/a.webp'));
+        self::assertSame('/media/blog/a.jpg', ThumbService::sourceOf('/media/blog/a.jpg'));
+        self::assertSame('https://example.com/a.jpg', ThumbService::sourceOf('https://example.com/a.jpg'));
+    }
+
     public function testPlan(): void
     {
         self::assertSame(

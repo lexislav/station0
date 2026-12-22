@@ -636,10 +636,12 @@ Route middleware:
 | `ReviewQueue` | `src/Service/ReviewQueue.php` | Entries in review (all languages) the user may open, own drafts of a contributor — dashboard + sidebar count |
 | `ReviewNotice` | `src/Service/ReviewNotice.php` | Review e-mails: reviewers on submit, the author on publish / return; never throws |
 | `Revision` | `src/Support/Revision.php` | Pending revisions (0.57): `*.pending[.lang].txt` next to the live file — name, read, write, mark, delete |
+| `Csv` | `src/Support/Csv.php` | Admin CSV downloads: `response($response, $filename, $rows)`, `write()`, `cell()` defuses formulas (visitor-supplied text) |
+| `Text` | `src/Support/Text.php` | HTML / Markdown → one-line plain text, cut at a word (`plain()`, `fromMarkdown()` with its own converter: raw HTML dropped, not escaped); old name `Plugin\Seo\Text` = deprecated subclass |
 | `ContentDiff` | `src/Support/ContentDiff.php` | Field-by-field comparison of two versions (rows, word diff) — revision review |
 | `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` ⊃ `contributor` (`INCLUDES`); `mayPublish()` = editor or above, or no contributor role: `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |
 | `ClientIp` | `src/Support/ClientIp.php` | Client address / https behind trusted proxies (config `proxy`: `trusted` auto \| `*` \| CIDRs, `ipHeader`, `protoHeader`); `fromRequest()`, `isPrivate()` |
-| `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins; `bars()` = `div.s0-chart` > stretched svg + HTML labels (0.60.2, text in a stretched svg is distorted), `parts` = stacked bar (0.60.3: the 404 trend `Redirects\Charts::trend()` uses it); look in `admin.css` "Charts" |
+| `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins; `bars()` = `div.s0-chart` > stretched svg + HTML labels (0.60.2, text in a stretched svg is distorted), `dayLabel($day, t.chart_day)` = day in the admin's language, `parts` = stacked bar (0.60.3: the 404 trend `Redirects\Charts::trend()` uses it); look in `admin.css` "Charts" |
 | `Typography` | `src/Support/Typography.php` | Language rules for rendered text (quotes, non-breaking spaces, dashes): Markdown AST + `\|typo` |
 | `PasteMarkdown` | `src/Support/PasteMarkdown.php` | Clipboard HTML (Word, Google Docs, web) → clean Markdown for the admin editors (`POST {adminPath}/paste`, `PasteController`); `segments()` for "paste as blocks" |
 | `PasteTarget` | `src/Support/PasteTarget.php` | Block schema `paste:` hint → the fields that take pasted images (`pasteTargets`) |
@@ -1918,7 +1920,9 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   `Plugins::checkFieldKeys()` skips the later plugin, `TemplateBlocks` drops
   a manifest field in `Plugins::pageFieldKeys()`, both logged), `settings` (see
   Settings below), `reservePaths`
-  (`Plugins::reservedPaths()` → `Redirects\Plugin::reservedPrefixes()`;
+  (`Plugins::reservedPaths()` → `Plugins::systemPaths($c)` = adminPath,
+  `/thumb`, loginPath, action paths + those: the one list for redirects,
+  analytics, SEO Markdown negotiation;
   `*.ext` = suffix, `Plugins::isReserved()`, `Rules::validate()` checks a
   regex's ending; a Closure = paths known at runtime, resolved in
   `Plugins::reservedPaths()`).
@@ -2069,8 +2073,7 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
 
 - **`Collector`** (plugin middleware, every request; cheap exits first):
   GET, 200 / 304, HTML (or no Content-Type), path not `skipPaths()`
-  (adminPath, `/media`, `/thumb`, `/_s0`, `Plugins::reservedPaths()`,
-  loginPath, action paths), `ContentRepository::find()` live (preview /
+  (`Plugins::systemPaths()`, `/media`, `/_s0`), `ContentRepository::find()` live (preview /
   404 never), not `Detect::isBot()` / no `Accept-Language` / prefetch /
   GPC-DNT (`respectGpc`) / staff (`Visitor::current()['staff']`,
   `countStaff`) / `excludePaths` globs (folder + `station0.publicPath`).
@@ -2134,7 +2137,7 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
   `@analytics/traffic.twig`, click-to-filter = `FILTER_OF`, `Charts::bars`;
   `?metric=` = `METRICS` visitors | per_visit | bounce, `rateChart()`,
   kept in `base` / `keep`),
-  `/export` (daily totals or `what=tables`, `csvCell()` defuses). Widget
+  `/export` (daily totals or `what=tables`, `Support\Csv` defuses). Widget
   `traffic` (`Plugin::widget()`), panel `traffic` (30d, `page` filter),
   badge (`badges`, `Report::pageViews()` memoized). Settings (admin).
   Console `analytics:rollup|stats|export|purge`.
@@ -2165,9 +2168,12 @@ Reference: `docs/feed.md`. Code: `src/Plugin/Feed/`. Off unless
   base, flushedAt, options, each entry path + index mtime + title) ⇒ ETag,
   FileCache key `feed:<sha1>` (not for signed-in), Last-Modified = max
   entry mtime / date / flushedAt. Entry: `PageRenderer::render()` (summary
-  fallback, `fullContent` + `absolutize()`), summary fields (`Text::fromMarkdown`
-  of `Seo\Text`), image fields / first `<img>` (`/thumb` ⇒ `/media`),
-  page-local raster only, `mediaRequiresMember` skipped.
+  fallback, `fullContent` + `absolutize()`), summary fields
+  (`Support\Text::fromMarkdown`), image fields / first `<img>` (`/thumb` ⇒ `/media`),
+  page-local raster only, `mediaRequiresMember` skipped. Origin = option
+  `baseUrl` → plugin `seo`'s `canonicalBase` → config `baseUrl` (never the
+  request); ids (`<guid>`, Atom `<id>`, `idOf()`) stay on option / config
+  `baseUrl` (`$idBase`), `isPermaLink="false"` when they differ.
 - **`Xml`**: `rss()` (atom:link self, content:encoded CDATA — `]]>` split,
   dc:creator, enclosure + media:content) / `atom()` (feed author = site
   name, summary text, content html escaped, enclosure link); `esc()` drops
@@ -2212,7 +2218,11 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   `$new` (rename back), flatten targets under `$old`, drop self-redirects,
   add `/old/{path*}` → `/new/{path}` with `auto` date. Broken YAML ⇒ no rules,
   writes refused (`RuntimeException`). Invalid rules kept, appended at the
-  end. `Store::forConfig($config)` for site tasks.
+  end. `Store::forConfig($config)` for site tasks:
+  loads with adminPath / `/thumb` / loginPath reserved, new rules (`save()`,
+  `import()`) are checked against `Plugins::systemPaths()` (`refused()`,
+  container built on first use; `ActionRegistry` keeps a file's definition
+  per process, so it is never `require`d twice).
 - **Safety (0.60.4):** reserved paths (`Store::reserved()`) are never
   redirected (`Redirector::reserved()`, checked on a hit, force + notFound);
   Compiler VERSION 5 = each body `(?:…)`; `Rules::combines()` canary check,

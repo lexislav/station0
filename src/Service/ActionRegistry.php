@@ -30,6 +30,15 @@ final class ActionRegistry
     /** @var array<string, array>|null */
     private ?array $actions = null;
 
+    /**
+     * What each action file returned, by file and version: a second registry
+     * in the same process (Redirects\Store::forConfig() in a task run) must
+     * not `require` a file again that declares a function or class.
+     *
+     * @var array<string, mixed>
+     */
+    private static array $loaded = [];
+
     /** @param list<string> $reserved path prefixes actions may not use */
     public function __construct(
         private readonly string $actionsDir,
@@ -97,7 +106,8 @@ final class ActionRegistry
         ];
 
         try {
-            $def = (static fn (string $__file) => require $__file)($file);
+            $key = $file . '|' . @filemtime($file) . '|' . @filesize($file);
+            $def = self::$loaded[$key] ??= (static fn (string $__file) => require $__file)($file);
         } catch (\Throwable $e) {
             $action['error'] = 'Cannot load ' . basename($file) . ': ' . $e->getMessage();
             return $action;
