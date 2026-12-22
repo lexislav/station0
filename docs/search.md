@@ -149,6 +149,13 @@ of day is stored**, only the words.
 - Only the first results page counts (`offset: 0`), and a query once per
   request; the admin's ⌘K search is never logged. A template can leave a
   search out with `search(q, {log: false})` (e.g. a "related pages" box).
+- **Only visitors count** *(≥ 0.60.18)*: no bots and tools (crawlers, `curl`, uptime
+  monitors, Lighthouse, headless browsers), no requests without
+  `Accept-Language`, no prefetches — the rule the
+  [analytics plugin](analytics.md) uses — and no signed-in admin users. They
+  get their results as usual. `Sec-GPC` / `DNT` make no difference here: the
+  log says nothing about who searched. A bot that sends a real browser's
+  headers is still counted.
 - Rows older than `logDays` and rows above 20,000 are pruned on about
   every 50th write.
 - Counting never slows down or breaks a page: the log has its own file,
@@ -190,6 +197,13 @@ it ahead — in a deploy script, after importing content:
 ```bash
 php vendor/bin/console search:rebuild
 ```
+
+The same full build happens once after an update that changes the index
+format (the changelog says so): run the command after the deploy, or the
+first visitor who searches waits for it. A full rebuild replaces the tables
+in one transaction, so no search ever sees a half-built index, and then
+compacts the file in place (`VACUUM`; skipped when another request
+is using the file).
 
 A search that finds the index being written by another request answers from
 what is stored and catches up next time.

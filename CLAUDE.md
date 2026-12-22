@@ -133,7 +133,10 @@ per content file. Owns the constructor, `meta` + `docs` tables, `db()` /
 (xxh128, 0.60.1)), `sync()` (before the first query per instance:
 `ContentIndex::documents()` sigs vs stored, same sig but mtime ≥ `at` ⇒
 again; other fingerprint ⇒ everything; `BEGIN IMMEDIATE`, busy ⇒ stale
-answer), `rebuild()`, `count()`, `schemaFields()` (null = unknown: no
+answer), full rebuild = DROP + `createTables()` in the transaction (never
+`DELETE FROM fts`: FTS5 delete markers grow the file, VACUUM keeps them),
+then `compact()` (VACUUM in place, wait ≤ `COMPACT_WAIT_MS` 250, best
+effort, no rename: NFS), `rebuild()`, `count()`, `schemaFields()` (null = unknown: no
 schemas / lookup threw, logged once per schema), `columnsAllowed()`,
 `shownBlocks()` (Layout columns flattened). A subclass gives the constants
 `FORMAT` `FILE` `NAME` `SUBJECT` `VERB` `TABLE` `TABLE_DOC` `COUNTED`
@@ -167,7 +170,9 @@ Search log (`search.log`, `logDays`): `Service\SearchLog` — table
 no visitor data) in its own `writable/search-log.sqlite` (lazy open, WAL,
 `BUSY_MS` 250; ≤ 0.23.0 rows moved from the main PDO via `legacy` when the
 file is created, then dropped there), written by `site()` (offset 0, option
-`log` ≠ false, once per query + lang per instance), pruned ~1/50 writes
+`log` ≠ false, once per query + lang per instance; ctor `counts` closure in
+Bootstrap: `CurrentRequest` set, not `Support\BotCheck::isAutomated()`, not
+staff), pruned ~1/50 writes
 (age, cap 20 000); `record()` never throws (busy / error ⇒ not counted,
 one warning per instance); `SearchLogController` `GET {adminPath}/search-log`
 (`?days=7|30|90|365`, `show=none`, `p`), `POST /search-log/clear` (admin),
@@ -665,6 +670,7 @@ Route middleware:
 | `Text` | `src/Support/Text.php` | HTML / Markdown → one-line plain text, cut at a word (`plain()`, `fromMarkdown()` with its own converter: raw HTML dropped, not escaped); old name `Plugin\Seo\Text` = deprecated subclass |
 | `ContentDiff` | `src/Support/ContentDiff.php` | Field-by-field comparison of two versions (rows, word diff) — revision review |
 | `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` ⊃ `contributor` (`INCLUDES`); `mayPublish()` = editor or above, or no contributor role: `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |
+| `BotCheck` | `src/Support/BotCheck.php` | Bot user agents, missing `Accept-Language`, prefetch — the one rule of analytics and the search log |
 | `ClientIp` | `src/Support/ClientIp.php` | Client address / https behind trusted proxies (config `proxy`: `trusted` auto \| `*` \| CIDRs, `ipHeader`, `protoHeader`); `fromRequest()`, `isPrivate()` |
 | `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins; `bars()` = `div.s0-chart` > stretched svg + HTML labels (0.60.2, text in a stretched svg is distorted), `dayLabel($day, t.chart_day)` = day in the admin's language, `parts` = stacked bar (0.60.3: the 404 trend `Redirects\Charts::trend()` uses it); look in `admin.css` "Charts" |
 | `Typography` | `src/Support/Typography.php` | Language rules for rendered text (quotes, non-breaking spaces, dashes): Markdown AST + `\|typo` |
@@ -1975,7 +1981,7 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   `translations` (under core keys in `lang`), `head` (core Twig function
   `head_tags()` in `TwigExtension::headTags()`, always defined; context from
   the template + `CurrentRequest`, set by a middleware only when some plugin
-  declares `head`), `pageFields` (`PluginFields`: sections in
+  declares `head` or `search.log` is on), `pageFields` (`PluginFields`: sections in
   `pages/edit.twig` posted in the same `fields` JSON, stored as
   `{prefix}_{name}` in `Page::$extra`, `translate: false` keys added to
   `ContentRepository`'s shared fields; pages only; one owner per stored key:
@@ -2136,7 +2142,7 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
 - **`Collector`** (plugin middleware, every request; cheap exits first):
   GET, 200 / 304, HTML (or no Content-Type), path not `skipPaths()`
   (`Plugins::systemPaths()`, `/media`, `/_s0`), `ContentRepository::find()` live (preview /
-  404 never), not `Detect::isBot()` / no `Accept-Language` / prefetch /
+  404 never), not `BotCheck::isAutomated()` (bot UA / no `Accept-Language` / prefetch) /
   GPC-DNT (`respectGpc`) / staff (`Visitor::current()['staff']`,
   `countStaff`) / `excludePaths` globs (folder + `station0.publicPath`).
   The hit (classes only + `fingerprint` = truncated

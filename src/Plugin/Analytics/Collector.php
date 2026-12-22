@@ -12,6 +12,7 @@ use Psr\Log\LoggerInterface;
 use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
 use Station0\Service\Page;
+use Station0\Support\BotCheck;
 use Station0\Support\ClientIp;
 
 /**
@@ -194,12 +195,7 @@ final class Collector implements MiddlewareInterface
     /** Whether the sender is one we count (bots, prefetch, GPC / DNT, staff, excluded paths). */
     private function counts(ServerRequestInterface $request, string $folderPath): bool
     {
-        $ua = $request->getHeaderLine('User-Agent');
-        if (Detect::isBot($ua) || $request->getHeaderLine('Accept-Language') === '') {
-            return false;
-        }
-        if (Detect::isPrefetch([$request->getHeaderLine('Sec-Purpose'), $request->getHeaderLine('Purpose'),
-            $request->getHeaderLine('X-Moz'), $request->getHeaderLine('X-Purpose')])) {
+        if (BotCheck::isAutomated($request)) {
             return false;
         }
         if ($this->options['respectGpc'] && Detect::optedOut($request->getHeaderLine('Sec-GPC'), $request->getHeaderLine('DNT'))) {

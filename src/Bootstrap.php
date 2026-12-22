@@ -113,9 +113,9 @@ final class Bootstrap
 
         $app->addRoutingMiddleware();
         $app->add(TwigMiddleware::createFromContainer($app, Twig::class));
-        // The request for plugin head contributors (head_tags()), as the plugin
-        // middleware passes it on.
-        if ($container->get(Plugins::class)->all('head') !== []) {
+        // The request for plugin head contributors (head_tags()) and the search
+        // log, as the plugin middleware passes it on.
+        if ($container->get(Plugins::class)->all('head') !== [] || !empty($config['search']['log'])) {
             $current = $container->get(\Station0\Support\CurrentRequest::class);
             $app->add(function ($request, $handler) use ($current) {
                 $current->set($request);
@@ -1081,6 +1081,13 @@ final class Bootstrap
             $c->get(AccessPolicy::class),
             $config['adminPath'],
             !empty($config['search']['log']) ? $c->get(\Station0\Service\SearchLog::class) : null,
+            // Visitors only, by the rule analytics uses; no request = console.
+            function () use ($c): bool {
+                $request = $c->get(\Station0\Support\CurrentRequest::class)->get();
+                return $request !== null
+                    && !\Station0\Support\BotCheck::isAutomated($request)
+                    && !($c->get(Visitor::class)->current()['staff'] ?? false);
+            },
         ));
         // Content query (pages(), collection(name, {...}), referrers()) and
         // reverse relations (RelationIndex: writable/cache/relations.sqlite).

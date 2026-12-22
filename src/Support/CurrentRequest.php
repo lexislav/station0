@@ -8,7 +8,7 @@ use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * The request being handled, for code that runs outside a controller (plugin
- * head contributors called from Twig). Set by a middleware just inside the
+ * head contributors called from Twig, the search log). Set by a middleware just inside the
  * plugin middleware (Bootstrap::app()), so it carries the language and
  * routing-independent attributes; null in the console.
  */

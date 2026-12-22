@@ -29,6 +29,8 @@ final class ContentSearch
         private readonly ?AccessPolicy $access = null,
         private readonly string $adminPath = '/admin',
         private readonly ?SearchLog $log = null,
+        /** @var (\Closure(): bool)|null does this request count in the search log (a visitor, not a bot or an editor); null = always */
+        private readonly ?\Closure $counts = null,
     ) {
     }
 
@@ -41,7 +43,8 @@ final class ContentSearch
      * Public search. Options: `limit` (1–100, default 10), `offset`,
      * `kinds` ('page' / 'item' or a list), `collections` (names; items only
      * from these — each still needs `search: true`), `log` (false = not
-     * counted in the search log; only the first page, offset 0, is counted).
+     * counted in the search log; only the first page, offset 0, is counted,
+     * and only for visitors: no bots, no signed-in editors).
      *
      * @param array<string, mixed> $options
      * @return array{query: string, total: int, results: list<array<string, mixed>>}
@@ -111,7 +114,8 @@ final class ContentSearch
             ];
         }
 
-        if ($this->log !== null && $offset === 0 && ($options['log'] ?? true) !== false) {
+        if ($this->log !== null && $offset === 0 && ($options['log'] ?? true) !== false
+            && ($this->counts === null || ($this->counts)())) {
             $this->log->record($query, $default ? '' : $lang, count($out));
         }
 

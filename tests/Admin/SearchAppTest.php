@@ -19,6 +19,12 @@ final class SearchAppTest extends TestCase
 {
     use BootsApp;
 
+    /** What a visitor's browser sends. */
+    private const BROWSER = [
+        'User-Agent'      => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept-Language' => 'cs,en;q=0.8',
+    ];
+
     protected function setUp(): void
     {
         if (!SearchIndex::ftsAvailable()) {
@@ -130,9 +136,9 @@ final class SearchAppTest extends TestCase
             self::prepare($site);
             $site->configure(['search' => ['log' => true]]);
         });
-        $this->get($app, '/?q=%20Zlutoucky%20');
-        $this->get($app, '/?q=zlutoucky&o=10');          // a further results page: not counted
-        $this->get($app, '/?q=nic%20takoveho');
+        $this->get($app, '/?q=%20Zlutoucky%20', self::BROWSER);
+        $this->get($app, '/?q=zlutoucky&o=10', self::BROWSER);          // a further results page: not counted
+        $this->get($app, '/?q=nic%20takoveho', self::BROWSER);
 
         $app = $this->reboot(Role::ADMIN);
         $this->get($app, '/admin/search?q=admin-only');  // ⌘K is never logged
@@ -162,6 +168,34 @@ final class SearchAppTest extends TestCase
         self::assertSame(303, $res->getStatusCode());
         self::assertSame('/admin/search-log?cleared=1', $res->getHeaderLine('Location'));
         self::assertStringNotContainsString('search-log-query', (string) $this->get($admin, '/admin/search-log')->getBody());
+    }
+
+    public function testSearchLogCountsVisitorsOnly(): void
+    {
+        $template = 'total={{ search(query.q ?? "").total }}';
+        $app = $this->boot([], null, $template, function (TestSite $site): void {
+            self::prepare($site);
+            $site->configure(['search' => ['log' => true]]);
+        });
+        $chrome = self::BROWSER['User-Agent'];
+        foreach ([
+            ['User-Agent' => 'curl/8.7.1'] + self::BROWSER,
+            ['User-Agent' => $chrome . ' Chrome-Lighthouse'] + self::BROWSER,
+            ['User-Agent' => str_replace('Chrome/', 'HeadlessChrome/', $chrome)] + self::BROWSER,
+            ['User-Agent' => $chrome],                     // no Accept-Language
+            ['Sec-Purpose' => 'prefetch'] + self::BROWSER,
+        ] as $headers) {
+            $res = $this->get($app, '/?q=zlutoucky', $headers);
+            self::assertStringContainsString('total=1', (string) $res->getBody(), 'a bot still gets the results');
+        }
+        $searches = fn (): int => $this->container->get(\Station0\Service\SearchLog::class)->report(1)['searches'];
+        self::assertSame(0, $searches());
+
+        $this->get($this->reboot(Role::EDITOR), '/?q=zlutoucky', self::BROWSER);
+        self::assertSame(0, $searches(), 'a signed-in editor is not a visitor');
+
+        $this->get($this->reboot(null), '/?q=zlutoucky', self::BROWSER);
+        self::assertSame(1, $searches());
     }
 
     public function testSearchLogIsOffByDefault(): void

@@ -4,53 +4,24 @@ declare(strict_types=1);
 
 namespace Station0\Plugin\Analytics;
 
-use Station0\Plugin\Seo\AiBots;
-
 /**
- * What a request says about its sender, reduced to coarse classes: bot or
- * not, device class, browser and OS family (no versions), the referrer's
+ * What a request says about its sender, reduced to coarse classes (bot or
+ * not: Support\BotCheck): device class, browser and OS family (no versions), the referrer's
  * channel, a truncated IP for the daily visitor hash. Nothing here is
  * stored as is — Collector keeps only the classes.
  */
 final class Detect
 {
-    /** Generic crawler / tool markers in a user agent. */
-    private const BOT = '/bot\b|bot\/|crawl|spider|slurp|scrap|fetch|preview|scan|monitor|probe|check|archiver|curl|wget|python|httpclient|http-client|java\/|go-http|okhttp|axios|node-fetch|libwww|perl|ruby|php\/|headless|phantom|puppeteer|playwright|selenium|lighthouse|pagespeed|gtmetrix|pingdom|uptime|statuscake|facebookexternalhit|embedly|whatsapp|telegram|discord|slack|skype|feed|rss|validator|mediapartners|adsbot|ia_archiver/i';
-
     public const SEARCH = ['google.', 'bing.com', 'seznam.cz', 'duckduckgo.com', 'yahoo.', 'yandex.', 'ecosia.org',
         'baidu.com', 'search.brave.com', 'qwant.com', 'startpage.com', 'kagi.com', 'search.seznam.cz'];
     public const SOCIAL = ['facebook.com', 'fb.com', 'instagram.com', 't.co', 'twitter.com', 'x.com', 'linkedin.com',
         'lnkd.in', 'reddit.com', 'youtube.com', 'youtu.be', 'pinterest.', 'tiktok.com', 'bsky.app', 'threads.net',
         'mastodon.', 'vk.com', 'tumblr.com', 'quora.com'];
 
-    public static function isBot(string $ua): bool
-    {
-        if (trim($ua) === '' || strlen($ua) < 20 || preg_match(self::BOT, $ua)) {
-            return true;
-        }
-        foreach ([...AiBots::TRAINING, ...AiBots::SEARCH] as $agent) {
-            if (stripos($ua, $agent) !== false) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /** `Sec-GPC: 1` (Global Privacy Control) or `DNT: 1`. */
     public static function optedOut(string $gpc, string $dnt): bool
     {
         return trim($gpc) === '1' || trim($dnt) === '1';
-    }
-
-    /** `Sec-Purpose: prefetch` / `Purpose: prefetch` / `X-Moz: prefetch` / `X-Purpose: preview`. */
-    public static function isPrefetch(array $headers): bool
-    {
-        foreach ($headers as $value) {
-            if (preg_match('/prefetch|prerender|preview/i', (string) $value)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     public static function device(string $ua): string
