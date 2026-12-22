@@ -1,0 +1,65 @@
+{% extends '@admin/layout.twig' %}
+{% block title %}{{ t.unknown_blocks_title }} · {{ app.name }}{% endblock %}
+{% block body %}
+<div class="toolbar">
+    <h1>{{ t.unknown_blocks_title }}</h1>
+    <a class="btn" href="{{ app.adminPath }}/settings#block-types">{{ t.unknown_blocks_back }}</a>
+</div>
+<p class="muted unknown-blocks-intro">{{ t.unknown_blocks_intro }}</p>
+{% if removed %}<p class="notice-ok" role="status">{{ t.unknown_blocks_removed|replace({'%d': removed}) }}</p>{% endif %}
+{% if skipped %}<p class="error" role="alert">{{ t.unknown_blocks_skipped|replace({'%d': skipped}) }}</p>{% endif %}
+{% if removed is same as(0) and not skipped %}<p class="notice" role="status">{{ t.unknown_blocks_nothing }}</p>{% endif %}
+
+{% for group in types %}
+<form method="post" action="{{ app.adminPath }}/settings/unknown-blocks/remove" class="unknown-blocks" data-confirm="{{ t.unknown_blocks_confirm|replace({'%s': group.type}) }}">
+    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+    <input type="hidden" name="type" value="{{ group.type }}">
+    <h2><code>{{ group.type }}</code> <small class="muted">{{ t.unknown_blocks_count|replace({'%b': group.count, '%e': group.entries|length}) }}</small></h2>
+    <p class="muted">{{ t.unknown_blocks_restore|replace({'%s': 'site/templates/blocks/' ~ group.type ~ '/'}) }}</p>
+    <div class="table-scroll">
+    <table>
+        <thead><tr>
+            <th class="unknown-blocks-tick"><input type="checkbox" data-tick-all aria-label="{{ t.unknown_blocks_all }}"></th>
+            <th>{{ t.unknown_blocks_th_entry }}</th>
+            <th class="text-right">{{ t.unknown_blocks_th_count }}</th>
+            <th>{{ t.unknown_blocks_th_data }}</th>
+        </tr></thead>
+        <tbody>
+        {% for e in group.entries %}
+            {% set _parts = e.path|split('/', 2) %}
+            {% set _edit = e.kind == 'page' ? '/pages/' ~ (e.path == '/' ? '~' : e.path|trim('/', 'left')) ~ '/edit' : '/collections/' ~ _parts[0] ~ '/' ~ _parts[1] ~ '/edit' %}
+            <tr>
+                <td><input type="checkbox" name="entries[]" value="{{ e.key }}" aria-label="{{ e.title }}"><input type="hidden" name="versions[{{ e.key }}]" value="{{ e.version }}"></td>
+                <td><a href="{{ app.adminPath }}{{ _edit }}">{{ e.title }}</a>{% for l in e.langs %}<span class="badge-lang">{{ l|upper }}</span>{% endfor %}
+                    <div class="cell-sub">{{ e.kind == 'page' ? e.path : t.unknown_blocks_item ~ ' ' ~ e.path }}</div></td>
+                <td class="text-right">{{ e.count }}</td>
+                <td><details><summary>{{ t.unknown_blocks_show }}</summary><pre>{{ e.preview }}</pre></details></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <div class="form-actions"><button type="submit" class="btn danger" data-remove-ticked>{{ t.unknown_blocks_remove }}</button></div>
+</form>
+{% else %}
+<p class="empty">{{ t.unknown_blocks_empty }}</p>
+{% endfor %}
+
+<script nonce="{{ csp_nonce() }}">
+document.querySelectorAll('form.unknown-blocks').forEach(form => {
+    const all    = form.querySelector('[data-tick-all]');
+    const boxes  = [...form.querySelectorAll('input[name="entries[]"]')];
+    const button = form.querySelector('[data-remove-ticked]');
+    const sync = () => {
+        const n = boxes.filter(b => b.checked).length;
+        button.disabled   = n === 0;
+        all.checked       = n === boxes.length;
+        all.indeterminate = n > 0 && n < boxes.length;
+    };
+    all.addEventListener('change', () => { boxes.forEach(b => { b.checked = all.checked; }); sync(); });
+    boxes.forEach(b => b.addEventListener('change', sync));
+    sync();
+});
+</script>
+{% endblock %}

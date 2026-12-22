@@ -5,6 +5,31 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Blocks whose type the site no longer has: an overview, removed only on request.
+
+### Added
+- **Settings → Block types → Unknown blocks in content** (admins): every
+  stored block whose type has neither a schema nor a template on the site any
+  more, by type, with the pages and collection items that hold it and its
+  data. *Remove from selected* deletes the blocks of that type from the ticked
+  entries, after a confirmation, in every language at once. An entry that
+  changed in the meantime is left alone. Front matter, `Updated:` included,
+  stays as it is, and no content event is fired.
+
+### Changed
+- The page form calls such a block **Unknown block: …**, in a Layout column
+  too, says that it is not shown on the site, and links admins to the overview.
+
+### Fixed
+- **Saving a translation could drop a block of an unknown type** when the
+  block structure follows the default language: a block the default does not
+  have was removed without a word. It is kept at the end now.
+- **Search** found pages by the text of blocks that are not on them, because
+  their type no longer exists. The search index is rebuilt once, on first use
+  after the update.
+
 ## [0.60.15] - 2026-12-22
 
 Nothing to change on a site. The search index is rebuilt once, with the first

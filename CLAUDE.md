@@ -863,6 +863,19 @@ put = `Station0Columns.canPut()`), ← / → `moveToColumn()`, `setLayout()`
 `tests/Routing/ColumnsRenderAppTest.php`, `tests/Support/BodyBlocksTest.php`,
 `tests/Admin/ColumnsAdminAppTest.php`, `tests/js/columns.test.mjs` via
 `ColumnsJsTest`.
+**Unknown blocks:** a type with neither schema nor template
+(`BlockRegistry::typeKnown()` / `known()`; `text`, `columns` always known) is
+not rendered (comment), not searched (`SearchIndex::bodyText()`), a locked
+placeholder in the form (`unknownBlockTypes`, `block_gone`) and never dropped
+by a save (`BlockMerge::align(…, $known)` keeps leftovers at the end). Data
+goes only by × in the form or `Service\UnknownBlocks::remove()` —
+`UnknownBlocksController` `GET {adminPath}/settings/unknown-blocks`, `POST
+…/remove` (admin; `type`, `entries[]`, `versions[]` = ContentVersion of all
+the entry's files, changed ⇒ skipped). All languages at once (blocks pair by
+index), body only (`FrontMatter::replaceBody()`, other blocks' text kept), an
+emptied translation ⇒ `[]`, no event. `find()` reads every body: that screen
+only. Pending revisions are not listed. Tests:
+`tests/Admin/UnknownBlocksAppTest.php`.
 **One editor (0.45.1):** text blocks and markdown fields are both
 `Station0Markdown.create(holder, {value, format, images, minHeight, dark,
 upload, paste, onChange, modeSwitch: {parent, before}, i18n})` — the only

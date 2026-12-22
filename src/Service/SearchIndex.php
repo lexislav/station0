@@ -30,7 +30,7 @@ use Station0\Support\TableBreaks;
  */
 final class SearchIndex extends DocumentIndex
 {
-    public const FORMAT = 5;  // 5: no field values while their schema is not readable
+    public const FORMAT = 6;  // 6: blocks of a type the site no longer has are left out
     public const FILE   = 'search.sqlite';
 
     protected const NAME        = 'Search index';
@@ -246,6 +246,9 @@ final class SearchIndex extends DocumentIndex
             if ($type === 'text') {
                 $out[] = $this->markdownText((string) ($block['body'] ?? ''));
                 continue;
+            }
+            if ($this->templatesDir !== null && !BlockRegistry::typeKnown($this->templatesDir . '/blocks', $type)) {
+                continue; // a type the site no longer has is not on the page
             }
             unset($block['type']);
             $out[] = $this->schemaText('block', $type, $block);

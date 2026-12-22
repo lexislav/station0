@@ -106,6 +106,23 @@ final class BlockRegistry
     }
 
     /**
+     * Whether the site still has the block type: built in, or a schema or a
+     * template in $blocksPath. An unknown one is not rendered or searched,
+     * and its data stays until someone deletes it (UnknownBlocks).
+     */
+    public static function typeKnown(string $blocksPath, string $type): bool
+    {
+        return $type === 'text' || $type === \Station0\Support\BodyBlocks::COLUMNS
+            || is_file($blocksPath . '/' . $type . '/schema.yaml')
+            || is_file($blocksPath . '/' . $type . '/template.twig');
+    }
+
+    public function known(string $type): bool
+    {
+        return self::typeKnown($this->blocksPath, $type);
+    }
+
+    /**
      * A broken block template must not take the page down: it renders as an
      * HTML comment and the error goes to the log. So does a block whose
      * schema.yaml cannot be read: without it the values would reach the

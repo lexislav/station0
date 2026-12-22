@@ -123,7 +123,8 @@ block order, count and types in every translation:
   (`BlockMerge::align()`): for each default block, in order, the first unused
   translated block of the same type, else a copy of the default block
   (default text, as in a new translation). Extra blocks are dropped (kept at
-  the end when either list has an element without a `type`); a Markdown body
+  the end when either list has an element without a `type`, or when their type
+  no longer exists on the site); a Markdown body
   counts as one text block. A body posted from the form passes unchanged.
 - A translation stored out of step (before this rule, by hand, or after
   blocks were added to the default) opens re-aligned, with a notice, and Save

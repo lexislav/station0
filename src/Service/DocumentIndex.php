@@ -75,7 +75,7 @@ abstract class DocumentIndex
          */
         private readonly ?\Closure $schema = null,
         /** Site templates dir: manifests and block schemas are part of the fingerprint. */
-        private readonly ?string $templatesDir = null,
+        protected readonly ?string $templatesDir = null,
         protected readonly ?Languages $languages = null,
         private readonly ?LoggerInterface $logger = null,
         /** Sqlite::options() of the site config (journal mode, lock wait). */
