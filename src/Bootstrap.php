@@ -1257,6 +1257,9 @@ final class Bootstrap
                 $file . ' will not be read from the next minor release on: move its groups to '
                     . $config['paths']['content'] . '/' . NavGroups::FILE . '.',
             ),
+            fn (string $file, string $error) => $c->get(Logger::class)->error(
+                $file . ' not readable, only admins may open what belongs to a menu group: ' . $error,
+            ),
         ));
 
         $container->set(FieldOptions::class, fn ($c) => new FieldOptions(

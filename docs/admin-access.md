@@ -13,6 +13,11 @@ admin's own assets: see the last sections). Three things decide it, checked toge
 A collection or page with neither group roles nor own roles is open to every
 admin user (`admin.roles`), as before. When both are set, both must pass.
 
+A file that cannot be read (a typo in the YAML) opens nothing: a collection
+with a broken `_collection.yaml`, and every page and collection in a menu
+group while `_groups.yaml` is broken, are for admins only until the file is
+repaired. `writable/logs/app.log` names the file *(≥ 0.60.16)*.
+
 Who may *publish*: every role from `editor` up. A `contributor` *(≥ 0.52)*
 writes drafts and sends them for review — see
 [Contributors and review](#contributors-and-review--052). Other fine-grained
