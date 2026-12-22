@@ -125,12 +125,19 @@ final class TwoFactorAppTest extends TestCase
         return !empty($_SESSION[UserManager::SESSION_FIELD_LOGGED_IN]) ? (int) $_SESSION[UserManager::SESSION_FIELD_USER_ID] : null;
     }
 
-    /** Move "now" past the codes used so far (Delight's denylist keys on the code, not the step). */
-    private function otherCode(string $secret, string ...$used): string
+    /**
+     * A code user 1 has not signed in with yet. Asks the denylist instead of
+     * working out the used codes again: "the current code" is another one
+     * once a 30 s step has passed in the middle of a test. One step ahead
+     * comes before one step back, which expires at the next step.
+     */
+    private function freshCode(string $secret): string
     {
-        foreach ([0, -30, 30] as $shift) {
+        $used = $this->pdo->prepare('SELECT COUNT(*) FROM users_otps WHERE user_id = 1 AND selector = ?');
+        foreach ([0, 30, -30] as $shift) {
             $code = Otp::generateTotp($secret, time() + $shift);
-            if (!in_array($code, $used, true)) {
+            $used->execute([substr(sha1('1#' . $code), 0, 24)]);   // TwoFactor::selector()
+            if ((int) $used->fetchColumn() === 0) {
                 return $code;
             }
         }
@@ -470,7 +477,7 @@ final class TwoFactorAppTest extends TestCase
         self::assertSame('0600', substr(sprintf('%o', fileperms($key)), -4));
 
         // The setup in progress is sealed too.
-        $this->post($app, '/admin/profile/2fa/disable', ['current_password' => 'old-secret-1', 'code' => $this->otherCode($secret)], '/admin/profile');
+        $this->post($app, '/admin/profile/2fa/disable', ['current_password' => 'old-secret-1', 'code' => $this->freshCode($secret)], '/admin/profile');
         $this->post($app, '/admin/profile/2fa/start', [], '/admin/profile');
         self::assertStringStartsWith('s0e1:', $this->storedSeed(1, true));
     }
@@ -643,11 +650,11 @@ final class TwoFactorAppTest extends TestCase
     // --- 0.44: trusted devices --------------------------------------------
 
     /** Sign in with password + code + "trust this device"; returns the cookie value. */
-    private function trust(App $app, string $secret, string ...$used): string
+    private function trust(App $app, string $secret): string
     {
         $this->signedOut();
         self::assertSame('/admin/login/2fa', $this->login($app)->getHeaderLine('Location'));
-        $res = $this->post($app, '/admin/login/2fa', ['code' => $this->otherCode($secret, ...$used), 'trust' => '1'], '/admin/login/2fa',
+        $res = $this->post($app, '/admin/login/2fa', ['code' => $this->freshCode($secret), 'trust' => '1'], '/admin/login/2fa',
             ['User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15']);
         self::assertSame(302, $res->getStatusCode(), (string) $res->getBody());
         $set = $res->getHeaderLine('Set-Cookie');
@@ -682,7 +689,7 @@ final class TwoFactorAppTest extends TestCase
         self::assertSame(302, $res->getStatusCode());
         self::assertStringNotContainsString('station0_trusted', $res->getHeaderLine('Set-Cookie'));
 
-        $cookie = $this->trust($app, $secret, Otp::generateTotp($secret));
+        $cookie = $this->trust($app, $secret);
         [, $token] = explode('.', $cookie);
         $row = $this->pdo->query('SELECT * FROM station0_trusted_devices')->fetch(\PDO::FETCH_ASSOC);
         self::assertSame(1, (int) $row['user_id']);
@@ -739,7 +746,7 @@ final class TwoFactorAppTest extends TestCase
         self::assertSame(0, $this->trustedRows());
 
         // A password set outside the admin (console, another tool) ends it too.
-        $cookie = $this->trust($app, $secret, Otp::generateTotp($secret));
+        $cookie = $this->trust($app, $secret);
         $this->pdo->prepare('UPDATE users SET password = ? WHERE id = 1')->execute([PasswordHash::from('old-secret-1')]);
         self::assertSame('/admin/login/2fa', $this->loginWith($app, $cookie)->getHeaderLine('Location'));
     }
@@ -777,14 +784,12 @@ final class TwoFactorAppTest extends TestCase
     {
         $app = $this->app();
         [$secret, $codes] = $this->enrol($app);
-        $used = [Otp::generateTotp($secret)];
-        $used[] = $this->otherCode($secret, ...$used);
-        $this->trust($app, $secret, $used[0]);
+        $this->trust($app, $secret);
         $res = $this->post($app, '/admin/profile/2fa/recovery', ['current_password' => 'old-secret-1', 'code' => $codes[0]], '/admin/profile');
         self::assertSame(200, $res->getStatusCode(), (string) $res->getBody());
         self::assertSame(0, $this->trustedRows(), 'new recovery codes');
 
-        $this->trust($app, $secret, ...$used);
+        $this->trust($app, $secret);
         self::assertSame(1, $this->trustedRows());
         $this->container->get(\Station0\Service\TwoFactor::class)->disable(1, 'boss@example.com', 'users-reset');
         self::assertSame(0, $this->trustedRows(), '2FA off / reset');
@@ -814,10 +819,8 @@ final class TwoFactorAppTest extends TestCase
     {
         $app = $this->app();
         [$secret] = $this->enrol($app);
-        $used  = [Otp::generateTotp($secret)];
-        $other = $this->trust($app, $secret, ...$used);
-        $used[] = $this->otherCode($secret, ...$used);
-        $mine  = $this->trust($app, $secret, ...$used);
+        $other = $this->trust($app, $secret);
+        $mine  = $this->trust($app, $secret);
         self::assertSame(2, $this->trustedRows());
 
         $html = (string) $this->get($app, '/admin/profile', ['Cookie' => 'station0_trusted=' . $mine])->getBody();
