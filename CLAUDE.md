@@ -71,6 +71,8 @@ by}`, delete the old asset. Question-only sessions write nothing. `scripts/`,
 
 **Path resolution:** `Bootstrap::findProjectRoot()` checks if `basename(dirname(dirname($packageRoot))) === 'vendor'` (real Composer install → 3 levels up). For symlinked dev installs and direct clones falls back to `getcwd()`, which resolves to the skeleton root when the server is started from there. `bin/console` mirrors the same logic (walking up from `getcwd()` to the first dir with `vendor/` + `composer.json`), so run it from the skeleton dir.
 
+**Console services:** `bin/console` builds one lazy `Bootstrap::container()` for every command and takes repositories, `PDO`, `TaskRegistry` … from it — never `new ContentRepository(…)` there (guard + multilingual task tests: `tests/Multilingual/TaskConsoleTest.php`). `task:*` opens the PDO first (creates the DB, applies plugin migrations).
+
 **Web root:** `Bootstrap::publicDir($config)` = `paths.public` (absolute / relative to projectRoot) → env `PUBLIC_DIR` → first of `PUBLIC_DIRS` (`public`, `www`) with an `index.php` → `public`. `preparePaths()` (createApp + bin/console) sets `paths.public` and creates runtime dirs (`paths.uploads` only when its parent exists). Used by static thumbs, `thumbs:clear`, SEO image sizes. Tests: `tests/Routing/PublicDirTest.php`.
 
 **Config factory:** The skeleton provides `site/config.php` as `fn(string $station0Root, string $siteRoot, string $projectRoot): array`. Called by both Bootstrap and bin/console.
@@ -192,7 +194,9 @@ field)`; `sync()` against `ContentIndex::documents()` like SearchIndex
 (fingerprint: FORMAT, dirs, languages, manifest + block schema contents).
 Extraction by schema: page fields (`TemplateBlocks::fields()`), item
 fields (`_collection.yaml`), block fields (body YAML, `<type>.<field>`),
-selects in lists named after the list. `target()`: `collection:x` ⇒ item
+selects in lists named after the list. `schemaFields()` null = unknown
+(no schemas / lookup threw, logged once per schema) ⇒ Layout columns: every
+nested type. `target()`: `collection:x` ⇒ item
 `x/<v>`, `collections` ⇒ item `<v>`, `pages` ⇒ page `/<v>`.
 `referrers($kind, $target, $lang)`: translation doc wins over the default
 doc per entity. Query option `references` + `via` (field or `.field`
@@ -1713,6 +1717,9 @@ response). Configure in `site/config.php`:
 inline. File params are moved into the run's `-files/` dir and removed after
 the run. A queued run that never starts within 30 s is reported `failed`
 with the worker's stderr (`<id>.err`) — usually a wrong `php` path.
+The worker and `task:run` use the web app's container, so languages, shared
+fields and collation are the same in every runner (default language current;
+`$task->pages()->in('en')` for a translation).
 
 ### Run records & semantics
 
@@ -1838,7 +1845,7 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   6-col grid, sizes `Registrar::WIDGET_SIZES`; role, `data($user)` null ⇒
   hidden, throw ⇒ logged + skipped; redirects: `404-trend`; tests
   `tests/Plugin/DashboardWidgetsAppTest.php`),
-  `command` (bin/console default branch, builds `Bootstrap::container()`),
+  `command` (bin/console default branch; `$r->get()` = the console's container),
   `migration` (applied in the `PDO` factory, `station0_migrations`; each in
   `Sqlite::transaction()` with the id re-checked inside),
   `translations` (under core keys in `lang`), `head` (core Twig function

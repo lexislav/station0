@@ -4,7 +4,7 @@ status: open
 priority: low
 area: code
 created: 2026-12-21
-related: [TODO/content-page-item-divergences.md, TODO/relations-schema-fields-null.md, TODO/console-bare-repositories.md, TODO/code-atomic-file-write.md, TODO/collections-translation-block-align.md, TODO/pages-computed-title.md, TODO/plugin-admin-layer.md, TODO/plugin-shared-helpers.md]
+related: [TODO/content-page-item-divergences.md, TODO/code-atomic-file-write.md, TODO/collections-translation-block-align.md, TODO/pages-computed-title.md, TODO/plugin-admin-layer.md, TODO/plugin-shared-helpers.md]
 ---
 
 ## Problem
@@ -30,8 +30,8 @@ Tests: `BodyBlocksTest`, `BlockMarkdownTest` + the mixed case.
 `SearchIndex.php:211-437` vs `RelationIndex.php:167-286, 484-586` — `sync()`
 differs only in the row table / extraction / labels; `db()` / `damaged()` /
 `open()` / `meta()` / `fingerprint()` / `warn()` are the same; the
-extraction helpers are near twins (and already disagree, see
-`TODO/relations-schema-fields-null.md`). The 0.60.1 fingerprint fix had to
+extraction helpers are near twins (only RelationIndex logs a failing schema
+lookup). The 0.60.1 fingerprint fix had to
 be applied twice.
 → `abstract class DocumentIndex` (or a composed `Support\SyncedStore`)
 owning open / replace / damaged / warn, meta, `fingerprint(extra)`, `sync()`
@@ -64,8 +64,8 @@ globals); routes ~180 (`:1459-1653`); console-shared statics `:1697-2036`.
 (a) `src/Twig/SiteExtension.php` (core `AbstractExtension`, services
 resolved lazily) — biggest win, makes the functions unit-testable;
 (b) `Bootstrap/Routes.php`; (c) PHP-DI definition arrays by area;
-(d) `Bootstrap/Factories.php` for `contentIndex()`, `searchIndex()`, … and a
-shared `pdo()` (see `TODO/console-bare-repositories.md`). Keep the order of
+(d) `Bootstrap/Factories.php` for `contentIndex()`, `searchIndex()`, …
+(the console takes repositories and the PDO from the container). Keep the order of
 `$container->set()` overrides (plugin `Registrar::service`, test
 `config['container']`).
 

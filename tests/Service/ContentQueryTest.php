@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Station0\Tests\Service;
 
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Station0\Service\AccessPolicy;
 use Station0\Service\CollectionRepository;
@@ -372,6 +374,46 @@ final class ContentQueryTest extends TestCase
         $people = $q->items('people', ['where' => ['role' => 'editor'], 'facets' => ['role']]);
         $this->assertSame(['editor' => 1, 'writer' => 1], $people->facets['role']);
         $this->assertSame(['eva'], $this->slugs($people));
+    }
+
+    public function testFailingSchemaLookupKeepsRelationsInsideLayoutColumns(): void
+    {
+        $this->page('/layout', 'Layout', <<<'YAML'
+            - type: columns
+              layout: 1-1
+              columns:
+                - blocks:
+                    - type: related
+                      items:
+                        - page: /blog/beta
+                - blocks:
+                    - type: broken
+                      page: /blog/beta
+            YAML);
+        $log    = new TestHandler();
+        $schema = fn (string $kind, string $name): array => match (true) {
+            $kind === 'columns', $name === 'broken' => throw new \RuntimeException('bad schema'),
+            default => ($this->schema())($kind, $name),
+        };
+        [$pages, $items, $index] = $this->repos();
+        $relations = new RelationIndex($index, $pages, $items, null, $schema, null, null, new Logger('test', [$log]));
+
+        $found = array_column($relations->referrers('page', '/blog/beta'), 'fields', 'path');
+        $this->assertSame(['related.items'], $found['/layout'] ?? null);
+        // Logged once per schema, not once per document.
+        $messages = array_map(fn ($r) => $r->message, $log->getRecords());
+        $this->assertSame(array_unique($messages), $messages);
+        $this->assertContains("Relations: schema of block 'broken' not readable: bad schema", $messages);
+        $this->assertContains("Relations: schema of columns 'page' not readable: bad schema", $messages);
+    }
+
+    public function testBlocksNotAllowedInColumnsAreStillLeftOut(): void
+    {
+        $this->page('/layout', 'Layout', "- type: columns\n  columns:\n    - blocks:\n        - type: related\n          items:\n            - page: /blog/beta\n");
+        [$pages, $items, $index] = $this->repos();
+        // schema() answers [] for `columns`: no Layout on this template.
+        $relations = new RelationIndex($index, $pages, $items, null, $this->schema());
+        $this->assertNotContains('/layout', array_column($relations->referrers('page', '/blog/beta'), 'path'));
     }
 
     // ─── Helpers ───
