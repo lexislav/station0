@@ -190,8 +190,9 @@ final class Bootstrap
 
     /**
      * The DI container with every core service and the plugins' services.
-     * Lazy: nothing is built until asked for. Shared with bin/console
-     * (plugin commands).
+     * Lazy: nothing is built until asked for. bin/console takes its services
+     * (repositories, tasks, the database) from here too, so a command or a
+     * background task sees the same site as a request.
      */
     public static function container(
         array $config,

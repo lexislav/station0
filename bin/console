@@ -28,12 +28,10 @@ require $projectRoot . '/vendor/autoload.php';
 $dotenv = Dotenv\Dotenv::createImmutable($projectRoot);
 $dotenv->safeLoad();
 
-use Delight\Auth\Auth;
 use Station0\Service\CollectionRepository;
 use Station0\Service\ContentRepository;
-use Station0\Service\FieldOptions;
 use Station0\Service\FileCache;
-use Station0\Service\MediaService;
+use Station0\Service\Languages;
 use Station0\Service\TaskLauncher;
 use Station0\Service\TaskRegistry;
 use Station0\Service\ThumbService;
@@ -48,28 +46,19 @@ $roles = require $station0Root . '/config/roles.php';
 \Station0\Bootstrap::applyTimezone($config);
 $config = \Station0\Bootstrap::preparePaths($config);
 
-$pdo = (function () use ($config, $projectRoot) {
-    // An empty file (left by an earlier failed run) still needs the schema.
-    $fresh = !file_exists($config['paths']['db']) || filesize($config['paths']['db']) === 0;
-    $pdo = new \PDO('sqlite:' . $config['paths']['db']);
-    $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
-    if ($fresh) {
-        $pdo->exec(file_get_contents($projectRoot . '/vendor/delight-im/auth/Database/SQLite.sql'));
-    }
-    return $pdo;
-})();
-
 ini_set('session.use_cookies', '0');
 ini_set('session.use_only_cookies', '0');
 ini_set('session.cache_limiter', '');
 @session_start();
 
-$auth = new Auth($pdo);
-$users = new UserRepository($auth, $pdo, $roles);
-
 // Enabled plugins (`plugins` config) — their commands run in the default branch.
 $logger  = \Station0\Bootstrap::logger($config);
 $plugins = \Station0\Bootstrap::plugins($config, $logger);
+
+// The web app's container: commands see the same site as a request does
+// (languages, shared fields, plugins, one database connection). Lazy — only
+// what a command asks for is built. Never build repositories by hand here.
+$container = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
 
 $command = $argv[1] ?? 'help';
 $args = array_slice($argv, 2);
@@ -90,7 +79,7 @@ switch ($command) {
             fwrite(STDERR, "Heslo musí mít alespoň 8 znaků.\n");
             exit(1);
         }
-        $id = $users->create($email, $pw, $role, $username);
+        $id = $container->get(UserRepository::class)->create($email, $pw, $role, $username);
         echo "Uživatel vytvořen (id={$id}, username={$username}, role={$role}).\n";
         break;
 
@@ -100,7 +89,7 @@ switch ($command) {
             fwrite(STDERR, "Usage: bin/console user:reset-password <email>\n");
             exit(1);
         }
-        $stmt = $pdo->prepare('SELECT id FROM users WHERE email = :e');
+        $stmt = $container->get(\PDO::class)->prepare('SELECT id FROM users WHERE email = :e');
         $stmt->execute([':e' => $email]);
         $id = (int) $stmt->fetchColumn();
         if (!$id) {
@@ -116,9 +105,9 @@ switch ($command) {
             fwrite(STDERR, "Heslo musí mít alespoň 8 znaků.\n");
             exit(1);
         }
-        $users->setPassword($id, $pw);
+        $container->get(UserRepository::class)->setPassword($id, $pw);
         // Public sign-ins (passes) of the account end too, as with a reset link.
-        (new \Station0\Service\PassStore($pdo))->deleteForUser($id);
+        $container->get(\Station0\Service\PassStore::class)->deleteForUser($id);
         echo "Heslo změněno.\n";
         break;
 
@@ -130,7 +119,7 @@ switch ($command) {
             fwrite(STDERR, "Usage: bin/console user:2fa-reset <username|email|id>\n");
             exit(1);
         }
-        $stmt = $pdo->prepare('SELECT id, email FROM users WHERE username = :w OR email = :w OR id = :id');
+        $stmt = $container->get(\PDO::class)->prepare('SELECT id, email FROM users WHERE username = :w OR email = :w OR id = :id');
         $stmt->execute([':w' => $who, ':id' => ctype_digit($who) ? (int) $who : -1]);
         $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
         if (count($rows) !== 1) {
@@ -138,8 +127,7 @@ switch ($command) {
             exit(1);
         }
         // From the container: the same key and the owner's e-mail notice as on the web.
-        $twoFactor = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger)
-            ->get(\Station0\Service\TwoFactor::class);
+        $twoFactor = $container->get(\Station0\Service\TwoFactor::class);
         $was = $twoFactor->disable((int) $rows[0]['id'], 'console', 'console');
         echo $was
             ? "Dvoufázové přihlášení vypnuto pro {$rows[0]['email']} (id={$rows[0]['id']}).\n"
@@ -181,7 +169,6 @@ switch ($command) {
             exit(1);
         }
         $start  = hrtime(true);
-        $container = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
         $search = $container->get(\Station0\Service\SearchIndex::class);
         $res    = $search->rebuild();
         printf("Index hledání: %d dokumentů, %.0f ms\n", $search->count(), (hrtime(true) - $start) / 1e6);
@@ -194,7 +181,6 @@ switch ($command) {
         // Re-reads every page and collection item into writable/cache/relations.sqlite
         // (reverse relations of select fields; lookups keep it in sync themselves).
         $start     = hrtime(true);
-        $container = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
         $relations = $container->get(\Station0\Service\RelationIndex::class);
         if (!$relations->available()) {
             fwrite(STDERR, "Index vazeb nejde otevřít — viz writable/logs/app.log\n");
@@ -295,15 +281,11 @@ switch ($command) {
         // and pre-generates each /thumb/... URL found in it, so the first
         // visitor does not wait for them.
         $baseUrl   = rtrim($args[0] ?? $config['baseUrl'], '/');
-        $languages = \Station0\Service\Languages::fromConfig($config);
-        $repo      = new ContentRepository($config['paths']['content'] . '/pages', $config['paths']['templates'], null, $languages, null, null, \Station0\Bootstrap::contentIndex($config, $languages));
-        $thumbs  = \Station0\Bootstrap::thumbService(
-            $config,
-            new MediaService($repo, $config['paths']['content'] . '/pages', $config['paths']['content'] . '/collections'),
-            // Members-only media never get static copies (e.g. from a teaser
-            // list with includeGated=true) — same rule as the web app.
-            \Station0\Bootstrap::accessPolicy($config, $repo),
-        );
+        $languages = $container->get(Languages::class);
+        $repo      = $container->get(ContentRepository::class);
+        // Members-only media never get static copies (e.g. from a teaser list
+        // with includeGated=true) — the web app's service, the same rule.
+        $thumbs    = $container->get(ThumbService::class);
         $done = 0;
         $failed = 0;
         // Every language: translated pages render their own content (and thumbnails).
@@ -339,7 +321,7 @@ switch ($command) {
 
     case 'assets:relink':
         $dryRun = in_array('--dry-run', $args, true);
-        $repo   = new ContentRepository($config['paths']['content'] . '/pages', $config['paths']['templates'], null, null, null, null, \Station0\Bootstrap::contentIndex($config));
+        $repo   = $container->get(ContentRepository::class);
         $changedFiles = 0;
         $changedRefs  = 0;
 
@@ -478,8 +460,8 @@ switch ($command) {
         // their own (none, or the slug fallback) are filled in.
         $dryRun = in_array('--dry-run', $args, true);
         $given  = array_values(array_filter($args, fn ($a) => !str_starts_with($a, '--')));
-        $languages = \Station0\Service\Languages::fromConfig($config);
-        $base   = new CollectionRepository($config['paths']['content'] . '/collections', $languages, null, \Station0\Bootstrap::contentIndex($config, $languages));
+        $languages = $container->get(Languages::class);
+        $base      = $container->get(CollectionRepository::class);
         $changed = 0;
         foreach ($given ?: $base->names() as $name) {
             $spec = $base->titleSpec($name);
@@ -524,7 +506,6 @@ switch ($command) {
         // Folders without a content file that still hold pages: unreachable
         // on the site and in the admin (deletes before 0.56 left sub-pages
         // behind). --delete removes them, with everything inside.
-        $container = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
         $pagesRepo = $container->get(ContentRepository::class);
         $orphans   = $pagesRepo->orphans();
         if ($orphans === []) {
@@ -559,7 +540,6 @@ switch ($command) {
         };
         $onlyTemplates   = $opt('template');
         $onlyCollections = $opt('collection');
-        $container   = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
         $check       = $container->get(\Station0\Service\RequiredCheck::class);
         $languages   = $container->get(\Station0\Service\Languages::class);
         $pagesRepo   = $container->get(ContentRepository::class);
@@ -615,7 +595,6 @@ switch ($command) {
             fwrite(STDERR, "Usage: bin/console mail:test <email>\n");
             exit(1);
         }
-        $container = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
         $mailer    = $container->get(\Station0\Service\MailerService::class);
         $info      = $mailer->describe();
         echo match ($info['method']) {
@@ -649,25 +628,15 @@ switch ($command) {
     case 'task:list':
     case 'task:run':
     case 'task:worker':
-        // One index for both, persisted like the web app's: task writes reach it (and content.version).
-        $taskLanguages = \Station0\Service\Languages::fromConfig($config);
-        $taskIndex     = \Station0\Bootstrap::contentIndex($config, $taskLanguages);
-        $pages       = new ContentRepository($config['paths']['content'] . '/pages', $config['paths']['templates'], null, null, null, null, $taskIndex);
-        $collections = new CollectionRepository($config['paths']['content'] . '/collections', $taskLanguages, null, $taskIndex);
-        $tasks = new TaskRegistry(
-            $config['paths']['tasks'] ?? $siteRoot . '/tasks',
-            $config['paths']['logs'] . '/tasks',
-            $config,
-            $pages,
-            $collections,
-            new FileCache($config['paths']['cache']),
-            new FieldOptions($collections, $pages),
-        );
+        // The web app's registry, so a run in the `spawn` worker sees what an
+        // inline one does. The database is opened (created, plugin migrations
+        // applied) first: tasks may read its file themselves.
+        $container->get(\PDO::class);
+        $tasks = $container->get(TaskRegistry::class);
 
         if ($command === 'task:worker') {
             // Internal: executes a queued background run (see TaskLauncher).
-            $launcher = new TaskLauncher($tasks, $station0Root, $projectRoot, (array) ($config['tasks'] ?? []));
-            $result   = $launcher->work((string) ($args[0] ?? ''));
+            $result = $container->get(TaskLauncher::class)->work((string) ($args[0] ?? ''));
             exit($result !== null && ($result['exit'] ?? 1) === 0 ? 0 : 1);
         }
 
@@ -727,11 +696,10 @@ switch ($command) {
             echo "Žádné zapnuté pluginy (config `plugins`).\n";
             break;
         }
-        $container = \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
         $applied = [];
         if ($plugins->migrations() !== []) {
-            $container->get(\PDO::class); // applies pending migrations
-            $applied = array_flip($pdo->query('SELECT id FROM ' . \Station0\Plugin\Migrations::TABLE)->fetchAll(\PDO::FETCH_COLUMN));
+            // Opening the database applies pending migrations.
+            $applied = array_flip($container->get(\PDO::class)->query('SELECT id FROM ' . \Station0\Plugin\Migrations::TABLE)->fetchAll(\PDO::FETCH_COLUMN));
         }
         foreach ($plugins->registrars() as $name => $registrar) {
             printf("  %-16s %s\n", $name, get_class($registrar->plugin()));
@@ -748,8 +716,7 @@ switch ($command) {
     default:
         $pluginCommand = $command !== 'help' ? $plugins->command($command) : null;
         if ($pluginCommand !== null) {
-            // Builds the (lazy) container and binds it, so the handler's $r->get() works.
-            \Station0\Bootstrap::container($config, $roles, $station0Root, $plugins, $logger);
+            // The handler's $r->get() reads the container built above.
             $exit = ($pluginCommand['handler'])($args);
             exit(is_int($exit) ? max(0, min(255, $exit)) : 0);
         }

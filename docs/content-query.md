@@ -194,6 +194,8 @@ signature with what it stored and re-reads only what changed (bodies
 included). A change of a template manifest or block schema re-reads
 everything. `php vendor/bin/console relations:rebuild` reads everything in
 one go (deploys of large sites); the file can be deleted at any time.
+A block schema that can't be read (a YAML error) yields no relations for that
+block; `app.log` names it.
 
 **When the store fails** *(≥ 0.40)*: a busy, locked or failing
 `relations.sqlite` (bursts on shared / network storage) never makes a page

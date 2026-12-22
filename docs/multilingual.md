@@ -295,7 +295,9 @@ site/content/collections/products/
 - **PHP** (site tasks, actions): `$task->collections()->in('en')` reads in
   English; `in('en', true)` keeps untranslated items with the default text.
   `save()` on an item read in another language writes its translation file;
-  `deleteTranslation($item, 'en')` removes one.
+  `deleteTranslation($item, 'en')` removes one. `$task->pages()->in('en')`
+  does the same for pages. Tasks run from the console or the background
+  worker start in the default language.
 - `/media` never serves `item.txt` or `item.<code>.txt` (any case), and an
   upload never takes those names.
 - Uploaded assets are shared by all languages (they live in the item folder).

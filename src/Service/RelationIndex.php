@@ -53,6 +53,8 @@ final class RelationIndex
     private ?int $seen = null;
     private bool $synced = false;
     private bool $warned = false;
+    /** @var array<string, true> schema lookups that threw, logged once each */
+    private array $schemaErrors = [];
 
     public function __construct(
         private readonly ContentIndex $index,
@@ -62,9 +64,10 @@ final class RelationIndex
         private readonly ?string $file = null,
         /**
          * Normalized schema fields: fn ('template' | 'block', name) ⇒ list of
-         * fields. Null = no schemas (collection fields are still read).
+         * fields; ('columns', template) ⇒ block types a Layout column shows.
+         * Null = no schemas (collection fields are still read).
          *
-         * @var (\Closure(string, string): list<array<string, mixed>>)|null
+         * @var (\Closure(string, string): list<mixed>)|null
          */
         private readonly ?\Closure $schema = null,
         /** Site templates dir: manifests and block schemas are part of the fingerprint. */
@@ -318,7 +321,7 @@ final class RelationIndex
                 if ($page === null) {
                     return null;
                 }
-                $this->fieldRefs($page->extra, $this->schemaFields('template', $page->template), '', $refs);
+                $this->fieldRefs($page->extra, $this->schemaFields('template', $page->template) ?? [], '', $refs);
                 $this->bodyRefs($page->body, $refs, $this->columnsAllowed($page->template));
             } else {
                 $item = $this->collections->in($doc['lang'], true)->find($doc['collection'], $doc['slug']);
@@ -339,7 +342,8 @@ final class RelationIndex
 
     /**
      * Types a Layout column of $template shows (TemplateBlocks::columns()),
-     * null = unknown (every nested block but a layout).
+     * null = unknown (no schemas, or the lookup failed: every nested block
+     * but a layout).
      *
      * @return list<string>|null
      */
@@ -390,7 +394,7 @@ final class RelationIndex
             if (!is_array($block) || !is_string($block['type'] ?? null) || $block['type'] === 'text') {
                 continue;
             }
-            $this->fieldRefs($block, $this->schemaFields('block', $block['type']), $block['type'] . '.', $refs);
+            $this->fieldRefs($block, $this->schemaFields('block', $block['type']) ?? [], $block['type'] . '.', $refs);
         }
     }
 
@@ -461,16 +465,25 @@ final class RelationIndex
         return $normalized !== null ? [$target[0], $normalized] : null;
     }
 
-    /** @return list<array<string, mixed>> */
-    private function schemaFields(string $kind, string $name): array
+    /**
+     * Null = unknown (no schemas, no name, or the lookup threw — logged once
+     * per schema), which is not the same as an empty list for `columns`.
+     *
+     * @return list<mixed>|null
+     */
+    private function schemaFields(string $kind, string $name): ?array
     {
         if ($this->schema === null || $name === '') {
-            return [];
+            return null;
         }
         try {
             return ($this->schema)($kind, $name);
-        } catch (\Throwable) {
-            return [];
+        } catch (\Throwable $e) {
+            if (!isset($this->schemaErrors[$kind . ':' . $name])) {
+                $this->schemaErrors[$kind . ':' . $name] = true;
+                $this->logger?->warning("Relations: schema of {$kind} '{$name}' not readable: " . $e->getMessage());
+            }
+            return null;
         }
     }
 
