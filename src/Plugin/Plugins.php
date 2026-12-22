@@ -8,6 +8,8 @@ use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LoggerInterface;
+use Station0\Service\AccessPolicy;
+use Station0\Service\ActionRegistry;
 use Station0\Service\CollectionItem;
 use Station0\Service\Page;
 use Station0\Support\Events;
@@ -446,6 +448,32 @@ final class Plugins
             }
         }
         return array_values(array_unique($out));
+    }
+
+    /**
+     * Paths of the running site that are no content pages: the admin,
+     * `/thumb`, the member sign-in, site actions and what plugins serve
+     * (reservedPaths()) — for isReserved(). Built on each call (it loads the
+     * site actions): keep the result. A part that fails is left out, the
+     * others stay. `/media` is not in it (a redirect rule may answer there).
+     *
+     * @return list<string>
+     */
+    public static function systemPaths(ContainerInterface $c): array
+    {
+        $out = [(string) ($c->get('config')['adminPath'] ?? '/admin'), '/thumb'];
+        foreach ([
+            fn (): array => $c->get(self::class)->reservedPaths(),
+            fn (): array => [$c->get(AccessPolicy::class)->loginPath()],
+            fn (): array => array_column($c->get(ActionRegistry::class)->all(), 'path'),
+        ] as $part) {
+            try {
+                array_push($out, ...$part());
+            } catch (\Throwable) {
+                // A service that is missing or fails (e.g. in a bare console).
+            }
+        }
+        return array_values(array_unique(array_filter($out, fn ($p) => is_string($p) && $p !== '' && $p !== '/')));
     }
 
     /**

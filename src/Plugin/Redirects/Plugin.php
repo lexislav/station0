@@ -10,9 +10,8 @@ use Psr\Http\Message\ServerRequestInterface;
 use Monolog\Logger;
 use Slim\Views\Twig;
 use Station0\Plugin\BasePlugin;
+use Station0\Plugin\Plugins;
 use Station0\Plugin\Registrar;
-use Station0\Service\AccessPolicy;
-use Station0\Service\ActionRegistry;
 use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
 use Station0\Service\Page;
@@ -83,7 +82,7 @@ final class Plugin extends BasePlugin
             $c->get('config')['paths']['content'] . '/_redirects.yaml',
             $c->get('config')['paths']['cache'] . '/redirects.php',
             // Only needed when rules are validated (writes, recompiles).
-            fn (): array => self::reservedPrefixes($c),
+            fn (): array => Plugins::systemPaths($c),
             $c->get(Logger::class),
         ));
         $r->service(Log::class, fn (ContainerInterface $c) => new Log(
@@ -301,21 +300,5 @@ final class Plugin extends BasePlugin
             $target = $found?->publicPath ?? '/';
             $store->recordDelete($public, $target, $choice, $note, $code, Rules::normalizePath($public) !== Rules::normalizePath($path));
         }
-    }
-
-    /** Sources no rule may take: the admin, thumbnails, member sign-in, site actions, plugin files (`/robots.txt`). */
-    public static function reservedPrefixes(ContainerInterface $c): array
-    {
-        $reserved = [$c->get('config')['adminPath'], '/thumb'];
-        try {
-            array_push($reserved, ...$c->get(\Station0\Plugin\Plugins::class)->reservedPaths());
-            $reserved[] = $c->get(AccessPolicy::class)->loginPath();
-            foreach ($c->get(ActionRegistry::class)->all() as $action) {
-                $reserved[] = $action['path'];
-            }
-        } catch (\Throwable) {
-            // Missing optional services (e.g. in a bare console) — keep the fixed ones.
-        }
-        return array_values(array_filter($reserved, fn ($p) => is_string($p) && $p !== '' && $p !== '/'));
     }
 }

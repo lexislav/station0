@@ -1907,7 +1907,9 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   `Plugins::checkFieldKeys()` skips the later plugin, `TemplateBlocks` drops
   a manifest field in `Plugins::pageFieldKeys()`, both logged), `settings` (see
   Settings below), `reservePaths`
-  (`Plugins::reservedPaths()` → `Redirects\Plugin::reservedPrefixes()`;
+  (`Plugins::reservedPaths()` → `Plugins::systemPaths($c)` = adminPath,
+  `/thumb`, loginPath, action paths + those: the one list for redirects,
+  analytics, SEO Markdown negotiation;
   `*.ext` = suffix, `Plugins::isReserved()`, `Rules::validate()` checks a
   regex's ending; a Closure = paths known at runtime, resolved in
   `Plugins::reservedPaths()`).
@@ -2058,8 +2060,7 @@ stored (legal design in the doc, with CZ / EN privacy-policy texts).
 
 - **`Collector`** (plugin middleware, every request; cheap exits first):
   GET, 200 / 304, HTML (or no Content-Type), path not `skipPaths()`
-  (adminPath, `/media`, `/thumb`, `/_s0`, `Plugins::reservedPaths()`,
-  loginPath, action paths), `ContentRepository::find()` live (preview /
+  (`Plugins::systemPaths()`, `/media`, `/_s0`), `ContentRepository::find()` live (preview /
   404 never), not `Detect::isBot()` / no `Accept-Language` / prefetch /
   GPC-DNT (`respectGpc`) / staff (`Visitor::current()['staff']`,
   `countStaff`) / `excludePaths` globs (folder + `station0.publicPath`).
@@ -2204,7 +2205,11 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   `$new` (rename back), flatten targets under `$old`, drop self-redirects,
   add `/old/{path*}` → `/new/{path}` with `auto` date. Broken YAML ⇒ no rules,
   writes refused (`RuntimeException`). Invalid rules kept, appended at the
-  end. `Store::forConfig($config)` for site tasks.
+  end. `Store::forConfig($config)` for site tasks:
+  loads with adminPath / `/thumb` / loginPath reserved, new rules (`save()`,
+  `import()`) are checked against `Plugins::systemPaths()` (`refused()`,
+  container built on first use; `ActionRegistry` keeps a file's definition
+  per process, so it is never `require`d twice).
 - **Safety (0.60.4):** reserved paths (`Store::reserved()`) are never
   redirected (`Redirector::reserved()`, checked on a hit, force + notFound);
   Compiler VERSION 5 = each body `(?:…)`; `Rules::combines()` canary check,

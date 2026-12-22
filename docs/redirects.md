@@ -176,6 +176,11 @@ The plugin listens to the admin's `page.saved` event when it carries
   \Station0\Plugin\Redirects\Store::forConfig($task->config())
       ->recordMove('/old-path', '/new-path', 'Renamed by the import task');
   ```
+
+  Rules a task adds with `save()` or `import()` are checked like in the
+  admin: not from the admin, `/thumb`, the sign-in, a site action or a file
+  a plugin serves (`/robots.txt`, `/sitemap.xml`). Rules already stored are
+  kept as they are.
 - **Translated slugs** (multilingual sites): changing a page's slug on a
   translation tab adds the same kind of subtree rule with `lang`, between the
   old and new public paths in that language.

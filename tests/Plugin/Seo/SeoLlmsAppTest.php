@@ -396,7 +396,7 @@ final class SeoLlmsAppTest extends TestCase
         $c = (new \ReflectionProperty($this, 'site'))->getValue($this);
         $config = $c->config();
         $container = \Station0\Bootstrap::container($config, require dirname(__DIR__, 3) . '/config/roles.php', dirname(__DIR__, 3), \Station0\Bootstrap::plugins($config));
-        $reserved = \Station0\Plugin\Redirects\Plugin::reservedPrefixes($container);
+        $reserved = \Station0\Plugin\Plugins::systemPaths($container);
         self::assertContains('*.md', $reserved);
         self::assertContains('/llms.txt', $reserved);
 

@@ -10,8 +10,6 @@ use Slim\Views\Twig;
 use Station0\Plugin\BasePlugin;
 use Station0\Plugin\Plugins;
 use Station0\Plugin\Registrar;
-use Station0\Service\AccessPolicy;
-use Station0\Service\ActionRegistry;
 use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
 use Station0\Service\Page;
@@ -283,19 +281,7 @@ final class Plugin extends BasePlugin
     {
         $fixed = null;
         return function (string $path) use ($c, &$fixed): bool {
-            if ($fixed === null) {
-                $fixed = [(string) ($c->get('config')['adminPath'] ?? '/admin'), '/media', '/thumb', '/_s0'];
-                try {
-                    array_push($fixed, ...$c->get(Plugins::class)->reservedPaths());
-                    $fixed[] = (string) $c->get(AccessPolicy::class)->loginPath();
-                    foreach ($c->get(ActionRegistry::class)->all() as $action) {
-                        $fixed[] = (string) $action['path'];
-                    }
-                } catch (\Throwable) {
-                    // Optional services missing — keep the fixed ones.
-                }
-                $fixed = array_values(array_filter($fixed, fn (string $p) => $p !== '' && $p !== '/'));
-            }
+            $fixed ??= [...Plugins::systemPaths($c), '/media', '/_s0'];
             foreach ($fixed as $reserved) {
                 if (Plugins::isReserved($path, $reserved)) {
                     return true;

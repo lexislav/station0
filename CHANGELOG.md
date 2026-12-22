@@ -23,9 +23,15 @@ Helpers the bundled plugins had copies of are now in the core.
   `Station0\Support\Text`; the old name works and is deprecated. New
   `ThumbService::sourceOf()` (thumbnail URL ⇒ its `/media` URL) and
   `Languages::pick()` (a string or a language map), `Station0\Support\Csv`
-  (CSV download with cells safe for spreadsheet apps).
+  (CSV download with cells safe for spreadsheet apps) and
+  `Plugins::systemPaths($container)` (admin, `/thumb`, sign-in, site actions,
+  plugin files), which replaces `Redirects\Plugin::reservedPrefixes()`.
 
 ### Fixed
+- Redirects: a site task could add a rule from a site action or a file a
+  plugin serves (`/robots.txt`, `/sitemap.xml`) through
+  `Store::forConfig()`; `save()` and `import()` now refuse it, as the admin
+  does. Such rules already in `_redirects.yaml` still load there.
 - Docs: the feed's `baseUrl` never fell back to the address of the request,
   as a comment said. Set `BASE_URL`; without it feed links are relative.
 
