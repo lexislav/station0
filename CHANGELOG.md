@@ -5,7 +5,10 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.60.5] - 2026-12-22
+
+The bugs found by the review of the core and the bundled plugins (the
+security part was 0.60.4).
 
 ### Fixed
 - **Saving a collection item no longer deletes front-matter keys the schema
@@ -2788,6 +2791,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.60.5]: https://github.com/lexislav/station0/compare/v0.60.4...v0.60.5
 [0.60.4]: https://github.com/lexislav/station0/compare/v0.60.3...v0.60.4
 [0.60.3]: https://github.com/lexislav/station0/compare/v0.60.2...v0.60.3
 [0.60.2]: https://github.com/lexislav/station0/compare/v0.60.1...v0.60.2
