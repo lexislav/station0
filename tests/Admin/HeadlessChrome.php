@@ -15,7 +15,7 @@ trait HeadlessChrome
             $this->markTestSkipped('Chrome not installed');
         }
         $profile = sys_get_temp_dir() . '/s0-chrome-' . bin2hex(random_bytes(4));
-        exec(escapeshellarg($chrome) . ' --headless --disable-gpu --no-first-run --no-sandbox --user-data-dir='
+        exec(escapeshellarg($chrome) . ' --headless --disable-gpu --no-first-run --no-sandbox --use-mock-keychain --password-store=basic --user-data-dir='
             . escapeshellarg($profile) . ' --virtual-time-budget=20000 --dump-dom ' . escapeshellarg($url) . ' 2>/dev/null', $out);
         \Station0\Support\Fs::removeTree($profile);
         return implode("\n", $out);
