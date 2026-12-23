@@ -19,6 +19,9 @@
 {% set revising = revising ?? false %}
 {% set editUrl = isNew ? '' : app.adminPath ~ '/collections/' ~ collectionName ~ '/' ~ item.slug ~ '/edit' %}
 {% set itemsUrl = app.adminPath ~ '/collections/' ~ collectionName %}
+{# The page of the item list the editor came from (`list=`): Cancel, saving and deleting lead back to it. #}
+{% set listQuery = listQuery ?? '' %}
+{% set listUrl = itemsUrl ~ (listQuery ? '?' ~ listQuery) %}
 
 {# Same grid as the page editor (admin.css "Page edit"): header / main / aside. #}
 <div class="edit-page collection-edit" id="edit-page">
@@ -31,6 +34,7 @@
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
     {% if baseVersion is defined %}<input type="hidden" name="base_version" value="{{ baseVersion }}">{% endif %}
+    {% if listQuery %}<input type="hidden" name="list_query" value="{{ listQuery }}">{% endif %}
 
     <header class="edit-head">
         <nav class="breadcrumb" aria-label="{{ t.page_breadcrumb }}">
@@ -38,12 +42,12 @@
                 <a href="{{ backUrl }}">{{ backLabel ?? t.nav_collections }}</a>
                 <span aria-hidden="true">›</span>
             {% endif %}
-            <a href="{{ itemsUrl }}">{{ collectionLabel }}</a>
+            <a href="{{ listUrl }}">{{ collectionLabel }}</a>
             <span aria-hidden="true">›</span>
             <span aria-current="page" id="item-heading">{{ isNew ? t.collections_new_item : item.title }}</span>
         </nav>
         <div class="edit-actions">
-            <a class="btn" href="{{ itemsUrl }}">{{ t.page_cancel }}</a>
+            <a class="btn" href="{{ listUrl }}">{{ t.page_cancel }}</a>
             {{ review.buttons(isNew ? null : item, contributor, readOnly, false, t) }}
         </div>
     </header>
@@ -73,7 +77,7 @@
         {% include '@admin/_revision.twig' with {reviewer: reviewer ?? false} %}
 
         {% if not isNew %}
-            {% include '@admin/pages/_language_tabs.twig' with {page: item, editKey: '', editUrl: editUrl, kind: 'item', editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
+            {% include '@admin/pages/_language_tabs.twig' with {page: item, editKey: '', editUrl: editUrl, kind: 'item', keep: listQuery ? {list: listQuery}|url_encode : '', editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
         {% endif %}
 
         {% if ts is null %}
@@ -215,6 +219,7 @@
 <form method="post" action="{{ revisionAction }}" id="revision-form" hidden>
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+    {% if listQuery %}<input type="hidden" name="list_query" value="{{ listQuery }}">{% endif %}
     <input type="hidden" name="revision_version" value="{{ revision.version ?? '' }}">
 </form>
 {% endif %}
@@ -224,6 +229,7 @@
       action="{{ itemsUrl }}/{{ item.slug }}/delete?lang={{ editLang }}"
       data-confirm="{{ t.lang_delete_translation_confirm_item }}">
     <input type="hidden" name="base_version" value="{{ baseVersion }}">
+    {% if listQuery %}<input type="hidden" name="list_query" value="{{ listQuery }}">{% endif %}
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>
@@ -232,6 +238,7 @@
       action="{{ itemsUrl }}/{{ item.slug }}/delete"
       data-confirm="{{ (t.collections_delete_confirm ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : '')) }}">
     <input type="hidden" name="base_version" value="{{ baseVersion }}">
+    {% if listQuery %}<input type="hidden" name="list_query" value="{{ listQuery }}">{% endif %}
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>

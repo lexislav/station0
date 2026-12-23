@@ -56,10 +56,13 @@ final class Charts
      * bottom up, each part a rect `.ch-bar.{class}` (its `value` is then the
      * sum of the parts) — the 404 trend's answered / open days.
      *
+     * Numbers (the scale, default tooltips) follow $format — pass the container's
+     * LocalFormat for the admin's language; null = plain `1234.5`.
+     *
      * @param list<array{label: string, value?: int|float, tip?: string, prev?: int|float|null, parts?: list<array{value: int|float, class: string}>}> $points
      * @return string '' when every value is 0
      */
-    public static function bars(array $points, string $aria = '', int $width = 760, int $height = 160, string $class = 's0-bars', string $unit = ''): string
+    public static function bars(array $points, string $aria = '', int $width = 760, int $height = 160, string $class = 's0-bars', string $unit = '', ?LocalFormat $format = null): string
     {
         $n = count($points);
         $values = array_map(fn (array $p) => isset($p['parts'])
@@ -80,10 +83,10 @@ final class Charts
             $width, $height, $height, self::e($aria));
         $out .= sprintf('<line x1="0" y1="%d" x2="%d" y2="%d" class="ch-axis"/>', $base, $width, $base);
         // Text goes outside the stretched svg (HTML over it), so it keeps its shape.
-        $labels = sprintf('<span class="ch-max">%s</span>', self::e(self::number($max) . $unit));
+        $labels = sprintf('<span class="ch-max">%s</span>', self::e(self::number($max, $format) . $unit));
         foreach ($points as $i => $p) {
             $x = $i * $step + ($step - $bar) / 2;
-            $out .= '<g><title>' . self::e((string) ($p['tip'] ?? ($p['label'] . ': ' . self::number($values[$i])))) . '</title>';
+            $out .= '<g><title>' . self::e((string) ($p['tip'] ?? ($p['label'] . ': ' . self::number($values[$i], $format)))) . '</title>';
             $out .= sprintf('<rect x="%.2f" y="%d" width="%.2f" height="%d" class="ch-hit"/>', $i * $step, $top, $step, $plot);
             $y = (float) $base;
             foreach ($p['parts'] ?? [['value' => $values[$i], 'class' => '']] as $part) {
@@ -117,8 +120,11 @@ final class Charts
             . $out . '</svg><div class="ch-labels" aria-hidden="true">' . $labels . '</div></div>';
     }
 
-    private static function number(float $v): string
+    private static function number(float $v, ?LocalFormat $format): string
     {
+        if ($format !== null) {
+            return $format->number($v, $v == floor($v) ? 0 : 1);
+        }
         return $v == floor($v) ? (string) (int) $v : number_format($v, 1, '.', '');
     }
 

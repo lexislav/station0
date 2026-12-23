@@ -21,6 +21,7 @@ use Symfony\Component\Yaml\Yaml;
  *
  * Manifest format (all keys optional):
  *
+ *   label: Article        # name editors see in the admin (default: the file name)
  *   fields:               # page-level fields (same schema format as blocks)
  *     subtitle:
  *       type: text
@@ -68,7 +69,7 @@ final class TemplateBlocks
     /** Tab id kept for the plugin / SEO tab of the edit form. */
     public const SEO_TAB = 'seo';
 
-    /** @var array<string, array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, textTypography: ?bool, list: ?array<string, mixed>, columns: array{enabled: bool, allowed: list<string>, layouts: list<string>}}> */
+    /** @var array<string, array{label: ?string, allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, textTypography: ?bool, list: ?array<string, mixed>, columns: array{enabled: bool, allowed: list<string>, layouts: list<string>}}> */
     private array $resolved = [];
 
     /** @var array<string, string> template ⇒ parse error of its manifest */
@@ -87,6 +88,16 @@ final class TemplateBlocks
         private readonly array $pluginKeys = [],
         private readonly ?LoggerInterface $logger = null,
     ) {}
+
+    /**
+     * The name editors see for $template in the admin: `label:` of its
+     * manifest, else the template name itself. Stored values, URLs and
+     * posted forms always carry the name.
+     */
+    public function label(string $template): string
+    {
+        return $this->resolve($template)['label'] ?? $template;
+    }
 
     /**
      * The text block's editor on pages of $template: `format` (MarkdownFormat,
@@ -334,7 +345,7 @@ final class TemplateBlocks
         return ['tabs' => $out, 'meta' => $meta, 'seo' => $seo];
     }
 
-    /** @return array{allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, textTypography: ?bool, list: ?array<string, mixed>, columns: array{enabled: bool, allowed: list<string>, layouts: list<string>}} */
+    /** @return array{label: ?string, allowed: list<string>, default: list<string>, fields: list<array<string, mixed>>, builder: bool, tabs: mixed, textImages: ?bool, textFormat: ?string, textTools: list<string>|null, textTypography: ?bool, list: ?array<string, mixed>, columns: array{enabled: bool, allowed: list<string>, layouts: list<string>}} */
     private function resolve(string $template): array
     {
         if (isset($this->resolved[$template])) {
@@ -406,9 +417,11 @@ final class TemplateBlocks
             $fields[]   = $field;
         }
 
-        $text = is_array($manifest['textBlock'] ?? null) ? $manifest['textBlock'] : [];
+        $text  = is_array($manifest['textBlock'] ?? null) ? $manifest['textBlock'] : [];
+        $label = is_string($manifest['label'] ?? null) ? trim(preg_replace('/\s+/u', ' ', $manifest['label']) ?? '') : '';
 
         return $this->resolved[$template] = [
+            'label'   => $label !== '' ? $label : null,
             'allowed' => $allowed,
             'default' => $default,
             'fields'  => $fields,

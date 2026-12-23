@@ -9,15 +9,28 @@
     <span aria-hidden="true">›</span><span aria-current="page">{{ collectionLabel }}</span>
 </nav>
 {% endif %}
+{# `list=<query>` on the way to a form: saving, deleting and Cancel come back to this page of the list. #}
+{% set keep = listQuery ? {list: listQuery}|url_encode : '' %}
 <div class="toolbar">
     <h1>{{ collectionLabel }} <span class="tag subtle headless-tag">{{ t.nav_collections_hint }}</span></h1>
-    <a class="btn primary" href="{{ app.adminPath }}/collections/{{ collectionName }}/new">{{ icons.icon('plus', 16) }} {{ t.collections_new_item }}</a>
+    <a class="btn primary" href="{{ app.adminPath }}/collections/{{ collectionName }}/new{{ keep ? '?' ~ keep }}">{{ icons.icon('plus', 16) }} {{ t.collections_new_item }}</a>
 </div>
 
-{% if items is empty %}
+{% if total == 0 %}
     <p class="muted">{{ t.collections_items_empty }}</p>
 {% else %}
     {% set base = app.adminPath ~ '/collections/' ~ collectionName %}
+    {% if controls %}
+    {% include '@admin/_list_filters.twig' with {
+        action: base, label: t.collections_filter_label, fixed: formFixed, params: params,
+        stateCounts: stateCounts, filters: filters, filtered: filtered, clearUrl: clearUrl,
+        count: filtered ? t.collections_count_filtered|replace({'%n%': result.total|admin_number, '%total%': total|admin_number}) : t.collections_count|replace({'%total%': total|admin_number}),
+        t: t
+    } only %}
+    {% endif %}
+    {% if rows is empty %}
+    <p class="list-empty">{{ t.collections_none_filtered }}</p>
+    {% else %}
     <div class="table-scroll">
     <table class="data-table list-table">
         <thead>
@@ -27,7 +40,7 @@
                 {% set active = sort and sort.key == col.key %}
                 <th{% if col.align == 'right' %} class="text-right"{% endif %}{% if active %} aria-sort="{{ sort.dir == 'desc' ? 'descending' : 'ascending' }}"{% endif %}>
                     {%- if col.sortable -%}
-                    <a class="th-sort{{ active ? ' is-active' : '' }}" href="?sort={{ col.key|url_encode }}&amp;dir={{ active and sort.dir == 'asc' ? 'desc' : 'asc' }}">{{ label }}{% if active %} <span aria-hidden="true">{{ sort.dir == 'desc' ? '↓' : '↑' }}</span>{% endif %}</a>
+                    <a class="th-sort{{ active ? ' is-active' : '' }}" href="{{ sortUrls[col.key] }}">{{ label }}{% if active %} <span aria-hidden="true">{{ sort.dir == 'desc' ? '↓' : '↑' }}</span>{% endif %}</a>
                     {%- else -%}
                     {{ label }}
                     {%- endif -%}
@@ -43,11 +56,11 @@
                 {% for col in columns %}
                 {% if col.key == 'title' %}
                 <td>
-                    <a href="{{ base }}/{{ item.slug }}/edit">
+                    <a href="{{ base }}/{{ item.slug }}/edit{{ keep ? '?' ~ keep }}">
                         {{ item.title }}
                     </a>
                     <code class="cell-code">{{ item.slug }}</code>
-                    {% if (languages ?? [])|length > 1 %}{% include '@admin/_language_badges.twig' with {entry: item, editUrl: base ~ '/' ~ item.slug ~ '/edit', languages: languages, app: app, t: t} only %}{% endif %}
+                    {% if (languages ?? [])|length > 1 %}{% include '@admin/_language_badges.twig' with {entry: item, editUrl: base ~ '/' ~ item.slug ~ '/edit', languages: languages, keep: keep, app: app, t: t} only %}{% endif %}
                     {% include '@admin/_plugin_badges.twig' with {entity: item} %}
                 </td>
                 {% else %}
@@ -57,10 +70,11 @@
                 {% endif %}
                 {% endfor %}
                 <td class="text-right row-links">
-                    <a href="{{ base }}/{{ item.slug }}/edit">{{ t.pages_edit }}</a>
+                    <a href="{{ base }}/{{ item.slug }}/edit{{ keep ? '?' ~ keep }}">{{ t.pages_edit }}</a>
                     <form method="post" action="{{ base }}/{{ item.slug }}/delete" class="inline" data-confirm="{{ t.collections_delete_confirm }}">
                         <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
                         <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+                        {% if listQuery %}<input type="hidden" name="list_query" value="{{ listQuery }}">{% endif %}
                         <button type="submit" class="link danger">{{ t.pages_delete }}</button>
                     </form>
                 </td>
@@ -69,8 +83,10 @@
         </tbody>
     </table>
     </div>
+    {% include '@admin/_list_pager.twig' with {label: t.collections_pages, result: result, pager: pager, prevUrl: prevUrl, nextUrl: nextUrl, perUrls: perUrls, t: t} only %}
+    {% endif %}
     {% if sort and defaultSort != sort %}
-    <p class="list-sort-reset"><a href="{{ base }}">{{ t.list_sort_reset }}</a></p>
+    <p class="list-sort-reset"><a href="{{ sortResetUrl }}">{{ t.list_sort_reset }}</a></p>
     {% endif %}
 {% endif %}
 {% endblock %}

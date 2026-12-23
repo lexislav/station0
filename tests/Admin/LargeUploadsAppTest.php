@@ -263,22 +263,22 @@ final class LargeUploadsAppTest extends TestCase
         $html = (string) $this->get($app, '/admin/pages/about/edit')->getBody();
         self::assertStringContainsString('data-upload-field="page.clip"', $html);
         self::assertStringContainsString('accept=".mp4,.webm"', $html);
-        self::assertStringContainsString('Max. 3 kB · .mp4, .webm', $html);
+        self::assertStringContainsString("Max. 3\u{A0}kB · .mp4, .webm", $html);
         // The empty field's placeholder names the first accepted type, not a PDF.
         self::assertMatchesRegularExpression('/data-field="clip"\s+value=""\s+placeholder="file\.mp4"/', $html);
         self::assertStringContainsString('data-upload-field="page.logo"', $html);
-        self::assertStringContainsString('Max. 1 kB', $html);
+        self::assertStringContainsString("Max. 1\u{A0}kB", $html);
         self::assertStringContainsString('data-upload-field="page.downloads"', $html);
         self::assertStringContainsString('data-upload-field="block.video.src"', $html);
         self::assertStringContainsString('/assets/upload.js', $html);
         self::assertStringContainsString('"chunkSize":', $html);
         // The list's JSON carries the sub-field's limit for rows built in the browser.
-        self::assertStringContainsString('&quot;maxLabel&quot;&#x3A;&quot;5&#x20;kB&quot;', $html);
+        self::assertStringContainsString('&quot;maxLabel&quot;&#x3A;&quot;5&#x5C;u00a0kB&quot;', $html);
 
         $html = (string) $this->get($app, '/admin/collections/products/chair/edit')->getBody();
         self::assertStringContainsString('data-upload-field="item.photo"', $html);
         self::assertStringContainsString('data-upload-field="item.manual"', $html);
-        self::assertStringContainsString('Max. 4 kB · .pdf', $html);
+        self::assertStringContainsString("Max. 4\u{A0}kB · .pdf", $html);
         self::assertStringContainsString('placeholder="file.pdf"', $html);
     }
 

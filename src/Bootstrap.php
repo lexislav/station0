@@ -76,6 +76,7 @@ use Station0\Service\VisibilityHorizon;
 use Station0\Service\Visitor;
 use Station0\Support\Events;
 use Station0\Support\ClientIp;
+use Station0\Support\LocalFormat;
 use Station0\Support\Session;
 use Station0\Service\PageCache;
 
@@ -226,6 +227,9 @@ final class Bootstrap
             return $plugins->isEmpty() ? $core : array_merge($plugins->translations($locale), $core);
         });
 
+        // Dates, numbers and sizes in the admin's language (|admin_date …).
+        $container->set(LocalFormat::class, fn ($c) => new LocalFormat($c->get('lang')));
+
         $container->set(Logger::class, $logger ?? self::logger($config));
 
         $container->set(PDO::class, function ($c) use ($config, $plugins) {
@@ -299,6 +303,14 @@ final class Bootstrap
             ]);
 
             $twig->getEnvironment()->addGlobal('t', $c->get('lang'));
+            // Admin screens, core and plugins: dates, numbers and file sizes in
+            // the admin's language (LocalFormat); the public site has its own.
+            $format = $c->get(LocalFormat::class);
+            $twig->getEnvironment()->addFilter(new \Twig\TwigFilter('admin_date', $format->date(...)));
+            $twig->getEnvironment()->addFilter(new \Twig\TwigFilter('admin_datetime', $format->dateTime(...)));
+            $twig->getEnvironment()->addFilter(new \Twig\TwigFilter('admin_number', $format->number(...)));
+            $twig->getEnvironment()->addFilter(new \Twig\TwigFilter('admin_size', $format->size(...)));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction('admin_separators', $format->separators(...)));
             // Members-only access (see AccessPolicy) — paths for sign-in forms.
             $loginPath = $c->get(AccessPolicy::class)->loginPath();
             $twig->getEnvironment()->addGlobal('access', [
@@ -544,6 +556,11 @@ final class Bootstrap
             };
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction('image_meta', $imageMeta));
             $twig->getEnvironment()->addFilter(new \Twig\TwigFilter('image_meta', $imageMeta));
+            // Admin: the name editors see for a page template (`label:` in its manifest).
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                'template_label',
+                fn (?string $template): string => $c->get(TemplateBlocks::class)->label((string) $template)
+            ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'upload_config',
                 fn (): array => $c->get(\Station0\Service\UploadRules::class)->clientConfig()
@@ -1221,6 +1238,7 @@ final class Bootstrap
             $plugins->isEmpty() ? null : $plugins,
             $c->get(Logger::class),
             $c->get(PageCache::class),
+            $c->get(LocalFormat::class),
         ));
 
         $container->set(PageCache::class, fn ($c) => new PageCache(
@@ -1254,6 +1272,7 @@ final class Bootstrap
                 => $c->get(\Station0\Service\ContentQuery::class)->usedBy($kind, $target, $lang),
             moves: new \Station0\Service\PageMoves(dirname((string) $config['paths']['cache']) . '/' . \Station0\Service\PageMoves::FILE),
             rights: $c->get(\Station0\Service\ContentRights::class),
+            lang: $c->get('lang'),
         ));
 
         $container->set(UserController::class, fn ($c) => new UserController(
@@ -1305,6 +1324,7 @@ final class Bootstrap
             $c->get(TemplateBlocks::class),
             $c->get(BlockRegistry::class),
             $c->get(CollectionRepository::class),
+            $c->get(LocalFormat::class),
         ));
 
         $container->set(MediaService::class, fn ($c) => new MediaService(
@@ -1348,6 +1368,7 @@ final class Bootstrap
             fn (): string => (string) (($c->get('admin.user'))()['id'] ?? ''),
             fn (string $name, string $slug = ''): bool => $c->get(NavGroups::class)->canAccessCollection($name)
                 && $c->get(\Station0\Service\ContentRights::class)->mayUploadItemRef($name, $slug),
+            $c->get(LocalFormat::class),
         ));
 
         // Clean paste + import of a paste's remote images (`admin.pasteImport`,

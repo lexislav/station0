@@ -3,5 +3,5 @@
 <p class="notice-ok" role="status" id="history-restored">{{ t.history_restored }}{% if historyUrl %} <a href="{{ historyUrl }}">{{ t.history_link }}</a>{% endif %}</p>
 {% endif %}
 {% if fromVersion %}
-<p class="notice" role="status" id="history-from-version">{{ t.history_from_version|format(fromVersion.at|date('j. n. Y H:i')) }}</p>
+<p class="notice" role="status" id="history-from-version">{{ t.history_from_version|format(fromVersion.at|admin_datetime) }}</p>
 {% endif %}

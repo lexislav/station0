@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Station0\Plugin\Redirects;
 
+use Station0\Support\LocalFormat;
+
 /**
  * The 404 log's charts on the core `Support\Charts`: the daily trend
  * (stacked bars) and per-path sparklines. Output is safe to print `|raw`.
@@ -17,17 +19,19 @@ final class Charts
      *
      * @param list<array{day: string, open: int, closed: int, new: int}> $trend
      * @param array{open: string, closed: string, new: string, aria?: string, day?: string} $labels  `{n}` placeholders; `day` = date format
+     * @param ?LocalFormat $format  tooltip dates and numbers in the admin's language
      * @return string '' when no day has a count
      */
-    public static function trend(array $trend, array $labels, int $width = 760, int $height = 140): string
+    public static function trend(array $trend, array $labels, int $width = 760, int $height = 140, ?LocalFormat $format = null): string
     {
+        $format ??= new LocalFormat();
         $points = [];
         foreach ($trend as $d) {
             $points[] = [
                 'label' => \Station0\Support\Charts::dayLabel($d['day'], $labels['day'] ?? 'M j'),
-                'tip'   => $d['day'] . ' — ' . strtr($labels['open'], ['{n}' => (string) $d['open']])
-                    . ', ' . strtr($labels['closed'], ['{n}' => (string) $d['closed']])
-                    . ', ' . strtr($labels['new'], ['{n}' => (string) $d['new']]),
+                'tip'   => $format->date($d['day']) . ' — ' . strtr($labels['open'], ['{n}' => $format->number($d['open'])])
+                    . ', ' . strtr($labels['closed'], ['{n}' => $format->number($d['closed'])])
+                    . ', ' . strtr($labels['new'], ['{n}' => $format->number($d['new'])]),
                 'parts' => [
                     ['value' => $d['closed'], 'class' => 'r404-closed'],
                     ['value' => $d['open'], 'class' => 'r404-open'],
@@ -35,7 +39,7 @@ final class Charts
             ];
         }
         // No counts at all: '' so the page can say there is no history yet.
-        return \Station0\Support\Charts::bars($points, $labels['aria'] ?? '', $width, $height, 'r404-chart');
+        return \Station0\Support\Charts::bars($points, $labels['aria'] ?? '', $width, $height, 'r404-chart', format: $format);
     }
 
     /** A small line of daily counts with the last value dotted; '' when there is nothing to draw. */

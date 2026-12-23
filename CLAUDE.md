@@ -624,6 +624,8 @@ Route middleware:
 | `SearchIndex` | `src/Service/SearchIndex.php` | FTS5 index `writable/cache/search.sqlite`: text extraction, ranked matches |
 | `ContentQuery` | `src/Service/ContentQuery.php` | `pages()` / `collection(name, {...})` / `referrers()`: where, sort, paging over the index; visibility, language, access per candidate |
 | `StreamRecords` | `src/Service/StreamRecords.php` | Admin stream records view: one page of a stream's children in any state, filters (state, template, select fields, title), direction |
+| `ItemList` | `src/Service/ItemList.php` | Admin collection item list: search, state / select filters, sort, one page |
+| `ListFilters` | `src/Service/ListFilters.php` | Shared by `StreamRecords` + `ItemList`: text match, select filters, page slice, query string, pager |
 | `ListColumns` | `src/Service/ListColumns.php` | Columns of an admin content listing (`list:` in `_collection.yaml`, or a stream child template's manifest): normalize, cell values + sort keys, sort; items and pages |
 | `QueryResult` | `src/Service/QueryResult.php` | Iterable page of a query: `items`, `total`, `page`, `pageCount`, `hasNext()` |
 | `RelationIndex` | `src/Service/RelationIndex.php` | Reverse relations of `options_from` selects in `writable/cache/relations.sqlite` |
@@ -709,6 +711,7 @@ Route middleware:
 | `BotCheck` | `src/Support/BotCheck.php` | Bot user agents, missing `Accept-Language`, prefetch — the one rule of analytics and the search log |
 | `ClientIp` | `src/Support/ClientIp.php` | Client address / https behind trusted proxies (config `proxy`: `trusted` auto \| `*` \| CIDRs, `ipHeader`, `protoHeader`); `fromRequest()`, `isPrivate()` |
 | `Charts` | `src/Support/Charts.php` | Inline SVG `spark()` / `bars()` (comparison line) for admin screens + plugins; `bars()` = `div.s0-chart` > stretched svg + HTML labels (0.60.2, text in a stretched svg is distorted), `dayLabel($day, t.chart_day)` = day in the admin's language, `parts` = stacked bar (0.60.3: the 404 trend `Redirects\Charts::trend()` uses it); look in `admin.css` "Charts" |
+| `LocalFormat` | `src/Support/LocalFormat.php` | Dates, numbers, sizes in the admin's language (container; core strings `date_day`, `date_time`, `number_decimal`, `number_thousands`; unknown locale ⇒ English; every space = nbsp): `date()`, `dateTime()`, `number($v, ?$decimals)`, `size()`; Twig `\|admin_date` `\|admin_datetime` `\|admin_number` `\|admin_size`, JS via `admin_separators()` ⇒ `Station0Upload.formatSize()`. Admin templates (core + plugins) never use `\|date('…')` / `\|number_format` for display — guard `tests/Support/LocalFormatTest.php`; also `UploadRules` `maxLabel`, upload JSON `sizeLabel`, `Charts::bars(format:)`, preview bar. Not for the public site (`image_info().sizeLabel` = `ByteSize::format()`). App test `tests/Admin/LocalFormatAppTest.php` |
 | `Typography` | `src/Support/Typography.php` | Language rules for rendered text (quotes, non-breaking spaces, dashes): Markdown AST + `\|typo` |
 | `PasteMarkdown` | `src/Support/PasteMarkdown.php` | Clipboard HTML (Word, Google Docs, web) → clean Markdown for the admin editors (`POST {adminPath}/paste`, `PasteController`); `segments()` for "paste as blocks" |
 | `PasteTarget` | `src/Support/PasteTarget.php` | Block schema `paste:` hint → the fields that take pasted images (`pasteTargets`) |
@@ -1309,6 +1312,31 @@ with `allowedBlocks: [text, gallery]` and `defaultBlocks: [gallery]` means: a ne
 gallery page opens with one `gallery` block already inserted (columns/images at
 their schema defaults), and the palette offers only "text" and "gallery".
 
+**Template names:** manifest `label:` (string) ⇒ `TemplateBlocks::label($t)`
+(fallback = name), Twig `template_label(name)`, `ListColumns` ctor
+`$templateLabel`. Use it wherever the admin shows a template to editors;
+stored / posted values stay names. `PageController::childTemplateError()` =
+`assertChildTemplateAllowed()` in the admin's words (lang
+`template_not_allowed`).
+
+**Parent + template on the page form (`#page-address`):** a question only
+where there is a choice. `PageController::newPlacement($tpl, $parentUrl,
+$parent, $given)` / `editPlacement()` ⇒ Twig `placement` {`heading`, `given`,
+`parent` {choice, url, title, editUrl, options}, `template` {choice, name,
+options, problem}}; `choice` = `fixed` | `hidden` | `text` | `change` |
+`select` | `input`. `$given` = opened with `?parent=` (posted back as
+`parent_given`, kept over 422 / `retemplate`): in a stream
+(`effectiveAllowedChildTemplates()` ≠ []) the parent has no select at all
+(hidden input), one template ⇒ hidden input too. Otherwise `.placement-text` +
+a `hidden` `.placement-choice` with the select; `[data-reveal]` (*Change*)
+swaps them and empties `parent_given`. The parent → template script needs the
+parent select (`GET /pages/templates` ⇒ `templates`, `labels`, `headings`).
+Existing page: `problem` `not_allowed` (the save stays refused, 422) |
+`missing` (no `.twig`; saves) ⇒ `#template-problem`, the stored template is
+always an `<option>`. `newHeading()` ⇒ `#new-heading` + `<title>`; Czech
+strings avoid declension ("Nová stránka: X v sekci Y"). Tests:
+`tests/Admin/PagePlacementAppTest.php`.
+
 Template switch: the fields, tabs and palette are server-rendered for the
 template the form opens with. Another value in `#template-select` opens
 `#template-switch-dialog` (`.choice-dialog`, `pages/edit.twig`); confirmed,
@@ -1688,6 +1716,24 @@ title:
   boolean = `true`/`false`). Existing items change on their next save or with
   `php vendor/bin/console collections:retitle [name…] [--dry-run]` (in
   `editable` mode only items without an own title).
+
+### Item list: search, filters, paging
+
+`CollectionController::items()` = visible items (`maySeeItem()`) →
+`Service\ItemList::query($items, $schema, $params)` (front matter only) →
+`collections/items.twig`. Params `q`, `state`, `f[<select>]`, `sort` + `dir`,
+`per`, `page`; invalid ⇒ ignored, a filter value no item has ⇒ no match, option
+kept (`missing`). `controls` = more than `QUIET_MAX` (10) items or filtered;
+`stateCounts` / a filter only when it can narrow the list
+(`withUsedOptions()`: used values + counts). Shared with `StreamRecords`:
+`Service\ListFilters` (`ofField()`, `values()`, `fold()`, `slice()`,
+`queryString()`, `pager()`), `ListColumns::order()`,
+`@admin/_list_filters.twig`, `@admin/_list_pager.twig` (`perUrls` = collections
+only), CSS `.list-filters` / `.list-pager`, admin.js `data-autosubmit` /
+`data-skip-empty`. Way back: edit / new links carry `list=<query>`, forms post
+`list_query` ⇒ `redirectToItems()` / `keepList()` (language tabs, conflicts,
+revisions; not the history screen), always rebuilt by
+`ItemList::cleanQuery()`. Tests: `tests/Admin/CollectionItemListAppTest.php`.
 
 ### List columns (`list:` in `_collection.yaml`, 0.47)
 
@@ -2448,7 +2494,7 @@ pinned sha256; `--check`), then the check list in the README. Reference:
 `.edit-main` (notices, language tabs, `#page-title` + state pill, tabs
 `.edit-tab[data-tab]`, panels `[data-tab-panel]` `content` / `seo`) ·
 `.edit-aside` (`_visibility_fields.twig` stacked by CSS, `#page-address`
-slug / parent / template, `section: meta` fields, updated + delete via `form=` to the hidden
+parent / slug / template (text or select, see "Per-template block restrictions"), `section: meta` fields, updated + delete via `form=` to the hidden
 `#delete-page-form` / `#delete-translation-form` outside the form). The
 `<form>` is `display: contents`, so plugin panels (outside the form,
 `.edit-panels[data-tab-panel=seo]`, `_plugin_panels.twig` with a

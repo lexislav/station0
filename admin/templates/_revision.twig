@@ -26,7 +26,7 @@
         {{ t.revision_title }}
         {% if revision %}
             <span class="tag {{ revision.state == 'pending' ? 'pending' : 'subtle' }}">{{ attribute(t, 'revision_state_' ~ revision.state) }}</span>
-            {% if revision.at %}<small class="muted">{{ t.revision_saved_at|format(revision.at matches '/^\\d{4}-\\d{2}-\\d{2}/' ? revision.at|date('j. n. Y H:i') : revision.at) }}</small>{% endif %}
+            {% if revision.at %}<small class="muted">{{ t.revision_saved_at|format(revision.at matches '/^\\d{4}-\\d{2}-\\d{2}/' ? revision.at|admin_datetime : revision.at) }}</small>{% endif %}
         {% endif %}
     </h2>
     {% if revising %}

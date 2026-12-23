@@ -511,6 +511,32 @@ A stored block of a type the template does not offer, or that has no
 but not edited, and saving keeps it unchanged. Keys of a block that its schema
 does not declare are kept too.
 
+### Template names for editors
+
+`label:` in the manifest is the name editors see instead of the file name —
+on the page form, in the page tree and stream records (also the filter and
+the `template` column), in messages:
+
+```yaml
+# site/templates/blog-categories.blocks.yaml
+label: Category overview
+```
+
+Without it the admin shows the file name. Only the display changes: content
+files, `AllowedChildTemplates`, URLs and queries keep the template name.
+
+**The page form asks only where there is a choice.** A new record in a stream
+shows its place as text ("In News") and the template only when the stream
+allows several; the heading says what is being made ("New Article in News").
+*Add child* under an ordinary page fills in the parent, with *Change* to pick
+another one. On an existing page both are text, with *Change* next to the
+template when another one is allowed; a page is moved in the page tree.
+
+A page whose stored template its parent does not allow (changed by hand, or
+`AllowedChildTemplates` changed later) keeps it: the form names it in a warning
+and a save is refused until an editor picks an allowed template or the parent
+allows this one. A template without a `.twig` file is named too, but saves.
+
 ### Images in text blocks
 
 *(≥ 0.43.1)* The built-in `text` block's editor has **no image button**,
@@ -1046,6 +1072,28 @@ title:
 - Existing items change on their next save, or all at once with
   `php vendor/bin/console collections:retitle [name…] [--dry-run]` (in
   `editable` mode only items without a title of their own).
+
+## Collection item list
+
+The admin list of a collection's items is one page of 25, 50 or 100 items,
+with a search box and filters above it:
+
+- **Search** finds text in the title or slug, ignoring case and diacritics
+  (`caj` finds *Čajovna*).
+- **Filters:** the item's own state (draft, in review, scheduled, published,
+  expired, archived) and every `select` field of `_collection.yaml`, single or
+  `multiple: true`. A select offers only the values the items have, with their
+  number; one that could not narrow the list (every item has the same value) is
+  left out.
+- **Short collections stay quiet:** up to 10 items there is no search and no
+  filter, and the pager appears only when there is more than one page.
+- Everything is in the URL, so a view can be bookmarked or sent to a colleague:
+  `?q=lamp&state=draft&f[category]=garden&sort=title&dir=asc&per=50&page=2`.
+  Unknown values are ignored; changing a filter or the order starts at page 1.
+- An item opened from a filtered list leads back to the same page of it after
+  *Save*, *Delete* and *Cancel*.
+
+Contributors get counts and filter values only of the items they may see.
 
 ## Collection list columns *(≥ 0.47)*
 

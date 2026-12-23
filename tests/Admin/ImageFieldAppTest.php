@@ -88,7 +88,7 @@ final class ImageFieldAppTest extends TestCase
         $hero = self::widget($html, 'data-field="hero"');
         self::assertStringStartsWith('<div class="img-field" data-media-base="/media/about">', $hero);
         self::assertMatchesRegularExpression('#class="img-field-img" alt="" src="/thumb/480x480/[0-9a-f]+/about/hero\.png" data-full="/media/about/hero\.png"#', $hero);
-        self::assertMatchesRegularExpression('#class="img-field-meta" data-size="\d+">640 × 400 px · \d+ kB</small>#u', $hero);
+        self::assertMatchesRegularExpression('#class="img-field-meta" data-size="\d+">640 × 400 px · \d+\x{A0}kB</small>#u', $hero);
         self::assertMatchesRegularExpression('#data-field="hero" value="hero\.png"[^>]*data-required#', $hero);
         self::assertStringContainsString('data-upload-field="page.hero"', $hero);
         self::assertStringContainsString('data-label-filled="Replace"', $hero);
@@ -149,7 +149,7 @@ final class ImageFieldAppTest extends TestCase
         self::assertSame(1000, $json['width']);
         self::assertSame(500, $json['height']);
         self::assertSame(filesize($this->site->dir . '/site/content/pages/about/wide.png'), $json['size']);
-        self::assertMatchesRegularExpression('/^\d+ kB$/', $json['sizeLabel']);
+        self::assertMatchesRegularExpression('/^\d+\x{A0}kB$/u', $json['sizeLabel']);
         self::assertMatchesRegularExpression('#^/thumb/480x480/[0-9a-f]+/about/wide\.png$#', $json['preview']);
         self::assertMatchesRegularExpression('#^/thumb/160x160-c/#', $json['thumb']);
     }

@@ -39,7 +39,7 @@
         <small class="img-field-meta"{% if _info %} data-size="{{ _info.size }}"{% endif %}>
             {%- if _info -%}
                 {%- if _info.width %}{{ _info.width }} × {{ _info.height }} px · {% endif -%}
-                {{ _info.sizeLabel }}
+                {{ _info.size|admin_size }}
             {%- endif -%}
         </small>
         <div class="img-field-actions">

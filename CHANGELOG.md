@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`label:` in a template's manifest** (`<template>.blocks.yaml`): the name
+  editors see for the template in the admin, instead of the file name.
+- **Search, filters and paging in the collection item list.** Editors find an
+  item by title or slug (case and diacritics don't matter), filter by state and
+  by the collection's `select` fields (single and multiple), and page through
+  25 / 50 / 100 items. It works like the stream records view: rendered on the
+  server, everything in the URL, together with the column sort. Collections of
+  up to 10 items look as before; see README "Collection item list".
+- Saving, deleting or cancelling an item opened from a filtered list leads back
+  to the same page of that list.
+- **Shared formats for admin screens**: Twig filters `|admin_date`,
+  `|admin_datetime`, `|admin_number` and `|admin_size`, and the service
+  `Support\LocalFormat`, print dates, numbers and file sizes in the admin's
+  language. Plugins can use them too, see `docs/plugins.md`. `Charts::bars()`
+  takes the service as `format:`.
+
+### Changed
+- **The page form asks for parent and template only where there is a choice.**
+  A new record in a stream shows "In News" as text, and the template only when
+  the stream allows several. *Add child* fills in the parent, with *Change*. On
+  an existing page both are text: the parent links to its form, the template
+  has *Change* when another one is allowed.
+- The form of a new page says what is being made: "New Article in News".
+- Picking a parent that does not offer the current template now selects `page`
+  when it is offered, not the first template by name.
+- The item list shows 25 items per page instead of all of them.
+- **Dates and numbers follow the admin's language.** An English admin shows
+  `Dec 23, 2026 19:42` and `1,234.5` instead of the Czech forms, everywhere
+  from lists and history to Traffic and the 404 log. The Czech admin keeps
+  `23. 12. 2026 19:42`. Dates, numbers and sizes no longer break across two
+  lines.
+
+### Fixed
+- **Saving a page could change its template without a word.** When the parent
+  did not allow the stored template (a hand edit, a changed
+  `AllowedChildTemplates`), or its `.twig` file was gone, the form selected
+  another one and the next save wrote it. The form now keeps the stored
+  template and shows a warning. Where the parent does not allow it, the save is
+  refused until an editor picks an allowed template or the parent allows it.
+- Czech admin: the redirects list showed dates as `2026-12-23`; file sizes,
+  upload limits and chart values had a decimal point (`2.5 MB`, now
+  `2,5 MB`).
+
 ## [0.61.0] - 2026-12-23
 
 Editors can go back: previous versions of pages and collection items. It is on

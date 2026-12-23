@@ -76,7 +76,7 @@ final class StreamListColumnsAppTest extends TestCase
         self::assertSame(['post-30', 'post-29', 'post-28'], array_slice(self::slugs($html), 0, 3), 'date-desc: list.sort is not used');
         self::assertStringNotContainsString('<span class="tpl">', $html, 'template / updated cells give way to the columns');
         self::assertMatchesRegularExpression('~<span class="rec-col">Music</span>~', $html, 'select label');
-        self::assertMatchesRegularExpression('~title="30. 1. 2026 00:00">30. 1. 2026<\/time>~', $html, 'date only, time in the tooltip');
+        self::assertMatchesRegularExpression('~title="Jan\x{A0}30,\x{A0}2026\x{A0}00:00">Jan\x{A0}30,\x{A0}2026<\/time>~u', $html, 'date only, time in the tooltip');
         self::assertStringNotContainsString('list-sort-reset', $html);
     }
 
