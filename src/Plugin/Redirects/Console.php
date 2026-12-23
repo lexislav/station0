@@ -101,7 +101,7 @@ final class Console
 
         $r->command('redirects:404', function (array $args) use ($r): int {
             [, $options] = self::parse($args);
-            $log = $r->get(Log::class);
+            $log = $r->get(Log::class)->patient();
             if (isset($options['clear'])) {
                 echo 'Smazáno ' . $log->clear() . " záznamů.\n";
                 return 0;

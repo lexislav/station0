@@ -39,7 +39,8 @@ against v0.21.0, so this was not worth a core change during the skeleton work.
   at the end anyway, so it does not need to be deterministic.
 - The plugin service in `Redirects\Plugin` keeps passing no clock. Don't add
   a config option.
-- Then switch the skeleton seed to `new Log($pdo, $ignore, $cap, $days, fn () => $clock)`
+- Then switch the skeleton seed to `new Log($file, $ignore, $cap, $days, clock: fn () => $clock)`
+  (`$file` = `writable/redirects.sqlite`, 0.60.19)
   and `record404($path, $ref, $host)` per miss, and drop its hand-written
   INSERTs. It still needs SQL only for the "closed" path (daily history
   without a log row: `forget()` after recording does that), and the

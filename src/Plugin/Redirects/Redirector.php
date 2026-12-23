@@ -20,12 +20,14 @@ final class Redirector
     /**
      * @param \Closure(): Log  $log   built lazily — only a 404 or a counted rule opens the DB
      * @param \Closure(): Twig $twig  for 410 pages
+     * @param \Closure(callable): void $defer  runs a job after the response (Support\AfterResponse::defer())
      * @param bool $countAll  count hits of rules without their own `count`
      */
     public function __construct(
         private readonly Store $store,
         private readonly \Closure $log,
         private readonly \Closure $twig,
+        private readonly \Closure $defer,
         private readonly int $maxAge = 3600,
         private readonly bool $log404 = true,
         private readonly ?LoggerInterface $logger = null,
@@ -59,16 +61,32 @@ final class Redirector
         }
 
         if ($status === 404 && $this->log404) {
-            try {
-                // As visited: `/en/x` and `/x` are separate misses.
-                $prefix = (string) $request->getAttribute(LanguageMiddleware::ATTR_PREFIX, '');
-                $logged = $prefix !== '' ? $prefix . (is_string($public) ? $public : $path) : $path;
-                ($this->log)()->record404(rtrim($logged, '/') ?: '/', $request->getHeaderLine('Referer'), $request->getUri()->getHost());
-            } catch (\Throwable $e) {
-                $this->logger?->error('Redirects: 404 log failed: ' . $e->getMessage());
-            }
+            // As visited: `/en/x` and `/x` are separate misses.
+            $prefix = (string) $request->getAttribute(LanguageMiddleware::ATTR_PREFIX, '');
+            $logged = $prefix !== '' ? $prefix . (is_string($public) ? $public : $path) : $path;
+            $logged = rtrim($logged, '/') ?: '/';
+            $referrer = $request->getHeaderLine('Referer');
+            $host     = $request->getUri()->getHost();
+            $this->count('404 log', static fn (Log $log) => $log->record404($logged, $referrer, $host));
         }
         return null;
+    }
+
+    /**
+     * Count something after the response: a visitor never waits for the
+     * log's lock, and a count that can't be written is dropped (one warning).
+     *
+     * @param \Closure(Log): mixed $write
+     */
+    private function count(string $what, \Closure $write): void
+    {
+        ($this->defer)(function () use ($what, $write): void {
+            try {
+                $write(($this->log)());
+            } catch (\Throwable $e) {
+                $this->logger?->warning('Redirects: ' . $what . ' failed: ' . $e->getMessage());
+            }
+        });
     }
 
     /** A `force` rule for this request (GET / HEAD only), else null. */
@@ -108,11 +126,8 @@ final class Redirector
     public function respond(Response $response, array $hit, string $path, ?Request $request = null): Response
     {
         if ($hit['rule']['count'] ?? $this->countAll) {
-            try {
-                ($this->log)()->hit($hit['rule']['id']);
-            } catch (\Throwable $e) {
-                $this->logger?->error('Redirects: hit counter failed: ' . $e->getMessage());
-            }
+            $rule = (string) $hit['rule']['id'];
+            $this->count('hit counter', static fn (Log $log) => $log->hit($rule));
         }
         if ($hit['status'] === 410 || $hit['location'] === null) {
             $twig     = ($this->twig)();
