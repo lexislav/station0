@@ -6,7 +6,6 @@ namespace Station0\Tests\Plugin\Redirects;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
-use Station0\Plugin\Migrations;
 use Station0\Plugin\Redirects\Log;
 
 final class LogTest extends TestCase
@@ -17,7 +16,6 @@ final class LogTest extends TestCase
     {
         $this->pdo = new PDO('sqlite::memory:');
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        Migrations::apply($this->pdo, Log::migrations());
         return new Log($this->pdo, ['/wp-*', '*.php', '/.ds_store'], $cap, $days);
     }
 

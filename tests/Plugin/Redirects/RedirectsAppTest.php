@@ -6,6 +6,7 @@ namespace Station0\Tests\Plugin\Redirects;
 
 use Delight\Auth\Role;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ResponseInterface;
 use Slim\App;
 use Station0\Plugin\Plugins;
 use Station0\Plugin\Redirects\AdminController;
@@ -15,13 +16,24 @@ use Station0\Plugin\Redirects\Plugin;
 use Station0\Plugin\Redirects\Redirector;
 use Station0\Plugin\Redirects\Rules;
 use Station0\Plugin\Redirects\Store;
+use Station0\Support\AfterResponse;
 use Station0\Tests\Plugin\BootsApp;
 use Station0\Tests\Plugin\TestSite;
 
 /** The bundled `redirects` plugin in the full app (see BootsApp). */
 final class RedirectsAppTest extends TestCase
 {
-    use BootsApp;
+    use BootsApp {
+        get as private respond;
+    }
+
+    /** A request with what runs after its response (the 404 log, hit counts). */
+    private function get(App $app, string $path, array $headers = []): ResponseInterface
+    {
+        $response = $this->respond($app, $path, $headers);
+        $app->getContainer()->get(AfterResponse::class)->run();
+        return $response;
+    }
 
     private const RULES = <<<'YAML'
         - from: /old-page
@@ -343,7 +355,7 @@ final class RedirectsAppTest extends TestCase
         $app = $this->app(null);
         $this->get($app, '/missing');
         // A row from before the history existed: no daily counts.
-        $app->getContainer()->get(\PDO::class)->exec('DELETE FROM station0_404_daily');
+        (new \PDO('sqlite:' . $this->site->dir . '/writable/redirects.sqlite'))->exec('DELETE FROM station0_404_daily');
         $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
         self::assertStringContainsString('No daily history yet', $html);
         self::assertStringNotContainsString('class="s0-chart r404-chart"', $html);
@@ -610,5 +622,79 @@ final class RedirectsAppTest extends TestCase
         $this->site->configure(['admin_locale' => 'cs']);
         $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
         self::assertStringContainsString('>' . date('j. n.', $first) . '</span>', $html);
+    }
+
+    /** Counting runs after the response and never touches the main database. */
+    public function testCountingIsDeferredAndOnlyInItsOwnFile(): void
+    {
+        $app = $this->app(role: null);
+        $this->container->set(AfterResponse::class, $after = new AfterResponse(null, manual: true));
+        $file = $this->site->dir . '/writable/redirects.sqlite';
+
+        self::assertSame(301, $this->respond($app, '/old-page')->getStatusCode());
+        self::assertSame(404, $this->respond($app, '/missing')->getStatusCode());
+        self::assertSame(2, $after->pending());
+        self::assertFileDoesNotExist($file);
+
+        // Another request holds the accounts database: the counts don't need it.
+        $main = new \PDO('sqlite:' . $this->site->config()['paths']['db']);
+        $main->exec('BEGIN IMMEDIATE');
+        $start = microtime(true);
+        $after->run();
+        self::assertLessThan(2.0, microtime(true) - $start);
+        $main->exec('ROLLBACK');
+        $log = $this->container->get(Log::class);
+        self::assertSame([1], array_column($log->hits(), 'hits'));
+        self::assertSame(['/missing'], array_column($log->entries(), 'path'));
+        self::assertSame([], $main->query("SELECT name FROM sqlite_master WHERE name LIKE 'station0_404%' OR name = 'station0_redirect_hits'")->fetchAll());
+    }
+
+    /** Busy, damaged or impossible to open: the visitor's answer is the same. */
+    public function testATroubledFileNeverShowsInTheResponse(): void
+    {
+        $this->app();
+        $this->site->configure(['sqlite' => ['journal' => 'delete', 'busyMs' => 30]]);
+        $file = $this->site->dir . '/writable/redirects.sqlite';
+        $this->get($this->reboot(null), '/missing');
+
+        $check = function (string $case): void {
+            $app = $this->reboot(null);
+            $res = $this->get($app, '/old-page');
+            self::assertSame([301, '/new-page'], [$res->getStatusCode(), $res->getHeaderLine('Location')], $case);
+            self::assertSame(404, $this->get($app, '/missing')->getStatusCode(), $case);
+        };
+        $lock = new \PDO('sqlite:' . $file);
+        $lock->exec('BEGIN EXCLUSIVE');
+        $check('busy');
+        self::assertTrue($this->log->hasWarningThatContains('hit counter failed'));
+        self::assertTrue($this->log->hasWarningThatContains('404 log failed'));
+        self::assertTrue($this->log->hasWarningThatContains('database is locked'), 'console sqlite:check counts it');
+        $lock->exec('ROLLBACK');
+        $lock = null;
+
+        file_put_contents($file, str_repeat('garbage ', 1000));
+        $check('damaged');
+        self::assertTrue($this->log->hasWarningThatContains('damaged, replaced'));
+        self::assertSame([1], array_column($this->container->get(Log::class)->hits(), 'hits'));
+
+        unlink($file);
+        mkdir($file);
+        $check('cannot open');
+        self::assertTrue($this->log->hasWarningThatContains('unable to open database file'));
+        self::assertSame(200, $this->get($this->reboot(), '/admin/redirects')->getStatusCode());
+    }
+
+    public function testWithoutThePluginThereIsNoFile(): void
+    {
+        $app = $this->boot([], null);
+        self::assertSame(404, $this->get($app, '/missing')->getStatusCode());
+        self::assertFileDoesNotExist($this->site->dir . '/writable/redirects.sqlite');
+    }
+
+    public function testSqliteCheckSeesTheFile(): void
+    {
+        $this->get($this->app(), '/missing');
+        $check = new \Station0\Support\SqliteCheck($this->site->dir . '/writable/cache', php: null);
+        self::assertArrayHasKey('redirects.sqlite', $check->stores());
     }
 }

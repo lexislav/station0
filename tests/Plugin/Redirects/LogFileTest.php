@@ -1,0 +1,287 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Station0\Tests\Plugin\Redirects;
+
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use PDO;
+use PHPUnit\Framework\TestCase;
+use Station0\Plugin\Redirects\Log;
+use Station0\Support\Fs;
+use Station0\Support\Sqlite;
+
+/**
+ * The log's own file (writable/redirects.sqlite): moving the rows of the
+ * main database (≤ 0.60.18) over, lock waits, damage, storage that refuses.
+ */
+final class LogFileTest extends TestCase
+{
+    private string $dir;
+    private string $main;
+    private string $file;
+    private TestHandler $handler;
+
+    protected function setUp(): void
+    {
+        $this->dir = sys_get_temp_dir() . '/s0-redirlog-' . bin2hex(random_bytes(5));
+        mkdir($this->dir);
+        $this->main    = $this->dir . '/db.sqlite';
+        $this->file    = $this->dir . '/' . Log::FILE;
+        $this->handler = new TestHandler();
+    }
+
+    protected function tearDown(): void
+    {
+        @chmod($this->dir, 0775);
+        Fs::removeTree($this->dir);
+    }
+
+    private function log(array $sqlite = []): Log
+    {
+        return new Log($this->file, ['/wp-*'], legacy: $this->main, sqlite: $sqlite, logger: new Logger('t', [$this->handler]));
+    }
+
+    private static function open(string $file): PDO
+    {
+        return new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    }
+
+    /** The main database as 0.60.18 left it: accounts, migration records, $paths logged misses. */
+    private function mainDatabase(int $paths = 3): PDO
+    {
+        $pdo = self::open($this->main);
+        $pdo->exec("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT); INSERT INTO users VALUES (1, 'a@example.com');
+            CREATE TABLE station0_migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+            INSERT INTO station0_migrations VALUES ('redirects.001-404-log', 'x'), ('redirects.002-404-history', 'x'), ('other.001', 'x');
+            CREATE TABLE station0_404 (path TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 1, first_seen TEXT NOT NULL,
+                last_seen TEXT NOT NULL, referrer TEXT, ignored INTEGER NOT NULL DEFAULT 0);
+            CREATE INDEX station0_404_last_seen ON station0_404 (last_seen);
+            CREATE TABLE station0_redirect_hits (rule TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 0, last_hit TEXT);
+            CREATE TABLE station0_404_daily (day TEXT NOT NULL, path TEXT NOT NULL, hits INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (day, path));
+            CREATE TABLE station0_404_refs (path TEXT NOT NULL, referrer TEXT NOT NULL, internal INTEGER NOT NULL DEFAULT 0,
+                hits INTEGER NOT NULL DEFAULT 1, last_seen TEXT NOT NULL, PRIMARY KEY (path, referrer));
+            BEGIN");
+        $now = date('c');
+        $day = date('Y-m-d');
+        for ($i = 1; $i <= $paths; $i++) {
+            $pdo->exec("INSERT INTO station0_404 VALUES ('/p{$i}', 5, '{$now}', '{$now}', 'https://a.example/', " . ($i === 1 ? 1 : 0) . ");
+                INSERT INTO station0_404_daily VALUES ('{$day}', '/p{$i}', 5);
+                INSERT INTO station0_404_refs VALUES ('/p{$i}', 'https://a.example/', 1, 4, '{$now}');
+                INSERT INTO station0_redirect_hits VALUES ('rule{$i}', 7, '{$now}')");
+        }
+        $pdo->exec('COMMIT');
+        return $pdo;
+    }
+
+    /** @return list<string> */
+    private static function tables(PDO $pdo): array
+    {
+        return $pdo->query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    private static function sum(PDO $pdo, string $table): array
+    {
+        return array_map('intval', $pdo->query("SELECT COUNT(*), COALESCE(SUM(hits), 0) FROM {$table}")->fetch(PDO::FETCH_NUM));
+    }
+
+    public function testNothingIsOpenedBeforeTheFirstUseAndIgnoredPathsNeverOpenIt(): void
+    {
+        $log = $this->log();
+        self::assertFalse($log->record404('/wp-login'));
+        self::assertFileDoesNotExist($this->file);
+        self::assertTrue($log->record404('/missing'));
+        self::assertFileExists($this->file);
+        self::assertFileDoesNotExist($this->main, 'a missing main database is not created');
+        self::assertSame('wal', self::open($this->file)->query('PRAGMA journal_mode')->fetchColumn());
+    }
+
+    public function testRowsOfTheMainDatabaseMoveOverAndTheOldTablesGo(): void
+    {
+        $this->mainDatabase(4500);   // more than two chunks
+        $log = $this->log();
+        $log->record404('/p2');
+        $log->hit('rule3');
+
+        $pdo = self::open($this->file);
+        self::assertSame([4500, 22501], self::sum($pdo, 'station0_404'));
+        self::assertSame([4500, 22501], self::sum($pdo, 'station0_404_daily'));
+        self::assertSame([4500, 18000], self::sum($pdo, 'station0_404_refs'));
+        self::assertSame([4500, 31501], self::sum($pdo, 'station0_redirect_hits'));
+        self::assertSame(['/p1'], array_column($log->entries(10, true), 'path'), 'the ignored flag is kept');
+        self::assertTrue($log->referrers(['/p9'])['/p9'][0]['internal']);
+
+        $main = self::open($this->main);
+        self::assertSame(['station0_migrations', 'users'], self::tables($main));
+        self::assertSame(['other.001'], $main->query('SELECT id FROM station0_migrations')->fetchAll(PDO::FETCH_COLUMN),
+            'an older version would create its tables again');
+        self::assertSame('ok', $main->query('PRAGMA integrity_check')->fetchColumn());
+        self::assertSame([], $this->handler->getRecords());
+    }
+
+    public function testABusyMainDatabaseOnlyPostponesTheMove(): void
+    {
+        $main = $this->mainDatabase();
+        $main->exec('BEGIN EXCLUSIVE');
+        try {
+            $this->log(['busyMs' => 30])->hit('rule1');
+            self::fail('counted beside a missing import');
+        } catch (\PDOException $e) {
+            self::assertSame(5, Sqlite::code($e));
+        } finally {
+            $main->exec('ROLLBACK');
+        }
+        self::assertSame([3, 21], self::sum($main, 'station0_redirect_hits'));
+        $main = null;
+
+        $this->log()->hit('rule1');
+        self::assertSame([3, 22], self::sum(self::open($this->file), 'station0_redirect_hits'));
+        self::assertSame(['station0_migrations', 'users'], self::tables(self::open($this->main)));
+    }
+
+    public function testTablesThatCouldNotBeDroppedGoLaterAndAreNotImportedTwice(): void
+    {
+        $main = $this->mainDatabase();
+        $main->exec('BEGIN IMMEDIATE');   // readable, not writable
+        $this->log(['busyMs' => 30])->hit('rule1');
+        self::assertTrue($this->handler->hasWarningThatContains('not dropped'));
+        $main->exec('ROLLBACK');
+        self::assertContains('station0_404', self::tables($main));
+        $main = null;
+
+        $this->log()->hit('rule1');
+        self::assertSame([3, 23], self::sum(self::open($this->file), 'station0_redirect_hits'));
+        self::assertSame(['station0_migrations', 'users'], self::tables(self::open($this->main)));
+    }
+
+    public function testADamagedMainDatabaseDoesNotStopTheLog(): void
+    {
+        file_put_contents($this->main, str_repeat('not a database ', 500));
+        $this->log()->hit('r');
+        self::assertSame([1, 1], self::sum(self::open($this->file), 'station0_redirect_hits'));
+        self::assertTrue($this->handler->hasWarningThatContains('old log not moved'));
+        self::assertStringStartsWith('not a database', (string) file_get_contents($this->main), 'never replaced');
+
+        $n = count($this->handler->getRecords());
+        $this->log()->hit('r');
+        self::assertCount($n, $this->handler->getRecords(), 'tried once');
+    }
+
+    /**
+     * Eight processes make the first requests after the update at the same
+     * moment. A count may be given up (switching a new file to WAL does not
+     * wait for a lock), the moved rows and every reported count are there.
+     */
+    public function testParallelFirstRequestsLoseAndDoubleNothing(): void
+    {
+        $this->mainDatabase(1500);
+        $code = 'require $argv[1]; [, , $file, $main, $start] = $argv;'
+            . ' $log = new Station0\Plugin\Redirects\Log($file, legacy: $main, sqlite: ["busyMs" => 10000, "journal" => $argv[5]]);'
+            . ' while (microtime(true) < (float) $start) { usleep(500); }'
+            . ' $h = $m = 0; for ($i = 0; $i < 5; $i++) { try { $log->hit("rule1"); $h++; } catch (PDOException) {} try { $log->record404("/p2"); $m++; } catch (PDOException) {} }'
+            . ' echo json_encode([$h, $m]);';
+        foreach (['wal', 'delete'] as $journal) {
+            $file  = $this->dir . '/' . $journal . '.sqlite';
+            if ($journal === 'delete') {
+                @unlink($this->main);
+                $this->mainDatabase(1500);
+            }
+            $start = (string) (microtime(true) + 0.5);
+            $procs = $pipes = [];
+            for ($i = 0; $i < 8; $i++) {
+                $procs[$i] = proc_open([PHP_BINARY, '-r', $code, '--', dirname(__DIR__, 3) . '/vendor/autoload.php', $file, $this->main, $start, $journal],
+                    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$i]);
+            }
+            $hits = $misses = 0;
+            foreach ($procs as $i => $proc) {
+                $out = json_decode((string) stream_get_contents($pipes[$i][1]), true);
+                self::assertIsArray($out, $journal . ': ' . stream_get_contents($pipes[$i][2]));
+                proc_close($proc);
+                $hits   += $out[0];
+                $misses += $out[1];
+            }
+            self::assertGreaterThan(0, $hits, $journal);
+            $pdo = self::open($file);
+            self::assertSame([1500, 7500 + $misses], self::sum($pdo, 'station0_404'), $journal);
+            self::assertSame([1500, 7500 + $misses], self::sum($pdo, 'station0_404_daily'), $journal);
+            self::assertSame([1500, 10500 + $hits], self::sum($pdo, 'station0_redirect_hits'), $journal);
+            self::assertSame(['station0_migrations', 'users'], self::tables(self::open($this->main)), $journal);
+        }
+    }
+
+    public function testABusyFileIsGivenUpQuickly(): void
+    {
+        $this->log()->hit('r');
+        $lock = self::open($this->file);
+        $lock->exec('BEGIN IMMEDIATE');
+        $start = microtime(true);
+        try {
+            $this->log()->hit('r');
+            self::fail('counted under a foreign lock');
+        } catch (\PDOException $e) {
+            self::assertSame(5, Sqlite::code($e));
+        }
+        self::assertLessThan(2.0, microtime(true) - $start, 'about BUSY_MS, not PDO\'s 60 s');
+        $lock->exec('ROLLBACK');
+        self::assertSame(1, $this->log()->hits()['r']['hits']);
+    }
+
+    /** A sign-in (write to the main database) goes on while the log is locked, and the other way round. */
+    public function testTheLogAndTheMainDatabaseDoNotShareALock(): void
+    {
+        $main = $this->mainDatabase();
+        $log  = $this->log();
+        $log->hit('r');
+        $main->exec('BEGIN EXCLUSIVE');
+        $log->hit('r');
+        $log->record404('/x');
+        self::assertSame(2, $log->hits()['r']['hits']);
+        $main->exec('ROLLBACK');
+    }
+
+    public function testADamagedFileIsReplacedAndTheHitCounted(): void
+    {
+        $this->mainDatabase();
+        $this->log()->hit('rule1');
+        foreach (['-wal', '-shm'] as $suffix) {
+            @unlink($this->file . $suffix);
+        }
+        file_put_contents($this->file, str_repeat('garbage ', 1000));
+
+        $log = $this->log();
+        $log->hit('new');
+        self::assertSame(['new'], array_keys($log->hits()));
+        self::assertTrue($this->handler->hasWarningThatContains('damaged, replaced'));
+        self::assertSame(1, (int) self::open($this->main)->query('SELECT COUNT(*) FROM users')->fetchColumn());
+    }
+
+    /** Damage past the header: the file opens, a statement fails. */
+    public function testDamagedPagesAreFoundWhileReading(): void
+    {
+        $log = $this->log(['journal' => 'delete']);
+        for ($i = 0; $i < 300; $i++) {
+            $log->record404('/some/long/path/' . $i);
+        }
+        unset($log);
+        $fh = fopen($this->file, 'r+');
+        fseek($fh, 4096);
+        fwrite($fh, str_repeat("\xff", (int) filesize($this->file) - 4096));
+        fclose($fh);
+
+        self::assertSame([], $this->log(['journal' => 'delete'])->entries());
+        self::assertTrue($this->handler->hasWarningThatContains('damaged, replaced'));
+    }
+
+    public function testPatientWaitsForTheLock(): void
+    {
+        $log = $this->log();
+        $log->hit('r');
+        $holder = proc_open([PHP_BINARY, '-r', '$p = new PDO("sqlite:" . $argv[1]); $p->exec("BEGIN IMMEDIATE"); echo "x"; usleep(600000); $p->exec("COMMIT");',
+            '--', $this->file], [1 => ['pipe', 'w']], $pipes);
+        fread($pipes[1], 1);
+        $log->patient()->ignore('/x');   // longer than BUSY_MS
+        self::assertSame(1, $log->hits()['r']['hits']);
+        proc_close($holder);
+    }
+}
