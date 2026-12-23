@@ -94,7 +94,7 @@ final class BuilderRoundTripBrowserTest extends TestCase
     {
         $assets = 'file://' . dirname(__DIR__, 2) . '/admin/assets/';
         $html = (string) preg_replace('#(src|href)="/admin/assets/([^"?]+)[^"]*"#', '$1="' . $assets . '$2"', $html);
-        $run = '<script>window.confirm = () => true;'
+        $run = self::signedInStub() . '<script>window.confirm = () => true;'
             . 'window.addEventListener("submit", e => { e.preventDefault(); const p = document.createElement("pre"); p.id = "result";'
             . 'p.textContent = JSON.stringify(document.getElementById("body-field").value); document.body.append(p); });'
             . 'window.addEventListener("load", () => { const form = document.getElementById("body-field").form; form.noValidate = true;'

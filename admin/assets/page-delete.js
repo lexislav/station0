@@ -28,6 +28,13 @@
         });
     }
 
+    // submit() fires no submit event: admin.js does not ask again, and the
+    // edit form's warning (unsaved.js) has to be told.
+    function send(form) {
+        if (window.Station0Unsaved) window.Station0Unsaved.leave(form);
+        form.submit();
+    }
+
     function submitWith(form, choice) {
         var input = form.querySelector('input[name="on_delete"]');
         if (!input) {
@@ -37,13 +44,12 @@
             form.append(input);
         }
         input.value = choice;
-        // submit() fires no submit event: admin.js does not ask again.
-        form.submit();
+        send(form);
     }
 
     function plainConfirm(form) {
         var text = form.getAttribute('data-confirm');
-        if (!text || window.confirm(text)) form.submit();
+        if (!text || window.confirm(text)) send(form);
     }
 
     function show(form, info) {

@@ -51,7 +51,7 @@ final class PageEditLayoutAppTest extends TestCase
         self::assertStringContainsString('name="slug"', $aside);
         self::assertStringContainsString('name="template"', $aside);
         self::assertStringContainsString('form="delete-page-form"', $aside);
-        self::assertStringContainsString('id="delete-page-form" hidden' . "\n" . '      action="/admin/pages/about/delete"', $html, 'delete form sits outside the edit form');
+        self::assertStringContainsString('id="delete-page-form" hidden data-unsaved-discard' . "\n" . '      action="/admin/pages/about/delete"', $html, 'delete form sits outside the edit form');
     }
 
     public function testRootPageAndNewPageOfferNoDelete(): void
@@ -159,7 +159,7 @@ final class PageEditLayoutAppTest extends TestCase
         self::assertStringContainsString('id="visibility"', $aside);
         self::assertStringContainsString('id="f-slug"', $aside);
         self::assertStringContainsString('form="delete-item-form"', $aside);
-        self::assertStringContainsString('id="delete-item-form" hidden' . "\n" . '      action="/admin/collections/products/chair/delete"', $html, 'delete form sits outside the edit form');
+        self::assertStringContainsString('id="delete-item-form" hidden data-unsaved-discard' . "\n" . '      action="/admin/collections/products/chair/delete"', $html, 'delete form sits outside the edit form');
 
         self::assertStringNotContainsString('delete-item-form', $this->html('/admin/collections/products/new'), 'nothing to delete yet');
     }

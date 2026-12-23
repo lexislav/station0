@@ -73,7 +73,7 @@
             </div>
         {% elseif revising %}
             <div class="review-actions">
-                <button type="submit" class="link danger" form="revision-form" name="revision_action" value="discard" id="revision-discard" data-confirm="{{ t.revision_discard_confirm }}">{{ t.revision_discard_own }}</button>
+                <button type="submit" class="link danger" form="revision-form" name="revision_action" value="discard" id="revision-discard" data-unsaved-discard data-confirm="{{ t.revision_discard_confirm }}">{{ t.revision_discard_own }}</button>
             </div>
         {% endif %}
     {% endif %}

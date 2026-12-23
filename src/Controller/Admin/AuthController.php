@@ -146,6 +146,23 @@ final class AuthController
     }
 
     /**
+     * GET /login/status — who is signed in and the session's CSRF token, for
+     * an edit form that is about to save (admin/assets/unsaved.js). Runs
+     * behind AuthMiddleware, which answers `{"signedIn": false}` for everyone
+     * a save would be turned away from.
+     */
+    public function status(Request $request, Response $response): Response
+    {
+        $csrf = $this->csrfFields($request);
+        return $this->json($response, [
+            'signedIn' => true,
+            'user'     => (int) $this->auth->getUserId(),
+            'email'    => (string) $this->auth->getEmail(),
+            'csrf'     => ['name' => $csrf['name'], 'value' => $csrf['value']],
+        ]);
+    }
+
+    /**
      * The password was right and the account uses 2FA: Delight keeps the
      * sign-in pending in the session (5 minutes, "remember me" included) —
      * not signed in until the code step (`secondFactor()`), unless this

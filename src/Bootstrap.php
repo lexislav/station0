@@ -1584,6 +1584,8 @@ final class Bootstrap
 
             $group->group('', function ($authed) use ($roleMiddleware, $plugins, $roles, $logger, $searchLog) {
                 $authed->post('/logout', [AuthController::class, 'logout'])->setName('admin.logout');
+                // Asked by the edit forms before a save (unsaved.js); signed out, AuthMiddleware answers.
+                $authed->get(AuthMiddleware::STATUS_PATH, [AuthController::class, 'status'])->setName('admin.login.status');
                 $authed->get('', [DashboardController::class, 'index'])->setName('admin.dashboard');
                 $authed->get('/', [DashboardController::class, 'index']);
 

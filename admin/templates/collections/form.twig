@@ -22,6 +22,10 @@
 {# The page of the item list the editor came from (`list=`): Cancel, saving and deleting lead back to it. #}
 {% set listQuery = listQuery ?? '' %}
 {% set listUrl = itemsUrl ~ (listQuery ? '?' ~ listQuery) %}
+{# As in pages/edit.twig: `rerendered` = input the server did not store, `offered` = Save works without a change. #}
+{% set rerendered = (errorKey ?? false) or (requiredMissing ?? []) is not empty or (conflict ?? false) or (movedFrom ?? false) %}
+{% set offered = isNew or (editLang and not item.translated) or (fromVersion ?? false) or (fromDefault ?? false) %}
+{% set me = admin_user() %}
 
 {# Same grid as the page editor (admin.css "Page edit"): header / main / aside. #}
 <div class="edit-page collection-edit" id="edit-page">
@@ -30,7 +34,9 @@
           ? itemsUrl ~ '/' ~ item.slug ~ '/update' ~ (editLang ? '?lang=' ~ editLang : '')
           : itemsUrl ~ '/create' }}"
       class="page-edit collection-form"
-      id="collection-form">
+      id="collection-form"
+      {% include '@admin/_unsaved_attrs.twig' with {unsaved: rerendered} %}>
+    <input type="hidden" name="form_user" value="{{ me.id ?? '' }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
     {% if baseVersion is defined %}<input type="hidden" name="base_version" value="{{ baseVersion }}">{% endif %}
@@ -48,7 +54,7 @@
         </nav>
         <div class="edit-actions">
             <a class="btn" href="{{ listUrl }}">{{ t.page_cancel }}</a>
-            {{ review.buttons(isNew ? null : item, contributor, readOnly, false, t) }}
+            {{ review.buttons(isNew ? null : item, contributor, readOnly, not rerendered and not offered, t) }}
         </div>
     </header>
 
@@ -61,14 +67,14 @@
                 {% include '@admin/_conflict_diff.twig' with {conflictDiff: conflictDiff ?? null, t: t} only %}
                 <p>
                     <button type="submit" class="btn danger" name="force_overwrite" value="1">{{ t.edit_conflict_overwrite }}</button>
-                    <a class="btn" href="{{ reloadUrl }}">{{ t.edit_conflict_reload }}</a>
+                    <a class="btn" href="{{ reloadUrl }}" data-unsaved-discard>{{ t.edit_conflict_reload }}</a>
                 </p>
             </div>
         {% endif %}
         {% if movedFrom ?? false %}
             <div class="error edit-moved" role="alert">
                 <p>{{ t.edit_moved_item|replace({'{from}': movedFrom, '{to}': item.slug}) }}</p>
-                <p><a class="btn" href="{{ movedUrl }}">{{ t.edit_moved_open }}</a></p>
+                <p><a class="btn" href="{{ movedUrl }}" data-unsaved-discard>{{ t.edit_moved_open }}</a></p>
             </div>
         {% endif %}
         {% if errorKey ?? false %}<p class="error" role="alert">{{ attribute(t, errorKey) }}</p>{% endif %}
@@ -216,7 +222,8 @@
 
 {% if revisionAction ?? false %}
 {# Revision actions (_revision.twig buttons, form="revision-form"): CollectionController::revision(). #}
-<form method="post" action="{{ revisionAction }}" id="revision-form" hidden>
+<form method="post" action="{{ revisionAction }}" id="revision-form" hidden data-unsaved-note>
+    <input type="hidden" name="form_user" value="{{ me.id ?? '' }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
     {% if listQuery %}<input type="hidden" name="list_query" value="{{ listQuery }}">{% endif %}
@@ -225,7 +232,7 @@
 {% endif %}
 
 {% if not isNew and editLang and item.translated %}
-<form method="post" id="delete-translation-form" hidden
+<form method="post" id="delete-translation-form" hidden data-unsaved-discard
       action="{{ itemsUrl }}/{{ item.slug }}/delete?lang={{ editLang }}"
       data-confirm="{{ t.lang_delete_translation_confirm_item }}">
     <input type="hidden" name="base_version" value="{{ baseVersion }}">
@@ -234,7 +241,7 @@
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>
 {% elseif not isNew and not editLang %}
-<form method="post" id="delete-item-form" hidden
+<form method="post" id="delete-item-form" hidden data-unsaved-discard
       action="{{ itemsUrl }}/{{ item.slug }}/delete"
       data-confirm="{{ (t.collections_delete_confirm ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : '')) }}">
     <input type="hidden" name="base_version" value="{{ baseVersion }}">
@@ -248,6 +255,8 @@
 
 {# Hidden file input for image field uploads #}
 <input type="file" id="collection-file-input" hidden>
+
+{% include '@admin/_unsaved.twig' %}
 
 <script nonce="{{ csp_nonce() }}">
 (function () {
@@ -350,7 +359,11 @@
     if (resetBtn) {
         resetBtn.addEventListener('click', function () { setFollowing(true); update(); });
     }
+    var stored = input ? input.value : preview.textContent;
     update();
+    // The pattern changed since the last save: saving the item as it is stores the new title.
+    var saveBtn = document.getElementById('save-btn');
+    if (saveBtn && (input ? input.value : preview.textContent) !== stored) saveBtn.disabled = false;
 })();
 </script>
 {% endif %}
@@ -478,5 +491,9 @@ Station0ImageField.init({
         }
     });
 })();
+</script>
+<script nonce="{{ csp_nonce() }}">
+// Last: the form is as it opens (admin/assets/unsaved.js).
+Station0Unsaved.start({ isNew: {{ isNew ? 'true' : 'false' }} });
 </script>
 {% endblock %}
