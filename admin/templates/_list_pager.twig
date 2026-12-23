@@ -1,0 +1,23 @@
+{# Pager of a listing. Expects: label, result (QueryResult), pager / prevUrl /
+   nextUrl (Service\ListFilters::pager()), t; optional perUrls (page size ⇒ URL):
+   shown even on a single page, so a larger size can be left again. #}
+{% set perUrls = perUrls ?? [] %}
+{% if result.pageCount > 1 or perUrls is not empty %}
+<nav class="list-pager" aria-label="{{ label }}">
+    {% if result.pageCount > 1 %}
+    {% if prevUrl %}<a class="pg-prev" href="{{ prevUrl }}" rel="prev">← {{ t.records_prev }}</a>{% else %}<span class="pg pg-prev disabled">← {{ t.records_prev }}</span>{% endif %}
+    {% for pg in pager %}
+        {% if pg is null %}<span class="gap">…</span>
+        {% elseif pg.current %}<span class="pg current" aria-current="page">{{ pg.n }}</span>
+        {% else %}<a href="{{ pg.url }}">{{ pg.n }}</a>{% endif %}
+    {% endfor %}
+    {% if nextUrl %}<a class="pg-next" href="{{ nextUrl }}" rel="next">{{ t.records_next }} →</a>{% else %}<span class="pg pg-next disabled">{{ t.records_next }} →</span>{% endif %}
+    {% endif %}
+    <span class="page-info">{{ result.offset + 1 }}–{{ result.offset + result.items|length }} / {{ result.total }}</span>
+    {% if perUrls is not empty %}
+    <span class="per-page" role="group" aria-label="{{ t.list_per_page }}"><span aria-hidden="true">{{ t.list_per_page }}</span>
+        {% for n, url in perUrls %}{% if n == result.limit %}<span class="pg current" aria-current="true">{{ n }}</span>{% else %}<a href="{{ url }}">{{ n }}</a>{% endif %} {% endfor %}
+    </span>
+    {% endif %}
+</nav>
+{% endif %}

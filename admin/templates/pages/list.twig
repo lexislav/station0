@@ -288,31 +288,8 @@ html.pages-compact .stream-see-all { display: none; }
 .rec-head .rec-col.is-right .th-sort { justify-content: flex-end; }
 .rec-head .th-sort:hover, .rec-head .th-sort.is-active { color: var(--text); }
 
-/* ── Filters + pagination (server-side, one page of records) ───────────── */
-.stream-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); }
-.stream-filters input[type=search] {
-    min-height: var(--control-h); padding: .4rem .7rem; border: 1px solid var(--border-strong); border-radius: var(--radius);
-    font: inherit; font-size: var(--text-sm); background: var(--surface); color: var(--text); max-width: 14rem;
-}
-.stream-filters select { max-width: 14rem; }
-.stream-filters input[type=search] { min-width: 12rem; }
-.stream-filters .filter-clear { font-size: var(--text-sm); }
-.stream-filters .filter-count { font-size: var(--text-sm); color: var(--text-subtle); margin-left: auto; }
 .stream-records-list .rec-pos { flex: 0 0 auto; min-width: 2.2rem; font-size: var(--text-xs); color: var(--text-subtle); font-variant-numeric: tabular-nums; text-align: right; }
 .stream-records-empty { padding: var(--s-4); margin: 0; color: var(--text-muted); }
-.stream-pagination {
-    display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
-    margin-top: .75rem; font-size: .85rem; color: var(--text-muted);
-}
-.stream-pagination a, .stream-pagination span.pg {
-    padding: .25rem .6rem; border: 1px solid var(--border-strong); border-radius: 4px;
-    background: var(--surface); font-size: .82rem; color: var(--text); text-decoration: none;
-}
-.stream-pagination a:hover { background: var(--surface-hover); }
-.stream-pagination .pg.current { background: var(--accent-soft); border-color: transparent; color: var(--accent-strong); font-weight: 600; }
-.stream-pagination .pg.disabled { opacity: .4; }
-.stream-pagination .gap { padding: 0 .2rem; }
-.stream-pagination .page-info { margin-left: auto; }
 
 /* ── Menu groups ───────────────────────────────────────────────────────── */
 .badge-group {
@@ -659,36 +636,12 @@ a.badge-group:hover { background: var(--surface-hover); }
                 </div>
 
                 {# Filters: a GET form, kept in the URL (state, template, select fields, title) #}
-                <form class="stream-filters" method="get" action="{{ rec.formAction }}" role="search" aria-label="{{ t.records_filter_label }}">
-                    {% for name, value in rec.formFixed %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
-                    {% if rec.params.per != 25 %}<input type="hidden" name="per" value="{{ rec.params.per }}">{% endif %}
-                    <input type="search" name="q" value="{{ rec.params.q }}" placeholder="{{ t.records_filter_title }}" aria-label="{{ t.records_filter_title }}">
-                    <select name="state" aria-label="{{ t.records_filter_state }}" data-autosubmit>
-                        <option value="">{{ t.records_filter_state_any }}</option>
-                        {% for st, n in rec.stateCounts %}
-                            <option value="{{ st }}"{% if rec.params.state == st %} selected{% endif %}{% if n == 0 and rec.params.state != st %} disabled{% endif %}>{{ attribute(t, 'pages_status_' ~ st) }} ({{ n }})</option>
-                        {% endfor %}
-                    </select>
-                    {% if rec.templates is not empty %}
-                    <select name="template" aria-label="{{ t.pages_col_template }}" data-autosubmit>
-                        <option value="">{{ t.records_filter_template_any }}</option>
-                        {% for tpl, n in rec.templates %}
-                            <option value="{{ tpl }}"{% if rec.params.template == tpl %} selected{% endif %}>{{ tpl }} ({{ n }})</option>
-                        {% endfor %}
-                    </select>
-                    {% endif %}
-                    {% for filter in rec.filters %}
-                    <select name="f[{{ filter.name }}]" aria-label="{{ filter.label }}" data-autosubmit>
-                        <option value="">{{ filter.label }}: {{ t.records_filter_any }}</option>
-                        {% for o in filter.options %}
-                            <option value="{{ o.value }}"{% if filter.value == o.value %} selected{% endif %}>{{ o.group ? o.group ~ ' › ' : '' }}{{ o.label }}</option>
-                        {% endfor %}
-                    </select>
-                    {% endfor %}
-                    <button type="submit" class="btn">{{ t.records_filter_apply }}</button>
-                    {% if rec.filtered %}<a class="filter-clear" href="{{ rec.clearUrl }}">{{ t.records_filter_clear }}</a>{% endif %}
-                    <span class="filter-count">{{ rec.filtered ? t.records_count_filtered|replace({'%n%': res.total, '%total%': rec.total}) : t.records_count|replace({'%total%': rec.total}) }}</span>
-                </form>
+                {% include '@admin/_list_filters.twig' with {
+                    action: rec.formAction, label: t.records_filter_label, fixed: rec.formFixed, params: rec.params,
+                    stateCounts: rec.stateCounts, templates: rec.templates, filters: rec.filters, filtered: rec.filtered, clearUrl: rec.clearUrl,
+                    count: rec.filtered ? t.records_count_filtered|replace({'%n%': res.total, '%total%': rec.total}) : t.records_count|replace({'%total%': rec.total}),
+                    t: t
+                } only %}
 
                 {# `list:` of the child template: own columns, sortable headers (not in custom streams) #}
                 {% set cols = rec.columns ? rec.columns|slice(1) : [] %}
@@ -765,18 +718,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                 </div>
                 {% if rec.sort %}<p class="list-sort-reset"><a href="{{ rec.sortResetUrl }}">{{ t.records_sort_reset }}</a></p>{% endif %}
 
-                {% if res.pageCount > 1 %}
-                <nav class="stream-pagination" aria-label="{{ t.records_pages }}">
-                    {% if rec.prevUrl %}<a class="pg-prev" href="{{ rec.prevUrl }}" rel="prev">← {{ t.records_prev }}</a>{% else %}<span class="pg pg-prev disabled">← {{ t.records_prev }}</span>{% endif %}
-                    {% for pg in rec.pager %}
-                        {% if pg is null %}<span class="gap">…</span>
-                        {% elseif pg.current %}<span class="pg current" aria-current="page">{{ pg.n }}</span>
-                        {% else %}<a href="{{ pg.url }}">{{ pg.n }}</a>{% endif %}
-                    {% endfor %}
-                    {% if rec.nextUrl %}<a class="pg-next" href="{{ rec.nextUrl }}" rel="next">{{ t.records_next }} →</a>{% else %}<span class="pg pg-next disabled">{{ t.records_next }} →</span>{% endif %}
-                    <span class="page-info">{{ res.offset + 1 }}–{{ res.offset + res.items|length }} / {{ res.total }}</span>
-                </nav>
-                {% endif %}
+                {% include '@admin/_list_pager.twig' with {label: t.records_pages, result: res, pager: rec.pager, prevUrl: rec.prevUrl, nextUrl: rec.nextUrl, t: t} only %}
 
             </section>
         {% endfor %}
@@ -1043,14 +985,6 @@ a.badge-group:hover { background: var(--surface-hover); }
                 .then(ok => { if (ok) window.location.reload(); });
         });
     });
-
-    // Filter selects apply on change; empty fields stay out of the URL.
-    document.querySelectorAll('.stream-filters select[data-autosubmit]').forEach(sel => {
-        sel.addEventListener('change', () => sel.form.requestSubmit ? sel.form.requestSubmit() : sel.form.submit());
-    });
-    document.querySelectorAll('.stream-filters').forEach(form => form.addEventListener('submit', () => {
-        form.querySelectorAll('input[name], select[name]').forEach(el => { if (el.value === '') el.disabled = true; });
-    }));
 
     // ── Direction of a date / title order (admin view only) ───────────────
     // The direction is a URL parameter (`dir=reversed`); this browser

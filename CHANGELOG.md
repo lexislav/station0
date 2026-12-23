@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Search, filters and paging in the collection item list.** Editors find an
+  item by title or slug (case and diacritics don't matter), filter by state and
+  by the collection's `select` fields (single and multiple), and page through
+  25 / 50 / 100 items. It works like the stream records view: rendered on the
+  server, everything in the URL, together with the column sort. Collections of
+  up to 10 items look as before; see README "Collection item list".
+- Saving, deleting or cancelling an item opened from a filtered list leads back
+  to the same page of that list.
+
+### Changed
+- The item list shows 25 items per page instead of all of them.
+
 ## [0.61.0] - 2026-12-23
 
 Editors can go back: previous versions of pages and collection items. It is on

@@ -1,0 +1,38 @@
+{# Search and filters over a listing: a GET form, everything stays in the URL.
+   Stream records (pages/list.twig) and collection items (collections/items.twig).
+   Expects: action, label, fixed (hidden name ⇒ value), params (q, state, per,
+   template?), stateCounts (empty = no state select), templates (name ⇒ count),
+   filters (Service\ListFilters; an option may have `count`, `missing`),
+   filtered, clearUrl, count (text), t. admin.js: data-autosubmit, data-skip-empty. #}
+<form class="list-filters" method="get" action="{{ action }}" role="search" aria-label="{{ label }}" data-skip-empty>
+    {% for name, value in fixed %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    {% if params.per != 25 %}<input type="hidden" name="per" value="{{ params.per }}">{% endif %}
+    <input type="search" name="q" value="{{ params.q }}" placeholder="{{ t.records_filter_title }}" aria-label="{{ t.records_filter_title }}">
+    {% if stateCounts is not empty %}
+    <select name="state" aria-label="{{ t.records_filter_state }}" data-autosubmit>
+        <option value="">{{ t.records_filter_state_any }}</option>
+        {% for st, n in stateCounts %}
+            <option value="{{ st }}"{% if params.state == st %} selected{% endif %}{% if n == 0 and params.state != st %} disabled{% endif %}>{{ attribute(t, 'pages_status_' ~ st) }} ({{ n }})</option>
+        {% endfor %}
+    </select>
+    {% endif %}
+    {% if templates ?? [] is not empty %}
+    <select name="template" aria-label="{{ t.pages_col_template }}" data-autosubmit>
+        <option value="">{{ t.records_filter_template_any }}</option>
+        {% for tpl, n in templates %}
+            <option value="{{ tpl }}"{% if params.template == tpl %} selected{% endif %}>{{ tpl }} ({{ n }})</option>
+        {% endfor %}
+    </select>
+    {% endif %}
+    {% for filter in filters %}
+    <select name="f[{{ filter.name }}]" aria-label="{{ filter.label }}" data-autosubmit>
+        <option value="">{{ filter.label }}: {{ t.records_filter_any }}</option>
+        {% for o in filter.options %}
+            <option value="{{ o.value }}"{% if filter.value == o.value %} selected{% endif %}>{{ o.group ? o.group ~ ' › ' : '' }}{{ o.label }}{{ o.missing ?? false ? ' (' ~ t.select_missing_option ~ ')' }}{{ o.count is defined ? ' (' ~ o.count ~ ')' }}</option>
+        {% endfor %}
+    </select>
+    {% endfor %}
+    <button type="submit" class="btn">{{ t.records_filter_apply }}</button>
+    {% if filtered %}<a class="filter-clear" href="{{ clearUrl }}">{{ t.records_filter_clear }}</a>{% endif %}
+    <span class="filter-count">{{ count }}</span>
+</form>

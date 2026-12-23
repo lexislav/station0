@@ -22,6 +22,7 @@ use Station0\Service\MediaService;
 use Station0\Service\PageFields;
 use Station0\Service\PageRenderer;
 use Station0\Service\RequiredCheck;
+use Station0\Service\ListFilters;
 use Station0\Service\StreamRecords;
 use Station0\Service\TemplateBlocks;
 use Station0\Support\Events;
@@ -382,10 +383,6 @@ final class PageController
         };
 
         $result = $rec['result'];
-        $pager  = [];
-        foreach (StreamRecords::pagerNumbers($result->page, $result->pageCount) as $n) {
-            $pager[] = $n === null ? null : ['n' => $n, 'url' => $url(['page' => $n]), 'current' => $n === $result->page];
-        }
         $rows = [];
         foreach ($result->items as $page) {
             $rows[] = [
@@ -412,9 +409,7 @@ final class PageController
             'anchor'     => substr($anchor, 1),
             'formAction' => $base . $anchor,
             'formFixed'  => $fixed + array_filter(['dir' => $p['dir'], 'sort' => $p['sort']]),
-            'pager'      => $pager,
-            'prevUrl'    => $result->hasPrevious() ? $url(['page' => $result->page - 1]) : null,
-            'nextUrl'    => $result->hasNext() ? $url(['page' => $result->page + 1]) : null,
+            ...ListFilters::pager($result, $url),
             'clearUrl'   => $url(['state' => '', 'template' => '', 'q' => '', 'f' => [], 'page' => 1]),
             'dirUrls'    => [
                 'defined'  => $url(['dir' => '', 'page' => 1, 'sort' => '']),
