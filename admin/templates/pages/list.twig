@@ -495,7 +495,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                     {% include '@admin/_visibility_status.twig' with {entry: p} only %}
                 </span>
                 {% if (languages ?? [])|length > 1 %}<span class="langs">{% include '@admin/_language_badges.twig' with {entry: p, languages: languages, app: app, t: t} only %}</span>{% endif %}
-                <span class="tpl">{{ p.template }}</span>
+                <span class="tpl">{{ template_label(p.template) }}</span>
                 <span class="updated">{{ _self.updated(item) }}</span>
                 <span class="actions">
                     {% if not locked %}
@@ -673,7 +673,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                     <select name="template" aria-label="{{ t.pages_col_template }}" data-autosubmit>
                         <option value="">{{ t.records_filter_template_any }}</option>
                         {% for tpl, n in rec.templates %}
-                            <option value="{{ tpl }}"{% if rec.params.template == tpl %} selected{% endif %}>{{ tpl }} ({{ n }})</option>
+                            <option value="{{ tpl }}"{% if rec.params.template == tpl %} selected{% endif %}>{{ template_label(tpl) }} ({{ n }})</option>
                         {% endfor %}
                     </select>
                     {% endif %}
@@ -737,7 +737,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                                     {% endif %}
                                     {% if (languages ?? [])|length > 1 %}<span class="langs">{% include '@admin/_language_badges.twig' with {entry: cp, languages: languages, app: app, t: t} only %}</span>{% endif %}
                                     {% if not rec.columns %}
-                                    <span class="tpl">{{ cp.template }}</span>
+                                    <span class="tpl">{{ template_label(cp.template) }}</span>
                                     <span class="updated">{{ _self.updated(row) }}</span>
                                     {% endif %}
                                     <span class="actions">

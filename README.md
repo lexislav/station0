@@ -511,6 +511,32 @@ A stored block of a type the template does not offer, or that has no
 but not edited, and saving keeps it unchanged. Keys of a block that its schema
 does not declare are kept too.
 
+### Template names for editors
+
+`label:` in the manifest is the name editors see instead of the file name —
+on the page form, in the page tree and stream records (also the filter and
+the `template` column), in messages:
+
+```yaml
+# site/templates/blog-categories.blocks.yaml
+label: Category overview
+```
+
+Without it the admin shows the file name. Only the display changes: content
+files, `AllowedChildTemplates`, URLs and queries keep the template name.
+
+**The page form asks only where there is a choice.** A new record in a stream
+shows its place as text ("In News") and the template only when the stream
+allows several; the heading says what is being made ("New Article in News").
+*Add child* under an ordinary page fills in the parent, with *Change* to pick
+another one. On an existing page both are text, with *Change* next to the
+template when another one is allowed; a page is moved in the page tree.
+
+A page whose stored template its parent does not allow (changed by hand, or
+`AllowedChildTemplates` changed later) keeps it: the form names it in a warning
+and a save is refused until an editor picks an allowed template or the parent
+allows this one. A template without a `.twig` file is named too, but saves.
+
 ### Images in text blocks
 
 *(≥ 0.43.1)* The built-in `text` block's editor has **no image button**,

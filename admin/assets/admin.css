@@ -1549,6 +1549,10 @@ fieldset.edit-section { border: 1px solid var(--border); border-radius: var(--ra
 .edit-aside .row { grid-template-columns: 1fr; gap: 0; }
 .edit-aside .field { margin-bottom: var(--s-3); }
 .edit-aside .field label small { display: block; }
+/* Parent / template as text where there is nothing to choose; "Change" reveals the select */
+.placement-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); margin: 0; font-size: var(--text-sm); color: var(--text-muted); overflow-wrap: anywhere; }
+.placement-text strong { font-weight: 600; color: var(--text); }
+.placement-choice { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
 .edit-info { font-size: var(--text-sm); color: var(--text-muted); padding: 0 var(--s-1); }
 .edit-info p { margin: 0 0 var(--s-2); }
 
@@ -1826,6 +1830,7 @@ fieldset.edit-section { border: 1px solid var(--border); border-radius: var(--ra
     .edit-page { margin-top: calc(-1 * var(--s-4)); }
     .edit-head { margin-inline: calc(-1 * var(--s-3)); padding: var(--s-2) var(--s-3); top: 49px; flex-wrap: nowrap; }
     .edit-head .breadcrumb { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; flex: 1; }
+    .edit-head .breadcrumb [aria-current] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .edit-head .breadcrumb > :not(:last-child):not(:nth-last-child(2)):not(:nth-last-child(3)) { display: none; }
     .edit-preview-label { display: none; }
     .edit-title input { font-size: var(--text-xl); }

@@ -70,6 +70,8 @@ final class ListColumns
          * @var (\Closure(object): ?int)|null
          */
         private readonly ?\Closure $mtime = null,
+        /** @var (\Closure(string): string)|null label of a page template (TemplateBlocks::label()) for the `template` column */
+        private readonly ?\Closure $templateLabel = null,
     ) {}
 
     /**
@@ -249,7 +251,7 @@ final class ListColumns
                 'expireat'    => $this->date(Visibility::timestamp($entity->expireAt)),
                 'publishedat' => $this->date(Visibility::timestamp($entity->publishedAt ?? null)),
                 'updated'     => $this->date($this->mtime !== null ? ($this->mtime)($entity) : $this->fileMtime($entity)),
-                'template'    => $this->plain((string) ($entity->template ?? '')),
+                'template'    => $this->plain($this->templateLabel !== null ? ($this->templateLabel)((string) ($entity->template ?? '')) : (string) ($entity->template ?? '')),
                 'author'      => $this->plain((string) ($entity->author ?? '')),
                 default       => ['value' => null, 'sort' => null, 'missing' => []],
             };
