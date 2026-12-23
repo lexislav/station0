@@ -11,6 +11,7 @@ use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
 use Station0\Service\Page;
 use Station0\Support\Csv;
+use Station0\Support\LocalFormat;
 
 /**
  * Admin: rule list + form + "Test a URL" ({adminPath}/redirects), the 404
@@ -36,6 +37,7 @@ final class AdminController
         private readonly ?Languages $languages = null,
         private readonly ?\Closure $translate = null,
         private readonly bool $countAll = false,
+        private readonly LocalFormat $format = new LocalFormat(),
     ) {}
 
     public const RULES_PER_PAGE = 50;
@@ -325,7 +327,7 @@ final class AdminController
             $last7 = array_sum(array_slice($days, -7));
             $prev7 = array_sum(array_slice($days, -14, 7));
             $entry['last7'] = $last7;
-            $entry['spark'] = Charts::spark($days, $this->t('redirects_log_spark', ['{n}' => (string) $last7]));
+            $entry['spark'] = Charts::spark($days, $this->t('redirects_log_spark', ['{n}' => $this->format->number($last7)]));
             $entry['new']    = $entry['first_seen'] >= $weekAgo;
             $entry['rising'] = !$entry['new'] && $last7 >= 3 && $last7 >= 2 * max(1, $prev7);
             $entry['refs']   = array_map(fn (array $r) => $r + ['source' => $r['internal'] ? $this->sourcePage($r['referrer']) : null],
@@ -356,7 +358,7 @@ final class AdminController
                 'new'    => $this->t('redirects_log_trend_new'),
                 'aria'   => $this->t('redirects_log_trend_title'),
                 'day'    => $this->t('chart_day'),
-            ]),
+            ], format: $this->format),
             'trendTotals' => [
                 'open'   => array_sum(array_column($trend, 'open')),
                 'closed' => array_sum(array_column($trend, 'closed')),

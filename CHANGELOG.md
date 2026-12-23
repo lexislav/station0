@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Shared formats for admin screens**: Twig filters `|admin_date`,
+  `|admin_datetime`, `|admin_number` and `|admin_size`, and the service
+  `Support\LocalFormat`, print dates, numbers and file sizes in the admin's
+  language. Plugins can use them too, see `docs/plugins.md`. `Charts::bars()`
+  takes the service as `format:`.
+
+### Changed
+- **Dates and numbers follow the admin's language.** An English admin shows
+  `Dec 23, 2026 19:42` and `1,234.5` instead of the Czech forms, everywhere
+  from lists and history to Traffic and the 404 log. The Czech admin keeps
+  `23. 12. 2026 19:42`. Dates, numbers and sizes no longer break across two
+  lines.
+
+### Fixed
+- Czech admin: the redirects list showed dates as `2026-12-23`; file sizes,
+  upload limits and chart values had a decimal point (`2.5 MB`, now
+  `2,5 MB`).
+
 ## [0.61.0] - 2026-12-23
 
 Editors can go back: previous versions of pages and collection items. It is on

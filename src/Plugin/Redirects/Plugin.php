@@ -16,6 +16,7 @@ use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
 use Station0\Service\Page;
 use Station0\Support\AfterResponse;
+use Station0\Support\LocalFormat;
 use Station0\Support\Sqlite;
 
 /**
@@ -118,6 +119,7 @@ final class Plugin extends BasePlugin
             $c->has(Languages::class) ? $c->get(Languages::class) : null,
             fn (string $key, array $params = []): string => strtr((string) ($c->get('lang')[$key] ?? $key), $params),
             $options['countAll'],
+            $c->get(LocalFormat::class),
         ));
 
         // ── Public side ───────────────────────────────────────────────────

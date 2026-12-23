@@ -29,12 +29,12 @@
         <ol>
             <li class="history-live">
                 <strong>{{ live ? t.history_live : t.history_live_none }}</strong>
-                {% if live %}<span class="history-meta">{{ live.at|date('j. n. Y H:i') }} · {{ _self.who(live, t) }}</span>{% endif %}
+                {% if live %}<span class="history-meta">{{ live.at|admin_datetime }} · {{ _self.who(live, t) }}</span>{% endif %}
             </li>
             {% for v in versions %}
             {% set current = version and v.id == version.id %}
             <li><a href="{{ historyUrl }}?{{ q }}v={{ v.id }}"{% if current %} aria-current="true"{% endif %}>
-                <strong>{{ v.at|date('j. n. Y H:i') }}</strong>
+                <strong>{{ v.at|admin_datetime }}</strong>
                 <span class="history-meta">{{ _self.who(v, t) }}</span>
             </a></li>
             {% endfor %}
@@ -44,7 +44,7 @@
 
     {% if version %}
     <section class="card history-version" aria-labelledby="history-version-title">
-        <h2 id="history-version-title">{{ t.history_version_title|format(version.at|date('j. n. Y H:i')) }}</h2>
+        <h2 id="history-version-title">{{ t.history_version_title|format(version.at|admin_datetime) }}</h2>
         {% if described.diff is empty %}
             <p class="muted" id="history-diff-none">{{ t.history_diff_none }}</p>
         {% else %}

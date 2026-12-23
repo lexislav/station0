@@ -4,7 +4,7 @@
     and filled into empty fields, in the language of the form (editLang). -#}
 <script src="{{ app.adminPath }}/assets/image-field.js?v={{ app.assetVersion }}"></script>
 <script nonce="{{ csp_nonce() }}">
-Station0ImageField.init({ i18n: {{ {
+Station0ImageField.init({ formatSize: Station0Upload.formatSize, i18n: {{ {
     enlarge: t.img_enlarge, close: t.img_close, prev: t.img_prev, next: t.img_next, count: t.img_count,
     metaTitle: t.img_meta_title, metaHint: t.img_meta_hint, metaSave: t.img_meta_save, metaApply: t.img_meta_apply,
     metaSaved: t.img_meta_saved, metaFilled: t.img_meta_filled, metaNothing: t.img_meta_nothing, metaError: t.img_meta_error,

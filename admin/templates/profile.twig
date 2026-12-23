@@ -20,8 +20,8 @@
         </div>
         <dl class="profile-facts">
             {% if account %}
-            <dt>{{ t.users_th_created }}</dt><dd>{{ account.created_at|date('j. n. Y') }}</dd>
-            <dt>{{ t.users_th_last_login }}</dt><dd>{{ account.last_login ? account.last_login|date('j. n. Y H:i') : '—' }}</dd>
+            <dt>{{ t.users_th_created }}</dt><dd>{{ account.created_at|admin_date }}</dd>
+            <dt>{{ t.users_th_last_login }}</dt><dd>{{ account.last_login ? account.last_login|admin_datetime : '—' }}</dd>
             {% endif %}
         </dl>
     </section>
@@ -136,9 +136,9 @@
                 {% for d in tf.trusted.devices %}
                 <tr{% if d.current %} class="is-current"{% endif %}>
                     <td>{{ d.agent ?: t.profile_trusted_unknown }}{% if d.current %} <span class="tag ok">{{ t.profile_trusted_this }}</span>{% endif %}</td>
-                    <td class="muted">{{ d.createdAt|date('j. n. Y H:i') }}</td>
-                    <td class="muted">{{ d.lastUsedAt ? d.lastUsedAt|date('j. n. Y H:i') : '—' }}</td>
-                    <td class="muted">{{ d.expiresAt|date('j. n. Y') }}</td>
+                    <td class="muted">{{ d.createdAt|admin_datetime }}</td>
+                    <td class="muted">{{ d.lastUsedAt ? d.lastUsedAt|admin_datetime : '—' }}</td>
+                    <td class="muted">{{ d.expiresAt|admin_date }}</td>
                     <td class="row-links">
                         <form method="post" action="{{ app.adminPath }}/profile/2fa/trusted/forget">
                             <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">

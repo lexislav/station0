@@ -691,6 +691,12 @@ return [
     'nav_search_log' => 'Search log',
     'search_log_title' => 'Search log',
     'search_log_intro' => 'What visitors searched for on the site, counted per day. Only the words are kept — no IP address or visitor.',
+    // Support\LocalFormat (|admin_date, |admin_datetime, |admin_number, |admin_size):
+    // date() formats and separators; spaces are printed as non-breaking ones.
+    'date_day' => 'M j, Y',
+    'date_time' => 'M j, Y H:i',
+    'number_decimal' => '.',
+    'number_thousands' => ',',
     'chart_day' => 'M j',   // date() format of a day under a chart
     'search_log_period' => 'Period',
     'search_log_days' => 'Last %d days',

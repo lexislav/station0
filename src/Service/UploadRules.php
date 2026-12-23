@@ -6,6 +6,7 @@ namespace Station0\Service;
 
 use Station0\Support\ByteSize;
 use Station0\Support\FieldSchema;
+use Station0\Support\LocalFormat;
 
 /**
  * How large an admin upload may be, and which files it may be.
@@ -45,6 +46,8 @@ final class UploadRules
         private readonly ?CollectionRepository $collections = null,
         /** PHP's per-request limit; null = read from ini (tests pass one). */
         private readonly ?int $phpLimit = null,
+        /** `maxLabel` of the admin forms, in the admin's language. */
+        private readonly LocalFormat $format = new LocalFormat(),
     ) {}
 
     /** @param array<string, mixed> $config site config (`media` key) */
@@ -53,6 +56,7 @@ final class UploadRules
         ?TemplateBlocks $templates = null,
         ?BlockRegistry $blocks = null,
         ?CollectionRepository $collections = null,
+        LocalFormat $format = new LocalFormat(),
     ): self {
         $media = is_array($config['media'] ?? null) ? $config['media'] : [];
         // Shrinking on (0.51) ⇒ camera photos may come in larger: the stored
@@ -65,6 +69,7 @@ final class UploadRules
             $templates,
             $blocks,
             $collections,
+            format: $format,
         );
     }
 
@@ -220,7 +225,7 @@ final class UploadRules
         return [
             'kind'       => $kind,
             'max'        => $max,
-            'maxLabel'   => ByteSize::format($max),
+            'maxLabel'   => $this->format->size($max),
             'own'        => ($rule['max'] ?? null) !== null,
             'accept'     => $rule['accept'] ?? null,
             'acceptAttr' => $attr,

@@ -440,9 +440,9 @@ a.badge-group:hover { background: var(--surface-hover); }
 {# "Updated" cell: the page's Updated: value, else its file's modification time #}
 {% macro updated(node) %}
     {%- set u = node.page.updated -%}
-    {%- if u matches '/^\\d{4}-\\d{2}-\\d{2}/' -%}{{ u|date('j. n. Y') }}
+    {%- if u matches '/^\\d{4}-\\d{2}-\\d{2}/' -%}{{ u|admin_date }}
     {%- elseif u -%}{{ u }}
-    {%- elseif node.mtime ?? false -%}{{ node.mtime|date('j. n. Y') }}
+    {%- elseif node.mtime ?? false -%}{{ node.mtime|admin_date }}
     {%- endif -%}
 {% endmacro %}
 
@@ -610,7 +610,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                    href="{{ app.adminPath }}/pages?view=streams&amp;stream={{ sp.urlPath|url_encode }}"
                    {% if i == activeStreamIdx %}aria-current="page"{% endif %}>
                     {{ sp.title }}
-                    <span class="badge-count">{{ stream.childCount ?? 0 }}</span>
+                    <span class="badge-count">{{ (stream.childCount ?? 0)|admin_number }}</span>
                     {% if (stream.draftCount ?? 0) > 0 %}
                         <span class="badge-drafts">{{ stream.draftCount }}</span>
                     {% endif %}
@@ -774,7 +774,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                         {% else %}<a href="{{ pg.url }}">{{ pg.n }}</a>{% endif %}
                     {% endfor %}
                     {% if rec.nextUrl %}<a class="pg-next" href="{{ rec.nextUrl }}" rel="next">{{ t.records_next }} →</a>{% else %}<span class="pg pg-next disabled">{{ t.records_next }} →</span>{% endif %}
-                    <span class="page-info">{{ res.offset + 1 }}–{{ res.offset + res.items|length }} / {{ res.total }}</span>
+                    <span class="page-info">{{ (res.offset + 1)|admin_number }}–{{ (res.offset + res.items|length)|admin_number }} / {{ res.total|admin_number }}</span>
                 </nav>
                 {% endif %}
 

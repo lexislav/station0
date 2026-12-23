@@ -69,7 +69,7 @@ final class AdminAppTest extends TestCase
         self::assertStringContainsString('period=7d&amp;metric=bounce&amp;page=%2Fabout', $html);
 
         $html = (string) $this->visit($app, '/admin/analytics?period=7d&metric=per_visit')->getBody();
-        self::assertStringContainsString('1,3 views per visit (3 visits)', $html);
+        self::assertStringContainsString('1.3 views per visit (3 visits)', $html);
         // Unknown metric ⇒ visitors.
         $html = (string) $this->visit($app, '/admin/analytics?period=7d&metric=nope')->getBody();
         self::assertStringContainsString('<i class="an-key"></i>Visitors</span>', $html);
@@ -95,6 +95,8 @@ final class AdminAppTest extends TestCase
         $html = (string) $this->visit($app, '/admin/analytics')->getBody();
         self::assertStringContainsString('<h1>Návštěvnost</h1>', $html);
         self::assertStringContainsString('Nejčtenější stránky', $html);
+        self::assertStringContainsString('<strong>1,3</strong>', $html);
+        self::assertStringContainsString(" – " . date("j.\u{A0}n.\u{A0}Y"), $html, 'the period');
     }
 
     /** Days under the chart: Mar 5 in an English admin, 5. 3. in a Czech one. */

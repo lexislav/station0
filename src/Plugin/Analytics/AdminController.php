@@ -10,6 +10,7 @@ use Slim\Views\Twig;
 use Station0\Service\ContentRepository;
 use Station0\Support\Charts;
 use Station0\Support\Csv;
+use Station0\Support\LocalFormat;
 
 /**
  * Admin "Traffic" page ({adminPath}/analytics) and its CSV export.
@@ -43,6 +44,7 @@ final class AdminController
         private readonly \Closure $t,
         private readonly \Closure $links,
         private readonly array $options = [],
+        private readonly LocalFormat $format = new LocalFormat(),
     ) {}
 
     public function index(Request $request, Response $response): Response
@@ -173,12 +175,12 @@ final class AdminController
                 'value' => $p['visitors'],
                 'prev'  => $p['prevVisitors'],
                 'tip'   => $label . ' — ' . ($p['prevVisitors'] === null
-                    ? $t('analytics_tip_now', ['{visitors}' => (string) $p['visitors'], '{pageviews}' => (string) $p['pageviews']])
-                    : $t('analytics_tip', ['{visitors}' => (string) $p['visitors'],
-                        '{pageviews}' => (string) $p['pageviews'], '{prev}' => (string) $p['prevVisitors']])),
+                    ? $t('analytics_tip_now', ['{visitors}' => $this->format->number($p['visitors']), '{pageviews}' => $this->format->number($p['pageviews'])])
+                    : $t('analytics_tip', ['{visitors}' => $this->format->number($p['visitors']),
+                        '{pageviews}' => $this->format->number($p['pageviews']), '{prev}' => $this->format->number($p['prevVisitors'])])),
             ];
         }
-        return Charts::bars($points, $t('analytics_chart_aria'), 760, 170, 'an-chart');
+        return Charts::bars($points, $t('analytics_chart_aria'), 760, 170, 'an-chart', format: $this->format);
     }
 
     /** Views per visit or bounce rate per bucket; a bucket without visits has no bar. */
@@ -188,12 +190,12 @@ final class AdminController
         [$key, $prevKey, $unit, $decimals] = $metric === 'bounce'
             ? ['bounceRate', 'prevBounceRate', ' %', 0]
             : ['viewsPerVisit', 'prevViewsPerVisit', '', 1];
-        $fmt = fn (?float $v): string => $v === null ? '–' : number_format($v, $decimals, ',', ' ') . $unit;
+        $fmt = fn (?float $v): string => $v === null ? '–' : $this->format->number($v, $decimals) . $unit;
         $points = [];
         foreach ($series as $p) {
             $label = $this->bucketLabel($p['key'], $range['bucket']);
             $tip = $p[$key] === null ? $t('analytics_tip_no_visits')
-                : $t('analytics_tip_' . $metric, ['{value}' => $fmt($p[$key]), '{visits}' => (string) $p['visits']]);
+                : $t('analytics_tip_' . $metric, ['{value}' => $fmt($p[$key]), '{visits}' => $this->format->number($p['visits'])]);
             if ($p['prevVisitors'] !== null) {
                 $tip .= ' ' . $t('analytics_tip_prev', ['{prev}' => $fmt($p[$prevKey])]);
             }
@@ -204,7 +206,7 @@ final class AdminController
                 'tip'   => $label . ' — ' . $tip,
             ];
         }
-        return Charts::bars($points, $t('analytics_chart_aria_' . $metric), 760, 170, 'an-chart', $unit === '' ? '' : '%');
+        return Charts::bars($points, $t('analytics_chart_aria_' . $metric), 760, 170, 'an-chart', $unit === '' ? '' : '%', $this->format);
     }
 
     private function bucketLabel(string $key, string $bucket): string

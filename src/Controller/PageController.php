@@ -14,6 +14,7 @@ use Station0\Service\Page;
 use Station0\Service\PageCache;
 use Station0\Service\PageFields;
 use Station0\Service\PageRenderer;
+use Station0\Support\LocalFormat;
 use Station0\Support\Visibility;
 
 final class PageController
@@ -39,6 +40,8 @@ final class PageController
         private readonly ?LoggerInterface $logger = null,
         /** Cache-Control / Last-Modified / 304 of a rendered page; null = no headers (tests). */
         private readonly ?PageCache $pageCache = null,
+        /** Dates of the preview bar, in the admin's language. */
+        private readonly LocalFormat $format = new LocalFormat(),
     ) {
         $this->canPreview = $canPreview !== null ? \Closure::fromCallable($canPreview) : static fn (): bool => false;
     }
@@ -182,9 +185,9 @@ final class PageController
 
         $label = $t('pages_status_' . $state);
         if ($state === Visibility::SCHEDULED && $page->publishTime() !== null) {
-            $label .= ' — ' . sprintf($t('pages_status_scheduled_title'), date('j. n. Y H:i', $page->publishTime()));
+            $label .= ' — ' . sprintf($t('pages_status_scheduled_title'), $this->format->dateTime($page->publishTime()));
         } elseif ($state === Visibility::EXPIRED && $page->expireTime() !== null) {
-            $label .= ' — ' . sprintf($t('pages_status_expires_title'), date('j. n. Y H:i', $page->expireTime()));
+            $label .= ' — ' . sprintf($t('pages_status_expires_title'), $this->format->dateTime($page->expireTime()));
         } elseif ($state === Visibility::HIDDEN && ($blocker = $page->blockingAncestor()) !== null) {
             $label .= ' — ' . sprintf($t('pages_status_hidden_title'), $blocker->title . ' (' . $blocker->urlPath . ')');
         }

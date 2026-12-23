@@ -4,7 +4,7 @@
 {% macro delta(value, inverse, unit = '%', title = '') %}
     {%- if value is not null -%}
         {%- set good = inverse ? value < 0 : value > 0 -%}
-        <span class="an-delta {{ value == 0 ? 'flat' : (good ? 'up' : 'down') }}"{% if title %} title="{{ title }}"{% endif %}>{{ value > 0 ? '▲' : (value < 0 ? '▼' : '•') }} {{ value|abs }} {{ unit }}</span>
+        <span class="an-delta {{ value == 0 ? 'flat' : (good ? 'up' : 'down') }}"{% if title %} title="{{ title }}"{% endif %}>{{ value > 0 ? '▲' : (value < 0 ? '▼' : '•') }} {{ value|abs|admin_number }} {{ unit }}</span>
     {%- else -%}
         <span class="an-delta flat">–</span>
     {%- endif -%}
@@ -17,7 +17,7 @@
 {% set state = base|merge(filters) %}
 <div class="toolbar">
     <h1>{{ t.analytics_title }}</h1>
-    <span class="an-now" title="{{ t.analytics_now_hint }}"><i></i>{{ t.analytics_now|replace({'{n}': now}) }}</span>
+    <span class="an-now" title="{{ t.analytics_now_hint }}"><i></i>{{ t.analytics_now|replace({'{n}': now|admin_number}) }}</span>
 </div>
 <p class="muted an-intro">{{ t.analytics_intro }}</p>
 {% if proxy %}
@@ -55,33 +55,33 @@
 </div>
 {% endif %}
 {% if coverage %}
-    <p class="notice an-coverage">{{ t.analytics_coverage|replace({'{day}': coverage|date('j. n. Y')}) }}</p>
+    <p class="notice an-coverage">{{ t.analytics_coverage|replace({'{day}': coverage|admin_date}) }}</p>
 {% endif %}
 
-<p class="muted an-range">{{ range.from|date('j. n. Y') }}{% if range.to != range.from %} – {{ range.to|date('j. n. Y') }}{% endif %}
-    · {% if comparable %}{{ t.analytics_compared|replace({'{from}': range.prevFrom|date('j. n. Y'), '{to}': range.prevTo|date('j. n. Y')}) }}{% else %}{{ unsplit and filters is empty ? t.analytics_not_comparable_split : t.analytics_not_comparable }}{% endif %}</p>
+<p class="muted an-range">{{ range.from|admin_date }}{% if range.to != range.from %} – {{ range.to|admin_date }}{% endif %}
+    · {% if comparable %}{{ t.analytics_compared|replace({'{from}': range.prevFrom|admin_date, '{to}': range.prevTo|admin_date}) }}{% else %}{{ unsplit and filters is empty ? t.analytics_not_comparable_split : t.analytics_not_comparable }}{% endif %}</p>
 
 {% if unconfirmed %}
 <p class="an-bots" id="an-bots">
     {%- set k = unconfirmed.scope == 'b' ? '_heur' : '' -%}
-    {%- if allViews -%}{{ attribute(t, 'analytics_bots_all' ~ k)|replace({'{n}': unconfirmed.pageviews|number_format(0, ',', ' '), '{share}': unconfirmed.share}) }}
+    {%- if allViews -%}{{ attribute(t, 'analytics_bots_all' ~ k)|replace({'{n}': unconfirmed.pageviews|admin_number, '{share}': unconfirmed.share}) }}
         <a href="{{ root }}?{{ state|filter((v, k) => k != 'views')|url_encode }}">{{ t.analytics_bots_hide }}</a>
-    {%- else -%}{{ attribute(t, 'analytics_bots' ~ k)|replace({'{n}': unconfirmed.pageviews|number_format(0, ',', ' '), '{share}': unconfirmed.share}) }}
+    {%- else -%}{{ attribute(t, 'analytics_bots' ~ k)|replace({'{n}': unconfirmed.pageviews|admin_number, '{share}': unconfirmed.share}) }}
         <a href="{{ root }}?{{ state|merge({views: 'all'})|url_encode }}">{{ t.analytics_bots_show }}</a>
     {%- endif -%}
     <span class="muted" title="{{ attribute(t, 'analytics_bots_hint' ~ k) }}"> ⓘ</span>
 </p>
 {% endif %}
 {% if unsplit %}
-    <p class="notice an-coverage">{{ t.analytics_bots_since|replace({'{day}': unsplit|date('j. n. Y')}) }}</p>
+    <p class="notice an-coverage">{{ t.analytics_bots_since|replace({'{day}': unsplit|admin_date}) }}</p>
 {% endif %}
 
 <section class="an-kpis" aria-label="{{ t.analytics_kpis }}">
-    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_visitors }}</span><strong>{{ totals.visitors|number_format(0, ',', ' ') }}</strong>{{ _self.delta(delta.visitors, false) }}</div>
-    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_visits }}</span><strong>{{ totals.visits|number_format(0, ',', ' ') }}</strong>{{ _self.delta(delta.visits, false) }}</div>
-    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_pageviews }}</span><strong>{{ totals.pageviews|number_format(0, ',', ' ') }}</strong>{{ _self.delta(delta.pageviews, false) }}</div>
-    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_per_visit }}</span><strong>{{ totals.viewsPerVisit|number_format(1, ',', ' ') }}</strong>{{ _self.delta(delta.viewsPerVisit, false) }}</div>
-    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_bounce }}</span><strong>{{ totals.bounceRate is null ? '–' : totals.bounceRate|number_format(0) ~ ' %' }}</strong>{{ _self.delta(delta.bounceRate, true, t.analytics_pp, t.analytics_pp_hint) }}</div>
+    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_visitors }}</span><strong>{{ totals.visitors|admin_number }}</strong>{{ _self.delta(delta.visitors, false) }}</div>
+    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_visits }}</span><strong>{{ totals.visits|admin_number }}</strong>{{ _self.delta(delta.visits, false) }}</div>
+    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_pageviews }}</span><strong>{{ totals.pageviews|admin_number }}</strong>{{ _self.delta(delta.pageviews, false) }}</div>
+    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_per_visit }}</span><strong>{{ totals.viewsPerVisit|admin_number(1) }}</strong>{{ _self.delta(delta.viewsPerVisit, false) }}</div>
+    <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_bounce }}</span><strong>{{ totals.bounceRate is null ? '–' : totals.bounceRate|admin_number(0) ~ ' %' }}</strong>{{ _self.delta(delta.bounceRate, true, t.analytics_pp, t.analytics_pp_hint) }}</div>
     {% if beacon %}
     <div class="an-kpi"><span class="an-kpi-label">{{ t.analytics_k_engaged }}</span><strong>{{ _self.duration(totals.engagedAvg) }}</strong>{{ _self.delta(delta.engagedAvg, false) }}</div>
     {% endif %}
@@ -127,8 +127,8 @@
                         </a>
                         {% if row.edit %}<a href="{{ row.edit }}" class="an-edit" title="{{ t.analytics_edit_page }}" aria-label="{{ t.analytics_edit_page }}">✎</a>{% endif %}
                     </td>
-                    <td class="text-right">{{ row.visitors|number_format(0, ',', ' ') }}</td>
-                    <td class="text-right muted">{{ row.pageviews|number_format(0, ',', ' ') }}</td>
+                    <td class="text-right">{{ row.visitors|admin_number }}</td>
+                    <td class="text-right muted">{{ row.pageviews|admin_number }}</td>
                 </tr>
             {% endfor %}
             </tbody>

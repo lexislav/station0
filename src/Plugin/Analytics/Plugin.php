@@ -17,6 +17,7 @@ use Station0\Service\Visitor;
 use Station0\Support\AfterResponse;
 use Station0\Support\Charts;
 use Station0\Support\Deprecation;
+use Station0\Support\LocalFormat;
 
 /**
  * Cookieless visitor statistics — bundled plugin `analytics`
@@ -172,6 +173,7 @@ final class Plugin extends BasePlugin
             fn (string $key, array $params = []): string => strtr((string) ($c->get('lang')[$key] ?? $key), $params),
             fn (): array => self::links($c),
             $options,
+            $c->get(LocalFormat::class),
         ));
 
         // ── Public side ───────────────────────────────────────────────────
@@ -231,7 +233,7 @@ final class Plugin extends BasePlugin
             $r->contentBadge('page', function (Page $page) use ($r, $scope, &$views): ?array {
                 $views ??= $r->get(Report::class)->scoped($scope)->pageViews(30);
                 $n = $views[$page->urlPath] ?? 0;
-                return $n > 0 ? ['label' => '👁 ' . self::short($n), 'title' => $n . ' views / 30 days'] : null;
+                return $n > 0 ? ['label' => '👁 ' . self::short($n, $r->get(LocalFormat::class)), 'title' => $r->get(LocalFormat::class)->number($n) . ' views / 30 days'] : null;
             }, 'editor');
         }
 
@@ -271,9 +273,10 @@ final class Plugin extends BasePlugin
         ];
     }
 
-    public static function short(int $n): string
+    public static function short(int $n, LocalFormat $format = new LocalFormat()): string
     {
-        return $n >= 10000 ? round($n / 1000) . 'k' : ($n >= 1000 ? round($n / 1000, 1) . 'k' : (string) $n);
+        return $n >= 10000 ? $format->number(round($n / 1000)) . 'k'
+            : ($n >= 1000 ? $format->number(round($n / 1000, 1)) . 'k' : (string) $n);
     }
 
     /** Paths never counted: the admin, media, thumbnails, the beacon, sign-in, site actions, plugin files. */

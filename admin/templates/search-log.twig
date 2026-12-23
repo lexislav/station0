@@ -26,7 +26,7 @@
     <a href="{{ base }}?days={{ days }}&amp;show=none" {{ onlyNone ? 'aria-current="true" class="active"' }}>{{ t.search_log_none }} · {{ report.empty }}</a>
 </nav>
 
-<p class="muted">{{ t.search_log_summary|replace({'%searches': report.searches, '%queries': report.queries, '%empty': report.empty}) }}</p>
+<p class="muted">{{ t.search_log_summary|replace({'%searches': report.searches|admin_number, '%queries': report.queries|admin_number, '%empty': report.empty|admin_number}) }}</p>
 
 {% if report.entries is empty %}
     <p class="empty">{{ onlyNone ? t.search_log_empty_none : t.search_log_empty }}</p>
@@ -44,9 +44,9 @@
         <tr>
             <td><span class="search-log-query">{{ e.query }}</span>{% if e.lang %}<span class="badge-lang">{{ e.lang|upper }}</span>{% endif %}
                 {% if e.days > 1 %}<div class="cell-sub">{{ t.search_log_on_days|replace({'%d': e.days}) }}</div>{% endif %}</td>
-            <td class="text-right">{{ e.hits }}</td>
+            <td class="text-right">{{ e.hits|admin_number }}</td>
             <td class="text-right">{% if e.results == 0 %}<span class="tag gone">{{ t.search_log_no_results }}</span>{% else %}{{ e.results }}{% endif %}</td>
-            <td class="muted">{{ e.last|date('j. n. Y') }}</td>
+            <td class="muted">{{ e.last|admin_date }}</td>
             <td class="text-right"><button type="button" class="link" data-qs-open data-qs-query="{{ e.query }}">{{ t.search_log_try }}</button></td>
         </tr>
     {% endfor %}

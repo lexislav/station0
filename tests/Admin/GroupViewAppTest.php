@@ -68,8 +68,8 @@ final class GroupViewAppTest extends TestCase
         $list = substr($html, (int) strpos($html, 'data-parent="/news"'));
         $list = substr($list, 0, (int) strpos($list, '</ul>'));
 
-        self::assertStringContainsString('<span class="updated">4. 3. 2026</span>', $list, 'Updated: value');
-        self::assertStringContainsString('<span class="updated">1. 2. 2026</span>', $list, 'file time without Updated:');
+        self::assertStringContainsString("<span class=\"updated\">Mar\u{A0}4,\u{A0}2026</span>", $list, 'Updated: value');
+        self::assertStringContainsString("<span class=\"updated\">Feb\u{A0}1,\u{A0}2026</span>", $list, 'file time without Updated:');
     }
 
     public function testCollectionsTableIsTranslated(): void

@@ -1,9 +1,9 @@
 {# Dashboard widget: 404 misses of the last days (Plugin::register → dashboardWidget). #}
 <div class="r404-widget">
 {% if data.total > 0 %}
-    <p class="r404-widget-figure"><span class="r404-widget-big">{{ data.total }}</span> {{ t.redirects_widget_misses|replace({'{n}': data.days}) }}</p>
+    <p class="r404-widget-figure"><span class="r404-widget-big">{{ data.total|admin_number }}</span> {{ t.redirects_widget_misses|replace({'{n}': data.days}) }}</p>
     {% if data.spark %}<div class="r404-widget-spark">{{ data.spark|raw }}</div>{% endif %}
-    <p class="muted r404-widget-meta">{{ t.redirects_widget_open|replace({'{n}': data.open}) }} · {{ t.redirects_widget_new|replace({'{n}': data.new}) }}</p>
+    <p class="muted r404-widget-meta">{{ t.redirects_widget_open|replace({'{n}': data.open|admin_number}) }} · {{ t.redirects_widget_new|replace({'{n}': data.new|admin_number}) }}</p>
 {% else %}
     <p class="muted">{{ t.redirects_widget_none|replace({'{n}': data.days}) }}</p>
 {% endif %}
