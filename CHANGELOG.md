@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-23
+
+Editors can go back: previous versions of pages and collection items. It is on
+after the update; versions are kept from the first save on. Turn it off with
+`'history' => false` in `site/config.php`. Back up `writable/history/`
+together with `site/content/`.
+
+### Added
+- **Content history.** Every save that changes the text keeps the version it
+  replaced, 20 per page / item and language (`'history' => ['keep' => 50]`).
+  **History** on the edit form lists them with author and time, compares each
+  with the current text and restores it. A restore is an ordinary save, so it
+  can be undone too, and it never changes status, dates, address, template or
+  order. A save that changes nothing makes no version and pushes none
+  out. Renames and moves take the history along, deleting a page deletes it. See
+  `docs/content-history.md`.
+- A deleted translation can be restored from its history, as a draft.
+- `page.saved` / `collection.item.saved` carry `restored: true` after a restore.
+
+### Changed
+- **The edit-conflict notice shows what changed**: the other person's
+  changes, or how your form differs from the saved text.
+- The comparison of a proposed change leaves out empty values of blocks.
+
 ## [0.60.18] - 2026-12-22
 
 Nothing to change on a site. An index file that has already grown gets small
@@ -3113,6 +3137,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.61.0]: https://github.com/lexislav/station0/compare/v0.60.18...v0.61.0
 [0.60.18]: https://github.com/lexislav/station0/compare/v0.60.17...v0.60.18
 [0.60.17]: https://github.com/lexislav/station0/compare/v0.60.16...v0.60.17
 [0.60.16]: https://github.com/lexislav/station0/compare/v0.60.15...v0.60.16
