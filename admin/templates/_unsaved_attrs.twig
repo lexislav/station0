@@ -1,0 +1,3 @@
+{#- Attributes of a <form> watched by admin/assets/unsaved.js. `unsaved`: the
+    server re-rendered it with input it did not store. -#}
+data-unsaved="{{ unsaved ? '1' : '' }}" data-user="{{ me.id ?? '' }}" data-status-url="{{ app.adminPath }}/login/status" data-csrf-name="{{ csrf.nameKey }}" data-csrf-value="{{ csrf.valueKey }}"

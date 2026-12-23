@@ -7,6 +7,13 @@ namespace Station0\Tests\Admin;
 /** A page in headless Chrome (env CHROME_BIN or a usual install); the test is skipped without one. */
 trait HeadlessChrome
 {
+    /** A form page opened from a file: the sign-in check before a submit (unsaved.js) says "signed in". */
+    private static function signedInStub(): string
+    {
+        return '<script>window.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ signedIn: true,'
+            . ' user: document.querySelector("form[data-unsaved]").dataset.user, email: "ed@example.com", csrf: { name: "n", value: "v" } }) });</script>';
+    }
+
     /** The DOM of $url after its scripts ran. */
     private function dumpDom(string $url): string
     {

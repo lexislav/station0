@@ -525,6 +525,39 @@ the file to `TWO_FACTOR_KEY` is a key change too — put the file's value in
 the variable. Without libsodium in PHP (rare builds) secrets stay plain
 text as before.
 
+## Signed out while editing *(Unreleased)*
+
+A page or collection item form can stay open longer than the sign-in lasts.
+Before such a form is sent (save, publish, return, delete, template switch),
+it asks `GET {adminPath}/login/status`:
+
+| Answer | What the editor sees |
+|---|---|
+| signed in, same account | nothing, the form is sent with the session's current CSRF token |
+| `{"signedIn": false}` | *You have been signed out*: sign in in a new tab, come back, save |
+| another account | *Another account is signed in*: both e-mails, nothing is sent |
+| no usable answer in 10 s | *The site is not answering*: try again, or *Save in a new tab* |
+
+The text stays in the form in every case.
+
+- **What the address tells.** Signed in: `user` (id), `email`, `csrf` (name and
+  value of this session's token). Everyone a save would be turned away from
+  gets `{"signedIn": false}` and no reason: signed out, waiting for the 2FA
+  code, a member without an admin role, an account that `require2fa` holds on
+  its profile. Always `private, no-store`. Another site cannot read the answer
+  (no CORS headers), and every POST still needs the token.
+- **Sessions don't last longer.** The form asks when it is sent, and when the
+  editor returns to the tab while the dialog is open. It never asks on a timer,
+  so an open form does not keep a sign-in alive. The question is an ordinary
+  admin request: the "remember me" cookie signs the browser in again as it
+  would on any page, and the save then goes through without a dialog.
+- **Another account.** The forms post `form_user`, the id of the account that
+  opened them. `AuthMiddleware` refuses a POST whose `form_user` is not the
+  signed-in account with `409` and stores nothing. Requests without the field
+  (scripts, plugins) are not affected.
+- Uploads and pasted images from a form whose session expired still fail with
+  an error until the next save; the text is not affected.
+
 ## Admin assets and Content-Security-Policy *(≥ 0.26.2)*
 
 The admin loads no JS or CSS from other hosts. Its third-party libraries
@@ -581,6 +614,9 @@ in the tree, stream records, blocks and list rows), add a CHANGELOG entry.
 files with fresh downloads.
 
 ## Tests
+
+`tests/Admin/UnsavedAppTest.php` (sign-in check, form of another account),
+`UnsavedBrowserTest.php` (the forms in headless Chrome).
 
 `tests/Admin/GroupRolesAppTest.php`, `tests/Admin/ContributorAppTest.php`
 (contributor limits on every route, review, queue, e-mails, events),

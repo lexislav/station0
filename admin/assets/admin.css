@@ -350,6 +350,13 @@ small { font-size: var(--text-xs); }
 .choice-dialog p { margin: 0 0 var(--s-3); }
 .choice-dialog .choice-hint { font-size: var(--text-sm); color: var(--text-muted); }
 .choice-dialog code { font-family: var(--mono); font-size: .92em; overflow-wrap: anywhere; }
+.session-accounts { margin: 0 0 var(--s-3); }
+.session-accounts > div { display: flex; flex-wrap: wrap; gap: 0 var(--s-2); }
+.session-accounts dt { color: var(--text-muted); }
+.session-accounts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+#session-dialog .session-again:empty { margin: 0; }
+.session-again { font-size: var(--text-sm); color: var(--text-muted); }
+.btn[aria-busy="true"] { opacity: .65; cursor: progress; }
 .choice-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); justify-content: flex-end; margin-top: var(--s-4); }
 
 /* Quick search dialog (_quick_search.twig) */

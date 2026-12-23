@@ -17,6 +17,9 @@ use Station0\Support\Roles;
 
 final class AuthMiddleware implements MiddlewareInterface
 {
+    /** Under the admin path: asked by the edit forms before a save (`AuthController::status()`). */
+    public const STATUS_PATH = '/login/status';
+
     public function __construct(
         private readonly Auth $auth,
         private readonly UserRepository $users,
@@ -30,6 +33,24 @@ final class AuthMiddleware implements MiddlewareInterface
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+    {
+        $refused = $this->refusal($request);
+        if ($refused !== null) {
+            return $this->isStatus($request) ? $this->signedOut() : $refused;
+        }
+        if ($this->fromOtherAccount($request)) {
+            return $this->twig->render((new ResponseFactory())->createResponse(409)->withHeader('Cache-Control', 'private, no-store'), '@admin/other-account.twig');
+        }
+        $this->twig->getEnvironment()->addGlobal('user', [
+            'email'   => $this->auth->getEmail(),
+            'isAdmin' => $this->auth->hasRole($this->rolesMap['admin']),
+            'isChief' => $this->auth->hasAnyRole(...Roles::grantingMasks(Roles::CHIEF_EDITOR, $this->rolesMap)),
+        ]);
+        return $handler->handle($request);
+    }
+
+    /** The answer for a request that may not go on; null = signed in and allowed. */
+    private function refusal(ServerRequestInterface $request): ?ResponseInterface
     {
         if (!$this->auth->isLoggedIn()) {
             $response = (new ResponseFactory())->createResponse(302);
@@ -47,12 +68,35 @@ final class AuthMiddleware implements MiddlewareInterface
                 ->withHeader('Location', $this->adminPath . '/profile?2fa=required#two-factor')
                 ->withHeader('Cache-Control', 'no-store');
         }
-        $this->twig->getEnvironment()->addGlobal('user', [
-            'email'   => $this->auth->getEmail(),
-            'isAdmin' => $this->auth->hasRole($this->rolesMap['admin']),
-            'isChief' => $this->auth->hasAnyRole(...Roles::grantingMasks(Roles::CHIEF_EDITOR, $this->rolesMap)),
-        ]);
-        return $handler->handle($request);
+        return null;
+    }
+
+    private function isStatus(ServerRequestInterface $request): bool
+    {
+        return rawurldecode($request->getUri()->getPath()) === rtrim($this->adminPath, '/') . self::STATUS_PATH;
+    }
+
+    /** Nothing but "a save would not get through now": no reason, no account. */
+    private function signedOut(): ResponseInterface
+    {
+        $response = (new ResponseFactory())->createResponse()
+            ->withHeader('Content-Type', 'application/json')
+            ->withHeader('Cache-Control', 'private, no-store');
+        $response->getBody()->write('{"signedIn":false}');
+        return $response;
+    }
+
+    /**
+     * An edit form opened by another account (`form_user`): the CSRF token
+     * survives a sign-out and sign-in in the same browser, so without this
+     * the text would be saved under the wrong name. The form asks before it
+     * posts (unsaved.js); this holds when it could not.
+     */
+    private function fromOtherAccount(ServerRequestInterface $request): bool
+    {
+        $body = $request->getMethod() === 'POST' ? $request->getParsedBody() : null;
+        $user = is_array($body) ? ($body['form_user'] ?? '') : '';
+        return is_string($user) && $user !== '' && $user !== (string) $this->auth->getUserId();
     }
 
     /** Policy applies, 2FA is off, and the request is not for the profile or sign-out. */

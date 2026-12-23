@@ -223,6 +223,15 @@ counts what visitors search for (words only, no visitor data) — **Tools →
 Search log** shows top queries and those without results. Reference:
 [docs/search.md](docs/search.md).
 
+## Unsaved changes
+
+*(Unreleased)* The page and collection-item forms ask before unsaved text is
+left behind (closing the tab, a link, another language tab), and check the
+sign-in before they save: an editor who was signed out meanwhile signs in in a
+new tab and saves the same form. A form opened by one account is never saved
+under another. Reference: [docs/admin-access.md](docs/admin-access.md)
+"Signed out while editing".
+
 ## Edit conflicts
 
 *(0.15.7)* The page and collection-item edit forms carry the version of the

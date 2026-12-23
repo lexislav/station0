@@ -2688,4 +2688,24 @@ via `tests/Admin/PasteJsTest.php`.
   shows a field-by-field diff (0.61, see "Content history"). Tests:
   `tests/Admin/EditConflictAppTest.php`, `tests/Admin/ContentEditingAppTest.php`,
   `tests/Service/PageMovesTest.php`.
+- **Unsaved text:** `admin/assets/unsaved.js` (`Station0Unsaved`, included by
+  `@admin/_unsaved.twig`, form attributes `_unsaved_attrs.twig`) = the one
+  answer for `#save-btn` and `beforeunload` in both edit forms. Unsaved =
+  `state()` (FormData + the form's own state fn) ≠ the state at `start()`
+  (called last), or `data-unsaved="1"` (Twig `rerendered`: 422, 409,
+  template switch, moved). `offered` = Save on without a change (missing
+  translation, a loaded version, …), no warning. No dirty flags: code that
+  changes the form without an event calls `touch()`, one that calls
+  `form.submit()` calls `leave(form)` first. `data-unsaved-discard` (form /
+  button / link) = the text goes on purpose; `data-unsaved-note` = another form with
+  a note field. Every guarded submit is held, `GET {adminPath}/login/status`
+  (`AuthMiddleware::STATUS_PATH`, `AuthController::status()`; refused ⇒ 200
+  `{"signedIn":false}`) asked, then `requestSubmit()` again ⇒ other submit
+  listeners run once, with the current token (`useToken()`; pass own csrf
+  objects in `start({csrf: […]})`). `#session-dialog` states signedout |
+  other | failed | ok; closed ⇒ event `s0:submit-cancelled` on the form.
+  Posted `form_user` ≠ signed-in id ⇒ 409 `@admin/other-account.twig`
+  (AuthMiddleware). Tests: `tests/Admin/UnsavedAppTest.php`,
+  `UnsavedBrowserTest.php` (`HeadlessChrome::signedInStub()` for other
+  browser tests that submit a form).
 - For local dev with symlinked library: always start the server from the skeleton dir — `findProjectRoot()` relies on `getcwd()`.

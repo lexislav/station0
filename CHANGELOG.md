@@ -5,6 +5,38 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Typed text no longer disappears from the page and collection item forms
+without a question. Nothing to do on update.
+
+### Added
+- **Leaving a form with unsaved changes asks first**: closing the tab,
+  reloading, Back, a menu link, another language tab, *History*. The browser
+  asks in its own words. Saving, publishing and a confirmed delete don't ask;
+  neither does a form where nothing changed.
+- **A save after the sign-in expired keeps the text.** Before the form is sent
+  the admin asks the server who is signed in. When the editor was signed out, a
+  dialog offers to sign in in a new tab, and the same form then saves. Before,
+  the save ended on a blank page saying "Failed CSRF check!" and the text was
+  gone. When the browser remembers the account, the save simply goes through.
+- When the site does not answer, the dialog says so and keeps the text; *Save
+  in a new tab* sends the form anyway without closing it.
+- `GET {adminPath}/login/status`, the check behind it: see
+  `docs/admin-access.md` "Signed out while editing".
+
+### Changed
+- **Save is on exactly when there is something to save**, in both forms.
+  Removing or adding a row, and moving a row or a block, now turn it on.
+  Taking the change back turns it off again. In the collection item form Save
+  used to be always on; an item without a change now has it off.
+
+### Fixed
+- **A form opened by one account is not saved under another.** After signing
+  out and in as somebody else in the same browser, an older form was saved
+  under the new name without a word. It is now refused (`409`), and the dialog
+  names both accounts.
+
 ## [0.62.0] - 2026-12-23
 
 The admin asks editors less and finds more: a page form without needless

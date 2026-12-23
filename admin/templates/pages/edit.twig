@@ -24,7 +24,10 @@
 {# 0.57: a contributor proposing a change to their own live page — the form edits the pending revision. #}
 {% set revising = revising ?? false %}
 {# A re-render after a refused save (422) or a template switch: the form holds unsaved input, so Save starts enabled. #}
-{% set rerendered = (error ?? false) or (errorKey ?? false) or (requiredMissing ?? []) is not empty or (templateSwitched ?? false) or (movedFrom ?? false) or (fromVersion ?? false) %}
+{% set rerendered = (error ?? false) or (errorKey ?? false) or (requiredMissing ?? []) is not empty or (templateSwitched ?? false) or (movedFrom ?? false) or (conflict ?? false) %}
+{# Nothing typed yet, but something to store as it is: Save is offered, leaving asks nothing. #}
+{% set offered = untranslated or (structureAligned ?? false) or (fromVersion ?? false) or (fromDefault ?? false) %}
+{% set me = admin_user() %}
 {% set pluginSections = pluginFieldSections ?? [] %}
 {% set panels = plugin_panels('page', mode == 'edit' ? page : null, csrf) %}
 
@@ -35,7 +38,9 @@
   Tabs: [data-tab-panel] elements, shown by the script at the bottom.
 #}
 <div class="edit-page" id="edit-page">
-<form method="post" action="{{ formAction }}" class="page-edit" id="page-edit-form">
+<form method="post" action="{{ formAction }}" class="page-edit" id="page-edit-form"
+      {% include '@admin/_unsaved_attrs.twig' with {unsaved: rerendered} %}>
+    <input type="hidden" name="form_user" value="{{ me.id ?? '' }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
     {% if baseVersion is defined %}<input type="hidden" name="base_version" value="{{ baseVersion }}">{% endif %}
@@ -62,7 +67,7 @@
                 <a class="btn" href="{{ url(page, editLang) }}" target="_blank" rel="noopener" title="{{ t.page_preview }}"><span class="edit-preview-label">{{ t.page_preview }}</span> {{ icons.icon('external', 14) }}</a>
             {% endif %}
             <a class="btn" href="{{ cancelUrl|default(app.adminPath ~ '/pages') }}">{{ t.page_cancel }}</a>
-            {{ review.buttons(mode == 'edit' ? page : null, contributor, readOnly, not untranslated and not rerendered and not (structureAligned ?? false), t) }}
+            {{ review.buttons(mode == 'edit' ? page : null, contributor, readOnly, not rerendered and not offered, t) }}
         </div>
     </header>
 
@@ -75,14 +80,14 @@
                 {% include '@admin/_conflict_diff.twig' with {conflictDiff: conflictDiff ?? null, t: t} only %}
                 <p>
                     <button type="submit" class="btn danger" name="force_overwrite" value="1">{{ t.edit_conflict_overwrite }}</button>
-                    <a class="btn" href="{{ reloadUrl }}">{{ t.edit_conflict_reload }}</a>
+                    <a class="btn" href="{{ reloadUrl }}" data-unsaved-discard>{{ t.edit_conflict_reload }}</a>
                 </p>
             </div>
         {% endif %}
         {% if movedFrom ?? false %}
             <div class="error edit-moved" role="alert">
                 <p>{{ t.edit_moved|replace({'{from}': movedFrom, '{to}': page.urlPath}) }}</p>
-                <p><a class="btn" href="{{ movedUrl }}">{{ t.edit_moved_open }}</a></p>
+                <p><a class="btn" href="{{ movedUrl }}" data-unsaved-discard>{{ t.edit_moved_open }}</a></p>
             </div>
         {% endif %}
         {% if deleteConflict ?? false %}<p class="error delete-conflict" role="alert">{{ t.delete_conflict }}</p>{% endif %}
@@ -404,7 +409,8 @@
 </form>
 {% if revisionAction ?? false %}
 {# Revision actions (_revision.twig buttons, form="revision-form"): PageController::revision(). #}
-<form method="post" action="{{ revisionAction }}" id="revision-form" hidden>
+<form method="post" action="{{ revisionAction }}" id="revision-form" hidden data-unsaved-note>
+    <input type="hidden" name="form_user" value="{{ me.id ?? '' }}">
     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
     <input type="hidden" name="revision_version" value="{{ revision.version ?? '' }}">
@@ -434,7 +440,7 @@
 </div>{# /.edit-page #}
 
 {% if mode == 'edit' and editLang and page.translated %}
-<form method="post" id="delete-translation-form" hidden
+<form method="post" id="delete-translation-form" hidden data-unsaved-discard
       action="{{ app.adminPath }}/pages/{{ editKey }}/delete?lang={{ editLang }}"
       data-confirm="{{ t.lang_delete_translation_confirm }}">
     <input type="hidden" name="base_version" value="{{ baseVersion }}">
@@ -442,7 +448,7 @@
     <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
 </form>
 {% elseif mode == 'edit' and not editLang and page.urlPath != '/' %}
-<form method="post" id="delete-page-form" hidden
+<form method="post" id="delete-page-form" hidden data-unsaved-discard
       action="{{ app.adminPath }}/pages/{{ editKey }}/delete" data-page-delete="{{ page.urlPath }}"
       data-confirm="{{ (t.page_delete_confirm|format(page.urlPath) ~ ((subtreeCount ?? 0) > 0 ? ' ' ~ t.page_delete_subpages|format(subtreeCount)) ~ ((usedBy ?? []) is not empty ? ' ' ~ t.used_by_delete_warning|format((usedBy ?? [])|length) : '')) }}">
     <input type="hidden" name="base_version" value="{{ baseVersion }}">
@@ -452,6 +458,7 @@
 {% endif %}
 {% if mode == 'edit' and not editLang and page.urlPath != '/' %}{% include '@admin/pages/_delete_redirect_dialog.twig' %}{% endif %}
 
+{% include '@admin/_unsaved.twig' %}
 <script src="{{ app.adminPath }}/assets/vendor/toastui-editor-all.min.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/vendor/js-yaml.min.js?v={{ app.assetVersion }}"></script>
 {# Drag & drop of blocks and list rows (same pinned build as pages/list.twig) #}
@@ -530,10 +537,9 @@ const i18n = {{ {
     const editors = {};
 
     const isNew   = {{ (mode == 'new')|json_encode|raw }};
-    const saveBtn = document.getElementById('save-btn');
-    function enableSave() { if (saveBtn) saveBtn.disabled = false; }
-    // Structural builder changes (add / move / remove a block) fire no input event.
-    function markDirty() { if (!isNew) enableSave(); }
+    // Something may have changed (unsaved.js compares; it also hears every
+    // input, change and click). Needed where a change comes later: uploads.
+    const touch = () => Station0Unsaved.touch();
 
     // ── ToastUI ────────────────────────────────────────────────────────────
 
@@ -568,7 +574,7 @@ const i18n = {{ {
             editorOf: el => editors[el.dataset.blockId] || null,
             preview: file => /^(https?:)?\/\//.test(file) || !pagePath ? file
                 : '/media/' + (pagePath === '/' ? '~' : pagePath.replace(/^\/+|\/+$/g, '')) + '/' + file,
-            done: () => { updateBuilder(); if (collapseMode === 'remember') saveCollapseState(); markDirty(); enableSave(); }
+            done: () => { updateBuilder(); if (collapseMode === 'remember') saveCollapseState(); touch(); }
         })
     } : null;
     const pasteSplit = pasteSplitOf(pasteTargets);
@@ -623,7 +629,7 @@ const i18n = {{ {
             upload: blob => uploadFile(blob),
             paste: Object.assign({}, pasteOpts, { split: isNested(blockEl) ? pasteSplitColumns : pasteSplit }),
             i18n: editorI18n,
-            onChange: enableSave,
+            onChange: touch,
             modeSwitch: actions ? { parent: header, before: actions } : null,
             insert: insertOpts && actions ? Object.assign({ parent: header, before: actions }, insertOpts) : null
         });
@@ -707,7 +713,7 @@ const i18n = {{ {
         initNewBlockCollapse(blockEl);
         initListSortables(blockEl);
         updateBuilder();
-        markDirty();
+        touch();
         return blockEl;
     }
 
@@ -717,7 +723,7 @@ const i18n = {{ {
         blockEl.remove();
         updateBuilder();
         if (collapseMode === 'remember') saveCollapseState();
-        markDirty();
+        touch();
     }
 
     // Editors of a block and of the blocks in it (a Layout block).
@@ -815,7 +821,7 @@ const i18n = {{ {
     function afterReorder(blockEl) {
         updateBuilder();
         if (collapseMode === 'remember') saveCollapseState();
-        markDirty();
+        touch();
         const col = blockEl.closest('.col');
         if (col) {
             const els = Array.from(blockEl.parentNode.querySelectorAll(':scope > .block-item'));
@@ -881,7 +887,7 @@ const i18n = {{ {
                 animation: 150,
                 forceFallback: true,
                 fallbackOnBody: true,
-                onEnd: evt => { if (evt.oldIndex !== evt.newIndex) enableSave(); },
+                onEnd: evt => { if (evt.oldIndex !== evt.newIndex) touch(); },
             });
         });
     }
@@ -915,7 +921,7 @@ const i18n = {{ {
             row.parentNode.insertBefore(dir === 'up' ? row : sib, dir === 'up' ? sib : row);
             const rows = Array.from(row.parentNode.querySelectorAll(':scope > .list-item'));
             announce(i18n.moved.replace('%1$d', rows.indexOf(row) + 1).replace('%2$d', rows.length));
-            enableSave();
+            touch();
         }
         handle.focus();
     });
@@ -1208,11 +1214,10 @@ const i18n = {{ {
         if (!images.length) { alert(i18n.selectImages); return; }
 
         const uploader = listEl.querySelector('.gallery-uploader');
-        enableSave();
         images.forEach(file => {
             const row = createUploadingItem(subFields, file);
             listEl.insertBefore(row, uploader);
-            uploadOneIntoRow(file, row);
+            uploadOneIntoRow(file, row).finally(touch);
         });
     }
 
@@ -1262,11 +1267,10 @@ const i18n = {{ {
         if (!files.length) return;
 
         const uploader = listEl.querySelector('.files-uploader');
-        enableSave();
         Array.from(files).forEach(file => {
             const row = createUploadingFileItem(subFields, file);
             listEl.insertBefore(row, uploader);
-            uploadOneFileIntoRow(file, row);
+            uploadOneFileIntoRow(file, row).finally(touch);
         });
     }
 
@@ -1294,8 +1298,7 @@ const i18n = {{ {
     function changed() {
         updateBuilder();
         if (collapseMode === 'remember') saveCollapseState();
-        markDirty();
-        enableSave();
+        touch();
     }
 
     // A short-lived notice with Undo (15 s), after `anchor`.
@@ -1583,7 +1586,6 @@ const i18n = {{ {
             const nameEl = widget.querySelector('.file-upload-name');
             if (nameEl) { nameEl.textContent = ''; nameEl.style.display = 'none'; }
             e.target.style.display = 'none';
-            enableSave();
             return;
         }
     });
@@ -1684,7 +1686,7 @@ const i18n = {{ {
                 if (nameEl) { nameEl.textContent = '📎 ' + result.filename; nameEl.style.display = ''; }
                 const clearBtn = widget.querySelector('.file-upload-clear');
                 if (clearBtn) clearBtn.style.display = 'inline-block';
-                enableSave();
+                touch();
             }
             e.target.value = '';
             return;
@@ -1716,6 +1718,7 @@ const i18n = {{ {
                     captionInput.value = filenameToCaption(result.filename);
                 }
             }
+            touch();
         }
         e.target.value = '';
     });
@@ -1804,17 +1807,11 @@ const i18n = {{ {
         });
     });
 
-    // ── Save button dirty tracking ─────────────────────────────────────────
+    // ── New page: slug from the title ──────────────────────────────────────
     const titleInput = form.querySelector('input[name="title"]');
     const slugInput  = form.querySelector('input[name="slug"]');
 
     if (isNew) {
-        // Enable save only when title is non-empty.
-        if (titleInput) {
-            titleInput.addEventListener('input', () => {
-                if (saveBtn) saveBtn.disabled = titleInput.value.trim() === '';
-            });
-        }
         // Auto-generate slug from title while slug hasn't been manually edited.
         if (titleInput && slugInput) {
             let slugTouched = slugInput.value !== '';
@@ -1826,10 +1823,6 @@ const i18n = {{ {
                 slugTouched = slugInput.value !== '' && slugInput.value !== auto;
             });
         }
-    } else {
-        // Edit mode: enable save on any form input or change event.
-        form.addEventListener('input',  enableSave);
-        form.addEventListener('change', enableSave);
     }
 
     // Cmd+S / Ctrl+S: admin.js ([data-save-shortcut] on #save-btn).
@@ -1945,7 +1938,7 @@ const i18n = {{ {
         const res = Station0BlockSplit.apply(blockEl, type, Station0BlockSplit.mark(editor), {
             addBlock: t => addBlock(t, blockEl.parentNode), removeBlock,
             editorOf: el => editors[el.dataset.blockId] || null,
-            done: () => { updateBuilder(); if (collapseMode === 'remember') saveCollapseState(); markDirty(); enableSave(); }
+            done: () => { updateBuilder(); if (collapseMode === 'remember') saveCollapseState(); touch(); }
         });
         const el = res.inserted;
         if (!el) return;
@@ -2047,6 +2040,17 @@ const i18n = {{ {
     }
     if (tplSelect && tplSelect.tagName === 'SELECT') {
         let current = tplSelect.value;
+        // Signed out meanwhile and the editor went back to the form: no switch
+        // pending, the next Save is a save again.
+        form.addEventListener('s0:submit-cancelled', () => {
+            const pending = form.querySelectorAll('input[type="hidden"][name="retemplate"], input[type="hidden"][name="reseed"]');
+            if (!pending.length) return;
+            pending.forEach(el => el.remove());
+            delete form.dataset.noRequired;
+            form.noValidate = false;
+            if (Array.from(tplSelect.options).some(o => o.value === current)) { tplSelect.value = current; showTemplate(current); }
+            touch();
+        });
         tplSelect.addEventListener('change', async () => {
             const to = tplSelect.value;
             if (to === current) return;
@@ -2110,6 +2114,19 @@ const i18n = {{ {
         });
     }
 
+    // ── Unsaved text (admin/assets/unsaved.js) ────────────────────────────
+    // Last: the form is as it opens. Blocks and page fields have no posted
+    // inputs of their own until the submit serializes them.
+    Station0Unsaved.start({
+        isNew,
+        csrf: [csrf],
+        state: () => {
+            syncTextEditors();
+            const values = {};
+            pageFieldsEls.forEach(el => collectFields(el, values));
+            return [collectBlocks(), values];
+        }
+    });
 })();
 </script>
 {% endblock %}

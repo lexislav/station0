@@ -58,7 +58,7 @@ final class HistoryUnchangedBrowserTest extends TestCase
         $html   = (string) $this->get($this->reboot(), $url)->getBody();
         $assets = 'file://' . dirname(__DIR__, 2) . '/admin/assets/';
         $html   = (string) preg_replace('#(src|href)="/admin/assets/([^"?]+)[^"]*"#', '$1="' . $assets . '$2"', $html);
-        $run    = '<script>window.addEventListener("submit", e => { e.preventDefault(); const p = document.createElement("pre"); p.id = "result";'
+        $run    = self::signedInStub() . '<script>window.addEventListener("submit", e => { e.preventDefault(); const p = document.createElement("pre"); p.id = "result";'
             . 'p.textContent = JSON.stringify([...new FormData(e.target)]); document.body.append(p); });'
             . 'window.addEventListener("load", () => setTimeout(() => { const form = document.querySelector("form.page-edit"); form.noValidate = true;'
             . $js . '; form.requestSubmit(); }, 300));</script>';

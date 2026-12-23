@@ -1,0 +1,35 @@
+{#- Unsaved text of an edit form (admin/assets/unsaved.js): the script and the
+    dialog shown when a save finds the editor signed out, somebody else signed
+    in, or no answer. Include after the form and before its scripts; the form
+    opens with _unsaved_attrs.twig, the page calls Station0Unsaved.start().
+    Variables: app, t, me (admin_user()). -#}
+<dialog id="session-dialog" class="choice-dialog session-dialog" aria-labelledby="session-title" aria-describedby="session-text">
+    <h2 id="session-title">
+        <span data-for="signedout" hidden>{{ t.session_out_title }}</span>
+        <span data-for="other" hidden>{{ t.session_other_title }}</span>
+        <span data-for="failed" hidden>{{ t.session_failed_title }}</span>
+        <span data-for="ok" hidden>{{ t.session_ok_title }}</span>
+    </h2>
+    <div id="session-text">
+        <p data-for="signedout" hidden>{{ t.session_out_text }}</p>
+        <p data-for="other" hidden>{{ t.session_other_text }}</p>
+        <dl class="session-accounts" data-for="other" hidden>
+            <div><dt>{{ t.session_other_form }}</dt><dd>{{ me.email ?? '' }}</dd></div>
+            <div><dt>{{ t.session_other_now }}</dt><dd data-session="other-email"></dd></div>
+        </dl>
+        <p data-for="failed" hidden>{{ t.session_failed_text }}</p>
+        <p class="choice-hint" data-for="failed" hidden>{{ t.session_failed_hint }}</p>
+        <p data-for="ok" hidden>{{ t.session_ok_text }}</p>
+    </div>
+    <p class="session-again" role="status" data-session="again" data-label="{{ t.session_no_change }}"></p>
+    <div class="choice-actions">
+        <button type="button" class="btn" data-session="back">{{ t.session_back }}</button>
+        <button type="button" class="btn" data-session="retry" data-for="signedout other" hidden>{{ t.session_retry }}</button>
+        <button type="button" class="btn" data-session="new-tab" data-for="failed" hidden>{{ t.session_new_tab }}</button>
+        <button type="button" class="btn primary" data-session="retry" data-for="failed" hidden>{{ t.session_retry }}</button>
+        <a class="btn primary" href="{{ app.adminPath }}/login" target="_blank" rel="noopener" data-for="signedout" hidden>{{ t.session_sign_in }}</a>
+        <a class="btn primary" href="{{ app.adminPath }}" target="_blank" rel="noopener" data-for="other" hidden>{{ t.session_open_admin }}</a>
+        <button type="button" class="btn primary" data-session="continue" data-label="{{ t.session_continue }}" data-for="ok" hidden>{{ t.session_continue }}</button>
+    </div>
+</dialog>
+<script src="{{ app.adminPath }}/assets/unsaved.js?v={{ app.assetVersion }}"></script>
