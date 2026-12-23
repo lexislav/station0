@@ -6,7 +6,7 @@
 </div>
 <p class="muted">{{ t.dashboard_logged_in_as }}: <a href="{{ app.adminPath }}/profile"><strong>{{ user.email }}</strong></a></p>
 <ul class="cards">
-    <li><a href="{{ app.adminPath }}/pages"><span class="big">{{ pageCount }}</span> {{ t.dashboard_pages }}</a></li>
+    <li><a href="{{ app.adminPath }}/pages"><span class="big">{{ pageCount|admin_number }}</span> {{ t.dashboard_pages }}</a></li>
     <li><a href="{{ app.adminPath }}/pages/new" class="card-action">{{ icons.icon('plus', 20) }} {{ t.dashboard_new_page }}</a></li>
     {% if user.isChief ?? user.isAdmin %}<li><a href="{{ app.adminPath }}/users" class="card-action">{{ t.dashboard_users }} →</a></li>{% endif %}
 </ul>

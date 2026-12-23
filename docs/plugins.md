@@ -430,6 +430,36 @@ attributes. JSON data blocks (`<script type="application/json">`) are not
 executed and need no nonce. The CSP applies to admin paths only; public
 pages (`head()` contributions) are not affected.
 
+### Dates, numbers and sizes in admin templates
+
+The admin prints dates, numbers and file sizes in its own language
+(`admin_locale`). Use the same filters in a plugin's admin templates
+instead of `|date('…')` or `|number_format(…)`:
+
+| Filter | English | Czech |
+|---|---|---|
+| `{{ row.at\|admin_date }}` | Dec 23, 2026 | 23. 12. 2026 |
+| `{{ row.at\|admin_datetime }}` | Dec 23, 2026 19:42 | 23. 12. 2026 19:42 |
+| `{{ row.hits\|admin_number }}` | 1,234 | 1 234 |
+| `{{ row.rate\|admin_number(1) }}` | 2.5 | 2,5 |
+| `{{ file.size\|admin_size }}` | 2.5 MB | 2,5 MB |
+
+- A date value is a timestamp, a date text or a `DateTime`, shown in the
+  site's timezone; `null`, `''` and text that is no date print nothing.
+- `admin_number` without an argument keeps the value's own decimals (at
+  most three), with one it prints exactly that many.
+- The spaces are non-breaking, so a value never breaks across two lines —
+  compare with `\u{A0}` in tests.
+- An admin language without its own formats gets the English ones.
+- Keep `<time datetime="{{ row.at|date('c') }}">`, input values, `style`
+  numbers and CSV in their machine formats.
+
+In PHP the same methods are on the service
+`$r->get(\Station0\Support\LocalFormat::class)`: `date()`, `dateTime()`,
+`number()`, `size()`. In scripts on the page and collection-item forms,
+`Station0Upload.formatSize(bytes)`. The filters are for the admin: public
+templates format dates with Twig's `|date`.
+
 ### Content badges
 
 ```php
@@ -484,7 +514,8 @@ The bundled `redirects` plugin shows the 404 misses of the last 14 days
 
 For charts, `Station0\Support\Charts` renders inline SVG (`spark()`,
 `bars()` with a comparison line) styled by classes, so a template colours
-it with tokens.
+it with tokens. Pass the `LocalFormat` service as `bars(…, format: $format)`
+and the scale and default tooltips follow the admin's language.
 
 ### Migrations
 

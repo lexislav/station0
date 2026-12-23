@@ -391,7 +391,7 @@
         {% if mode == 'edit' %}
         <div class="edit-info">
             {% include '@admin/_history_link.twig' with {historyUrl: historyUrl ?? null, historyCount: historyCount ?? 0, t: t} only %}
-            {% if page.updated %}<p>{{ t.page_updated }} {{ page.updated matches '/^\\d{4}-\\d{2}-\\d{2}/' ? page.updated|date('j. n. Y H:i') : page.updated }}{% if page.author %} · {{ page.author }}{% endif %}</p>{% endif %}
+            {% if page.updated %}<p>{{ t.page_updated }} {{ page.updated matches '/^\\d{4}-\\d{2}-\\d{2}/' ? page.updated|admin_datetime : page.updated }}{% if page.author %} · {{ page.author }}{% endif %}</p>{% endif %}
             {% if readOnly or revising %}
             {% elseif editLang and page.translated %}
                 <button type="submit" class="link danger" form="delete-translation-form">{{ t.lang_delete_translation }}</button>

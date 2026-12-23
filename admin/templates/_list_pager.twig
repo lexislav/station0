@@ -13,7 +13,7 @@
     {% endfor %}
     {% if nextUrl %}<a class="pg-next" href="{{ nextUrl }}" rel="next">{{ t.records_next }} →</a>{% else %}<span class="pg pg-next disabled">{{ t.records_next }} →</span>{% endif %}
     {% endif %}
-    <span class="page-info">{{ result.offset + 1 }}–{{ result.offset + result.items|length }} / {{ result.total }}</span>
+    <span class="page-info">{{ (result.offset + 1)|admin_number }}–{{ (result.offset + result.items|length)|admin_number }} / {{ result.total|admin_number }}</span>
     {% if perUrls is not empty %}
     <span class="per-page" role="group" aria-label="{{ t.list_per_page }}"><span aria-hidden="true">{{ t.list_per_page }}</span>
         {% for n, url in perUrls %}{% if n == result.limit %}<span class="pg current" aria-current="true">{{ n }}</span>{% else %}<a href="{{ url }}">{{ n }}</a>{% endif %} {% endfor %}

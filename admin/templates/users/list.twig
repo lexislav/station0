@@ -16,6 +16,7 @@
     {% endfor %}
 </nav>
 {% endif %}
+<div class="table-scroll">
 <table class="users">
     <thead><tr>
         <th>{{ t.users_th_username }}</th>
@@ -32,8 +33,8 @@
             <td><span class="user-cell"><span class="avatar" aria-hidden="true">{{ (u.username ?: u.email)|first|upper }}</span>{{ u.username ?? '—' }}</span></td>
             <td>{{ u.email }}</td>
             <td>{% for r in u.roles %}<span class="tag subtle">{{ attribute(t, 'role_' ~ r) ?? r }}</span> {% endfor %}</td>
-            <td class="muted">{{ u.created_at|date('j. n. Y') }}</td>
-            <td class="muted">{{ u.last_login ? u.last_login|date('j. n. Y H:i') : '—' }}</td>
+            <td class="muted">{{ u.created_at|admin_date }}</td>
+            <td class="muted">{{ u.last_login ? u.last_login|admin_datetime : '—' }}</td>
             <td>{% if u.twoFactor ?? false %}<span class="tag ok" title="{{ t.users_2fa_on_title }}">2FA</span>{% else %}<span class="muted">—</span>{% endif %}</td>
             <td class="text-right row-links">
                 {% if u.twoFactorResettable ?? false %}
@@ -65,4 +66,5 @@
     {% endfor %}
     </tbody>
 </table>
+</div>
 {% endblock %}

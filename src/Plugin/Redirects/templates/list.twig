@@ -129,8 +129,8 @@
     <p class="muted">{{ t.redirects_empty }}</p>
 {% else %}
 <p class="muted redirects-count">
-    {% if found == total %}{{ t.redirects_count|replace({'{n}': total}) }}
-    {% else %}{{ t.redirects_count_found|replace({'{n}': found, '{total}': total}) }}{% endif %}
+    {% if found == total %}{{ t.redirects_count|replace({'{n}': total|admin_number}) }}
+    {% else %}{{ t.redirects_count_found|replace({'{n}': found|admin_number, '{total}': total|admin_number}) }}{% endif %}
 </p>
 {% if rows is empty %}
     <p class="muted">{{ t.redirects_none_found }}</p>
@@ -154,19 +154,19 @@
                 <code>{{ r.from }}</code>
                 {% if r.lang %}<span class="tag" title="{{ t.redirects_form_lang }}">{{ r.lang }}</span>{% endif %}
                 {% if r.type != 'exact' %}<span class="tag subtle">{{ r.type }}</span>{% endif %}
-                {% if r.auto %}<span class="tag" title="{{ r.auto }}">{{ t.redirects_auto }}</span>{% endif %}
+                {% if r.auto %}<span class="tag" title="{{ (r.auto matches '/^\\d{4}-\\d{2}-\\d{2}/' ? r.auto|admin_date : r.auto) }}">{{ t.redirects_auto }}</span>{% endif %}
                 {% if r.force %}<span class="tag gone">{{ t.redirects_force }}</span>{% endif %}
                 {% if r.caseless %}<span class="tag subtle">{{ t.redirects_caseless }}</span>{% endif %}
                 {% if r.query == 'drop' %}<span class="tag subtle">{{ t.redirects_drop_query }}</span>{% endif %}
-                {% if r.note %}<div class="note muted">{{ r.note }}{% if r.auto %} · {{ r.auto }}{% endif %}</div>{% endif %}
+                {% if r.note %}<div class="note muted">{{ r.note }}{% if r.auto %} · {{ (r.auto matches '/^\\d{4}-\\d{2}-\\d{2}/' ? r.auto|admin_date : r.auto) }}{% endif %}</div>{% endif %}
                 {% for w in row.warnings %}<div class="redirects-warn">⚠ {{ attribute(t, w) }}</div>{% endfor %}
             </td>
             <td>{% if r.to %}<code>{{ r.to }}</code>{% else %}<span class="muted">—</span>{% endif %}</td>
             <td><span class="tag {{ r.status == 410 ? 'gone' : 'subtle' }}">{{ r.status }}</span></td>
             {% if counting %}
                 {% if row.counted %}
-                    <td class="redirects-hits">{{ row.hits.hits ?? 0 }}</td>
-                    <td class="muted cell-sub">{% if row.hits.last_hit ?? false %}<time datetime="{{ row.hits.last_hit }}" title="{{ row.hits.last_hit|date('Y-m-d H:i') }}">{{ row.hits.last_hit|date('Y-m-d') }}</time>{% else %}—{% endif %}</td>
+                    <td class="redirects-hits">{{ (row.hits.hits ?? 0)|admin_number }}</td>
+                    <td class="muted cell-sub">{% if row.hits.last_hit ?? false %}<time datetime="{{ row.hits.last_hit }}" title="{{ row.hits.last_hit|admin_datetime }}">{{ row.hits.last_hit|admin_date }}</time>{% else %}—{% endif %}</td>
                 {% else %}
                     <td class="muted" colspan="2" title="{{ t.redirects_not_counted_hint }}">{{ t.redirects_not_counted }}</td>
                 {% endif %}

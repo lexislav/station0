@@ -78,7 +78,7 @@ final class CollectionListColumnsAppTest extends TestCase
         self::assertStringContainsString('Top bar', $html, 'select label, not the stored value');
         self::assertStringContainsString('gone (not found)', $html);
         self::assertStringContainsString('<time datetime="2026-03-31T23:59:00', $html);
-        self::assertStringContainsString('31. 3. 2026 23:59', $html);
+        self::assertStringContainsString("Mar\u{A0}31,\u{A0}2026\u{A0}23:59", $html);
         self::assertStringContainsString('<span class="cell-swatch" style="background: #ff0000"></span>', $html);
         self::assertStringNotContainsString('list-sort-reset', $html, 'default order: no reset link');
     }

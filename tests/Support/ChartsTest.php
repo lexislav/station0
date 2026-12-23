@@ -6,6 +6,7 @@ namespace Station0\Tests\Support;
 
 use PHPUnit\Framework\TestCase;
 use Station0\Support\Charts;
+use Station0\Support\LocalFormat;
 
 final class ChartsTest extends TestCase
 {
@@ -38,12 +39,24 @@ final class ChartsTest extends TestCase
         $svg = substr($html, strpos($html, '<svg'), strpos($html, '</svg>') - strpos($html, '<svg'));
         self::assertStringNotContainsString('<text', $svg);
         // One component: stacked parts, answered at the bottom.
-        self::assertMatchesRegularExpression('~<title>2026-12-19 — 2 open, 1 closed, 1 new</title><rect [^>]+class="ch-hit"/><rect [^>]+class="ch-bar r404-closed"/><rect [^>]+class="ch-bar r404-open"/>~', $html);
+        self::assertMatchesRegularExpression('~<title>Dec\x{A0}19,\x{A0}2026 — 2 open, 1 closed, 1 new</title><rect [^>]+class="ch-hit"/><rect [^>]+class="ch-bar r404-closed"/><rect [^>]+class="ch-bar r404-open"/>~u', $html);
         self::assertStringContainsString('<span class="ch-max">4</span>', $html);
         self::assertStringContainsString('>19. 12.</span>', $html);
         self::assertSame('', \Station0\Plugin\Redirects\Charts::trend(
             [['day' => '2026-12-19', 'open' => 0, 'closed' => 0, 'new' => 0]],
             ['open' => '', 'closed' => '', 'new' => '']));
+    }
+
+    public function testNumbersFollowTheGivenFormat(): void
+    {
+        $points = [['label' => 'a', 'value' => 1234.5]];
+        self::assertStringContainsString('<span class="ch-max">1234.5</span>', Charts::bars($points), 'plain without one');
+        $cs   = new LocalFormat(require dirname(__DIR__, 2) . '/admin/lang/cs.php');
+        $html = Charts::bars($points, format: $cs);
+        self::assertStringContainsString("<span class=\"ch-max\">1\u{A0}234,5</span>", $html);
+        self::assertStringContainsString("<title>a: 1\u{A0}234,5</title>", $html);
+        // Geometry stays machine-readable.
+        self::assertStringContainsString('height="128.00"', $html);
     }
 
     public function testBarsAreEmptyWithoutValues(): void

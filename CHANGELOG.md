@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   up to 10 items look as before; see README "Collection item list".
 - Saving, deleting or cancelling an item opened from a filtered list leads back
   to the same page of that list.
+- **Shared formats for admin screens**: Twig filters `|admin_date`,
+  `|admin_datetime`, `|admin_number` and `|admin_size`, and the service
+  `Support\LocalFormat`, print dates, numbers and file sizes in the admin's
+  language. Plugins can use them too, see `docs/plugins.md`. `Charts::bars()`
+  takes the service as `format:`.
 
 ### Changed
 - **The page form asks for parent and template only where there is a choice.**
@@ -29,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Picking a parent that does not offer the current template now selects `page`
   when it is offered, not the first template by name.
 - The item list shows 25 items per page instead of all of them.
+- **Dates and numbers follow the admin's language.** An English admin shows
+  `Dec 23, 2026 19:42` and `1,234.5` instead of the Czech forms, everywhere
+  from lists and history to Traffic and the 404 log. The Czech admin keeps
+  `23. 12. 2026 19:42`. Dates, numbers and sizes no longer break across two
+  lines.
 
 ### Fixed
 - **Saving a page could change its template without a word.** When the parent
@@ -37,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   another one and the next save wrote it. The form now keeps the stored
   template and shows a warning. Where the parent does not allow it, the save is
   refused until an editor picks an allowed template or the parent allows it.
+- Czech admin: the redirects list showed dates as `2026-12-23`; file sizes,
+  upload limits and chart values had a decimal point (`2.5 MB`, now
+  `2,5 MB`).
 
 ## [0.61.0] - 2026-12-23
 

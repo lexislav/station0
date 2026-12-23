@@ -24,7 +24,7 @@
     {% include '@admin/_list_filters.twig' with {
         action: base, label: t.collections_filter_label, fixed: formFixed, params: params,
         stateCounts: stateCounts, filters: filters, filtered: filtered, clearUrl: clearUrl,
-        count: filtered ? t.collections_count_filtered|replace({'%n%': result.total, '%total%': total}) : t.collections_count|replace({'%total%': total}),
+        count: filtered ? t.collections_count_filtered|replace({'%n%': result.total|admin_number, '%total%': total|admin_number}) : t.collections_count|replace({'%total%': total|admin_number}),
         t: t
     } only %}
     {% endif %}

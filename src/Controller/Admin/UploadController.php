@@ -15,6 +15,7 @@ use Station0\Service\UploadChunkException;
 use Station0\Service\UploadChunks;
 use Station0\Service\UploadRules;
 use Station0\Support\ByteSize;
+use Station0\Support\LocalFormat;
 
 /**
  * Admin uploads: `POST {adminPath}/upload` (page: `pagePath`) and
@@ -48,6 +49,8 @@ final class UploadController
         private readonly ?\Closure $owner = null,
         /** @var (\Closure(string, string): bool)|null may change the item (name, slug): NavGroups::canAccessCollection() + ContentRights */
         private readonly ?\Closure $canCollection = null,
+        /** `sizeLabel` of the answer, in the admin's language. */
+        private readonly LocalFormat $format = new LocalFormat(),
     ) {}
 
     public function store(Request $request, Response $response): Response
@@ -197,7 +200,7 @@ final class UploadController
         if ($info !== null) {
             $result['preview'] = $this->thumbs?->url($result['url'], ThumbService::ADMIN_FIELD_PREVIEW, ThumbService::ADMIN_FIELD_PREVIEW)
                 ?? $result['url'];
-            $result += $info;
+            $result += ['sizeLabel' => $this->format->size($info['size'])] + $info;
         }
         return $this->json($response, $result);
     }

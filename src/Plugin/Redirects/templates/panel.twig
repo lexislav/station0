@@ -19,7 +19,7 @@
                 {% if item.lang %}<span class="tag subtle" title="lang: {{ item.lang }}">{{ item.lang|upper }}</span>{% endif %}
                 {% if item.via %}<span class="muted">{{ t.redirects_panel_via }} <code>{{ r.from }}</code></span>{% endif %}
                 <span class="tag subtle">{{ r.status }}</span>
-                {% if r.auto %}<span class="tag" title="{{ r.note }}">{{ t.redirects_auto }} {{ r.auto }}</span>{% endif %}
+                {% if r.auto %}<span class="tag" title="{{ r.note }}">{{ t.redirects_auto }} {{ (r.auto matches '/^\\d{4}-\\d{2}-\\d{2}/' ? r.auto|admin_date : r.auto) }}</span>{% endif %}
                 {% if data.isAdmin or (r.type == 'exact' and not r.force) %}
                     <button type="button" class="link danger" data-remove="{{ r.id }}">{{ t.img_remove }}</button>
                 {% endif %}

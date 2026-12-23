@@ -30,6 +30,7 @@
         maxImage: 8 * 1024 * 1024,
         maxFile: 32 * 1024 * 1024,
         phpLimit: null,
+        number: { decimal: '.', thousands: ',' },   // LocalFormat::separators(), the admin's language
         csrf: null,
         i18n: {
             failed: 'Upload failed: ',
@@ -60,16 +61,23 @@
         return n > 0 ? n : null;
     }
 
-    /** 47185920 → "45 MB" (like ByteSize::format). */
+    /** 1234.5 → "1,234.5" / "1 234,5" (like LocalFormat::number()). */
+    function formatNumber(n) {
+        var parts = String(n).split('.');
+        parts[0] = parts[0].replace(/\B(?=(\d{3})+$)/g, cfg.number.thousands);
+        return parts.join(cfg.number.decimal);
+    }
+
+    /** 47185920 → "45 MB", in the admin's language, non-breaking (like LocalFormat::size()). */
     function formatSize(bytes) {
         var units = [['GB', 1073741824], ['MB', 1048576]];
         for (var i = 0; i < units.length; i++) {
             if (bytes >= units[i][1]) {
                 var n = bytes / units[i][1];
-                return (n % 1 === 0 ? String(n) : String(Math.round(n * 10) / 10)) + ' ' + units[i][0];
+                return formatNumber(Math.round(n * 10) / 10) + '\u00a0' + units[i][0];
             }
         }
-        return Math.max(1, Math.round(bytes / 1024)) + ' kB';
+        return formatNumber(Math.max(1, Math.round(bytes / 1024))) + '\u00a0kB';
     }
 
     function extOf(name) {

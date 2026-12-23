@@ -54,9 +54,18 @@ test('sizes parse and format like ByteSize', () => {
     assert.equal(parseSize('512 kb'), 512 * 1024);
     assert.equal(parseSize('2,5M'), Math.round(2.5 * 1048576));
     assert.equal(parseSize('nope'), null);
-    assert.equal(formatSize(45 * 1048576), '45 MB');
-    assert.equal(formatSize(1.5 * 1073741824), '1.5 GB');
-    assert.equal(formatSize(3072), '3 kB');
+    assert.equal(formatSize(45 * 1048576), '45\u00a0MB');
+    assert.equal(formatSize(1.5 * 1073741824), '1.5\u00a0GB');
+    assert.equal(formatSize(3072), '3\u00a0kB');
+    assert.equal(formatSize(1000 * 1048576), '1,000\u00a0MB');
+});
+
+test('sizes follow the admin language', () => {
+    const before = cfg.number;
+    cfg.number = { decimal: ',', thousands: '\u00a0' };
+    assert.equal(formatSize(2.5 * 1048576), '2,5\u00a0MB');
+    assert.equal(formatSize(1000 * 1048576), '1\u00a0000\u00a0MB');
+    cfg.number = before;
 });
 
 test('plan cuts a file into chunk ranges', () => {
@@ -66,8 +75,8 @@ test('plan cuts a file into chunk ranges', () => {
 test('check refuses early with a clear reason', () => {
     assert.match(check(file('a.zip', 10), { kind: 'image' }), /takes images/);
     assert.match(check(file('a.zip', 10), { kind: 'file', accept: ['mp4', 'webm'] }), /\.mp4, \.webm/);
-    assert.match(check(file('a.mp4', 5000), { kind: 'file', max: 3000, accept: ['mp4'] }), /larger than the 3 kB/);
-    assert.match(check(file('a.jpg', 9000), null), /8 kB/);
+    assert.match(check(file('a.mp4', 5000), { kind: 'file', max: 3000, accept: ['mp4'] }), /larger than the 3\u00a0kB/);
+    assert.match(check(file('a.jpg', 9000), null), /8\u00a0kB/);
     assert.equal(check(file('a.JPEG', 100), { kind: 'image', accept: ['jpg'] }), null);
     assert.equal(check(file('a.zip', 40000), null), null);
 });

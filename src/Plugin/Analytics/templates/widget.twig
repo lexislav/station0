@@ -2,21 +2,21 @@
 <div class="an-widget">
     {% if data.proxy %}<p class="an-widget-warn"><a href="{{ pluginUrl }}#an-proxy">{{ t.analytics_proxy_widget }}</a></p>{% endif %}
     <div class="an-widget-figures">
-        <p><span class="an-widget-big">{{ data.today.visitors }}</span> {{ t.analytics_widget_today }}</p>
-        <p><span class="an-widget-big">{{ data.week.visitors }}</span> {{ t.analytics_widget_week }}
-            {% if data.delta.visitors is not null %}<span class="an-widget-delta {{ data.delta.visitors >= 0 ? 'up' : 'down' }}">{{ data.delta.visitors > 0 ? '▲' : (data.delta.visitors < 0 ? '▼' : '') }} {{ data.delta.visitors|abs }} %</span>{% endif %}</p>
+        <p><span class="an-widget-big">{{ data.today.visitors|admin_number }}</span> {{ t.analytics_widget_today }}</p>
+        <p><span class="an-widget-big">{{ data.week.visitors|admin_number }}</span> {{ t.analytics_widget_week }}
+            {% if data.delta.visitors is not null %}<span class="an-widget-delta {{ data.delta.visitors >= 0 ? 'up' : 'down' }}">{{ data.delta.visitors > 0 ? '▲' : (data.delta.visitors < 0 ? '▼' : '') }} {{ data.delta.visitors|abs|admin_number }} %</span>{% endif %}</p>
     </div>
     {% if data.spark %}<div class="an-widget-spark">{{ data.spark|raw }}</div>{% endif %}
     {% if data.pages is not empty %}
     <ol class="an-widget-pages">
-        {% for p in data.pages %}<li><span>{{ p.value }}</span><span class="muted">{{ p.visitors }}</span></li>{% endfor %}
+        {% for p in data.pages %}<li><span>{{ p.value }}</span><span class="muted">{{ p.visitors|admin_number }}</span></li>{% endfor %}
     </ol>
     {% else %}
     <p class="muted">{{ t.analytics_widget_none }}</p>
     {% endif %}
     {% if data.confirmed %}<p class="muted an-widget-note">{{ t.analytics_widget_confirmed }}</p>
-    {% elseif data.bots > 0 %}<p class="muted an-widget-note">{{ t.analytics_widget_bots|replace({'{n}': data.bots}) }}</p>{% endif %}
-    <p class="an-widget-link"><span class="muted">{{ t.analytics_now|replace({'{n}': data.now}) }}</span> <a href="{{ pluginUrl }}?period=7d">{{ t.analytics_widget_link }}</a></p>
+    {% elseif data.bots > 0 %}<p class="muted an-widget-note">{{ t.analytics_widget_bots|replace({'{n}': data.bots|admin_number}) }}</p>{% endif %}
+    <p class="an-widget-link"><span class="muted">{{ t.analytics_now|replace({'{n}': data.now|admin_number}) }}</span> <a href="{{ pluginUrl }}?period=7d">{{ t.analytics_widget_link }}</a></p>
 </div>
 <style>
 .an-widget p { margin: 0 0 var(--s-2); }

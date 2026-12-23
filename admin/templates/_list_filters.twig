@@ -12,7 +12,7 @@
     <select name="state" aria-label="{{ t.records_filter_state }}" data-autosubmit>
         <option value="">{{ t.records_filter_state_any }}</option>
         {% for st, n in stateCounts %}
-            <option value="{{ st }}"{% if params.state == st %} selected{% endif %}{% if n == 0 and params.state != st %} disabled{% endif %}>{{ attribute(t, 'pages_status_' ~ st) }} ({{ n }})</option>
+            <option value="{{ st }}"{% if params.state == st %} selected{% endif %}{% if n == 0 and params.state != st %} disabled{% endif %}>{{ attribute(t, 'pages_status_' ~ st) }} ({{ n|admin_number }})</option>
         {% endfor %}
     </select>
     {% endif %}
@@ -20,7 +20,7 @@
     <select name="template" aria-label="{{ t.pages_col_template }}" data-autosubmit>
         <option value="">{{ t.records_filter_template_any }}</option>
         {% for tpl, n in templates %}
-            <option value="{{ tpl }}"{% if params.template == tpl %} selected{% endif %}>{{ template_label(tpl) }} ({{ n }})</option>
+            <option value="{{ tpl }}"{% if params.template == tpl %} selected{% endif %}>{{ template_label(tpl) }} ({{ n|admin_number }})</option>
         {% endfor %}
     </select>
     {% endif %}

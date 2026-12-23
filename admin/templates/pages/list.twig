@@ -417,9 +417,9 @@ a.badge-group:hover { background: var(--surface-hover); }
 {# "Updated" cell: the page's Updated: value, else its file's modification time #}
 {% macro updated(node) %}
     {%- set u = node.page.updated -%}
-    {%- if u matches '/^\\d{4}-\\d{2}-\\d{2}/' -%}{{ u|date('j. n. Y') }}
+    {%- if u matches '/^\\d{4}-\\d{2}-\\d{2}/' -%}{{ u|admin_date }}
     {%- elseif u -%}{{ u }}
-    {%- elseif node.mtime ?? false -%}{{ node.mtime|date('j. n. Y') }}
+    {%- elseif node.mtime ?? false -%}{{ node.mtime|admin_date }}
     {%- endif -%}
 {% endmacro %}
 
@@ -587,7 +587,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                    href="{{ app.adminPath }}/pages?view=streams&amp;stream={{ sp.urlPath|url_encode }}"
                    {% if i == activeStreamIdx %}aria-current="page"{% endif %}>
                     {{ sp.title }}
-                    <span class="badge-count">{{ stream.childCount ?? 0 }}</span>
+                    <span class="badge-count">{{ (stream.childCount ?? 0)|admin_number }}</span>
                     {% if (stream.draftCount ?? 0) > 0 %}
                         <span class="badge-drafts">{{ stream.draftCount }}</span>
                     {% endif %}
@@ -639,7 +639,7 @@ a.badge-group:hover { background: var(--surface-hover); }
                 {% include '@admin/_list_filters.twig' with {
                     action: rec.formAction, label: t.records_filter_label, fixed: rec.formFixed, params: rec.params,
                     stateCounts: rec.stateCounts, templates: rec.templates, filters: rec.filters, filtered: rec.filtered, clearUrl: rec.clearUrl,
-                    count: rec.filtered ? t.records_count_filtered|replace({'%n%': res.total, '%total%': rec.total}) : t.records_count|replace({'%total%': rec.total}),
+                    count: rec.filtered ? t.records_count_filtered|replace({'%n%': res.total|admin_number, '%total%': rec.total|admin_number}) : t.records_count|replace({'%total%': rec.total|admin_number}),
                     t: t
                 } only %}
 
