@@ -27,11 +27,13 @@ use Station0\Service\RequiredCheck;
 use Station0\Support\RequiredFields;
 use Station0\Support\Slug;
 use Station0\Support\Visibility;
+use Station0\Service\ContentHistory;
 use Station0\Service\ContentRights;
 
 final class CollectionController
 {
     use Responds;
+    use ShowsHistory;
 
     public function __construct(
         private readonly CollectionRepository $collections,
@@ -277,6 +279,16 @@ final class CollectionController
             $fromDefault = true;
         }
 
+        // `?version=<id>`: the form filled with an earlier version (0.61), nothing stored until saved.
+        $fromVersion = null;
+        $wanted = $request->getQueryParams()['version'] ?? null;
+        if (is_string($wanted) && $this->mayEdit($item)) {
+            $fromVersion = $this->collections->history()?->version($item->filePath, $lang ?? '', $wanted);
+            if ($fromVersion !== null) {
+                $item = $this->repoFor($lang)->withVersion($item, $fromVersion);
+            }
+        }
+
         return $this->twig->render($response, '@admin/collections/form.twig', [
             ...$this->navContext($name),
             'collectionName'  => $name,
@@ -288,6 +300,9 @@ final class CollectionController
             ...$this->titleContext($name, $item, $lang),
             ...$this->languageData($name, $lang, $slug),
             'fromDefault'     => $fromDefault,
+            'fromVersion'     => $fromVersion,
+            'restored'        => ($request->getQueryParams()['restored'] ?? '') === '1',
+            ...$this->historyLink($live, $lang),
             // A delete refused because the item changed since its form was opened.
             'deleteConflict'  => ($request->getQueryParams()['conflict'] ?? '') === 'delete',
             'csrf'            => $this->csrfFields($request),
@@ -665,7 +680,8 @@ final class CollectionController
                 if ($this->requiredMissing($item, $lang !== null) !== []) {
                     return $back('incomplete');
                 }
-                $lang !== null ? $repo->saveTranslation($item) : $repo->save($item);
+                $publish = fn () => $lang !== null ? $repo->saveTranslation($item) : $repo->save($item);
+                ($history = $repo->history()) !== null ? $history->during(ContentHistory::REVISION, $publish) : $publish();
                 $repo->deleteRevision($live);
                 $this->cache->flush();
                 $this->events?->dispatch('collection.item.saved', [
@@ -737,6 +753,134 @@ final class CollectionController
         }
         $rows['body'] = [(string) ($t['revision_body'] ?? 'Text'), $item->body, 'markdown'];
         return $rows;
+    }
+
+    // ─── History (0.61, ContentHistory; see PageController) ───
+
+    /** The "History" link of the edit form. @return array<string, mixed> */
+    private function historyLink(CollectionItem $item, ?string $lang): array
+    {
+        $history = $this->collections->history();
+        if ($history === null || !$history->enabled() || $item->filePath === '' || !$this->mayEdit($item)) {
+            return [];
+        }
+        $count = $history->count($item->filePath, $lang ?? '');
+        return $lang !== null && !$item->translated && $count === 0 ? []
+            : ['historyUrl' => $this->historyUrl($item, $lang), 'historyCount' => $count];
+    }
+
+    private function historyUrl(CollectionItem $item, ?string $lang, array $query = []): string
+    {
+        $query = ($lang !== null ? ['lang' => $lang] : []) + $query;
+        return $this->adminPath . '/collections/' . $item->collection . '/' . $item->slug . '/history'
+            . ($query !== [] ? '?' . http_build_query($query) : '');
+    }
+
+    /** @return array{kind: string, rows: list<array<string, mixed>>}|null see PageController::conflictDiff() */
+    private function conflictDiff(CollectionItem $posted, ?string $lang, string $base): ?array
+    {
+        $repo = $this->repoFor($lang);
+        $live = $repo->find($posted->collection, $posted->slug);
+        if ($live === null || $this->rights?->mayReviseItem($live)) {
+            return null;
+        }
+        $version = $base !== '' ? $repo->history()?->versionByHash($live->filePath, $lang ?? '', $base) : null;
+        return $version !== null
+            ? ['kind' => 'theirs', 'rows' => ContentDiff::rows($this->diffRows($repo->withVersion($live, $version), $lang), $this->diffRows($live, $lang))]
+            : ['kind' => 'yours', 'rows' => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($posted, $lang))];
+    }
+
+    /** The item a history request is about, when the user may save it; else the refusal. */
+    private function historyItem(Request $request, Response $response, array $args): CollectionItem|Response
+    {
+        $name = (string) ($args['name'] ?? '');
+        if (!$this->canAccess($name)) {
+            return $this->forbidden($response);
+        }
+        $item = $this->repoFor($this->editLang($request))->find($name, (string) ($args['slug'] ?? ''));
+        if ($item === null || !($this->collections->history()?->enabled() ?? false)) {
+            return $response->withStatus(404);
+        }
+        return $this->mayEdit($item) ? $item : $this->forbidden($response);
+    }
+
+    public function history(Request $request, Response $response, array $args): Response
+    {
+        $live = $this->historyItem($request, $response, $args);
+        if ($live instanceof Response) {
+            return $live;
+        }
+        $lang = $this->editLang($request);
+        $name = $live->collection;
+        return $this->historyScreen(
+            $request,
+            $response,
+            $this->collections->history(),
+            $live->filePath,
+            $lang,
+            $this->versionedFile($live, $lang),
+            function (array $version) use ($live, $lang): array {
+                $item = $this->repoFor($lang)->withVersion($live, $version);
+                return [
+                    'diff'    => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($item, $lang)),
+                    'missing' => $this->requiredMissing($item, $lang !== null),
+                    'files'   => array_values(array_diff(
+                        self::goneFiles(dirname($live->filePath), $item->extra, $item->body),
+                        self::goneFiles(dirname($live->filePath), $live->extra, $live->body),
+                    )),
+                ];
+            },
+            [
+                'entry'      => $live,
+                'kind'       => 'item',
+                'editUrl'    => $this->itemEditUrl($name, $live->slug, $lang),
+                'historyUrl' => $this->historyUrl($live, null),
+                'restoreUrl' => $this->adminPath . '/collections/' . $name . '/' . $live->slug . '/restore'
+                    . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
+                ...$this->navContext($name),
+                ...$this->languageData($name, $lang),
+            ],
+        );
+    }
+
+    /** `POST /collections/{name}/{slug}/restore`: see PageController::restore(). */
+    public function restore(Request $request, Response $response, array $args): Response
+    {
+        $live = $this->historyItem($request, $response, $args);
+        if ($live instanceof Response) {
+            return $live;
+        }
+        $lang    = $this->editLang($request);
+        $repo    = $this->repoFor($lang);
+        $data    = (array) $request->getParsedBody();
+        $history = $repo->history();
+        $id      = is_string($data['version'] ?? null) ? $data['version'] : '';
+        $back    = fn (string $notice): Response => $response->withStatus(303)
+            ->withHeader('Location', $this->historyUrl($live, $lang, ['v' => $id, 'history' => $notice]));
+
+        $version = $history->version($live->filePath, $lang ?? '', $id);
+        if ($version === null) {
+            return $response->withStatus(303)->withHeader('Location', $this->historyUrl($live, $lang, ['history' => 'gone']));
+        }
+        if (ContentVersion::conflicts($data, $this->versionedFile($live, $lang))) {
+            return $back('conflict');
+        }
+        $item = $repo->withVersion($live, $version);
+        if ($live->translated && self::sameState($live->extra, $live->title, $live->body, $item->extra, $item->title, $item->body)) {
+            return $back('same');
+        }
+        if ($this->requiredMissing($item, $lang !== null) !== []) {
+            return $back('incomplete');
+        }
+        if ($lang !== null && trim($version['body']) === '') {
+            $item->body = '';   // it followed the default text: so it does again
+        }
+        $history->during(ContentHistory::RESTORE, fn () => $lang !== null ? $repo->saveTranslation($item) : $repo->save($item));
+        $this->cache->flush();
+        $this->events?->dispatch('collection.item.saved', [
+            'collection' => $item->collection, 'slug' => $item->slug, 'title' => $item->title, 'created' => false, 'restored' => true,
+        ] + ($lang !== null ? ['lang' => $lang, 'translation_created' => !$live->translated] : []));
+        return $response->withStatus(303)->withHeader('Location', $this->itemEditUrl($item->collection, $item->slug, $lang, ['restored' => 1]));
     }
 
     private function itemEditUrl(string $name, string $slug, ?string $lang, array $query = []): string
@@ -1000,11 +1144,13 @@ final class CollectionController
             'errorKey'        => $errorKey,
             'requiredMissing' => $missing,
             'conflict'        => $conflict,
+            'conflictDiff'    => $conflict ? $this->conflictDiff($item, $lang, (string) $base) : null,
             'csrf'            => $this->csrfFields($request),
             ...($isNew ? [] : $this->versionContext($item, $lang, $base !== '' ? $base : null)),
             'usedBy'          => $isNew ? [] : $this->usedByRows($name, $item->slug, $lang),
             ...$this->reviewData(null),
-            ...($isNew || ($live = $this->repoFor($lang)->find($name, $item->slug)) === null ? [] : $this->revisionData($live, $lang)),
+            ...($isNew || ($live = $this->repoFor($lang)->find($name, $item->slug)) === null
+                ? [] : [...$this->revisionData($live, $lang), ...$this->historyLink($live, $lang)]),
             // The slug as typed; the item still has the old one.
             'postedSlug'      => !$isNew && is_scalar($posted) ? trim((string) $posted) : null,
             ...$extra,

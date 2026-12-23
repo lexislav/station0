@@ -1,0 +1,7 @@
+{# ContentDiff rows as a definition list. Usage: {% include '@admin/_diff.twig' with {rows: rows} only %} #}
+<dl class="revision-diff">
+    {% for r in rows %}
+        <dt data-diff="{{ r.key }}">{{ r.label }}</dt>
+        <dd class="diff diff-{{ r.kind }}">{{ r.html|raw }}</dd>
+    {% endfor %}
+</dl>

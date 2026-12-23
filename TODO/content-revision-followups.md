@@ -4,7 +4,7 @@ status: open
 priority: low
 area: content
 created: 2026-12-19
-related: [src/Support/Revision.php, src/Support/ContentDiff.php, src/Controller/Admin/PageController.php, src/Controller/Admin/CollectionController.php, docs/admin-access.md, TODO/content-history.md]
+related: [src/Support/Revision.php, src/Support/ContentDiff.php, src/Controller/Admin/PageController.php, src/Controller/Admin/CollectionController.php, docs/admin-access.md, docs/content-history.md]
 ---
 
 ## Problem

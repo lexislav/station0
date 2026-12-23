@@ -9,8 +9,8 @@ use Symfony\Component\Yaml\Yaml;
 
 /**
  * Field-by-field comparison of two versions of a page / collection item
- * (0.57: a pending revision against the live entry; meant to be reused by
- * content history and the edit-conflict notice, TODO/content-history.md).
+ * (0.57: a pending revision against the live entry; 0.61: content history and
+ * the edit-conflict notice).
  *
  * The caller flattens each version into rows `key => [label, value]`
  * (title, fields, blocks — whatever it edits); rows() keeps the keys whose
@@ -52,6 +52,28 @@ final class ContentDiff
                 'html'   => self::words($a, $b),
                 'kind'   => $a === '' ? 'added' : ($b === '' ? 'removed' : 'changed'),
             ];
+        }
+        return $out;
+    }
+
+    /**
+     * A block's values without the ones that say nothing ('' / null / [] /
+     * false, a trailing line break): the form writes every field of a block
+     * out, a hand-written block has only what it needs.
+     */
+    public static function filled(array $values): array
+    {
+        $out = [];
+        foreach ($values as $key => $value) {
+            $value = match (true) {
+                is_array($value)  => self::filled($value),
+                is_string($value) => rtrim($value),
+                default           => $value,
+            };
+            // A row of a list keeps its place, empty or not.
+            if (is_int($key) || !in_array($value, ['', null, [], false], true)) {
+                $out[$key] = $value;
+            }
         }
         return $out;
     }

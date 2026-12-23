@@ -141,6 +141,22 @@ final class PluginFields
     }
 
     /**
+     * Stored keys of plugin fields the edit form of $page does not show the
+     * user (another role's or target's section): a restore leaves them alone.
+     *
+     * @return list<string>
+     */
+    public function hiddenKeys(Page $page): array
+    {
+        $key  = static fn (array $f): string => strtolower((string) $f['name']);
+        $all  = [];
+        foreach ($this->sections() as $section) {
+            array_push($all, ...array_map($key, $section['fields']));
+        }
+        return array_values(array_diff($all, array_map($key, $this->definitionsFor($page))));
+    }
+
+    /**
      * Stored (lower-cased) keys of every plugin field with `translate: false`:
      * a translation never stores them; they come from the default file.
      *

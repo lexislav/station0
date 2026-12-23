@@ -251,6 +251,28 @@ as before.
   the same collection — is refused with `422`: nothing is saved or renamed,
   the form keeps the input and says so.
 
+*(≥ 0.61)* The conflict notice also shows what the other person changed (from the
+[content history](docs/content-history.md)), or how your form differs from the
+saved text.
+
+## Content history
+
+*(≥ 0.61)* Every save that changes the text of a page or a collection item keeps
+the version it replaced. **History** on the edit form lists the versions with
+author and time, shows what each would change and restores it; the restore can
+be undone the same way. Status, dates, address, template and order are never
+restored. A save that changes nothing makes no version.
+
+On by default, 20 versions per entry and language:
+
+```php
+'history' => ['keep' => 20],   // site/config.php; false = off
+```
+
+The versions are in `writable/history/` — back it up with `site/content/`. Images
+have no history, and deleting a page deletes its versions.
+Reference: [docs/content-history.md](docs/content-history.md).
+
 ## Page visibility
 
 Publication and listing are separate (station0 ≥ 0.9, full reference in

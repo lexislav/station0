@@ -12,6 +12,7 @@ use Station0\Support\Fs;
 use Station0\Support\Placeholders;
 use Station0\Support\Revision;
 use Station0\Support\Slug;
+use Station0\Support\TextState;
 use Station0\Support\Visibility;
 use Symfony\Component\Yaml\Yaml;
 
@@ -100,6 +101,8 @@ final class CollectionRepository
         private readonly ?\Closure $blockFields = null,
         /** Shared compiled index (Bootstrap); null = an in-memory one for this repository. */
         ?ContentIndex $index = null,
+        /** Previous versions (0.61); null = none kept. Shared with the in() views. */
+        private readonly ?ContentHistory $history = null,
     ) {
         if (!is_dir($this->collectionsDir)) {
             @mkdir($this->collectionsDir, 0775, true);
@@ -114,6 +117,28 @@ final class CollectionRepository
     public function index(): ContentIndex
     {
         return $this->index;
+    }
+
+    /** Previous versions of the items; null when this repository keeps none. */
+    public function history(): ?ContentHistory
+    {
+        return $this->history;
+    }
+
+    /** Do two raw files of $item in its language say the same? See ContentRepository::sameText(). */
+    private function sameText(CollectionItem $item, string $lang, string $a, string $b): bool
+    {
+        $claimed = $this->claimedVisibilityKeys($item->collection);
+        $ignore  = [...array_diff(self::RESERVED_KEYS, ['title'], $claimed), ...self::SHARED_KEYS, ...Revision::KEYS];
+        $a = FrontMatter::parse($a);
+        $b = FrontMatter::parse($b);
+        if ($lang !== '') {
+            $ignore  = [...$ignore, ...$this->sharedFields($item->collection)];
+            $default = FrontMatter::parse((string) @file_get_contents($item->filePath));
+            $a = $this->mergeTranslation($item->collection, $default[0], $default[1], $a);
+            $b = $this->mergeTranslation($item->collection, $default[0], $default[1], $b);
+        }
+        return TextState::same($a[0], $a[1], $b[0], $b[1], $ignore);
     }
 
     // ─────────────────── Languages ───────────────────
@@ -383,11 +408,14 @@ final class CollectionRepository
 
         $this->applyComputedTitle($item, $filePath);
 
-        AtomicFile::write($filePath, $this->serialize($item));
+        $raw    = $this->serialize($item);
+        $before = $this->history?->snapshot($filePath);
+        AtomicFile::write($filePath, $raw);
 
         $item->filePath = $filePath;
         unset($this->bodies[$filePath]);
         $this->notifyWrite($filePath);
+        $this->history?->saved($filePath, '', $before, $raw, fn (string $a, string $b): bool => $this->sameText($item, '', $a, $b));
     }
 
     /**
@@ -430,9 +458,13 @@ final class CollectionRepository
             $body = BlockMerge::stripBody($this->readBody($item->filePath), $body, $this->blockFields);
         }
 
-        AtomicFile::write($file, FrontMatter::serialize($fields, $body));
+        $raw    = FrontMatter::serialize($fields, $body);
+        $before = $this->history?->snapshot($file);
+        AtomicFile::write($file, $raw);
         unset($this->bodies[$file]);
         $this->notifyWrite($item->filePath);
+        $this->history?->saved($item->filePath, $item->lang, $before, $raw,
+            fn (string $a, string $b): bool => $this->sameText($item, $item->lang, $a, $b));
 
         $item->translationFile = $file;
         $item->translated      = true;
@@ -506,6 +538,28 @@ final class CollectionRepository
         return $copy;
     }
 
+    /**
+     * The live $item with the text of a stored version laid over it (title,
+     * fields, body); see ContentRepository::withVersion().
+     *
+     * @param array{meta: array<string, mixed>, body: string} $version
+     */
+    public function withVersion(CollectionItem $item, array $version): CollectionItem
+    {
+        ['meta' => $meta, 'body' => $body] = $version;
+        if ($this->translationLang($item) !== '') {
+            [$default, $defaultBody] = FrontMatter::parse((string) @file_get_contents($item->filePath));
+            $meta += $default;
+            $body  = $this->mergeTranslation($item->collection, [], $defaultBody, [[], $body])[1];
+        }
+        $copy = $this->withRevision($item, ['meta' => $meta, 'body' => $body]);
+        if (!$item->translated) {
+            $copy->status = Visibility::DRAFT;
+            $copy->publishAt = $copy->expireAt = $copy->reviewNote = null;
+        }
+        return $copy;
+    }
+
     public function deleteRevision(CollectionItem $item): bool
     {
         return $item->filePath !== '' && Revision::delete($this->revisionFile($item));
@@ -530,8 +584,10 @@ final class CollectionRepository
         }
         $file = Languages::translationFile($item->filePath, $lang);
         unset($this->bodies[$file]);
+        $before  = $this->history?->snapshot($file);
         $deleted = is_file($file) && @unlink($file);
         if ($deleted) {
+            $this->history?->saved($item->filePath, $lang, $before, null, static fn (): bool => false);
             // A pending revision (0.57) of the deleted text goes with it.
             Revision::delete(Revision::fileFor($item->filePath, $lang));
         }
@@ -556,6 +612,7 @@ final class CollectionRepository
             // Everything in the folder: translations, revisions, assets, sub-folders,
             // dot files — nothing a later item of the same slug would inherit.
             Fs::removeTree(dirname($item->filePath));
+            $this->history?->deleted(dirname($item->filePath));
         }
         $this->notifyWrite($item->filePath);
 
@@ -597,6 +654,7 @@ final class CollectionRepository
         $this->forgetDir($oldDir);
         $this->notifyWrite($oldDir . '/item.txt');
         $this->notifyWrite($item->filePath);
+        $this->history?->moved($oldDir, $newDir);
     }
 
     /** File mtime for cache invalidation (the translation file counts too). */

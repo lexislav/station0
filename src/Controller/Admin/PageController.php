@@ -9,6 +9,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Csrf\Guard;
 use Slim\Views\Twig;
 use Station0\Service\BlockRegistry;
+use Station0\Service\ContentHistory;
 use Station0\Service\ContentRights;
 use Station0\Service\ContentRepository;
 use Station0\Plugin\PluginFields;
@@ -43,6 +44,7 @@ use Symfony\Component\Yaml\Yaml;
 final class PageController
 {
     use Responds;
+    use ShowsHistory;
 
     public function __construct(
         private readonly ContentRepository $content,
@@ -1071,6 +1073,17 @@ final class PageController
             }
             $extra['fromDefault'] = true;
         }
+        // `?version=<id>`: the form filled with an earlier version (0.61);
+        // nothing is stored until it is saved.
+        $wanted = $request->getQueryParams()['version'] ?? null;
+        if (is_string($wanted) && $this->mayEdit($page)
+            && ($version = $this->content->history()?->version($page->filePath, $lang ?? '', $wanted)) !== null) {
+            $page = $this->atVersion($page, $version);
+            $extra['fromVersion'] = $version;
+        }
+        if (($request->getQueryParams()['restored'] ?? '') === '1') {
+            $extra['restored'] = true;
+        }
 
         // A delete refused because the page changed since its form was opened.
         if (($request->getQueryParams()['conflict'] ?? '') === 'delete') {
@@ -1127,6 +1140,7 @@ final class PageController
             'subtreeCount'       => $lang === null && $page->urlPath !== '/' ? count($this->content->subtreePaths($page)) : 0,
             'original'           => $lang !== null ? $this->originalValues($page) : null,
             ...$this->reviewData($page),
+            ...$this->historyLink($page, $lang),
             ...$extra,
         ]);
     }
@@ -1272,8 +1286,9 @@ final class PageController
     private function conflictForm(Request $request, Response $response, Page $page, ?string $lang, array $data): Response
     {
         return $this->renderEditForm($request, $response->withStatus(409), $page, $lang, [
-            'conflict'    => true,
-            'baseVersion' => (string) $data['base_version'],
+            'conflict'     => true,
+            'conflictDiff' => $this->conflictDiff($page, $lang, (string) $data['base_version']),
+            'baseVersion'  => (string) $data['base_version'],
         ] + ($lang === null ? self::postedSlug($data) : []));
     }
 
@@ -1749,7 +1764,8 @@ final class PageController
                 if ($this->requiredMissing($page, $lang) !== []) {
                     return $back('incomplete');
                 }
-                $this->content->save($page);
+                $publish = fn () => $this->content->save($page);
+                ($history = $this->content->history()) !== null ? $history->during(ContentHistory::REVISION, $publish) : $publish();
                 $this->content->deleteRevision($live);
                 $this->cache->flush();
                 $this->events?->dispatch('page.saved', $this->pagePayload($page, $page->urlPath) + ['created' => false, 'revision' => true]
@@ -1844,7 +1860,7 @@ final class PageController
             : (string) ($types[$type]['label'] ?? $this->blocks->schema($type)['label'] ?? $type);
         $blockRow = function (array $block, string $title): array {
             $type  = (string) ($block['type'] ?? 'text');
-            $value = array_diff_key($block, ['type' => true]);
+            $value = ContentDiff::filled(array_diff_key($block, ['type' => true]));
             return [$title, count($value) === 1 ? reset($value) : $value, $type === 'text' ? 'markdown' : 'block'];
         };
         foreach ($this->renderer->parseBlocks($page->body) as $i => $block) {
@@ -1865,6 +1881,163 @@ final class PageController
             }
         }
         return $rows;
+    }
+
+    // ─── History (0.61, ContentHistory) ───
+
+    /** $live with the text of $version, plugin fields the user may not edit left as they are. */
+    private function atVersion(Page $live, array $version): Page
+    {
+        $page = $this->content->withVersion($live, $version);
+        foreach ($this->pluginFields?->hiddenKeys($live) ?? [] as $key) {
+            unset($page->extra[$key]);
+            if (array_key_exists($key, $live->extra)) {
+                $page->extra[$key] = $live->extra[$key];
+            }
+        }
+        // A translation follows the default's block structure (as when saved).
+        if ($live->lang !== '' && !$this->languages?->isDefault($live->lang) && ($default = $this->defaultBody($live)) !== null) {
+            $aligned = BlockMerge::align($default, $page->body, $this->blockFieldsOf(), $this->blocks->known(...));
+            if ($aligned !== $page->body) {
+                $page->body = BlockMerge::mergeBody($default, $aligned, $this->blockFieldsOf());
+            }
+        }
+        return $page;
+    }
+
+    /** The "History" link of the edit form. @return array<string, mixed> */
+    private function historyLink(Page $page, ?string $lang): array
+    {
+        $history = $this->content->history();
+        if ($history === null || !$history->enabled() || $page->filePath === '' || !$this->mayEdit($page)) {
+            return [];
+        }
+        $count = $history->count($page->filePath, $lang ?? '');
+        return $lang !== null && !$page->translated && $count === 0 ? []
+            : ['historyUrl' => $this->historyUrl($page->urlPath, $lang), 'historyCount' => $count];
+    }
+
+    private function historyUrl(string $urlPath, ?string $lang, array $query = []): string
+    {
+        $query = ($lang !== null ? ['lang' => $lang] : []) + $query;
+        return $this->adminPath . '/pages/' . ($urlPath === '/' ? '~' : ltrim($urlPath, '/')) . '/history'
+            . ($query !== [] ? '?' . http_build_query($query) : '');
+    }
+
+    /**
+     * What the conflict notice shows: the changes saved since the form was
+     * opened, when that state is in the history; else how the stored page
+     * differs from what is in the form.
+     *
+     * @return array{kind: string, rows: list<array<string, mixed>>}|null
+     */
+    private function conflictDiff(Page $posted, ?string $lang, string $base): ?array
+    {
+        $live = $this->findFor($posted->urlPath, $lang);
+        if ($live === null || $this->rights?->mayRevisePage($live)) {
+            return null;
+        }
+        $version = $this->content->history()?->versionByHash($live->filePath, $lang ?? '', $base);
+        return $version !== null
+            ? ['kind' => 'theirs', 'rows' => ContentDiff::rows($this->diffRows($this->atVersion($live, $version), $lang), $this->diffRows($live, $lang))]
+            : ['kind' => 'yours', 'rows' => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($posted, $lang))];
+    }
+
+    /**
+     * The page a history request is about, when the user may see and restore
+     * its versions: whoever may save the page. Else the refusal.
+     */
+    private function historyPage(Request $request, Response $response, array $args): Page|Response
+    {
+        $page = $this->findFor($this->argsToUrlPath($args), $this->editLang($request));
+        if ($page === null || !($this->content->history()?->enabled() ?? false)) {
+            return $response->withStatus(404);
+        }
+        return $this->mayOpen($page->urlPath) && $this->mayEdit($page) ? $page : $this->forbidden($response);
+    }
+
+    /** `GET /pages/{path}/history` (`?lang=`, `v` = version): the versions and what restoring one changes. */
+    public function history(Request $request, Response $response, array $args): Response
+    {
+        $live = $this->historyPage($request, $response, $args);
+        if ($live instanceof Response) {
+            return $live;
+        }
+        $lang = $this->editLang($request);
+        return $this->historyScreen(
+            $request,
+            $response,
+            $this->content->history(),
+            $live->filePath,
+            $lang,
+            $this->versionedFile($live, $lang),
+            function (array $version) use ($live, $lang): array {
+                $page = $this->atVersion($live, $version);
+                return [
+                    'diff'    => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($page, $lang)),
+                    'missing' => $this->requiredMissing($page, $lang),
+                    'files'   => array_values(array_diff(
+                        self::goneFiles(dirname($live->filePath), $page->extra, $page->body),
+                        self::goneFiles(dirname($live->filePath), $live->extra, $live->body),
+                    )),
+                ];
+            },
+            [
+                'entry'      => $live,
+                'kind'       => 'page',
+                'editUrl'    => $this->editUrl($live->urlPath, $lang),
+                'historyUrl' => $this->historyUrl($live->urlPath, null),
+                'restoreUrl' => $this->adminPath . '/pages/' . ($live->urlPath === '/' ? '~' : ltrim($live->urlPath, '/'))
+                    . '/restore' . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
+                ...$this->navContext($this->parentPageOf($live->urlPath), $live->urlPath),
+                ...$this->languageData($lang),
+            ],
+        );
+    }
+
+    /**
+     * `POST /pages/{path}/restore`: the text of `version` over the live page,
+     * saved like any other save — so the state it replaces is in the history
+     * and the restore can be undone.
+     */
+    public function restore(Request $request, Response $response, array $args): Response
+    {
+        $live = $this->historyPage($request, $response, $args);
+        if ($live instanceof Response) {
+            return $live;
+        }
+        $lang    = $this->editLang($request);
+        $data    = (array) $request->getParsedBody();
+        $history = $this->content->history();
+        $id      = is_string($data['version'] ?? null) ? $data['version'] : '';
+        $back    = fn (string $notice): Response => $response->withStatus(303)
+            ->withHeader('Location', $this->historyUrl($live->urlPath, $lang, ['v' => $id, 'history' => $notice]));
+
+        $version = $history->version($live->filePath, $lang ?? '', $id);
+        if ($version === null) {
+            return $response->withStatus(303)->withHeader('Location', $this->historyUrl($live->urlPath, $lang, ['history' => 'gone']));
+        }
+        if (ContentVersion::conflicts($data, $this->versionedFile($live, $lang))) {
+            return $back('conflict');
+        }
+        $page = $this->atVersion($live, $version);
+        if ($live->translated && self::sameState(
+            $live->extra + ['metatitle' => $live->metatitle], $live->title, $live->body,
+            $page->extra + ['metatitle' => $page->metatitle], $page->title, $page->body,
+        )) {
+            return $back('same');
+        }
+        if ($this->requiredMissing($page, $lang) !== []) {
+            return $back('incomplete');
+        }
+        if ($lang !== null && trim($version['body']) === '') {
+            $page->body = '';   // it followed the default text: so it does again
+        }
+        $history->during(ContentHistory::RESTORE, fn () => $this->content->save($page));
+        $this->cache->flush();
+        $this->events?->dispatch('page.saved', $this->pagePayload($page, $page->urlPath) + ['created' => false, 'restored' => true]
+            + ($lang !== null ? ['public_path' => $page->publicPath, 'translation_created' => !$live->translated] : []));
+        return $response->withStatus(303)->withHeader('Location', $this->editUrl($page->urlPath, $lang, ['restored' => 1]));
     }
 
     /** The page's edit form URL in $lang, with query parameters. */

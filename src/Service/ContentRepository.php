@@ -12,6 +12,7 @@ use Station0\Support\Fs;
 use Station0\Support\PageOrder;
 use Station0\Support\Revision;
 use Station0\Support\Slug;
+use Station0\Support\TextState;
 use Station0\Support\Visibility;
 
 /**
@@ -156,6 +157,8 @@ final class ContentRepository
         private readonly ?\Closure $blockFields = null,
         /** Shared compiled index (Bootstrap); null = an in-memory one for this repository. */
         ?ContentIndex $index = null,
+        /** Previous versions (0.61); null = none kept. Shared with the in() views. */
+        private readonly ?ContentHistory $history = null,
     ) {
         if (!is_dir($this->pagesDir)) {
             @mkdir($this->pagesDir, 0775, true);
@@ -167,6 +170,33 @@ final class ContentRepository
     public function index(): ContentIndex
     {
         return $this->index;
+    }
+
+    /** Previous versions of the pages; null when this repository keeps none. */
+    public function history(): ?ContentHistory
+    {
+        return $this->history;
+    }
+
+    /**
+     * Do two raw files of $page in its language say the same? Compared is
+     * what a restore brings back (title, metatitle, fields, body) — not the
+     * status, dates, slug or structure. A translation is compared with the
+     * default text under it, as it is shown.
+     */
+    private function sameText(Page $page, string $lang, string $a, string $b): bool
+    {
+        $ignore  = [...array_diff(self::RESERVED_KEYS, ['title', 'metatitle']), ...self::SHARED_KEYS, 'slug', ...Revision::KEYS];
+        [$ma, $ba] = FrontMatter::parse($a);
+        [$mb, $bb] = FrontMatter::parse($b);
+        if ($lang !== '') {
+            $ignore = [...$ignore, ...$this->sharedFieldsOf($page->template)];
+            [$meta, $body] = FrontMatter::parse((string) @file_get_contents($page->filePath));
+            $merge = fn (string $t): string => trim($t) === '' ? $body
+                : ($this->blockFields !== null ? BlockMerge::mergeBody($body, $t, $this->blockFields) : $t);
+            [$ma, $ba, $mb, $bb] = [$ma + $meta, $merge($ba), $mb + $meta, $merge($bb)];
+        }
+        return TextState::same($ma, $ba, $mb, $bb, $ignore);
     }
 
     // ─────────────────── Languages ───────────────────
@@ -563,11 +593,14 @@ final class ContentRepository
             throw new \RuntimeException('No filePath for save.');
         }
 
-        AtomicFile::write($filePath, $this->serialize($page));
+        $raw    = $this->serialize($page);
+        $before = $this->history?->snapshot($filePath);
+        AtomicFile::write($filePath, $raw);
 
         unset($this->bodies[$filePath]);
         $this->slugMaps = [];
         $this->index->pagesChanged(dirname($filePath));
+        $this->history?->saved($filePath, '', $before, $raw, fn (string $a, string $b): bool => $this->sameText($page, '', $a, $b));
     }
 
     /**
@@ -611,10 +644,14 @@ final class ContentRepository
             $body = BlockMerge::stripBody($this->readBody($page->filePath), $body, $this->blockFields);
         }
 
-        AtomicFile::write($file, FrontMatter::serialize($fields, $body));
+        $raw    = FrontMatter::serialize($fields, $body);
+        $before = $this->history?->snapshot($file);
+        AtomicFile::write($file, $raw);
         unset($this->bodies[$file]);
         $this->slugMaps = [];
         $this->index->pagesChanged(dirname($page->filePath));
+        $this->history?->saved($page->filePath, $page->lang, $before, $raw,
+            fn (string $a, string $b): bool => $this->sameText($page, $page->lang, $a, $b));
 
         $page->translationFile = $file;
         $page->publicPath      = $this->publicPathFor($page->parent, $page->translatedSlug ?? $page->slug);
@@ -700,6 +737,32 @@ final class ContentRepository
         return $copy;
     }
 
+    /**
+     * $page (live, in its language) with the text of a stored version laid
+     * over it: title, metatitle, fields, body. Status, dates, slug,
+     * structure and shared fields stay as they are now. A version of a
+     * translation is shown over today's default text, like the file itself
+     * was; one of a deleted translation comes back as a draft.
+     *
+     * @param array{meta: array<string, mixed>, body: string} $version ContentHistory::version()
+     */
+    public function withVersion(Page $page, array $version): Page
+    {
+        ['meta' => $meta, 'body' => $body] = $version;
+        if ($this->translationLang($page) !== '') {
+            [$default, $defaultBody] = FrontMatter::parse((string) @file_get_contents($page->filePath));
+            $meta += $default;
+            $body  = trim($body) === '' ? $defaultBody
+                : ($this->blockFields !== null ? BlockMerge::mergeBody($defaultBody, $body, $this->blockFields) : $body);
+        }
+        $copy = $this->withRevision($page, ['meta' => $meta, 'body' => $body]);
+        if (!$page->translated) {
+            $copy->status = Visibility::DRAFT;
+            $copy->publishAt = $copy->expireAt = $copy->publishedAt = $copy->translatedSlug = $copy->reviewNote = null;
+        }
+        return $copy;
+    }
+
     /** Remove the revision of $page in its language. True when a file was deleted. */
     public function deleteRevision(Page $page): bool
     {
@@ -726,8 +789,10 @@ final class ContentRepository
         $file = Languages::translationFile($page->filePath, $lang);
         unset($this->bodies[$file]);
         $this->slugMaps = [];
+        $before  = $this->history?->snapshot($file);
         $deleted = is_file($file) && @unlink($file);
         if ($deleted) {
+            $this->history?->saved($page->filePath, $lang, $before, null, static fn (): bool => false);
             // A pending revision (0.57) of the deleted text goes with it.
             Revision::delete(Revision::fileFor($page->filePath, $lang));
         }
@@ -785,6 +850,7 @@ final class ContentRepository
         $this->forgetDir($oldDir);
         $this->index->pagesChanged($oldDir);
         $this->index->pagesChanged($newDir);
+        $this->history?->moved($oldDir, $newDir);
     }
 
     /**
@@ -838,6 +904,7 @@ final class ContentRepository
         $this->forgetDir($oldDir);
         $this->index->pagesChanged($oldDir);
         $this->index->pagesChanged($newDir);
+        $this->history?->moved($oldDir, $newDir);
     }
 
     /**
@@ -858,11 +925,17 @@ final class ContentRepository
         if ($dir === rtrim($this->pagesDir, '/')) {
             $deleted = @unlink($page->filePath);
             $this->index->pagesChanged($dir);
+            if ($deleted) {
+                $this->history?->deleted($dir, false);
+            }
             return $deleted;
         }
 
         $deleted = Fs::removeTree($dir);
         $this->index->pagesChanged($dir);
+        if ($deleted) {
+            $this->history?->deleted($dir);
+        }
 
         return $deleted;
     }
@@ -935,6 +1008,7 @@ final class ContentRepository
         $this->forgetDir($dir);
         $ok = Fs::removeTree($dir);
         $this->index->pagesChanged($dir);
+        $this->history?->deleted($dir);
         return $ok;
     }
 

@@ -53,12 +53,7 @@
             {% if revision.diff is empty %}
                 <p class="muted">{{ t.revision_diff_none }}</p>
             {% else %}
-                <dl class="revision-diff">
-                    {% for r in revision.diff %}
-                        <dt data-diff="{{ r.key }}">{{ r.label }}</dt>
-                        <dd class="diff diff-{{ r.kind }}">{{ r.html|raw }}</dd>
-                    {% endfor %}
-                </dl>
+                {% include '@admin/_diff.twig' with {rows: revision.diff} only %}
             {% endif %}
         </details>
 

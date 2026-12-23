@@ -1,0 +1,75 @@
+{% extends '@admin/layout.twig' %}
+{# Previous versions of a page or collection item (0.61, ContentHistory; ShowsHistory::historyScreen()). #}
+{% block title %}{{ t.history_title }} · {{ entry.title }} · {{ app.name }}{% endblock %}
+{% macro who(s, t) %}
+{%- if s.by %}{{ account_name(s.by) ?? t.history_by_gone }}{% if s.action in ['restore', 'revision'] %} · {{ attribute(t, 'history_action_' ~ s.action) }}{% endif %}
+{%- else %}{{ s.action in ['script', 'outside'] ? attribute(t, 'history_action_' ~ s.action) : t.history_by_unknown }}{% endif -%}
+{% endmacro %}
+{% block body %}
+{% set q = editLang ? 'lang=' ~ editLang ~ '&' : '' %}
+<div class="toolbar">
+    <h1>{{ t.history_title }}: {{ entry.title }}</h1>
+    <a class="btn" href="{{ editUrl }}">{{ t.history_back }}</a>
+</div>
+{% if editLanguages|length > 1 %}
+<nav class="filter-pills history-langs" aria-label="{{ t.lang_tabs }}">
+    {% for l in editLanguages %}
+        {% set active = l.default ? not editLang : editLang == l.code %}
+        <a href="{{ historyUrl }}{{ l.default ? '' : '?lang=' ~ l.code }}" class="{{ active ? 'active' }}"{% if active %} aria-current="page"{% endif %}>{{ l.label }}</a>
+    {% endfor %}
+</nav>
+{% endif %}
+{% if historyNotice %}<p class="{{ historyNotice == 'same' ? 'notice' : 'error' }}" role="alert" id="history-notice">{{ attribute(t, 'history_notice_' ~ historyNotice) }}</p>{% endif %}
+
+{% if versions is empty %}
+<p class="empty" id="history-empty">{{ t.history_empty }}</p>
+{% else %}
+<div class="history">
+    <nav class="card history-list" aria-label="{{ t.history_versions }}">
+        <ol>
+            <li class="history-live">
+                <strong>{{ live ? t.history_live : t.history_live_none }}</strong>
+                {% if live %}<span class="history-meta">{{ live.at|date('j. n. Y H:i') }} · {{ _self.who(live, t) }}</span>{% endif %}
+            </li>
+            {% for v in versions %}
+            {% set current = version and v.id == version.id %}
+            <li><a href="{{ historyUrl }}?{{ q }}v={{ v.id }}"{% if current %} aria-current="true"{% endif %}>
+                <strong>{{ v.at|date('j. n. Y H:i') }}</strong>
+                <span class="history-meta">{{ _self.who(v, t) }}</span>
+            </a></li>
+            {% endfor %}
+        </ol>
+        <p class="history-keep">{{ t.history_keep|format(keep) }}</p>
+    </nav>
+
+    {% if version %}
+    <section class="card history-version" aria-labelledby="history-version-title">
+        <h2 id="history-version-title">{{ t.history_version_title|format(version.at|date('j. n. Y H:i')) }}</h2>
+        {% if described.diff is empty %}
+            <p class="muted" id="history-diff-none">{{ t.history_diff_none }}</p>
+        {% else %}
+            <p class="muted">{{ t.history_diff_hint }}</p>
+            {% include '@admin/_diff.twig' with {rows: described.diff} only %}
+        {% endif %}
+        {% if described.files is not empty %}
+        <div class="notice notice-warn history-files" role="status" id="history-files">
+            <p>{{ t.history_files }}</p>
+            <ul>{% for f in described.files %}<li><code>{{ f }}</code></li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+        {% include '@admin/_required_missing.twig' with {requiredMissing: described.missing, missingText: t.history_missing, t: t} only %}
+
+        <p class="muted">{{ not entry.translated ? t.history_kept_translation : (kind == 'page' ? t.history_kept_page : t.history_kept_item) }}</p>
+        <form method="post" action="{{ restoreUrl }}" class="review-actions" id="history-restore-form">
+            <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+            <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+            <input type="hidden" name="base_version" value="{{ baseVersion }}">
+            <input type="hidden" name="version" value="{{ version.id }}">
+            {% if described.missing is empty %}<button type="submit" class="btn primary" id="history-restore">{{ t.history_restore }}</button>{% endif %}
+            <a class="btn" id="history-open" href="{{ editUrl }}{{ editLang ? '&' : '?' }}version={{ version.id }}" title="{{ t.history_open_hint }}">{{ t.history_open }}</a>
+        </form>
+    </section>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

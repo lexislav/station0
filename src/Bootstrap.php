@@ -467,6 +467,18 @@ final class Bootstrap
                 fn (): array => ($c->get('admin.user'))()
             ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                // User id ⇒ user name (else e-mail) for the history screen; null = the account is gone.
+                'account_name',
+                function (int $id) use ($c): ?string {
+                    static $names = null;
+                    $names ??= array_map(
+                        static fn (array $u): string => trim((string) $u['username']) ?: (string) $u['email'],
+                        array_column($c->get(UserRepository::class)->all(), null, 'id'),
+                    );
+                    return $names[$id] ?? null;
+                }
+            ));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 // Entries waiting for review (sidebar badge): editors and
                 // above only, 0 for a contributor (0.52, ReviewQueue).
                 'review_count',
@@ -746,6 +758,17 @@ final class Bootstrap
 
         $container->set(ContentIndex::class, fn ($c) => self::contentIndex($config, $c->get(Languages::class), $c->get(Logger::class)));
 
+        // Previous versions of pages and items (0.61, config `history`): writable/history/.
+        $container->set(\Station0\Service\ContentHistory::class, fn ($c) => new \Station0\Service\ContentHistory(
+            dirname((string) $config['paths']['cache']) . '/' . \Station0\Service\ContentHistory::DIR,
+            $config['paths']['content'] . '/pages',
+            $config['paths']['content'] . '/collections',
+            \Station0\Service\ContentHistory::keepFrom($config['history'] ?? null),
+            // No session ⇒ nobody is signed in: don't build Auth (it would start one).
+            fn (): ?int => $c->get(Session::class)->started() ? (($c->get('admin.user'))()['id'] ?? null) : null,
+            $c->get(Logger::class),
+        ));
+
         $container->set(ContentRepository::class, fn ($c) => self::collated($config, new ContentRepository(
             $config['paths']['content'] . '/pages',
             $config['paths']['templates'],
@@ -760,6 +783,7 @@ final class Bootstrap
                 ],
             self::blockFields($c),
             $c->get(ContentIndex::class),
+            $c->get(\Station0\Service\ContentHistory::class),
         )));
 
         $container->set(BlockRegistry::class, fn ($c) => new BlockRegistry(
@@ -1250,6 +1274,7 @@ final class Bootstrap
             $c->get(Languages::class),
             self::blockFields($c),
             $c->get(ContentIndex::class),
+            $c->get(\Station0\Service\ContentHistory::class),
         ));
 
         $container->set(NavGroups::class, fn ($c) => new NavGroups(
@@ -1551,6 +1576,9 @@ final class Bootstrap
                 $authed->post('/pages/{path:.+}/delete', [AdminPageController::class, 'delete'])->setName('admin.pages.delete');
                 // Pending revisions (0.57): publish / return / discard (ContentRights in the controller).
                 $authed->post('/pages/{path:.+}/revision', [AdminPageController::class, 'revision'])->setName('admin.pages.revision');
+                // Previous versions (0.61, config `history`; 404 when it is off).
+                $authed->get('/pages/{path:.+}/history', [AdminPageController::class, 'history'])->setName('admin.pages.history');
+                $authed->post('/pages/{path:.+}/restore', [AdminPageController::class, 'restore'])->setName('admin.pages.restore');
 
                 $authed->post('/upload', [UploadController::class, 'store'])->setName('admin.upload');
                 $authed->post('/upload-collection', [UploadController::class, 'storeCollection'])->setName('admin.upload-collection');
@@ -1570,6 +1598,8 @@ final class Bootstrap
                 $authed->post('/collections/{name}/{slug}/update', [CollectionController::class, 'update'])->setName('admin.collections.update');
                 $authed->post('/collections/{name}/{slug}/delete', [CollectionController::class, 'delete'])->setName('admin.collections.delete');
                 $authed->post('/collections/{name}/{slug}/revision', [CollectionController::class, 'revision'])->setName('admin.collections.revision');
+                $authed->get('/collections/{name}/{slug}/history', [CollectionController::class, 'history'])->setName('admin.collections.history');
+                $authed->post('/collections/{name}/{slug}/restore', [CollectionController::class, 'restore'])->setName('admin.collections.restore');
 
                 $authed->get('/tasks', [TaskController::class, 'index'])->setName('admin.tasks.index');
                 $authed->get('/tasks/{name}', [TaskController::class, 'show'])->setName('admin.tasks.show');

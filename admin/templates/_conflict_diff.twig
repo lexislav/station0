@@ -1,0 +1,8 @@
+{# Edit conflict (409): what changed (conflictDiff of the controllers) — `theirs` = saved since the form
+   was opened (that state is in the history), `yours` = the stored version against this form. #}
+{% if conflictDiff and conflictDiff.rows is not empty %}
+<details class="revision-diff-box conflict-diff" id="conflict-diff" open>
+    <summary>{{ conflictDiff.kind == 'theirs' ? t.edit_conflict_theirs : t.edit_conflict_yours }} <span class="tag subtle">{{ conflictDiff.rows|length }}</span></summary>
+    {% include '@admin/_diff.twig' with {rows: conflictDiff.rows} only %}
+</details>
+{% endif %}
