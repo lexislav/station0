@@ -19,6 +19,9 @@
  *                                      html.show-original reveals the
  *                                      [data-orig-ref] references; kept in
  *                                      sessionStorage `s0_showOriginal`
+ *   <select data-autosubmit>           submits its form on change
+ *   <form data-skip-empty>             leaves empty fields out of a GET
+ *                                      form's URL
  */
 (function () {
     'use strict';
@@ -91,6 +94,20 @@
         if (!(el instanceof HTMLElement) || !el.hasAttribute('data-mirror')) return;
         var other = document.getElementById(el.getAttribute('data-mirror'));
         if (other) other.value = el.value;
+    });
+
+    // Filters of a listing (@admin/_list_filters.twig).
+    document.addEventListener('change', function (e) {
+        var el = e.target;
+        if (!(el instanceof HTMLSelectElement) || !el.hasAttribute('data-autosubmit') || !el.form) return;
+        if (typeof el.form.requestSubmit === 'function') el.form.requestSubmit(); else el.form.submit();
+    });
+    document.addEventListener('formdata', function (e) {
+        var form = e.target;
+        if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-skip-empty')) return;
+        Array.from(e.formData.entries()).forEach(function (entry) {
+            if (entry[1] === '') e.formData.delete(entry[0]);
+        });
     });
 
     // Cmd+S / Ctrl+S: save the form of the page's [data-save-shortcut] button

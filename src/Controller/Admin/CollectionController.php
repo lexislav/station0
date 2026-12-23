@@ -13,7 +13,8 @@ use Station0\Service\CollectionItem;
 use Station0\Service\CollectionRepository;
 use Station0\Service\FieldOptions;
 use Station0\Service\FileCache;
-use Station0\Service\ListColumns;
+use Station0\Service\ItemList;
+use Station0\Service\ListFilters;
 use Station0\Service\Languages;
 use Station0\Support\Events;
 use Station0\Support\ContentVersion;
@@ -140,15 +141,20 @@ final class CollectionController
             $items = array_values(array_filter($items, fn (CollectionItem $i): bool => $this->rights->maySeeItem($i)));
         }
 
-        // Columns + order (`list:` in _collection.yaml); the order is a view only.
-        $list    = new ListColumns($this->fieldOptions, fn (object $i): ?int => CollectionRepository::mtimeOf($i) ?: null);
-        $spec    = $list->columns($schema['list'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), 'item');
-        $rows    = $list->rows($items, $spec['columns']);
-        $query   = $request->getQueryParams();
-        $asked   = is_string($query['sort'] ?? null) ? $list->sortOf($query['sort'], $spec['columns'], is_string($query['dir'] ?? null) ? $query['dir'] : 'asc') : null;
-        $sort    = $asked ?? $spec['sort'];
-        if ($sort !== null) {
-            $rows = $list->sort($rows, $sort['key'], $sort['dir']);
+        $list   = (new ItemList($this->fieldOptions, fn (object $i): ?int => CollectionRepository::mtimeOf($i) ?: null))
+            ->query($items, $schema, $request->getQueryParams());
+        $result = $list['result'];
+        $p      = $list['params'];
+        $base   = $this->adminPath . '/collections/' . $name;
+        $url    = function (array $override) use ($p, $base): string {
+            $query = ItemList::queryString($p, $override);
+            return $query !== '' ? '?' . $query : $base;
+        };
+        // Column headers: ascending first, the active one toggles.
+        $sortUrls = [];
+        foreach ($list['columns'] as $column) {
+            $active = $list['sort'] !== null && $list['sort']['key'] === $column['key'] && $list['sort']['dir'] === 'asc';
+            $sortUrls[$column['key']] = $url(['sort' => $column['key'], 'dir' => $active ? 'desc' : 'asc', 'page' => 1]);
         }
 
         return $this->twig->render($response, '@admin/collections/items.twig', [
@@ -156,11 +162,17 @@ final class CollectionController
             'collectionName'  => $name,
             'collectionLabel' => $schema['label'] ?? Slug::label($name),
             'schema'          => $schema,
-            'items'           => $items,
-            'columns'         => $spec['columns'],
-            'rows'            => $rows,
-            'sort'            => $sort,
-            'defaultSort'     => $spec['sort'],
+            ...$list,
+            ...ListFilters::pager($result, $url),
+            // Page sizes only where they make a difference.
+            'perUrls'         => $result->total > ListFilters::PER_PAGE[0]
+                ? array_combine(ListFilters::PER_PAGE, array_map(fn (int $n): string => $url(['per' => $n, 'page' => 1]), ListFilters::PER_PAGE))
+                : [],
+            'sortUrls'        => $sortUrls,
+            'sortResetUrl'    => $url(['sort' => '', 'dir' => '', 'page' => 1]),
+            'clearUrl'        => $url(['q' => '', 'state' => '', 'f' => [], 'page' => 1]),
+            'formFixed'       => array_filter(['sort' => $p['sort'], 'dir' => $p['dir']]),
+            'listQuery'       => ItemList::queryString($p),
             'csrf'            => $this->csrfFields($request),
         ]);
     }
@@ -183,6 +195,7 @@ final class CollectionController
             'fields'          => $this->fieldOptions->resolveFields(FieldSchema::normalize($schema['fields'] ?? [])),
             'fieldLayout'     => TemplateBlocks::arrange($schema['tabs'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), true, false),
             'item'            => null,
+            'listQuery'       => self::listQuery($request),
             ...$this->titleContext($name, null),
             ...$this->reviewData(null),
             'csrf'            => $this->csrfFields($request),
@@ -212,7 +225,7 @@ final class CollectionController
         // A computed title is known before the slug, which derives from it.
         $titleError = $this->resolveTitle($item);
         if ($item->title === '' && $titleError === null) {
-            return $this->redirectToItems($response, $name);
+            return $this->redirectToItems($request, $response, $name);
         }
 
         $slug = $item->slug !== '' ? $item->slug : Slug::sanitize($item->title);
@@ -240,7 +253,7 @@ final class CollectionController
         ]);
         $this->dispatchReview($item, Visibility::DRAFT);
 
-        return $this->redirectToItems($response, $name);
+        return $this->redirectToItems($request, $response, $name);
     }
 
     // ─── Edit form ───
@@ -297,6 +310,7 @@ final class CollectionController
             'fields'          => $this->fieldOptions->resolveFields(FieldSchema::normalize($schema['fields'] ?? [])),
             'fieldLayout'     => TemplateBlocks::arrange($schema['tabs'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), true, false),
             'item'            => $item,
+            'listQuery'       => self::listQuery($request),
             ...$this->titleContext($name, $item, $lang),
             ...$this->languageData($name, $lang, $slug),
             'fromDefault'     => $fromDefault,
@@ -368,7 +382,7 @@ final class CollectionController
             // Changed as well (not only renamed): "overwrite anyway" at once.
             'conflict'   => ContentVersion::conflicts($data, $this->formFile($item, $lang)),
             'movedFrom'  => $from,
-            'movedUrl'   => $this->itemEditUrl($item->collection, $item->slug, $lang),
+            'movedUrl'   => self::keepList($request, $this->itemEditUrl($item->collection, $item->slug, $lang)),
             'postedSlug' => null,
         ]);
     }
@@ -487,7 +501,7 @@ final class CollectionController
         ] + ($item->slug !== $previousSlug ? ['previous_slug' => $previousSlug] : []));
         $this->dispatchReview($item, $before);
 
-        return $this->redirectToItems($response, $name);
+        return $this->redirectToItems($request, $response, $name);
     }
 
     /**
@@ -551,7 +565,7 @@ final class CollectionController
 
         return $response->withStatus(302)->withHeader(
             'Location',
-            $this->adminPath . '/collections/' . $name . '/' . $item->slug . '/edit?lang=' . rawurlencode($lang),
+            self::keepList($request, $this->itemEditUrl($name, $item->slug, $lang)),
         );
     }
 
@@ -612,7 +626,7 @@ final class CollectionController
                 'created_by' => $item->createdBy, 'note' => null,
             ] + ($lang !== null ? ['lang' => $lang] : []));
         }
-        return $response->withStatus(302)->withHeader('Location', $this->itemEditUrl($item->collection, $item->slug, $lang) . '#revision');
+        return $response->withStatus(302)->withHeader('Location', self::keepList($request, $this->itemEditUrl($item->collection, $item->slug, $lang) . '#revision'));
     }
 
     /**
@@ -637,7 +651,7 @@ final class CollectionController
         $action   = (string) ($data['revision_action'] ?? '');
         $revision = $repo->revision($live);
         $back     = fn (string $notice): Response => $response->withStatus(303)
-            ->withHeader('Location', $this->itemEditUrl($name, $slug, $lang, ['revision' => $notice]) . '#revision');
+            ->withHeader('Location', self::keepList($request, $this->itemEditUrl($name, $slug, $lang, ['revision' => $notice]) . '#revision'));
 
         $reviewer = $this->rights === null || !$this->rights->restricted();
         $author   = $this->rights !== null && $this->rights->mayReviseItem($live);
@@ -913,7 +927,7 @@ final class CollectionController
             }
             if (($translated = $this->repoFor($lang)->find($name, $slug)) !== null
                 && ContentVersion::conflicts($data, $this->versionedFile($translated, $lang))) {
-                return $this->deleteConflict($response, $name, $slug, $lang);
+                return $this->deleteConflict($request, $response, $name, $slug, $lang);
             }
             if ($this->collections->deleteTranslation($item, $lang)) {
                 $this->cache->flush();
@@ -923,13 +937,13 @@ final class CollectionController
             }
             return $response->withStatus(302)->withHeader(
                 'Location',
-                $this->adminPath . '/collections/' . $name . '/' . $slug . '/edit',
+                self::keepList($request, $this->itemEditUrl($name, $slug, null)),
             );
         }
 
         $item    = $this->collections->in('')->find($name, $slug);
         if ($item !== null && ContentVersion::conflicts($data, $this->versionedFile($item, null))) {
-            return $this->deleteConflict($response, $name, $slug, null);
+            return $this->deleteConflict($request, $response, $name, $slug, null);
         }
         $deleted = $this->collections->delete($name, $slug);
         $this->cache->flush();
@@ -939,17 +953,16 @@ final class CollectionController
             ]);
         }
 
-        return $this->redirectToItems($response, $name);
+        return $this->redirectToItems($request, $response, $name);
     }
 
     /**
      * A delete posted from a form opened before someone changed the item (or
      * translation): nothing deleted, back to the edit form with a notice.
      */
-    private function deleteConflict(Response $response, string $name, string $slug, ?string $lang): Response
+    private function deleteConflict(Request $request, Response $response, string $name, string $slug, ?string $lang): Response
     {
-        return $response->withStatus(303)->withHeader('Location', $this->adminPath . '/collections/' . $name . '/' . $slug . '/edit?'
-            . ($lang !== null ? 'lang=' . rawurlencode($lang) . '&' : '') . 'conflict=delete');
+        return $response->withStatus(303)->withHeader('Location', self::keepList($request, $this->itemEditUrl($name, $slug, $lang, ['conflict' => 'delete'])));
     }
 
     // ─── Helpers ───
@@ -1139,6 +1152,7 @@ final class CollectionController
             'fieldLayout'     => TemplateBlocks::arrange($schema['tabs'] ?? null, FieldSchema::normalize($schema['fields'] ?? []), true, false),
             'item'            => $item,
             'isNew'           => $isNew,
+            'listQuery'       => self::listQuery($request),
             ...$this->titleContext($name, $item, $lang),
             ...($isNew ? [] : $this->languageData($name, $lang, $item->slug)),
             'errorKey'        => $errorKey,
@@ -1147,6 +1161,7 @@ final class CollectionController
             'conflictDiff'    => $conflict ? $this->conflictDiff($item, $lang, (string) $base) : null,
             'csrf'            => $this->csrfFields($request),
             ...($isNew ? [] : $this->versionContext($item, $lang, $base !== '' ? $base : null)),
+            ...($isNew ? [] : ['reloadUrl' => self::keepList($request, $this->itemEditUrl($name, $item->slug, $lang))]),
             'usedBy'          => $isNew ? [] : $this->usedByRows($name, $item->slug, $lang),
             ...$this->reviewData(null),
             ...($isNew || ($live = $this->repoFor($lang)->find($name, $item->slug)) === null
@@ -1197,10 +1212,32 @@ final class CollectionController
         return $extra;
     }
 
-    private function redirectToItems(Response $response, string $name): Response
+    /** Back to the item list: the page of it the form was opened from ({@see listQuery()}). */
+    private function redirectToItems(Request $request, Response $response, string $name): Response
     {
+        $query = self::listQuery($request);
         return $response
-            ->withHeader('Location', $this->adminPath . '/collections/' . $name)
+            ->withHeader('Location', $this->adminPath . '/collections/' . $name . ($query !== '' ? '?' . $query : ''))
             ->withStatus(302);
+    }
+
+    /**
+     * The item list's query string the editor came from: `list_query` posted by a form (a field name no
+     * schema is likely to use), else `list` in the form's URL; '' = none.
+     */
+    private static function listQuery(Request $request): string
+    {
+        return ItemList::cleanQuery(((array) $request->getParsedBody())['list_query'] ?? $request->getQueryParams()['list'] ?? '');
+    }
+
+    /** An edit-form URL that keeps the request's `list=`. */
+    private static function keepList(Request $request, string $url): string
+    {
+        $query = self::listQuery($request);
+        if ($query === '') {
+            return $url;
+        }
+        [$path, $anchor] = array_pad(explode('#', $url, 2), 2, null);
+        return $path . (str_contains($path, '?') ? '&' : '?') . 'list=' . rawurlencode($query) . ($anchor !== null ? '#' . $anchor : '');
     }
 }

@@ -235,6 +235,21 @@ final class ListColumns
         return array_map(fn (int $i) => $rows[$i], $index);
     }
 
+    /**
+     * $entities ordered by $sort ({@see sort()}); only that column's cells are built.
+     *
+     * @template T of object
+     * @param  list<T>                          $entities
+     * @param  list<array<string, mixed>>       $columns
+     * @param  array{key: string, dir: string}  $sort
+     * @return list<T>
+     */
+    public function order(array $entities, array $columns, array $sort): array
+    {
+        $only = array_values(array_filter($columns, fn (array $c): bool => $c['key'] === $sort['key']));
+        return array_column($this->sort($this->rows($entities, $only), $sort['key'], $sort['dir']), 'entity');
+    }
+
     // ─── Cells ───
 
     /** @return array{value: mixed, sort: float|string|null, missing: list<string>} */

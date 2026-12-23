@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **`label:` in a template's manifest** (`<template>.blocks.yaml`): the name
   editors see for the template in the admin, instead of the file name.
+- **Search, filters and paging in the collection item list.** Editors find an
+  item by title or slug (case and diacritics don't matter), filter by state and
+  by the collection's `select` fields (single and multiple), and page through
+  25 / 50 / 100 items. It works like the stream records view: rendered on the
+  server, everything in the URL, together with the column sort. Collections of
+  up to 10 items look as before; see README "Collection item list".
+- Saving, deleting or cancelling an item opened from a filtered list leads back
+  to the same page of that list.
 
 ### Changed
 - **The page form asks for parent and template only where there is a choice.**
@@ -20,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The form of a new page says what is being made: "New Article in News".
 - Picking a parent that does not offer the current template now selects `page`
   when it is offered, not the first template by name.
+- The item list shows 25 items per page instead of all of them.
 
 ### Fixed
 - **Saving a page could change its template without a word.** When the parent

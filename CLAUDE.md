@@ -624,6 +624,8 @@ Route middleware:
 | `SearchIndex` | `src/Service/SearchIndex.php` | FTS5 index `writable/cache/search.sqlite`: text extraction, ranked matches |
 | `ContentQuery` | `src/Service/ContentQuery.php` | `pages()` / `collection(name, {...})` / `referrers()`: where, sort, paging over the index; visibility, language, access per candidate |
 | `StreamRecords` | `src/Service/StreamRecords.php` | Admin stream records view: one page of a stream's children in any state, filters (state, template, select fields, title), direction |
+| `ItemList` | `src/Service/ItemList.php` | Admin collection item list: search, state / select filters, sort, one page |
+| `ListFilters` | `src/Service/ListFilters.php` | Shared by `StreamRecords` + `ItemList`: text match, select filters, page slice, query string, pager |
 | `ListColumns` | `src/Service/ListColumns.php` | Columns of an admin content listing (`list:` in `_collection.yaml`, or a stream child template's manifest): normalize, cell values + sort keys, sort; items and pages |
 | `QueryResult` | `src/Service/QueryResult.php` | Iterable page of a query: `items`, `total`, `page`, `pageCount`, `hasNext()` |
 | `RelationIndex` | `src/Service/RelationIndex.php` | Reverse relations of `options_from` selects in `writable/cache/relations.sqlite` |
@@ -1713,6 +1715,24 @@ title:
   boolean = `true`/`false`). Existing items change on their next save or with
   `php vendor/bin/console collections:retitle [name…] [--dry-run]` (in
   `editable` mode only items without an own title).
+
+### Item list: search, filters, paging
+
+`CollectionController::items()` = visible items (`maySeeItem()`) →
+`Service\ItemList::query($items, $schema, $params)` (front matter only) →
+`collections/items.twig`. Params `q`, `state`, `f[<select>]`, `sort` + `dir`,
+`per`, `page`; invalid ⇒ ignored, a filter value no item has ⇒ no match, option
+kept (`missing`). `controls` = more than `QUIET_MAX` (10) items or filtered;
+`stateCounts` / a filter only when it can narrow the list
+(`withUsedOptions()`: used values + counts). Shared with `StreamRecords`:
+`Service\ListFilters` (`ofField()`, `values()`, `fold()`, `slice()`,
+`queryString()`, `pager()`), `ListColumns::order()`,
+`@admin/_list_filters.twig`, `@admin/_list_pager.twig` (`perUrls` = collections
+only), CSS `.list-filters` / `.list-pager`, admin.js `data-autosubmit` /
+`data-skip-empty`. Way back: edit / new links carry `list=<query>`, forms post
+`list_query` ⇒ `redirectToItems()` / `keepList()` (language tabs, conflicts,
+revisions; not the history screen), always rebuilt by
+`ItemList::cleanQuery()`. Tests: `tests/Admin/CollectionItemListAppTest.php`.
 
 ### List columns (`list:` in `_collection.yaml`, 0.47)
 

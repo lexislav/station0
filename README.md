@@ -1073,6 +1073,28 @@ title:
   `php vendor/bin/console collections:retitle [name…] [--dry-run]` (in
   `editable` mode only items without a title of their own).
 
+## Collection item list
+
+The admin list of a collection's items is one page of 25, 50 or 100 items,
+with a search box and filters above it:
+
+- **Search** finds text in the title or slug, ignoring case and diacritics
+  (`caj` finds *Čajovna*).
+- **Filters:** the item's own state (draft, in review, scheduled, published,
+  expired, archived) and every `select` field of `_collection.yaml`, single or
+  `multiple: true`. A select offers only the values the items have, with their
+  number; one that could not narrow the list (every item has the same value) is
+  left out.
+- **Short collections stay quiet:** up to 10 items there is no search and no
+  filter, and the pager appears only when there is more than one page.
+- Everything is in the URL, so a view can be bookmarked or sent to a colleague:
+  `?q=lamp&state=draft&f[category]=garden&sort=title&dir=asc&per=50&page=2`.
+  Unknown values are ignored; changing a filter or the order starts at page 1.
+- An item opened from a filtered list leads back to the same page of it after
+  *Save*, *Delete* and *Cancel*.
+
+Contributors get counts and filter values only of the items they may see.
+
 ## Collection list columns *(≥ 0.47)*
 
 The admin list of a collection's items shows title, status and sort. A

@@ -597,6 +597,34 @@ td.row-links > * + * { margin-left: var(--s-3); }
               border-radius: 3px; background: var(--accent-soft); color: var(--accent-strong); text-decoration: none; }
 .badge-lang.missing { background: transparent; color: var(--text-subtle); border: 1px dashed var(--border-strong); }
 
+/* Filters + pager of a listing (_list_filters.twig, _list_pager.twig: stream records, collection items) */
+.list-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); }
+.list-filters input[type=search] {
+    min-height: var(--control-h); padding: .4rem .7rem; border: 1px solid var(--border-strong); border-radius: var(--radius);
+    font: inherit; font-size: var(--text-sm); background: var(--surface); color: var(--text); max-width: 14rem;
+}
+.list-filters select { max-width: 14rem; }
+.list-filters input[type=search] { min-width: 12rem; }
+.list-filters .filter-clear { font-size: var(--text-sm); }
+.list-filters .filter-count { font-size: var(--text-sm); color: var(--text-subtle); margin-left: auto; }
+.list-pager {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
+    margin-top: .75rem; font-size: .85rem; color: var(--text-muted);
+}
+.list-pager a, .list-pager span.pg {
+    padding: .25rem .6rem; border: 1px solid var(--border-strong); border-radius: 4px;
+    background: var(--surface); font-size: .82rem; color: var(--text); text-decoration: none;
+}
+.list-pager a:hover { background: var(--surface-hover); }
+.list-pager .pg.current { background: var(--accent-soft); border-color: transparent; color: var(--accent-strong); font-weight: 600; }
+.list-pager .pg.disabled { opacity: .4; }
+.list-pager .gap { padding: 0 .2rem; }
+.list-pager .page-info { margin-left: auto; }
+.list-pager .page-info + .per-page { margin-left: var(--s-3); }
+.list-pager .per-page { display: inline-flex; align-items: center; gap: .35rem; }
+.list-empty { padding: var(--s-6) var(--s-4); margin: 0; color: var(--text-muted); text-align: center;
+              background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+
 /* Filter pills (users by role …) */
 .filter-pills { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0 0 var(--s-4); }
 .filter-pills a, .filter-pills button {
