@@ -6,19 +6,31 @@ namespace Station0\Tests\Multilingual;
 
 use Delight\Auth\Role;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ResponseInterface;
 use Slim\App;
 use Station0\Plugin\Redirects\Compiler;
 use Station0\Plugin\Redirects\Matcher;
 use Station0\Plugin\Redirects\Rules;
 use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
+use Station0\Support\AfterResponse;
 use Station0\Tests\Plugin\BootsApp;
 use Station0\Tests\Plugin\TestSite;
 
 /** `Slug:` in a translation file: routing, URLs, 301 from the folder slug, admin, redirects. */
 final class TranslatedSlugsTest extends TestCase
 {
-    use BootsApp;
+    use BootsApp {
+        get as private respond;
+    }
+
+    /** A request with what runs after its response (the 404 log, hit counts). */
+    private function get(App $app, string $path, array $headers = []): ResponseInterface
+    {
+        $response = $this->respond($app, $path, $headers);
+        $app->getContainer()->get(AfterResponse::class)->run();
+        return $response;
+    }
 
     private const TEMPLATE = '<h1>{{ page.title }}</h1>'
         . '|nav:{% for p in nav_pages() %}<a href="{{ url(p) }}">{{ p.title }}</a>{% endfor %}'
@@ -269,7 +281,7 @@ final class TranslatedSlugsTest extends TestCase
         $app = $this->app(null, ['redirects' => []]);
         $this->get($app, '/en/missing');
         $this->get($this->reboot(null), '/missing');
-        $pdo   = new \PDO('sqlite:' . $this->site->config()['paths']['db']);
+        $pdo   = new \PDO('sqlite:' . dirname($this->site->config()['paths']['cache']) . '/redirects.sqlite');
         $paths = $pdo->query('SELECT path FROM station0_404 ORDER BY path')->fetchAll(\PDO::FETCH_COLUMN);
         self::assertSame(['/en/missing', '/missing'], $paths);
     }

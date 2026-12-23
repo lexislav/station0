@@ -15,6 +15,8 @@ use Station0\Plugin\Registrar;
 use Station0\Service\ContentRepository;
 use Station0\Service\Languages;
 use Station0\Service\Page;
+use Station0\Support\AfterResponse;
+use Station0\Support\Sqlite;
 
 /**
  * Redirect manager — bundled plugin `redirects` (docs/redirects.md).
@@ -24,6 +26,7 @@ use Station0\Service\Page;
  * Rules live in site/content/_redirects.yaml, compiled to
  * writable/cache/redirects.php. They are consulted only on the 404/410 path
  * (plus `force` rules, whose middleware exists only while there are any).
+ * The 404 log and the hit counters are in writable/redirects.sqlite (Log).
  */
 final class Plugin extends BasePlugin
 {
@@ -86,15 +89,19 @@ final class Plugin extends BasePlugin
             $c->get(Logger::class),
         ));
         $r->service(Log::class, fn (ContainerInterface $c) => new Log(
-            $c->get(\PDO::class),
+            dirname((string) $c->get('config')['paths']['cache']) . '/' . Log::FILE,
             $options['ignore404'],
             $options['logLimit'],
             $options['logDays'],
+            legacy: $c->get('config')['paths']['db'] ?? null,
+            sqlite: Sqlite::options($c->get('config')),
+            logger: $c->get(Logger::class),
         ));
         $r->service(Redirector::class, fn (ContainerInterface $c) => new Redirector(
             $c->get(Store::class),
             fn () => $c->get(Log::class),
             fn () => $c->get(Twig::class),
+            fn (callable $job) => $c->get(AfterResponse::class)->defer($job),
             $options['maxAge'],
             $options['log404'],
             $c->get(Logger::class),
@@ -103,7 +110,7 @@ final class Plugin extends BasePlugin
         $r->service(ForceMiddleware::class, fn (ContainerInterface $c) => new ForceMiddleware($c->get(Redirector::class)));
         $r->service(AdminController::class, fn (ContainerInterface $c) => new AdminController(
             $c->get(Store::class),
-            fn () => $c->get(Log::class),
+            fn () => $c->get(Log::class)->patient(),
             $c->get(Twig::class),
             $c->get(ContentRepository::class),
             $c->get('admin.user'),
@@ -112,9 +119,6 @@ final class Plugin extends BasePlugin
             fn (string $key, array $params = []): string => strtr((string) ($c->get('lang')[$key] ?? $key), $params),
             $options['countAll'],
         ));
-        foreach (Log::migrations() as $id => $sql) {
-            $r->migration($id, $sql);
-        }
 
         // ── Public side ───────────────────────────────────────────────────
         $r->notFound(fn (ServerRequestInterface $request, ResponseInterface $response, string $path, int $status)

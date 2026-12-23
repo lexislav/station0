@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Station0\Plugin\Redirects;
 
+use Closure;
 use PDO;
+use Psr\Log\LoggerInterface;
+use Station0\Support\Sqlite;
+use Throwable;
 
 /**
  * The 404 log (`station0_404`), its daily counts (`station0_404_daily`,
@@ -16,6 +20,16 @@ use PDO;
  * and truncated, a referrer from this site without its query, one from
  * another site as its origin only, so no form data, tokens or personal
  * paths end up in the log. No IP addresses or user agents.
+ *
+ * Its own file, `writable/redirects.sqlite`: bots write here all the time,
+ * so it must never hold the write lock of (or damage) the database with the
+ * accounts. Opened on first use. A write waits at most BUSY_MS for the lock
+ * and throws when it can't have it (Redirector drops the count); the admin
+ * and the console wait longer (patient()). A damaged file is replaced by an
+ * empty one — only statistics are lost, the rules are in _redirects.yaml.
+ *
+ * Up to 0.60.18 the tables were in the main database. The first open moves
+ * the rows here (settle()).
  */
 final class Log
 {
@@ -24,35 +38,268 @@ final class Log
     /** Daily history row of the misses above a day's `cap` paths. */
     public const OVERFLOW = '*';
 
+    public const FILE = 'redirects.sqlite';
+    /** How long a visitor's 404 / redirect waits for the lock before it goes uncounted. */
+    public const BUSY_MS = 250;
+    /** The same for the admin and the console. */
+    public const PATIENT_MS = 5000;
+
+    /** `user_version`: the tables exist and the main database's rows are in. */
+    private const IMPORTED = 1;
+    /** `user_version`: … and the old tables are gone from the main database. */
+    private const SETTLED = 2;
+
+    /** Tables and their columns, as created in the main database up to 0.60.18. */
+    private const TABLES = [
+        'station0_404'           => ['path', 'hits', 'first_seen', 'last_seen', 'referrer', 'ignored'],
+        'station0_404_daily'     => ['day', 'path', 'hits'],
+        'station0_404_refs'      => ['path', 'referrer', 'internal', 'hits', 'last_seen'],
+        'station0_redirect_hits' => ['rule', 'hits', 'last_hit'],
+    ];
+    /** Rows read from the main database at a time (its read lock is let go in between). */
+    private const IMPORT_CHUNK = 2000;
+
+    private const SCHEMA = <<<'SQL'
+        CREATE TABLE IF NOT EXISTS station0_404 (
+            path TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 1,
+            first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+            referrer TEXT, ignored INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS station0_404_last_seen ON station0_404 (last_seen);
+        CREATE TABLE IF NOT EXISTS station0_redirect_hits (
+            rule TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 0, last_hit TEXT);
+        CREATE TABLE IF NOT EXISTS station0_404_daily (
+            day TEXT NOT NULL, path TEXT NOT NULL, hits INTEGER NOT NULL DEFAULT 1,
+            PRIMARY KEY (day, path));
+        CREATE INDEX IF NOT EXISTS station0_404_daily_path ON station0_404_daily (path, day);
+        CREATE TABLE IF NOT EXISTS station0_404_refs (
+            path TEXT NOT NULL, referrer TEXT NOT NULL, internal INTEGER NOT NULL DEFAULT 0,
+            hits INTEGER NOT NULL DEFAULT 1, last_seen TEXT NOT NULL,
+            PRIMARY KEY (path, referrer));
+        SQL;
+
+    private ?PDO $pdo = null;
+    /** Sqlite::identity() of the file before it was opened (for replace()). */
+    private ?int $seen = null;
+    private bool $patient = false;
+
     /**
-     * @param list<string> $ignore glob patterns never logged (`/wp-*`, `*.php`)
+     * @param PDO|string    $db      the file, opened on first use, or a database (tables are created in it)
+     * @param list<string>  $ignore  glob patterns never logged (`/wp-*`, `*.php`)
+     * @param ?string       $legacy  the main database file, whose rows of an older version move over
+     * @param array         $sqlite  Sqlite::options() of the site config (journal mode, lock wait)
      */
     public function __construct(
-        private readonly PDO $pdo,
+        private readonly PDO|string $db,
         private readonly array $ignore = [],
         private readonly int $cap = 5000,
         private readonly int $days = 90,
-    ) {}
+        private readonly ?string $legacy = null,
+        private readonly array $sqlite = [],
+        private readonly ?LoggerInterface $logger = null,
+    ) {
+        if ($db instanceof PDO) {
+            $db->exec(self::SCHEMA);
+            $this->pdo = $db;
+        }
+    }
 
-    public static function migrations(): array
+    // ── The file ─────────────────────────────────────────────────────────
+
+    /** Wait up to PATIENT_MS for a lock from now on: someone wants to see the log. */
+    public function patient(): static
     {
-        return [
-            '001-404-log' => 'CREATE TABLE station0_404 (
-                path TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 1,
-                first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
-                referrer TEXT, ignored INTEGER NOT NULL DEFAULT 0);
-                CREATE INDEX station0_404_last_seen ON station0_404 (last_seen);
-                CREATE TABLE station0_redirect_hits (
-                rule TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 0, last_hit TEXT)',
-            '002-404-history' => 'CREATE TABLE station0_404_daily (
-                day TEXT NOT NULL, path TEXT NOT NULL, hits INTEGER NOT NULL DEFAULT 1,
-                PRIMARY KEY (day, path));
-                CREATE INDEX station0_404_daily_path ON station0_404_daily (path, day);
-                CREATE TABLE station0_404_refs (
-                path TEXT NOT NULL, referrer TEXT NOT NULL, internal INTEGER NOT NULL DEFAULT 0,
-                hits INTEGER NOT NULL DEFAULT 1, last_seen TEXT NOT NULL,
-                PRIMARY KEY (path, referrer))',
-        ];
+        $this->patient = true;
+        if (is_string($this->db)) {
+            $this->pdo?->exec('PRAGMA busy_timeout = ' . $this->busyMs());
+        }
+        return $this;
+    }
+
+    private function busyMs(): int
+    {
+        $busy = $this->sqlite['busyMs'] ?? self::BUSY_MS;
+        return $this->patient ? max($busy, self::PATIENT_MS) : $busy;
+    }
+
+    /** The database; a file is opened (created, filled from the main database) on first use. */
+    private function pdo(): PDO
+    {
+        if ($this->pdo !== null) {
+            return $this->pdo;
+        }
+        $file = (string) $this->db;
+        $this->seen = Sqlite::identity($file);
+        $pdo = Sqlite::open($file, ['busyMs' => $this->busyMs()] + $this->sqlite);
+        if (self::version($pdo) < self::SETTLED) {
+            $this->settle($pdo);
+        }
+        return $this->pdo = $pdo;
+    }
+
+    private static function version(PDO $pdo): int
+    {
+        return (int) $pdo->query('PRAGMA user_version')->fetchColumn();
+    }
+
+    /**
+     * Set up a new file. Tables, rows of the main database and the version
+     * are one transaction: parallel first requests wait or go uncounted,
+     * never write beside a half-done import, and a failure (the main
+     * database is busy) leaves a file without a version — the next open
+     * starts again. Only then are the old tables dropped, and that is
+     * retried on the next open until it works.
+     */
+    private function settle(PDO $pdo): void
+    {
+        Sqlite::transaction($pdo, function (PDO $pdo): void {
+            if (self::version($pdo) >= self::IMPORTED) {
+                return;   // another request did it meanwhile
+            }
+            $pdo->exec(self::SCHEMA);
+            $this->import($pdo);
+            $pdo->exec('PRAGMA user_version = ' . self::IMPORTED);
+        });
+        try {
+            $this->dropLegacy();
+        } catch (Throwable $e) {
+            $this->logger?->warning('Redirects: old log tables not dropped from the main database: ' . $e->getMessage());
+            if (!Sqlite::isCorrupt($e)) {
+                return;
+            }
+        }
+        try {
+            $pdo->exec('PRAGMA user_version = ' . self::SETTLED);
+        } catch (Throwable) {
+            // Busy: the next open looks once more and finds nothing to drop.
+        }
+    }
+
+    /**
+     * The main database on a connection of its own: the app's waits up to
+     * 60 s for a lock. Null = nothing there to move.
+     */
+    private function legacy(): ?PDO
+    {
+        if ($this->legacy === null || !is_file($this->legacy) || filesize($this->legacy) === 0) {
+            return null;
+        }
+        $old = new PDO('sqlite:' . $this->legacy, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $old->exec('PRAGMA busy_timeout = ' . $this->busyMs());
+        return $old;
+    }
+
+    /** @return list<string> which of TABLES the main database (still) has */
+    private static function legacyTables(PDO $old): array
+    {
+        $names = $old->query("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(PDO::FETCH_COLUMN);
+        return array_values(array_intersect(array_keys(self::TABLES), $names));
+    }
+
+    /** Copy the rows of the main database. Damaged pages there cost the rest of their table, not the import. */
+    private function import(PDO $pdo): void
+    {
+        $old = $this->legacy();
+        try {
+            $tables = $old !== null ? self::legacyTables($old) : [];
+        } catch (Throwable $e) {
+            if (!Sqlite::isCorrupt($e)) {
+                throw $e;
+            }
+            $this->logger?->warning('Redirects: the main database is damaged, old log not moved: ' . $e->getMessage());
+            return;
+        }
+        foreach ($tables as $table) {
+            $columns = implode(', ', self::TABLES[$table]);
+            $insert  = $pdo->prepare("INSERT OR IGNORE INTO {$table} ({$columns}) VALUES ("
+                . implode(', ', array_fill(0, count(self::TABLES[$table]), '?')) . ')');
+            $last = 0;
+            try {
+                do {
+                    $rows = $old->query("SELECT rowid, {$columns} FROM {$table} WHERE rowid > {$last} ORDER BY rowid LIMIT "
+                        . self::IMPORT_CHUNK)->fetchAll(PDO::FETCH_NUM);
+                    foreach ($rows as $row) {
+                        $last = (int) array_shift($row);
+                        $insert->execute($row);
+                    }
+                } while (count($rows) === self::IMPORT_CHUNK);
+            } catch (Throwable $e) {
+                if (!Sqlite::isCorrupt($e)) {
+                    throw $e;
+                }
+                $this->logger?->warning("Redirects: {$table} in the main database is damaged, moved only in part: " . $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * Drop the old tables and their migration records — with the records
+     * gone, a site put back to an older version gets its tables again.
+     */
+    private function dropLegacy(): void
+    {
+        $old    = $this->legacy();
+        $tables = $old !== null ? self::legacyTables($old) : [];
+        if ($tables === []) {
+            return;
+        }
+        Sqlite::transaction($old, static function (PDO $old) use ($tables): void {
+            foreach ($tables as $table) {
+                $old->exec('DROP TABLE IF EXISTS ' . $table);
+            }
+            if ($old->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'station0_migrations'")->fetchColumn() !== false) {
+                $old->exec("DELETE FROM station0_migrations WHERE id IN ('redirects.001-404-log', 'redirects.002-404-history')");
+            }
+        });
+    }
+
+    /**
+     * Run $work (it calls pdo() itself, so no reference to a closed
+     * connection stays around). A damaged file is replaced by an empty one
+     * and $work runs once more; every other error is the caller's.
+     *
+     * @template T
+     * @param Closure(): T $work
+     * @return T
+     */
+    private function guard(Closure $work): mixed
+    {
+        try {
+            return $work();
+        } catch (Throwable $e) {
+            if (!is_string($this->db) || !Sqlite::isCorrupt($e)) {
+                throw $e;
+            }
+            $this->pdo = null;
+            $result = Sqlite::replace($this->db, $this->seen);
+            if ($result === 0) {
+                throw $e;
+            }
+            if ($result === Sqlite::REPLACED) {
+                $this->logger?->warning('Redirects: ' . self::FILE . ' damaged, replaced by an empty one: ' . $e->getMessage());
+            }
+            return $work();
+        }
+    }
+
+    /** guard() with $work in one write transaction: one lock, one commit. */
+    private function write(Closure $work): mixed
+    {
+        return $this->guard(fn (): mixed => $this->pdo()->inTransaction()
+            ? $work()
+            : Sqlite::transaction($this->pdo(), static fn (): mixed => $work()));
+    }
+
+    /** All rows of a SELECT (integers bound as such). */
+    private function rows(string $sql, array $params = [], int $mode = PDO::FETCH_ASSOC): array
+    {
+        return $this->guard(function () use ($sql, $params, $mode): array {
+            $stmt = $this->pdo()->prepare($sql);
+            foreach ($params as $key => $value) {
+                $stmt->bindValue(is_int($key) ? $key + 1 : $key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+            }
+            $stmt->execute();
+            return $stmt->fetchAll($mode);
+        });
     }
 
     /** @return list<string> the `ignore404` globs (never logged) */
@@ -90,13 +337,15 @@ final class Log
             $referrer = self::origin($referrer) ?: null;
         }
         $now = date('c');
-        $this->pdo->prepare('INSERT INTO station0_404 (path, hits, first_seen, last_seen, referrer) VALUES (:p, 1, :n, :n, :r)
-            ON CONFLICT(path) DO UPDATE SET hits = hits + 1, last_seen = :n, referrer = COALESCE(:r, referrer)')
-            ->execute([':p' => $path, ':n' => $now, ':r' => $referrer]);
-        $this->recordDaily(date('Y-m-d'), $path);
-        if ($referrer !== null) {
-            $this->recordReferrer($path, $referrer, $internal, $now);
-        }
+        $this->write(function () use ($path, $referrer, $internal, $now): void {
+            $this->pdo()->prepare('INSERT INTO station0_404 (path, hits, first_seen, last_seen, referrer) VALUES (:p, 1, :n, :n, :r)
+                ON CONFLICT(path) DO UPDATE SET hits = hits + 1, last_seen = :n, referrer = COALESCE(:r, referrer)')
+                ->execute([':p' => $path, ':n' => $now, ':r' => $referrer]);
+            $this->recordDaily(date('Y-m-d'), $path);
+            if ($referrer !== null) {
+                $this->recordReferrer($path, $referrer, $internal, $now);
+            }
+        });
         // Keep the table bounded; pruning on every 50th write on average is plenty.
         if (random_int(1, 50) === 1) {
             $this->prune();
@@ -112,16 +361,16 @@ final class Log
      */
     private function recordDaily(string $day, string $path): void
     {
-        $known = $this->pdo->prepare('SELECT 1 FROM station0_404_daily WHERE day = ? AND path = ?');
+        $known = $this->pdo()->prepare('SELECT 1 FROM station0_404_daily WHERE day = ? AND path = ?');
         $known->execute([$day, $path]);
         if ($known->fetchColumn() === false) {
-            $count = $this->pdo->prepare('SELECT COUNT(*) FROM station0_404_daily WHERE day = ?');
+            $count = $this->pdo()->prepare('SELECT COUNT(*) FROM station0_404_daily WHERE day = ?');
             $count->execute([$day]);
             if ((int) $count->fetchColumn() >= max(1, $this->cap)) {
                 $path = self::OVERFLOW;
             }
         }
-        $this->pdo->prepare('INSERT INTO station0_404_daily (day, path, hits) VALUES (?, ?, 1)
+        $this->pdo()->prepare('INSERT INTO station0_404_daily (day, path, hits) VALUES (?, ?, 1)
             ON CONFLICT(day, path) DO UPDATE SET hits = hits + 1')
             ->execute([$day, $path]);
     }
@@ -138,11 +387,11 @@ final class Log
 
     private function recordReferrer(string $path, string $referrer, bool $internal, string $now): void
     {
-        $update = $this->pdo->prepare('UPDATE station0_404_refs SET hits = hits + 1, last_seen = ? WHERE path = ? AND referrer = ?');
+        $update = $this->pdo()->prepare('UPDATE station0_404_refs SET hits = hits + 1, last_seen = ? WHERE path = ? AND referrer = ?');
         $update->execute([$now, $path, $referrer]);
         if ($update->rowCount() === 0) {
             // A new referrer only while the path has room — the first ones win.
-            $this->pdo->prepare('INSERT OR IGNORE INTO station0_404_refs (path, referrer, internal, hits, last_seen)
+            $this->pdo()->prepare('INSERT OR IGNORE INTO station0_404_refs (path, referrer, internal, hits, last_seen)
                 SELECT ?, ?, ?, 1, ? WHERE (SELECT COUNT(*) FROM station0_404_refs WHERE path = ?) < ' . self::REFS_PER_PATH)
                 ->execute([$path, $referrer, $internal ? 1 : 0, $now, $path]);
         }
@@ -162,16 +411,18 @@ final class Log
     /** Drop the oldest rows above the cap, history older than the kept days and referrers of gone paths. */
     public function prune(): int
     {
-        $n = (int) $this->pdo->exec('DELETE FROM station0_404 WHERE path NOT IN (
-            SELECT path FROM station0_404 ORDER BY last_seen DESC LIMIT ' . max(1, $this->cap) . ')');
-        $this->pdo->prepare('DELETE FROM station0_404_daily WHERE day < ?')->execute([self::day(-max(1, $this->days) + 1)]);
-        $this->dropOrphanRefs();
-        return $n;
+        return $this->write(function (): int {
+            $n = (int) $this->pdo()->exec('DELETE FROM station0_404 WHERE path NOT IN (
+                SELECT path FROM station0_404 ORDER BY last_seen DESC LIMIT ' . max(1, $this->cap) . ')');
+            $this->pdo()->prepare('DELETE FROM station0_404_daily WHERE day < ?')->execute([self::day(-max(1, $this->days) + 1)]);
+            $this->dropOrphanRefs();
+            return $n;
+        });
     }
 
     private function dropOrphanRefs(): void
     {
-        $this->pdo->exec('DELETE FROM station0_404_refs WHERE path NOT IN (SELECT path FROM station0_404)');
+        $this->pdo()->exec('DELETE FROM station0_404_refs WHERE path NOT IN (SELECT path FROM station0_404)');
     }
 
     /** `Y-m-d` of today + $offset days. */
@@ -239,21 +490,14 @@ final class Log
         $dir  = strtolower((string) ($filter['dir'] ?? '')) === 'asc' ? 'ASC' : 'DESC';
         $then = $sort === 'last_seen' ? 'path ASC' : 'last_seen DESC';
 
-        $count = $this->pdo->prepare("SELECT COUNT(*) FROM station0_404 WHERE {$where}");
-        $count->execute(array_diff_key($params, [':since' => true]));
-
-        $stmt = $this->pdo->prepare("SELECT path, hits, first_seen, last_seen, referrer FROM station0_404
-            WHERE {$where} ORDER BY {$sort} {$dir}, {$then} LIMIT :l OFFSET :o");
-        foreach ($params as $key => $value) {
-            $stmt->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
-        }
-        $stmt->bindValue(':l', max(1, $limit), PDO::PARAM_INT);
-        $stmt->bindValue(':o', max(0, $offset), PDO::PARAM_INT);
-        $stmt->execute();
+        $total = $this->rows("SELECT COUNT(*) FROM station0_404 WHERE {$where}", array_diff_key($params, [':since' => true]), PDO::FETCH_COLUMN);
+        $rows  = $this->rows("SELECT path, hits, first_seen, last_seen, referrer FROM station0_404
+            WHERE {$where} ORDER BY {$sort} {$dir}, {$then} LIMIT :l OFFSET :o",
+            $params + [':l' => max(1, $limit), ':o' => max(0, $offset)]);
 
         return [
-            'entries' => array_map(fn (array $r) => ['hits' => (int) $r['hits']] + $r, $stmt->fetchAll(PDO::FETCH_ASSOC)),
-            'total'   => (int) $count->fetchColumn(),
+            'entries' => array_map(fn (array $r) => ['hits' => (int) $r['hits']] + $r, $rows),
+            'total'   => (int) $total[0],
         ];
     }
 
@@ -267,15 +511,17 @@ final class Log
     public function forgetResolved(callable $resolved): int
     {
         $gone = array_values(array_filter(
-            $this->pdo->query('SELECT path FROM station0_404')->fetchAll(PDO::FETCH_COLUMN),
+            $this->rows('SELECT path FROM station0_404', [], PDO::FETCH_COLUMN),
             fn ($path) => $resolved((string) $path),
         ));
-        $stmt = $this->pdo->prepare('DELETE FROM station0_404 WHERE path = ?');
-        foreach ($gone as $path) {
-            $stmt->execute([$path]);
-        }
         if ($gone !== []) {
-            $this->dropOrphanRefs();
+            $this->write(function () use ($gone): void {
+                $stmt = $this->pdo()->prepare('DELETE FROM station0_404 WHERE path = ?');
+                foreach ($gone as $path) {
+                    $stmt->execute([$path]);
+                }
+                $this->dropOrphanRefs();
+            });
         }
         return count($gone);
     }
@@ -292,26 +538,32 @@ final class Log
      */
     public function ignore(string|array $paths, bool $ignored = true): void
     {
-        $stmt = $this->pdo->prepare('UPDATE station0_404 SET ignored = ? WHERE path = ?');
-        foreach ((array) $paths as $path) {
-            $stmt->execute([$ignored ? 1 : 0, (string) $path]);
-        }
+        $this->write(function () use ($paths, $ignored): void {
+            $stmt = $this->pdo()->prepare('UPDATE station0_404 SET ignored = ? WHERE path = ?');
+            foreach ((array) $paths as $path) {
+                $stmt->execute([$ignored ? 1 : 0, (string) $path]);
+            }
+        });
     }
 
     /** Drop a path from the log, its daily history stays. For site tasks (seeding a log); no caller in the core. */
     public function forget(string $path): void
     {
-        $this->pdo->prepare('DELETE FROM station0_404 WHERE path = ?')->execute([$path]);
-        $this->dropOrphanRefs();
+        $this->write(function () use ($path): void {
+            $this->pdo()->prepare('DELETE FROM station0_404 WHERE path = ?')->execute([$path]);
+            $this->dropOrphanRefs();
+        });
     }
 
     /** Empty the log (ignored paths stay) and its history. */
     public function clear(): int
     {
-        $n = (int) $this->pdo->exec('DELETE FROM station0_404 WHERE ignored = 0');
-        $this->pdo->exec('DELETE FROM station0_404_daily WHERE path NOT IN (SELECT path FROM station0_404)');
-        $this->dropOrphanRefs();
-        return $n;
+        return $this->write(function (): int {
+            $n = (int) $this->pdo()->exec('DELETE FROM station0_404 WHERE ignored = 0');
+            $this->pdo()->exec('DELETE FROM station0_404_daily WHERE path NOT IN (SELECT path FROM station0_404)');
+            $this->dropOrphanRefs();
+            return $n;
+        });
     }
 
     // ── Insights ─────────────────────────────────────────────────────────
@@ -332,22 +584,20 @@ final class Log
         for ($i = $days - 1; $i >= 0; $i--) {
             $out[$d = self::day(-$i)] = ['day' => $d, 'open' => 0, 'closed' => 0, 'new' => 0];
         }
-        $stmt = $this->pdo->prepare('SELECT d.day, SUM(CASE WHEN l.ignored = 0 OR d.path = \'' . self::OVERFLOW . '\' THEN d.hits ELSE 0 END) AS open,
+        $rows = $this->rows('SELECT d.day, SUM(CASE WHEN l.ignored = 0 OR d.path = \'' . self::OVERFLOW . '\' THEN d.hits ELSE 0 END) AS open,
                 SUM(CASE WHEN l.ignored = 0 OR d.path = \'' . self::OVERFLOW . '\' THEN 0 ELSE d.hits END) AS closed
             FROM station0_404_daily d LEFT JOIN station0_404 l ON l.path = d.path
-            WHERE d.day >= ? GROUP BY d.day');
+            WHERE d.day >= ? GROUP BY d.day', [$since]);
         // A gone path has l.ignored NULL ⇒ the ELSE branch: closed.
-        $stmt->execute([$since]);
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        foreach ($rows as $r) {
             if (isset($out[$r['day']])) {
                 $out[$r['day']]['open']   = (int) $r['open'];
                 $out[$r['day']]['closed'] = (int) $r['closed'];
             }
         }
-        $stmt = $this->pdo->prepare('SELECT substr(first_seen, 1, 10) AS day, COUNT(*) AS n FROM station0_404
-            WHERE ignored = 0 AND first_seen >= ? GROUP BY day');
-        $stmt->execute([$since]);
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $rows = $this->rows('SELECT substr(first_seen, 1, 10) AS day, COUNT(*) AS n FROM station0_404
+            WHERE ignored = 0 AND first_seen >= ? GROUP BY day', [$since]);
+        foreach ($rows as $r) {
             if (isset($out[$r['day']])) {
                 $out[$r['day']]['new'] = (int) $r['n'];
             }
@@ -373,9 +623,9 @@ final class Log
         }
         $out = array_fill_keys($paths, array_fill(0, $days, 0));
         $marks = implode(',', array_fill(0, count($paths), '?'));
-        $stmt = $this->pdo->prepare("SELECT path, day, hits FROM station0_404_daily WHERE day >= ? AND path IN ({$marks})");
-        $stmt->execute([array_key_first($index), ...$paths]);
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $rows = $this->rows("SELECT path, day, hits FROM station0_404_daily WHERE day >= ? AND path IN ({$marks})",
+            [array_key_first($index), ...array_values($paths)]);
+        foreach ($rows as $r) {
             if (isset($index[$r['day']], $out[$r['path']])) {
                 $out[$r['path']][$index[$r['day']]] = (int) $r['hits'];
             }
@@ -395,11 +645,10 @@ final class Log
             return [];
         }
         $marks = implode(',', array_fill(0, count($paths), '?'));
-        $stmt = $this->pdo->prepare("SELECT path, referrer, internal, hits, last_seen FROM station0_404_refs
-            WHERE path IN ({$marks}) ORDER BY internal DESC, hits DESC, last_seen DESC");
-        $stmt->execute(array_values($paths));
+        $rows = $this->rows("SELECT path, referrer, internal, hits, last_seen FROM station0_404_refs
+            WHERE path IN ({$marks}) ORDER BY internal DESC, hits DESC, last_seen DESC", array_values($paths));
         $out = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        foreach ($rows as $r) {
             $out[$r['path']][] = ['referrer' => $r['referrer'], 'internal' => (bool) $r['internal'],
                 'hits' => (int) $r['hits'], 'last_seen' => $r['last_seen']];
         }
@@ -409,8 +658,8 @@ final class Log
     /** Paths in the log (not ignored) linked from the site itself. */
     public function internalCount(): int
     {
-        return (int) $this->pdo->query('SELECT COUNT(DISTINCT r.path) FROM station0_404_refs r
-            JOIN station0_404 l ON l.path = r.path WHERE r.internal = 1 AND l.ignored = 0')->fetchColumn();
+        return (int) $this->rows('SELECT COUNT(DISTINCT r.path) FROM station0_404_refs r
+            JOIN station0_404 l ON l.path = r.path WHERE r.internal = 1 AND l.ignored = 0', [], PDO::FETCH_COLUMN)[0];
     }
 
     /**
@@ -423,7 +672,7 @@ final class Log
     public function clusters(int $minPaths = 3, int $limit = 5): array
     {
         $groups = [];
-        $rows = $this->pdo->query('SELECT path, hits FROM station0_404 WHERE ignored = 0 ORDER BY hits DESC')->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $this->rows('SELECT path, hits FROM station0_404 WHERE ignored = 0 ORDER BY hits DESC');
         foreach ($rows as $r) {
             $segments = explode('/', trim((string) $r['path'], '/'));
             $prefix = '';
@@ -454,16 +703,18 @@ final class Log
 
     public function hit(string $ruleId): void
     {
-        $this->pdo->prepare('INSERT INTO station0_redirect_hits (rule, hits, last_hit) VALUES (?, 1, ?)
-            ON CONFLICT(rule) DO UPDATE SET hits = hits + 1, last_hit = excluded.last_hit')
-            ->execute([$ruleId, date('c')]);
+        $this->write(function () use ($ruleId): void {
+            $this->pdo()->prepare('INSERT INTO station0_redirect_hits (rule, hits, last_hit) VALUES (?, 1, ?)
+                ON CONFLICT(rule) DO UPDATE SET hits = hits + 1, last_hit = excluded.last_hit')
+                ->execute([$ruleId, date('c')]);
+        });
     }
 
     /** @return array<string, array{hits: int, last_hit: ?string}> rule id ⇒ counter */
     public function hits(): array
     {
         $out = [];
-        foreach ($this->pdo->query('SELECT rule, hits, last_hit FROM station0_redirect_hits')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        foreach ($this->rows('SELECT rule, hits, last_hit FROM station0_redirect_hits') as $r) {
             $out[$r['rule']] = ['hits' => (int) $r['hits'], 'last_hit' => $r['last_hit']];
         }
         return $out;

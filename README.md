@@ -93,8 +93,11 @@ framed or embedded elsewhere.
 
 Besides the main `writable/db.sqlite` (accounts), Station0 keeps a few
 disposable SQLite files: `writable/cache/relations.sqlite`,
-`writable/cache/search.sqlite`, `writable/search-log.sqlite` and the
-analytics plugin's `writable/analytics.sqlite`. They use WAL journaling by
+`writable/cache/search.sqlite`, `writable/search-log.sqlite`, the analytics
+plugin's `writable/analytics.sqlite` and the redirect manager's
+`writable/redirects.sqlite` *(≥ 0.60.19)*. The two in `cache/` are rebuilt
+from the content when deleted; the other three hold statistics, which a
+deleted file loses. They use WAL journaling by
 default, which needs shared memory between every process that opens the
 file. On network storage (NFS, a web root shared between several web
 nodes — common on cheap shared hosting) that does not hold, and bursts of

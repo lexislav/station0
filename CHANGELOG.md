@@ -31,6 +31,31 @@ together with `site/content/`.
   changes, or how your form differs from the saved text.
 - The comparison of a proposed change leaves out empty values of blocks.
 
+## [0.60.19] - 2026-12-23
+
+Sites with the `redirects` plugin get a new file, `writable/redirects.sqlite`.
+Nothing to do for the data: the 404 log and the hit counts move there on the
+first use. When the site's repository tracks `writable/`, add
+`/writable/redirects.sqlite*` to `.gitignore`. Site code that reads the
+`station0_404*` / `station0_redirect_hits` tables in `db.sqlite` directly has to
+open the new file.
+
+### Fixed
+- **The 404 log no longer writes into the database with the accounts.** Every
+  logged 404 and every counted redirect wrote to `writable/db.sqlite` before
+  the response was sent. A burst of bots could hold up sign-ins, and a locked
+  database could hold up the 404 or the redirect itself (up to 60 s per
+  write). The log and the hit counters now have their own file and are written
+  after the response, in one transaction, waiting at most 250 ms; a count that
+  can't be written is dropped with a warning in `app.log`. A damaged file is
+  replaced by an empty one — it holds statistics only, never the rules.
+- The old tables are dropped from `db.sqlite` once their rows are moved. A
+  site put back to an older version gets empty ones again.
+
+### Docs
+- `docs/plugins.md`: when a plugin's data belongs in the main database and
+  when in a file of its own. README: which SQLite files can be deleted.
+
 ## [0.60.18] - 2026-12-22
 
 Nothing to change on a site. An index file that has already grown gets small
@@ -3137,7 +3162,8 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
-[0.61.0]: https://github.com/lexislav/station0/compare/v0.60.18...v0.61.0
+[0.61.0]: https://github.com/lexislav/station0/compare/v0.60.19...v0.61.0
+[0.60.19]: https://github.com/lexislav/station0/compare/v0.60.18...v0.60.19
 [0.60.18]: https://github.com/lexislav/station0/compare/v0.60.17...v0.60.18
 [0.60.17]: https://github.com/lexislav/station0/compare/v0.60.16...v0.60.17
 [0.60.16]: https://github.com/lexislav/station0/compare/v0.60.15...v0.60.16

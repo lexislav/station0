@@ -524,8 +524,10 @@ damaged past its header opens fine; `-wal` / `-shm` /
 `$sqlite`; open failure: corrupt ⇒ replace + reopen, else warn once + no
 index this request; statement failures ⇒ `damaged()`: warn once, corrupt ⇒
 replace; `referrers()` / `search()` / `count()` never throw PDOException),
-`SearchLog` (`sqlite:`), Analytics `Store` (`sqlite:`, via `Plugin`), main
-PDO (`busyMs` only). Tests: `tests/Support/SqliteTest.php`,
+`SearchLog` (`sqlite:`), Analytics `Store` (`sqlite:`, via `Plugin`),
+`Redirects\Log`, main PDO (`busyMs` only). Own file only for visitor-driven,
+frequent, disposable writes; other plugin tables = `Registrar::migration()`
+in the main DB (`docs/plugins.md` "Migrations"). Tests: `tests/Support/SqliteTest.php`,
 `tests/Routing/SqliteFailureAppTest.php`. `Support\SqliteCheck` (0.41.2,
 `console sqlite:check [--days=N] [--since=…]`): `wal()` (test file in the
 cache dir, second process `-r` via `TaskLauncher::detectPhp()` / `tasks.php`,
@@ -2335,8 +2337,19 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
 - **Runtime:** `Redirector::notFound()` is the plugin's notFound resolver
   (GET/HEAD; `/media/old/…` follows auto subtree rules), logs misses via
   `Log` (`station0_404`, ignore globs, cap with pruning, hit counters in
-  `station0_redirect_hits`). 410 renders `410.twig`/`404.twig`. Permanent
+  `station0_redirect_hits`). Both writes go through `count()`: deferred
+  (`AfterResponse`, required 4th ctor arg `$defer`), a failure = one WARNING,
+  count dropped. 410 renders `410.twig`/`404.twig`. Permanent
   redirects `Cache-Control: public, max-age={maxAge}`, others `no-store`.
+- **Log file (0.60.19):** `writable/redirects.sqlite` (`Log::FILE`; before,
+  main DB + plugin migrations). `Log(PDO|string $db, …, legacy:, sqlite:,
+  logger:)`: a PDO gets the tables (`SCHEMA`), a path is opened on first use,
+  `BUSY_MS` 250 | `patient()` 5000 (admin, console). `settle()`: tables + rows
+  of the main DB (`legacy`, own connection) + `user_version` `IMPORTED` in one
+  IMMEDIATE transaction, then `dropLegacy()` (tables + their
+  `station0_migrations` rows) ⇒ `SETTLED`, retried on the next open.
+  `guard()`: corrupt ⇒ `Sqlite::replace()` + once more; `write()` = one
+  transaction per call. Tests: `LogFileTest`.
 - **Events:** `page.saved` with `previous_path` and `page.moved` →
   `recordMove()` (note "Renamed/Moved in admin by {email}") when `auto`;
   `page.moved` with `redirect: false` is skipped. `askOnMove` (default true,

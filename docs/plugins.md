@@ -501,6 +501,19 @@ other skips it. A migration that fails is logged
 and retried on the next connection. Never edit a shipped migration; add a
 new id.
 
+**Main database or a file of its own?** Migrations put a plugin's tables into
+the main database, next to the accounts. That is the right place for data
+that must not be lost and is written now and then. Give data its own SQLite
+file only when all three hold: ordinary visitors (or bots) cause the writes,
+there are many of them, and losing the data does no harm — counters, logs,
+statistics. SQLite locks a whole file for a write, so such writes would hold
+up sign-ins, and on network storage every write is a chance of damage. Then
+open the file on first use with `Support\Sqlite::open()`, write through
+`Support\AfterResponse`, catch every failure, and replace a damaged file
+(`Sqlite::isCorrupt()`, `Sqlite::replace()`). `Redirects\Log`,
+`Analytics\Store` and the core's `SearchLog` work this way. Not one file per
+plugin by default: each file is one more to open, lock and back up.
+
 ## Events
 
 The admin dispatches content events into `Station0\Support\Events` after a

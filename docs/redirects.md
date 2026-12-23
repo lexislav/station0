@@ -271,7 +271,7 @@ chief editors and editors (not contributors).
   (without the filter when the filter would hide it).
 - **Hit counts.** Each redirect adds one to its rule's counter
   (`station0_redirect_hits`: hits, last hit) — one SQLite write per
-  redirect. The list shows hits and the date of the last hit. "Count
+  redirect, after the response is sent (0.60.19). The list shows hits and the date of the last hit. "Count
   hits" in the rule form starts checked (the `countAll` default); untick it
   to stop counting one rule (`count: false`), the list then says "not
   counted". With `countAll: false` the box starts unchecked and only rules
@@ -325,6 +325,18 @@ a single page. They appear only in the Redirects tab.
 
 Misses are stored in SQLite, in the `station0_404` table. This happens only
 for GET/HEAD requests that end in a 404 and that no rule answered.
+
+*(0.60.19)* The log and the hit counters have a file of their own,
+`writable/redirects.sqlite`; before, they were in the main database with the
+accounts, where a burst of bots could hold up sign-ins. A miss or a hit is
+written after the response, in one transaction, and waits at most 250 ms
+(`sqlite.busyMs` when set) for the file: when it is busy or not writable, that
+one count is dropped with a warning in `app.log` and the visitor gets the same
+answer. A damaged file is replaced by an empty one. The file holds statistics
+only — deleting it loses the log, the *Ignore* marks and the counts, never a
+rule. The first use after the update moves the rows over from the main
+database and then drops the old tables there; when that database is busy, the
+next miss or hit tries again.
 
 - The path is stored without its query string and cut to 512 characters.
   A referrer from your own site is stored without its query string; one
@@ -422,4 +434,4 @@ already has a rule, invalid rows and rows that would close a redirect loop
 |---|---|
 | `site/content/_redirects.yaml` | the rules |
 | `writable/cache/redirects.php`, `redirects.force.php` | compiled rules (generated) |
-| site database (`writable/db.sqlite`, set by `paths.db`) → `station0_404`, `station0_404_daily`, `station0_404_refs`, `station0_redirect_hits` | 404 log, daily counts, referrers, hit counters |
+| `writable/redirects.sqlite` (up to 0.60.18 the main database, `paths.db`) → `station0_404`, `station0_404_daily`, `station0_404_refs`, `station0_redirect_hits` | 404 log, daily counts, referrers, hit counters |
