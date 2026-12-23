@@ -5,7 +5,12 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.62.0] - 2026-12-23
+
+The admin asks editors less and finds more: a page form without needless
+choices, search and filters in collection item lists, dates and numbers in the
+admin's language. Nothing to do on update. Optional: `label:` in a template's
+manifest gives it a name editors understand.
 
 ### Added
 - **`label:` in a template's manifest** (`<template>.blocks.yaml`): the name
@@ -3206,6 +3211,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.62.0]: https://github.com/lexislav/station0/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/lexislav/station0/compare/v0.60.19...v0.61.0
 [0.60.19]: https://github.com/lexislav/station0/compare/v0.60.18...v0.60.19
 [0.60.18]: https://github.com/lexislav/station0/compare/v0.60.17...v0.60.18
