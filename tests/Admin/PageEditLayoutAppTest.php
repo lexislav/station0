@@ -60,7 +60,7 @@ final class PageEditLayoutAppTest extends TestCase
 
         $new = $this->html('/admin/pages/new');
         self::assertStringNotContainsString('delete-page-form', $new);
-        self::assertStringContainsString('<span aria-current="page">New page</span>', $new);
+        self::assertStringContainsString('<span aria-current="page" id="new-heading">New page</span>', $new);
         self::assertStringContainsString('name="parent"', self::part($new, '<aside class="edit-aside"', '</aside>'));
     }
 

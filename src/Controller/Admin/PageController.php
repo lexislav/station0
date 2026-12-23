@@ -74,6 +74,8 @@ final class PageController
         private readonly ?PageMoves $moves = null,
         /** Contributor rules (0.52): own drafts only, no publishing; null = unrestricted. */
         private readonly ?ContentRights $rights = null,
+        /** @var array<string, mixed> admin strings */
+        private readonly array $lang = [],
     ) {}
 
     private ?RequiredCheck $requiredCheck = null;
@@ -600,7 +602,11 @@ final class PageController
 
             if ($movedPage !== null) {
                 $previousPath = $movedPage->urlPath;
-                $this->content->move($movedPage, $parentUrl);
+                try {
+                    $this->content->move($movedPage, $parentUrl);
+                } catch (\RuntimeException $e) {
+                    throw new \RuntimeException($this->childTemplateError($parentUrl, $movedPage->template) ?? $e->getMessage(), 0, $e);
+                }
                 if ($movedPage->urlPath !== $previousPath) {
                     // `redirect=0`: the editor declined a redirect from the old
                     // address (the redirects plugin asks on a drag & drop move).
@@ -849,14 +855,25 @@ final class PageController
             return $this->json($response->withStatus(403), ['error' => 'forbidden', 'templates' => []]);
         }
         $parentPage = $this->content->find($parentUrl);
-        return $this->json($response, ['templates' => $this->availablePageTemplates($parentPage)]);
+        $templates  = $this->availablePageTemplates($parentPage);
+        $labels     = $headings = [];
+        foreach ($templates as $name) {
+            $labels[$name]   = $this->templateBlocks->label($name);
+            $headings[$name] = $this->newHeading($name, $parentUrl, $parentPage);
+        }
+        return $this->json($response, [
+            'templates' => $templates,
+            'labels'    => (object) $labels,
+            'headings'  => (object) $headings,
+        ]);
     }
 
     // ─── Create ───
 
     public function createForm(Request $request, Response $response): Response
     {
-        $preselectedParent = (string) ($request->getQueryParams()['parent'] ?? '/');
+        $given             = (string) ($request->getQueryParams()['parent'] ?? '');
+        $preselectedParent = $given !== '' ? $given : '/';
         $parentPage        = $this->content->find($preselectedParent);
         if ($preselectedParent !== '/' && $parentPage === null) {
             $preselectedParent = '/';
@@ -867,21 +884,18 @@ final class PageController
 
         // The palette and pre-seeded blocks follow the template the form will
         // open with — the one the <select> marks as selected (see edit.twig).
-        $availableTemplates = $this->availablePageTemplates($parentPage);
-        $template = $this->initialTemplate($availableTemplates);
+        $template = $this->initialTemplate($this->availablePageTemplates($parentPage));
 
         $page = new Page(slug: '', title: '', body: '', template: $template);
 
         return $this->twig->render($response, '@admin/pages/edit.twig', [
             'mode'               => 'new',
             'page'               => $page,
-            'parents'            => $this->parentOptions(),
-            'selectedParent'     => $preselectedParent,
+            'placement'          => $this->newPlacement($template, $preselectedParent, $parentPage, $given !== '' && $parentPage !== null),
             'blocks'             => $this->seedBlocks($template),
             ...$this->editorData($page),
             ...$this->reviewData($page),
             'readOnly'           => false,
-            'availableTemplates' => $availableTemplates,
             'csrf'               => $this->csrfFields($request),
             ...$this->navContext($parentPage),
         ]);
@@ -889,8 +903,7 @@ final class PageController
 
     /**
      * The template a fresh "new page" form opens with: 'page' when available,
-     * otherwise the first available template, falling back to 'page'. Mirrors
-     * the option the <select> in edit.twig marks selected.
+     * otherwise the first available template, falling back to 'page'.
      *
      * @param list<string> $availableTemplates
      */
@@ -938,12 +951,7 @@ final class PageController
             return $response->withStatus(422);
         }
 
-        $error = null;
-        try {
-            $this->content->assertChildTemplateAllowed($parentUrl, $template);
-        } catch (\RuntimeException $e) {
-            $error = $e->getMessage();
-        }
+        $error      = $this->childTemplateError($parentUrl, $template);
         $visibility = $this->reviewedVisibility($data, Visibility::DRAFT, Visibility::fromForm($data));
         $errorKey   = Visibility::validate($visibility['publishAt'] ?? null, $visibility['expireAt'] ?? null);
 
@@ -974,13 +982,11 @@ final class PageController
             return $this->twig->render($response->withStatus($switching ? 200 : 422), '@admin/pages/edit.twig', [
                 'mode'               => 'new',
                 'page'               => $draft,
-                'parents'            => $this->parentOptions(),
-                'selectedParent'     => $parentUrl,
+                'placement'          => $this->newPlacement($template, $parentUrl, $parentPage, !empty($data['parent_given'])),
                 'blocks'             => $blocks,
                 ...$this->editorData($draft),
                 ...$this->reviewData($draft),
                 'readOnly'           => false,
-                'availableTemplates' => $this->availablePageTemplates($parentPage),
                 ...$vars,
                 'csrf'               => $this->csrfFields($request),
                 ...$this->navContext($parentPage),
@@ -1126,7 +1132,7 @@ final class PageController
             'breadcrumb'         => $this->breadcrumbFor($page->urlPath),
             'blocks'             => $this->formBlocks($page->body),
             ...$this->editorData($page, $lang),
-            'availableTemplates' => $lang === null ? $this->availablePageTemplates($parentPage) : [],
+            'placement'          => $lang === null ? $this->editPlacement($page, $parentPage) : null,
             'csrf'               => $this->csrfFields($request),
             ...$this->navContext($parentPage, $page->urlPath),
             ...$this->languageData($lang),
@@ -1425,11 +1431,7 @@ final class PageController
         $error = null;
         if ($page->urlPath !== '/') {
             $parentUrl = rtrim(dirname($page->urlPath), '/') ?: '/';
-            try {
-                $this->content->assertChildTemplateAllowed($parentUrl, $page->template);
-            } catch (\RuntimeException $e) {
-                $error = $e->getMessage();
-            }
+            $error     = $this->childTemplateError($parentUrl, $page->template);
         }
         $missing = $this->requiredMissing($page, null);
         if ($error !== null || $errorKey !== null || $missing !== []) {
@@ -1801,7 +1803,7 @@ final class PageController
         }
         $data = [
             'revising'       => $revising,
-            ...($revising ? ['availableTemplates' => []] : []),
+            ...($revising ? ['placement' => null] : []),
             'revision'       => null,
             'revisionAction' => $this->adminPath . '/pages/' . ($live->urlPath === '/' ? '~' : ltrim($live->urlPath, '/'))
                 . '/revision' . ($lang !== null ? '?lang=' . rawurlencode($lang) : ''),
@@ -2190,6 +2192,131 @@ final class PageController
         }
         $parentUrl = rtrim(dirname($urlPath), '/') ?: '/';
         return $this->content->find($parentUrl);
+    }
+
+    // ─── Parent and template in the form: a question only where there is a choice ───
+
+    /**
+     * How the form of a NEW page shows its parent and template. `choice`:
+     * `fixed` / `hidden` / `text` = nothing to choose (the value is posted
+     * from a hidden input or select), `change` = text with a control that
+     * reveals the select, `select`, `input` = no template to offer.
+     *
+     * $given: the form was opened for this parent (`?parent=`, posted back
+     * as `parent_given`). In a stream it then stays: the editor chose the
+     * stream; elsewhere *Change* opens the select, which clears the flag.
+     *
+     * @return array<string, mixed>
+     */
+    private function newPlacement(string $template, string $parentUrl, ?Page $parent, bool $given): array
+    {
+        $templates = $this->availablePageTemplates($parent);
+        $stream    = $given && $parent !== null && $this->content->effectiveAllowedChildTemplates($parent) !== [];
+        $parents   = $stream ? [] : $this->parentOptions();
+        $only      = $stream || array_column($parents, 'url') === [$parentUrl];
+        // A refused template (422) stays the selected one; the editor picks another.
+        $known     = $templates === [] || in_array($template, $templates, true);
+
+        return [
+            'heading'  => $this->newHeading($template, $parentUrl, $parent),
+            'given'    => $given,
+            'parent'   => [
+                'choice'  => $only ? 'fixed' : ($given ? 'change' : 'select'),
+                'options' => $parents,
+            ] + $this->parentView($parentUrl, $parent),
+            'template' => [
+                'choice'  => match (true) {
+                    $templates === []                => 'input',
+                    !$known || count($templates) > 1 => 'select',
+                    $stream                          => 'hidden',
+                    default                          => 'text',
+                },
+                'name'    => $template,
+                'options' => $known ? $templates : [$template, ...$templates],
+                'problem' => null,
+            ],
+        ];
+    }
+
+    /**
+     * The same for an existing page: both are text; the template has
+     * *Change* when another one is allowed. A stored template the parent
+     * does not allow, or without a file on the site, stays the selected one
+     * and is named in `problem` (`not_allowed` — a save is refused until it
+     * is changed — | `missing`).
+     *
+     * @return array<string, mixed>
+     */
+    private function editPlacement(Page $page, ?Page $parent): array
+    {
+        $templates = $this->availablePageTemplates($parent);
+        $others    = array_values(array_diff($templates, [$page->template]));
+        $allowed   = $parent !== null ? $this->content->effectiveAllowedChildTemplates($parent) : [];
+        $problem   = match (true) {
+            $allowed !== [] && !in_array($page->template, $allowed, true) => 'not_allowed',
+            $this->templatesPath !== ''
+                && !in_array($page->template, PageTemplates::in($this->templatesPath), true) => 'missing',
+            default => null,
+        };
+        $parentUrl = $page->urlPath === '/' ? null : (rtrim(dirname($page->urlPath), '/') ?: '/');
+
+        return [
+            'parent'   => $parentUrl === null ? null : ['choice' => 'fixed'] + $this->parentView($parentUrl, $parent, true),
+            'template' => [
+                'choice'  => $others !== [] && $this->mayEdit($page) ? 'change' : 'text',
+                'name'    => $page->template,
+                'options' => in_array($page->template, $templates, true) ? $templates : [$page->template, ...$templates],
+                'problem' => $problem,
+            ],
+        ];
+    }
+
+    /** @return array{url: string, title: string, editUrl: ?string} */
+    private function parentView(string $url, ?Page $parent, bool $link = false): array
+    {
+        return [
+            'url'     => $url,
+            'title'   => $parent !== null && $parent->title !== '' ? $parent->title : $url,
+            'editUrl' => $link && $parent !== null && $this->maySee($parent) ? $this->editUrl($url, null) : null,
+        ];
+    }
+
+    /** "New Article in News"; a plain `page` without a label is "New page". */
+    private function newHeading(string $template, string $parentUrl, ?Page $parent): string
+    {
+        $label = $this->templateBlocks->label($template);
+        $what  = $label === 'page'
+            ? $this->str('page_new', 'New page')
+            : $this->str('page_new_type', 'New {type}', ['{type}' => $label]);
+        return $parentUrl === '/' || $parent === null
+            ? $what
+            : $this->str('page_new_in', '{new} in {parent}', ['{new}' => $what, '{parent}' => $parent->title]);
+    }
+
+    /** Why a page of $template may not be under $parentUrl (assertChildTemplateAllowed()), in the admin's words; null = it may. */
+    private function childTemplateError(string $parentUrl, string $template): ?string
+    {
+        try {
+            $this->content->assertChildTemplateAllowed($parentUrl, $template);
+            return null;
+        } catch (\RuntimeException) {
+            $parent = $this->content->find($parentUrl);
+            return $this->str('template_not_allowed', 'The template “{template}” is not allowed in “{parent}”. Allowed: {allowed}.', [
+                '{template}' => $this->templateBlocks->label($template),
+                '{parent}'   => (string) $parent?->title,
+                '{allowed}'  => implode(', ', array_map(
+                    $this->templateBlocks->label(...),
+                    $parent !== null ? $this->content->effectiveAllowedChildTemplates($parent) : [],
+                )),
+            ]);
+        }
+    }
+
+    /** @param array<string, string> $vars */
+    private function str(string $key, string $fallback, array $vars = []): string
+    {
+        $s = $this->lang[$key] ?? null;
+        return strtr(is_string($s) ? $s : $fallback, $vars);
     }
 
     /** All page URLs for the "Parent" dropdown, including root "/" */

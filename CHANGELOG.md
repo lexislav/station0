@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`label:` in a template's manifest** (`<template>.blocks.yaml`): the name
+  editors see for the template in the admin, instead of the file name.
+
+### Changed
+- **The page form asks for parent and template only where there is a choice.**
+  A new record in a stream shows "In News" as text, and the template only when
+  the stream allows several. *Add child* fills in the parent, with *Change*. On
+  an existing page both are text: the parent links to its form, the template
+  has *Change* when another one is allowed.
+- The form of a new page says what is being made: "New Article in News".
+- Picking a parent that does not offer the current template now selects `page`
+  when it is offered, not the first template by name.
+
+### Fixed
+- **Saving a page could change its template without a word.** When the parent
+  did not allow the stored template (a hand edit, a changed
+  `AllowedChildTemplates`), or its `.twig` file was gone, the form selected
+  another one and the next save wrote it. The form now keeps the stored
+  template and shows a warning. Where the parent does not allow it, the save is
+  refused until an editor picks an allowed template or the parent allows it.
+
 ## [0.61.0] - 2026-12-23
 
 Editors can go back: previous versions of pages and collection items. It is on

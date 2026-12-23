@@ -1309,6 +1309,31 @@ with `allowedBlocks: [text, gallery]` and `defaultBlocks: [gallery]` means: a ne
 gallery page opens with one `gallery` block already inserted (columns/images at
 their schema defaults), and the palette offers only "text" and "gallery".
 
+**Template names:** manifest `label:` (string) ⇒ `TemplateBlocks::label($t)`
+(fallback = name), Twig `template_label(name)`, `ListColumns` ctor
+`$templateLabel`. Use it wherever the admin shows a template to editors;
+stored / posted values stay names. `PageController::childTemplateError()` =
+`assertChildTemplateAllowed()` in the admin's words (lang
+`template_not_allowed`).
+
+**Parent + template on the page form (`#page-address`):** a question only
+where there is a choice. `PageController::newPlacement($tpl, $parentUrl,
+$parent, $given)` / `editPlacement()` ⇒ Twig `placement` {`heading`, `given`,
+`parent` {choice, url, title, editUrl, options}, `template` {choice, name,
+options, problem}}; `choice` = `fixed` | `hidden` | `text` | `change` |
+`select` | `input`. `$given` = opened with `?parent=` (posted back as
+`parent_given`, kept over 422 / `retemplate`): in a stream
+(`effectiveAllowedChildTemplates()` ≠ []) the parent has no select at all
+(hidden input), one template ⇒ hidden input too. Otherwise `.placement-text` +
+a `hidden` `.placement-choice` with the select; `[data-reveal]` (*Change*)
+swaps them and empties `parent_given`. The parent → template script needs the
+parent select (`GET /pages/templates` ⇒ `templates`, `labels`, `headings`).
+Existing page: `problem` `not_allowed` (the save stays refused, 422) |
+`missing` (no `.twig`; saves) ⇒ `#template-problem`, the stored template is
+always an `<option>`. `newHeading()` ⇒ `#new-heading` + `<title>`; Czech
+strings avoid declension ("Nová stránka: X v sekci Y"). Tests:
+`tests/Admin/PagePlacementAppTest.php`.
+
 Template switch: the fields, tabs and palette are server-rendered for the
 template the form opens with. Another value in `#template-select` opens
 `#template-switch-dialog` (`.choice-dialog`, `pages/edit.twig`); confirmed,
@@ -2448,7 +2473,7 @@ pinned sha256; `--check`), then the check list in the README. Reference:
 `.edit-main` (notices, language tabs, `#page-title` + state pill, tabs
 `.edit-tab[data-tab]`, panels `[data-tab-panel]` `content` / `seo`) ·
 `.edit-aside` (`_visibility_fields.twig` stacked by CSS, `#page-address`
-slug / parent / template, `section: meta` fields, updated + delete via `form=` to the hidden
+parent / slug / template (text or select, see "Per-template block restrictions"), `section: meta` fields, updated + delete via `form=` to the hidden
 `#delete-page-form` / `#delete-translation-form` outside the form). The
 `<form>` is `display: contents`, so plugin panels (outside the form,
 `.edit-panels[data-tab-panel=seo]`, `_plugin_panels.twig` with a

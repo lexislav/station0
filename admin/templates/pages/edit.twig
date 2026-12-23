@@ -1,5 +1,6 @@
 {% extends '@admin/layout.twig' %}
 {% import '@admin/_icons.twig' as icons %}
+{% block title %}{{ mode == 'new' ? placement.heading : page.title }} · {{ app.name }}{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ app.adminPath }}/assets/vendor/toastui-editor.min.css?v={{ app.assetVersion }}">
 <link rel="stylesheet" href="{{ app.adminPath }}/assets/vendor/toastui-editor-dark.min.css?v={{ app.assetVersion }}">
@@ -53,7 +54,7 @@
                     {% endif %}
                 {% endfor %}
             {% else %}
-                <span aria-hidden="true">›</span><span aria-current="page">{{ t.page_new }}</span>
+                <span aria-hidden="true">›</span><span aria-current="page" id="new-heading">{{ placement.heading }}</span>
             {% endif %}
         </nav>
         <div class="edit-actions">
@@ -91,7 +92,11 @@
         {{ review.notices(page, contributor, reviewer ?? false, readOnly, mode == 'new' or untranslated, t) }}
         {% include '@admin/_revision.twig' with {reviewer: reviewer ?? false} %}
         {% if structureAligned ?? false %}<p class="notice" role="status">{{ t.lang_block_structure_aligned }}</p>{% endif %}
-        {% if templateSwitched ?? false %}<p class="notice" role="status" id="template-switched">{{ t.template_switched|replace({'{template}': page.template}) }}</p>{% endif %}
+        {% if templateSwitched ?? false %}<p class="notice" role="status" id="template-switched">{{ t.template_switched|replace({'{template}': template_label(page.template)}) }}</p>{% endif %}
+        {# A stored template that does not belong here (hand edit, removed file): said, never changed unasked. #}
+        {% if (placement.template.problem ?? null) and not error and not readOnly and not revising %}
+            <p class="notice notice-warn" role="status" id="template-problem">{{ attribute(t, 'template_problem_' ~ placement.template.problem)|replace({'{template}': template_label(page.template), '{parent}': placement.parent.title ?? ''}) }}</p>
+        {% endif %}
 
         {% if mode == 'edit' %}
             {% include '@admin/pages/_language_tabs.twig' with {page: page, editKey: editKey, editLang: editLang, languages: editLanguages ?? [], fromDefault: fromDefault ?? false, app: app, t: t} only %}
@@ -127,7 +132,7 @@
             <fieldset class="page-fields template-fields{{ tab.blocks ? '' : ' is-plain' }}"{% if loop.first %} id="page-fields"{% endif %}>
                 {% if tab.blocks %}
                 <legend>{{ t.page_fields }}</legend>
-                <p class="section-hint page-fields-hint">{{ t.page_fields_hint|format('<span class="page-fields-template">' ~ (page.template|default('page'))|e ~ '</span>')|raw }}</p>
+                <p class="section-hint page-fields-hint">{{ t.page_fields_hint|format('<span class="page-fields-template">' ~ template_label(page.template|default('page'))|e ~ '</span>')|raw }}</p>
                 {% endif %}
                 <div class="block-fields">
                     {% include '@admin/pages/_fields.twig' with {fields: tabFields, values: fieldValues, uploadScope: 'page', originals: original.fields ?? null} %}
@@ -266,23 +271,46 @@
         <fieldset class="edit-card" id="page-address">
             <legend>{{ t.page_card_address }}</legend>
             <p><code>{{ page.urlPath }}</code></p>
-            <p class="muted">{{ t.page_field_template }}: {{ page.template }}</p>
+            <p class="muted">{{ t.page_field_template }}: {{ template_label(page.template) }}</p>
         </fieldset>
         {% elseif not editLang %}
         <fieldset class="edit-card" id="page-address">
-            <legend>{{ t.page_card_address }}</legend>
+            <legend>{{ placement.template.choice == 'hidden' ? t.page_card_address_only : t.page_card_address }}</legend>
+            {# Parent and template (PageController::newPlacement() / editPlacement()):
+               text where there is nothing to choose; [data-reveal] opens the select. #}
+            {% set inParent = placement.parent %}
+            {% if inParent %}
+            <div class="field placement" id="placement-parent">
+                {% if inParent.choice != 'select' %}
+                <p class="placement-text">
+                    {% set _name = inParent.editUrl
+                        ? '<a href="' ~ inParent.editUrl|e('html_attr') ~ '">' ~ inParent.title|e ~ '</a>'
+                        : '<strong>' ~ inParent.title|e ~ '</strong>' %}
+                    <span>{{ (inParent.url != '/' ? t.page_in_parent : (inParent.title != '/' ? t.page_at_top_under : t.page_at_top))|e|replace({'{parent}': _name})|raw }}</span>
+                    {% if inParent.choice == 'change' %}<button type="button" class="link" data-reveal="page-parent" aria-label="{{ t.page_change_parent }}">{{ t.page_change }}</button>{% endif %}
+                </p>
+                {% endif %}
+                {% if mode == 'new' %}
+                    <input type="hidden" name="parent_given" value="{{ placement.given ? '1' : '' }}">
+                    {% if inParent.choice == 'fixed' %}
+                    <input type="hidden" name="parent" value="{{ inParent.url }}">
+                    {% else %}
+                    <div class="placement-choice"{% if inParent.choice == 'change' %} hidden{% endif %}>
+                        <label for="page-parent">{{ t.page_field_parent }}</label>
+                        <select name="parent" id="page-parent">
+                            {% for opt in inParent.options %}
+                                <option value="{{ opt.url }}" {% if opt.url == inParent.url %}selected{% endif %}>{{ opt.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    {% endif %}
+                {% endif %}
+            </div>
+            {% endif %}
             {% if mode == 'new' %}
                 <div class="field">
                     <label>{{ t.page_field_slug }} <small>{{ t.page_field_slug_hint }}</small></label>
                     <input type="text" name="slug" value="{{ page.slug }}" placeholder="my-page-slug">
-                </div>
-                <div class="field">
-                    <label for="page-parent">{{ t.page_field_parent }}</label>
-                    <select name="parent" id="page-parent">
-                        {% for opt in parents %}
-                            <option value="{{ opt.url }}" {% if opt.url == (selectedParent|default('/')) %}selected{% endif %}>{{ opt.label }}</option>
-                        {% endfor %}
-                    </select>
                 </div>
             {% elseif page.slug != '' %}
                 <div class="field">
@@ -291,18 +319,31 @@
                     <small class="muted"><code>{{ page.urlPath }}</code></small>
                 </div>
             {% endif %}
-            <div class="field">
-                <label for="template-select">{{ t.page_field_template }}</label>
-                {% if availableTemplates is not empty %}
+            {% set ownTemplate = placement.template %}
+            {% if ownTemplate.choice == 'hidden' %}
+            <input type="hidden" name="template" value="{{ ownTemplate.name }}">
+            {% else %}
+            <div class="field placement" id="placement-template">
+                {% if ownTemplate.choice != 'input' %}
+                <p class="placement-text"{% if ownTemplate.choice == 'select' %} hidden{% endif %}>
+                    <span>{{ t.page_field_template }}: <strong class="page-fields-template">{{ template_label(ownTemplate.name) }}</strong></span>
+                    {% if ownTemplate.choice == 'change' %}<button type="button" class="link" data-reveal="template-select" aria-label="{{ t.page_change_template }}">{{ t.page_change }}</button>{% endif %}
+                </p>
+                {% endif %}
+                <div class="placement-choice"{% if ownTemplate.choice in ['text', 'change'] %} hidden{% endif %}>
+                    <label for="template-select">{{ t.page_field_template }}</label>
+                    {% if ownTemplate.choice == 'input' %}
+                    <input type="text" name="template" id="template-select" value="{{ ownTemplate.name }}">
+                    {% else %}
                     <select name="template" id="template-select">
-                        {% for tpl in availableTemplates %}
-                            <option value="{{ tpl }}" {% if tpl == (page.template|default('page')) %}selected{% endif %}>{{ tpl }}</option>
+                        {% for tpl in ownTemplate.options %}
+                            <option value="{{ tpl }}" {% if tpl == ownTemplate.name %}selected{% endif %}>{{ template_label(tpl) }}</option>
                         {% endfor %}
                     </select>
-                {% else %}
-                    <input type="text" name="template" id="template-select" value="{{ page.template|default('page') }}">
-                {% endif %}
+                    {% endif %}
+                </div>
             </div>
+            {% endif %}
         </fieldset>
         {% elseif page.slug != '' %}
         <fieldset class="edit-card" id="page-address">
@@ -369,7 +410,7 @@
     <input type="hidden" name="revision_version" value="{{ revision.version ?? '' }}">
 </form>
 {% endif %}
-{% if availableTemplates is not empty %}
+{% if placement and placement.template.choice in ['text', 'change', 'select'] %}
 {# Another template in #template-select: ask, then post the form with `retemplate` (PageController re-renders it, nothing saved). #}
 <dialog id="template-switch-dialog" class="choice-dialog" aria-labelledby="template-switch-title">
     <form method="dialog">
@@ -1953,6 +1994,18 @@ const i18n = {{ {
     {% include '@admin/_edit_tabs.js.twig' %}
     {% include '@admin/_required_fields.js.twig' %}
 
+    // ── Parent / template shown as text: "Change" reveals the select ──────
+    document.querySelectorAll('#page-address [data-reveal]').forEach(btn => btn.addEventListener('click', () => {
+        const select = document.getElementById(btn.dataset.reveal);
+        const field  = btn.closest('.placement');
+        field.querySelector('.placement-text').hidden = true;
+        field.querySelector('.placement-choice').hidden = false;
+        // From now on an ordinary "New page" form: the parent is the editor's choice.
+        const given = field.querySelector('input[name="parent_given"]');
+        if (given) given.value = '';
+        select.focus();
+    }));
+
     // ── Template switch ───────────────────────────────────────────────────
     // The fields, tabs and block palette belong to the template the form was
     // rendered for. Another template in the select asks first; confirmed, the
@@ -1961,8 +2014,12 @@ const i18n = {{ {
     const tplSelect    = document.getElementById('template-select');
     const switchDialog = document.getElementById('template-switch-dialog');
     const initialBlocks = isNew && bodyField ? JSON.stringify(collectBlocks()) : null;
+    let headings = {};      // "New Article in News" per template, for the parent picked last
     function showTemplate(name) {
-        document.querySelectorAll('.page-fields-template').forEach(el => { el.textContent = name; });
+        const option = Array.from(tplSelect.options).find(o => o.value === name);
+        document.querySelectorAll('.page-fields-template').forEach(el => { el.textContent = option ? option.textContent : name; });
+        const heading = document.getElementById('new-heading');
+        if (heading && headings[name]) heading.textContent = headings[name];
     }
     function askTemplateSwitch(to) {
         if (!switchDialog || typeof switchDialog.showModal !== 'function') return Promise.resolve('switch');
@@ -1970,9 +2027,9 @@ const i18n = {{ {
         text.textContent = '';
         text.dataset.template.split(/(\{to\})/).forEach(part => {
             if (part === '{to}') {
-                const code = document.createElement('code');
-                code.textContent = to;
-                text.append(code);
+                const name = document.createElement('strong');
+                name.textContent = to;
+                text.append(name);
             } else {
                 text.append(part);
             }
@@ -1994,7 +2051,7 @@ const i18n = {{ {
             const to = tplSelect.value;
             if (to === current) return;
             showTemplate(to);
-            const choice = await askTemplateSwitch(to);
+            const choice = await askTemplateSwitch(tplSelect.selectedOptions[0].textContent);
             const canRevert = Array.from(tplSelect.options).some(o => o.value === current);
             if (choice !== 'switch') {
                 if (canRevert) { tplSelect.value = current; showTemplate(current); }
@@ -2014,36 +2071,41 @@ const i18n = {{ {
     }
 
     // ── Parent → template select sync ─────────────────────────────────────
-    // Only active on "new page" form where both selects are present.
+    // Only where the parent is a choice (new page, not in a stream).
     const parentSelect   = document.querySelector('select[name="parent"]');
     const templateSelect = document.getElementById('template-select');
 
-    if (parentSelect && templateSelect) {
+    if (parentSelect && templateSelect && templateSelect.tagName === 'SELECT') {
         parentSelect.addEventListener('change', async () => {
             const parentUrl  = parentSelect.value;
             const current    = templateSelect.value;
             const apiUrl     = '{{ app.adminPath }}/pages/templates?parent=' + encodeURIComponent(parentUrl);
 
-            let templates;
+            let templates, labels;
             try {
                 const res = await fetch(apiUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
                 if (!res.ok) return;
-                ({ templates } = await res.json());
+                ({ templates, labels, headings } = await res.json());
             } catch { return; }
 
             templateSelect.innerHTML = '';
+            // One template fits: text, nothing to choose.
+            const field = templateSelect.closest('.placement');
+            field.querySelector('.placement-text').hidden = templates.length !== 1;
+            field.querySelector('.placement-choice').hidden = templates.length === 1;
             if (templates.length === 0) return;
 
             templates.forEach(tpl => {
                 const opt    = document.createElement('option');
                 opt.value    = tpl;
-                opt.textContent = tpl;
+                opt.textContent = labels[tpl] || tpl;
                 opt.selected = tpl === current;
                 templateSelect.appendChild(opt);
             });
 
-            // If the previous selection is no longer available, pick the first option.
-            if (!templates.includes(current)) templateSelect.selectedIndex = 0;
+            // The previous selection is no longer available: as a fresh form (initialTemplate()).
+            if (!templates.includes(current)) templateSelect.value = templates.includes('page') ? 'page' : templates[0];
+            showTemplate(templateSelect.value);
             if (templateSelect.value !== current) templateSelect.dispatchEvent(new Event('change', { bubbles: true }));
         });
     }

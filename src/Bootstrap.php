@@ -544,6 +544,11 @@ final class Bootstrap
             };
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction('image_meta', $imageMeta));
             $twig->getEnvironment()->addFilter(new \Twig\TwigFilter('image_meta', $imageMeta));
+            // Admin: the name editors see for a page template (`label:` in its manifest).
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                'template_label',
+                fn (?string $template): string => $c->get(TemplateBlocks::class)->label((string) $template)
+            ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 'upload_config',
                 fn (): array => $c->get(\Station0\Service\UploadRules::class)->clientConfig()
@@ -1254,6 +1259,7 @@ final class Bootstrap
                 => $c->get(\Station0\Service\ContentQuery::class)->usedBy($kind, $target, $lang),
             moves: new \Station0\Service\PageMoves(dirname((string) $config['paths']['cache']) . '/' . \Station0\Service\PageMoves::FILE),
             rights: $c->get(\Station0\Service\ContentRights::class),
+            lang: $c->get('lang'),
         ));
 
         $container->set(UserController::class, fn ($c) => new UserController(

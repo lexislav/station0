@@ -104,7 +104,7 @@
         <table>
             <tbody>
                 {% for tpl in pageTemplates %}
-                <tr><td><code>{{ tpl }}</code></td></tr>
+                <tr><td><code>{{ tpl }}</code>{% if template_label(tpl) != tpl %} {{ template_label(tpl) }}{% endif %}</td></tr>
                 {% endfor %}
             </tbody>
         </table>

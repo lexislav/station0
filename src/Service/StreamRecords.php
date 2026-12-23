@@ -118,7 +118,7 @@ final class StreamRecords
         }
 
         // Columns of the child template's `list:`; a column sort (not in custom streams).
-        $list    = new ListColumns($this->options, $this->mtime);
+        $list    = new ListColumns($this->options, $this->mtime, $this->templates->label(...));
         $columns = $this->columns($stream, array_keys($templates), $list, $mode === PageOrder::CUSTOM);
         $sort    = null;
         if ($columns !== null && is_string($params['sort'] ?? null) && $params['sort'] !== '') {
