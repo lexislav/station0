@@ -28,7 +28,7 @@
     <select name="f[{{ filter.name }}]" aria-label="{{ filter.label }}" data-autosubmit>
         <option value="">{{ filter.label }}: {{ t.records_filter_any }}</option>
         {% for o in filter.options %}
-            <option value="{{ o.value }}"{% if filter.value == o.value %} selected{% endif %}>{{ o.group ? o.group ~ ' › ' : '' }}{{ o.label }}{{ o.missing ?? false ? ' (' ~ t.select_missing_option ~ ')' }}{{ o.count is defined ? ' (' ~ o.count ~ ')' }}</option>
+            <option value="{{ o.value }}"{% if filter.value == o.value %} selected{% endif %}>{{ o.group ? o.group ~ ' › ' : '' }}{{ o.label }}{{ o.missing ?? false ? ' (' ~ t.select_missing_option ~ ')' }}{{ o.count is defined ? ' (' ~ o.count|admin_number ~ ')' }}</option>
         {% endfor %}
     </select>
     {% endfor %}
