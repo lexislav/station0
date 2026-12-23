@@ -96,7 +96,7 @@ final class UnknownBlocks
                 continue;
             }
             try {
-                $removed += $this->removeFrom($e['files'], $type);
+                $removed += $this->removeFrom($e['files'], $type, $e['kind'] === 'page' ? $this->pages->history() : $this->collections->history());
             } catch (\RuntimeException) {
                 $skipped++;
             }
@@ -111,7 +111,7 @@ final class UnknownBlocks
     }
 
     /** @param array<string, string> $files language ('' = default) ⇒ content file */
-    private function removeFrom(array $files, string $type): int
+    private function removeFrom(array $files, string $type, ?ContentHistory $history): int
     {
         $removed      = 0;
         $defaultEmpty = false;
@@ -122,7 +122,10 @@ final class UnknownBlocks
             if ($n > 0) {
                 // An empty translation means "follow the default": `[]` = no blocks here.
                 $new = $new === '' && $lang !== '' && !$defaultEmpty ? '[]' : $new;
-                AtomicFile::write($file, FrontMatter::replaceBody($raw, $new));
+                $before = $history?->snapshot($file);
+                $after  = FrontMatter::replaceBody($raw, $new);
+                AtomicFile::write($file, $after);
+                $history?->saved($files[''], (string) $lang, $before, $after, static fn (): bool => false);
                 $removed += $n;
                 $body = $new;
             }

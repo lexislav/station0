@@ -56,4 +56,12 @@ final class ContentDiffTest extends TestCase
         self::assertFalse(Revision::isRevisionFile('page.en.txt'));
         self::assertFalse(Revision::isRevisionFile('pending.txt'));
     }
+
+    public function testFilledDropsWhatSaysNothing(): void
+    {
+        self::assertSame(
+            ['text' => 'Hi', 'n' => 0, 'rows' => [['a' => 'x'], []]],
+            ContentDiff::filled(['text' => "Hi\n", 'author' => '', 'on' => false, 'n' => 0, 'none' => [], 'rows' => [['a' => 'x', 'b' => ''], ['a' => '']]]),
+        );
+    }
 }

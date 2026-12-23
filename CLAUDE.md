@@ -440,6 +440,38 @@ and review" / "Pending revisions". Tests: `tests/Admin/ContributorAppTest.php`,
 `tests/Admin/RevisionAppTest.php`, `tests/Support/ContentDiffTest.php`,
 `tests/Support/RolesTest.php`, `tests/Support/VisibilityTest.php`.
 
+**Content history (0.61):** `Service\ContentHistory` (container; config
+`history` → `keepFrom()`: absent / true ⇒ `DEFAULT_KEEP` 20, false / 0 = off,
+int or `{keep}`, ≤ `MAX_KEEP`) — `writable/history/pages/<path>/.v/` and
+`…/collections/<name>/<slug>/.v/`: `<_|lang>.<17-digit ms stamp>-<hash16>.txt`
+= JSON line (`at`, `by`, `action`) + the replaced file's bytes,
+`<_|lang>.head` = the same facts of the live text (hash differs ⇒ `outside`).
+Written by both repositories (last ctor arg `$history`): `save()` /
+`saveTranslation()` ⇒ `snapshot()` before, `saved($file, $lang, $before,
+$after, $same)` after the content write; `deleteTranslation()`, `rename()` /
+`move()` ⇒ `moved()`, `delete()` ⇒ `deleted()`; `UnknownBlocks::remove()`.
+Never throws (one warning per instance), prunes only after a version is
+stored. `$same` = `sameText()` ⇒ `Support\TextState::same()` (semantic: key
+order, `3` / `"3"`, absent ≡ '' / [] / false, line ends, Markdown body ≡ one
+text block, Markdown rendering the same; ignored keys = status, dates,
+structure, order, slug, author, updated) ⇒ no version, the head's hash
+follows. A new form default that changes stored files must pass it:
+`tests/Admin/HistoryUnchangedBrowserTest.php`. `during($action, $fn)` labels
+restore / revision. `withVersion($live, $version)` (both repositories) = clone
+with the version's text over the live entry (a deleted translation ⇒ draft).
+Admin: trait `ShowsHistory` in both controllers; `GET …/history` (`?v=`,
+`?lang=`, `?history=` notice), `POST …/restore` (`version`, `base_version`; ⇒
+conflict | gone | same | incomplete, else an ordinary save + event with
+`restored: true`, `?restored=1`), `edit?version=<id>` fills the form. Rights =
+those of the form's save (revisers get 403); plugin fields the user can't edit
+stay live (`PluginFields::hiddenKeys()`); off ⇒ 404. 409 conflicts show
+`conflictDiff()` (`theirs` when `versionByHash(base_version)` is known, else
+`yours`). `ContentDiff::filled()` drops empty block values from every diff.
+Templates `@admin/history.twig`, `_history_link.twig`, `_history_notices.twig`,
+`_diff.twig`, `_conflict_diff.twig`. Reference: `docs/content-history.md`. Tests:
+`tests/Service/ContentHistoryTest.php`, `tests/Support/TextStateTest.php`,
+`tests/Admin/HistoryAppTest.php`.
+
 **Mail (0.36):** `Service\MailerService` — SMTP when `mail.host` ≠
 `localhost` or `mail.username` set, else PHP `mail()` (no fallback from a
 failing SMTP to `mail()`); `mail.transport: log` = closure writing
@@ -668,7 +700,9 @@ Route middleware:
 | `Revision` | `src/Support/Revision.php` | Pending revisions (0.57): `*.pending[.lang].txt` next to the live file — name, read, write, mark, delete |
 | `Csv` | `src/Support/Csv.php` | Admin CSV downloads: `response($response, $filename, $rows)`, `write()`, `cell()` defuses formulas (visitor-supplied text) |
 | `Text` | `src/Support/Text.php` | HTML / Markdown → one-line plain text, cut at a word (`plain()`, `fromMarkdown()` with its own converter: raw HTML dropped, not escaped); old name `Plugin\Seo\Text` = deprecated subclass |
-| `ContentDiff` | `src/Support/ContentDiff.php` | Field-by-field comparison of two versions (rows, word diff) — revision review |
+| `ContentDiff` | `src/Support/ContentDiff.php` | Field-by-field comparison of two versions (rows, word diff) — revision review, history, edit conflicts |
+| `ContentHistory` | `src/Service/ContentHistory.php` | Previous versions of pages / items per language in `writable/history/`: record, prune, move, delete, read |
+| `TextState` | `src/Support/TextState.php` | "Did this save change the text?" — semantic comparison of two content files |
 | `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` ⊃ `contributor` (`INCLUDES`); `mayPublish()` = editor or above, or no contributor role: `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |
 | `BotCheck` | `src/Support/BotCheck.php` | Bot user agents, missing `Accept-Language`, prefetch — the one rule of analytics and the search log |
 | `ClientIp` | `src/Support/ClientIp.php` | Client address / https behind trusted proxies (config `proxy`: `trusted` auto \| `*` \| CIDRs, `ipHeader`, `protoHeader`); `fromRequest()`, `isPrivate()` |
@@ -2591,8 +2625,8 @@ via `tests/Admin/PasteJsTest.php`.
   `.edit-moved`, + `conflict` when the file changed). Renamed items the same
   (`CollectionController::movedItem()` / `movedForm()`). Taken slug
   (`slugAvailable()` of both repositories) ⇒ 422 `slug_taken` /
-  `slug_taken_item` before anything is written; new entries get `-2`, `-3`. The field-by-field
-  diff waits for `TODO/content-history.md`. Tests:
+  `slug_taken_item` before anything is written; new entries get `-2`, `-3`. The notice
+  shows a field-by-field diff (0.61, see "Content history"). Tests:
   `tests/Admin/EditConflictAppTest.php`, `tests/Admin/ContentEditingAppTest.php`,
   `tests/Service/PageMovesTest.php`.
 - For local dev with symlinked library: always start the server from the skeleton dir — `findProjectRoot()` relies on `getcwd()`.

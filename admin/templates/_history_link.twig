@@ -1,0 +1,2 @@
+{# Link to the previous versions (0.61) in the edit forms' aside; nothing when the history is off or not the user's to see. #}
+{% if historyUrl %}<p><a href="{{ historyUrl }}" id="history-link">{{ t.history_link }}</a> <span class="tag subtle">{{ historyCount }}</span></p>{% endif %}

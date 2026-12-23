@@ -526,6 +526,7 @@ fieldset.visibility .hint { margin: 0 0 var(--s-3); font-size: var(--text-sm); c
 .error { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
 .notice-ok { background: var(--ok-soft); color: var(--ok); }
 .notice { background: var(--accent-soft); color: var(--accent-strong); }
+.notice-warn { background: var(--warn-soft); color: var(--warn); }
 .edit-conflict p, .edit-moved p, .revision-conflict p { margin: 0 0 var(--s-2); }
 /* Clean paste (admin/assets/paste.js): what happened to pasted images */
 .paste-notice { position: relative; margin: var(--s-2) 0 0; padding-right: var(--s-8); }
@@ -1902,6 +1903,25 @@ html.show-original .orig-ref {
 .revision-diff dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); }
 .diff del { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
 .diff ins { background: var(--ok-soft); color: var(--ok); text-decoration: none; }
+.conflict-diff { color: var(--text); margin-bottom: var(--s-3); }
+/* History screen (0.61): versions on the left, the chosen one on the right */
+.history { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+.history-langs { margin-bottom: var(--s-4); }
+.history-list { padding: var(--s-2); }
+.history-list ol { list-style: none; margin: 0; padding: 0; }
+.history-list li > a, .history-live { display: grid; gap: 2px; padding: var(--s-2) var(--s-3); border-radius: var(--radius-sm); font-size: var(--text-sm); }
+.history-list li > a { color: var(--text); text-decoration: none; }
+.history-list li > a:hover { background: var(--surface-sunken); }
+.history-list li > a[aria-current] { background: var(--accent-soft); color: var(--accent-strong); }
+.history-live { border-bottom: 1px solid var(--border); border-radius: 0; margin-bottom: var(--s-2); }
+.history-meta, .history-keep { color: var(--text-muted); font-size: var(--text-xs); }
+.history-keep { margin: var(--s-2) var(--s-3); }
+.history-version { padding: var(--s-4); display: grid; gap: var(--s-3); }
+.history-version h2, .history-version p { margin: 0; }
+.history-version .revision-diff { margin: 0; grid-template-columns: minmax(0, 1fr); gap: var(--s-1); }
+.history-version .revision-diff dd { margin-bottom: var(--s-3); max-width: var(--measure); }
+.history-files ul { margin: var(--s-2) 0 0; }
+@media (max-width: 900px) { .history { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .revision-diff { grid-template-columns: 1fr; } .revision-diff dd { margin-bottom: var(--s-2); } }
 .review-queue { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s-2); }
 .review-queue li { display: flex; gap: var(--s-2); align-items: baseline; flex-wrap: wrap; }

@@ -23,7 +23,7 @@
 {# 0.57: a contributor proposing a change to their own live page — the form edits the pending revision. #}
 {% set revising = revising ?? false %}
 {# A re-render after a refused save (422) or a template switch: the form holds unsaved input, so Save starts enabled. #}
-{% set rerendered = (error ?? false) or (errorKey ?? false) or (requiredMissing ?? []) is not empty or (templateSwitched ?? false) or (movedFrom ?? false) %}
+{% set rerendered = (error ?? false) or (errorKey ?? false) or (requiredMissing ?? []) is not empty or (templateSwitched ?? false) or (movedFrom ?? false) or (fromVersion ?? false) %}
 {% set pluginSections = pluginFieldSections ?? [] %}
 {% set panels = plugin_panels('page', mode == 'edit' ? page : null, csrf) %}
 
@@ -67,9 +67,11 @@
 
     {# ── Main column ───────────────────────────────────────────────────── #}
     <div class="edit-main">
+        {% include '@admin/_history_notices.twig' with {restored: restored ?? false, fromVersion: fromVersion ?? null, historyUrl: historyUrl ?? null, t: t} only %}
         {% if conflict ?? false %}
             <div class="error edit-conflict" role="alert">
                 <p>{{ t.edit_conflict }}</p>
+                {% include '@admin/_conflict_diff.twig' with {conflictDiff: conflictDiff ?? null, t: t} only %}
                 <p>
                     <button type="submit" class="btn danger" name="force_overwrite" value="1">{{ t.edit_conflict_overwrite }}</button>
                     <a class="btn" href="{{ reloadUrl }}">{{ t.edit_conflict_reload }}</a>
@@ -347,6 +349,7 @@
 
         {% if mode == 'edit' %}
         <div class="edit-info">
+            {% include '@admin/_history_link.twig' with {historyUrl: historyUrl ?? null, historyCount: historyCount ?? 0, t: t} only %}
             {% if page.updated %}<p>{{ t.page_updated }} {{ page.updated matches '/^\\d{4}-\\d{2}-\\d{2}/' ? page.updated|date('j. n. Y H:i') : page.updated }}{% if page.author %} · {{ page.author }}{% endif %}</p>{% endif %}
             {% if readOnly or revising %}
             {% elseif editLang and page.translated %}

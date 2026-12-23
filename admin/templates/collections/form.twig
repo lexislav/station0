@@ -50,9 +50,11 @@
 
     <div class="edit-main">
         {% if deleteConflict ?? false %}<p class="error delete-conflict" role="alert">{{ t.delete_conflict }}</p>{% endif %}
+        {% include '@admin/_history_notices.twig' with {restored: restored ?? false, fromVersion: fromVersion ?? null, historyUrl: historyUrl ?? null, t: t} only %}
         {% if conflict ?? false %}
             <div class="error edit-conflict" role="alert">
                 <p>{{ t.edit_conflict }}</p>
+                {% include '@admin/_conflict_diff.twig' with {conflictDiff: conflictDiff ?? null, t: t} only %}
                 <p>
                     <button type="submit" class="btn danger" name="force_overwrite" value="1">{{ t.edit_conflict_overwrite }}</button>
                     <a class="btn" href="{{ reloadUrl }}">{{ t.edit_conflict_reload }}</a>
@@ -187,6 +189,7 @@
 
         {% if not isNew %}
         <div class="edit-info">
+            {% include '@admin/_history_link.twig' with {historyUrl: historyUrl ?? null, historyCount: historyCount ?? 0, t: t} only %}
             {% if readOnly or revising %}
             {% elseif editLang and item.translated %}
                 <button type="submit" class="link danger" form="delete-translation-form">{{ t.lang_delete_translation }}</button>

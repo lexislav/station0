@@ -9,7 +9,7 @@ related: [TODO/collections-translation-block-align.md, TODO/pages-computed-title
 
 ## Problem
 **Order (2026-12-22):** 1, 2 and 6 are done; 3, 4 and 5 are postponed on
-purpose until their area is next touched (3 with `TODO/content-history.md`).
+purpose until their area is next touched (3 with `TODO/content-history-followups.md`).
 
 Structure findings of the core DRY review of 2026-12-21 that are worth
 acting on (the bugs from the same review have their own files, see
