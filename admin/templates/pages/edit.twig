@@ -553,6 +553,9 @@ const i18n = {{ {
     const syncEditorTheme = () => Station0Markdown.syncTheme(editorDark());
     darkQuery.addEventListener?.('change', syncEditorTheme);
 
+    // Where the editors show the page's own pictures from ('' = not saved yet).
+    const mediaBase = window.Station0Markdown ? Station0Markdown.mediaBase(pagePath) : '';
+
     // Clean paste into the text editors; images go to the page folder.
     const pasteOpts = {
         adminPath: {{ app.adminPath|json_encode|raw }},
@@ -572,8 +575,7 @@ const i18n = {{ {
         apply: (anchor, segments, target) => Station0PasteBlocks.apply(anchor, segments, target, {
             addBlock: t => addBlock(t, anchor.parentNode), removeBlock, createListItem,
             editorOf: el => editors[el.dataset.blockId] || null,
-            preview: file => /^(https?:)?\/\//.test(file) || !pagePath ? file
-                : '/media/' + (pagePath === '/' ? '~' : pagePath.replace(/^\/+|\/+$/g, '')) + '/' + file,
+            preview: file => /^(https?:)?\/\//.test(file) || !pagePath ? file : mediaBase + '/' + file,
             done: () => { updateBuilder(); if (collapseMode === 'remember') saveCollapseState(); touch(); }
         })
     } : null;
@@ -627,6 +629,7 @@ const i18n = {{ {
             minHeight: '160px',
             dark: editorDark,
             upload: blob => uploadFile(blob),
+            mediaBase,
             paste: Object.assign({}, pasteOpts, { split: isNested(blockEl) ? pasteSplitColumns : pasteSplit }),
             i18n: editorI18n,
             onChange: touch,
@@ -682,6 +685,7 @@ const i18n = {{ {
     const markdownOpts = {
         dark: editorDark,
         upload: blob => uploadFile(blob),
+        mediaBase,
         paste: pasteOpts,
         i18n: editorI18n
     };

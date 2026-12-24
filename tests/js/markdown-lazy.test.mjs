@@ -50,9 +50,12 @@ function setup() {
     const created = [];
     class Editor {
         constructor(o) { this.o = o; this.md = o.initialValue; this.focused = false; this.destroyed = false; created.push(this); }
-        // What hardBreaks() hooks into; the real thing: tests/js/browser/hard-breaks.html
+        // What hardBreaks() and pictures() hook into; the real thing: tests/js/browser/*.html
         convertor = { toWwConvertors: {}, toMdConvertors: { nodeTypeConvertors: {} } };
-        wwEditor = { schema: { nodes: { paragraph: { spec: { parseDOM: [] } } }, cached: {} } };
+        wwEditor = {
+            schema: { nodes: { paragraph: { spec: { parseDOM: [] } }, image: { spec: { parseDOM: [] } } }, cached: {} },
+            view: { props: { nodeViews: {} }, setProps() {} },
+        };
         getMarkdown() { return this.md; }
         setMarkdown(md) { this.md = md; }
         isMarkdownMode() { return false; }

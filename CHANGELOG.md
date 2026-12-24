@@ -32,6 +32,15 @@ without a question. Nothing to do on update.
   used to be always on; an item without a change now has it off.
 
 ### Fixed
+- **Pictures stored next to a page show in the text editor.** A picture in a
+  text block or rich-text field (`![Lake](lake.jpg)`) was drawn as a broken
+  image in the admin, although the site showed it. The editor now takes it from
+  its `/media/…` address: pages, translations, Layout columns, list rows and
+  collection items. The saved text still holds only the file name.
+- **Editing a text no longer rewrites its picture references.** A change
+  anywhere in the text used to turn `![](jezírko.jpg)` into
+  `![](jez%C3%ADrko.jpg)`, `<my pic.jpg>` into `my%20pic.jpg`, and to drop a
+  picture's title (`"…"`). They are now saved as they were typed.
 - **A form opened by one account is not saved under another.** After signing
   out and in as somebody else in the same browser, an older form was saved
   under the new name without a word. It is now refused (`409`), and the dialog

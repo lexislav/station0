@@ -16,6 +16,8 @@
  *   opts.dark()        — true ⇒ ToastUI dark theme
  *   opts.upload(blob)  — Promise<{filename}|null>: image dropped / pasted into
  *                        the editor; the bare filename goes into the Markdown
+ *   opts.mediaBase     — `/media/<owner>`, where the bare file names of this text
+ *                        live (mediaBase()); '' = not saved yet, no folder
  *   opts.paste         — options for Station0Paste.editor() (admin/assets/paste.js)
  *   opts.onChange(md)  — after every change
  *   opts.modeSwitch    — {parent, before}: move ToastUI's Markdown / WYSIWYG
@@ -30,6 +32,13 @@
  *
  * Stored text is safe from ToastUI's own rewriting (guard()): getMarkdown() of
  * a text nobody changed returns exactly what was loaded, in either mode.
+ *
+ * Pictures: the text holds the bare file name (`![Lake](lake.jpg)`), the site
+ * resolves it. pictures() shows the file from `mediaBase` and leaves the
+ * document alone: the address is only in the `src` of the drawn <img>, never in
+ * the ProseMirror node, the clipboard or the Markdown. The reference is written
+ * back as it was typed (`<my pic.jpg>`, diacritics, a title), which ToastUI
+ * would rewrite.
  *
  * Hard line breaks (`\` or two spaces at a line's end): ToastUI's WYSIWYG mode
  * has no node for them and joined the words. It shows every line of a
@@ -53,7 +62,7 @@
  *   <div class="md-field" data-format="full|basic|inline" [data-tools="bold italic link"] [data-images]><textarea hidden …>markdown</textarea><div class="md-editor"></div></div>
  * Station0Markdown.init(root, opts) — every not yet initialized .md-field
  *   under root (document by default; skips <template> content), with
- *   opts.dark / upload / paste / i18n as above. Every change writes the
+ *   opts.dark / upload / mediaBase / paste / i18n as above. Every change writes the
  *   Markdown into the textarea and fires a bubbling `input` on it (Save
  *   button, required-field checks, computed titles).
  *   .md-field[data-lazy] (list sub-fields, pages/_fields.twig + createListItem()
@@ -452,6 +461,100 @@
         });
     }
 
+    // ── Pictures ───────────────────────────────────────────────────────────
+
+    const SRC = 'data-md-src';   // drawn <img>: the reference its node holds
+    const REF = 'data-md-ref';   // node (htmlAttrs) + clipboard: the reference as typed
+
+    /** `/media/<owner>` of a page path ('' = not saved yet), as MediaService::urlFor(). */
+    function mediaBase(pagePath) {
+        if (!pagePath) return '';
+        return '/media/' + (String(pagePath).replace(/^\/+|\/+$/g, '') || '~');
+    }
+
+    /**
+     * The address a reference is shown from; what counts as a file of the page
+     * is MediaService::resolveRef()'s rule (data: / blob: are left alone too).
+     * No folder yet: '' — a broken picture without a request.
+     */
+    function pictureUrl(ref, base) {
+        const v = String(ref || '').trim();
+        if (base == null || v === '' || v.includes('://') || /^([/#]|data:|blob:)/i.test(v)) return v;
+        return base === '' ? '' : base + '/' + v;
+    }
+
+    /** One spelling of a destination, to compare what was typed with ToastUI's. */
+    function plainRef(ref) {
+        const v = ref.replace(/&amp;/g, '&').replace(/\\([!-/:-@[-`{-~])/g, '$1');
+        try { return decodeURI(v); } catch (_) { return v; }
+    }
+
+    /** `raw` (all between the brackets: destination, title) if it names `url`, else null. */
+    function typedRef(raw, url) {
+        const m = /^\s*(?:<([^<>\n]*)>|([^\s<]\S*))(?:\s+(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'))?\s*$/.exec(raw || '');
+        return m && plainRef(m[1] != null ? m[1] : m[2]) === plainRef(url) ? raw : null;
+    }
+
+    /** Teaches one editor to show the pictures stored next to the page. Before its text is loaded. */
+    function pictures(editor, base) {
+        const { toWwConvertors, toMdConvertors } = editor.convertor;
+        const view = editor.wwEditor.view;
+        const image = editor.wwEditor.schema.nodes.image;
+
+        // Markdown → WYSIWYG: keep the reference as typed.
+        const read = toWwConvertors.image;
+        toWwConvertors.image = (state, node, context, attrs) => {
+            const [[line, from], [endLine, to]] = node.sourcepos;
+            const source = line === endLine ? (editor.toastMark.getLineTexts()[line - 1] || '').slice(from - 1, to) : '';
+            const raw = typedRef(source.slice(source.lastIndexOf('](') + 2, -1), node.destination);
+            read(state, node, context, raw === null || raw === node.destination ? attrs : { htmlAttrs: { [REF]: raw } });
+        };
+
+        // WYSIWYG → Markdown: write it back (a bare | would end a table cell).
+        const write = toMdConvertors.nodeTypeConvertors.image;
+        toMdConvertors.nodeTypeConvertors.image = (state, info) => {
+            const { htmlAttrs, imageUrl } = info.node.attrs;
+            const raw = htmlAttrs && htmlAttrs[REF];
+            write(state, info);
+            const end = '](' + imageUrl.replace(/&amp;/g, '&') + ')';
+            if (!raw || !state.result.endsWith(end) || (state.inTable && /(^|[^\\])\|/.test(raw))) return;
+            state.result = state.result.slice(0, -end.length) + '](' + raw + ')';
+        };
+
+        // Drawn from the real address; ToastUI's own node view does the rest (link icon).
+        const draw = view.props.nodeViews.image;
+        view.setProps({ nodeViews: Object.assign({}, view.props.nodeViews, {
+            image: (node, ...rest) => {
+                const drawn = draw(node, ...rest);
+                const img = drawn.dom.tagName === 'IMG' ? drawn.dom : drawn.dom.querySelector('img');
+                const ref = node.attrs.imageUrl.replace(/&amp;/g, '&');
+                const url = pictureUrl(ref, base);
+                if (img && url !== node.attrs.imageUrl) {
+                    img.setAttribute('src', url);      // before the browser asks for the first one
+                    img.setAttribute(SRC, ref);
+                }
+                return drawn;
+            }
+        }) });
+
+        // Reading the DOM (clipboard, or a drawn <img> the browser copied): the reference, not the address.
+        image.spec.parseDOM.forEach(rule => {
+            const attrsOf = rule.getAttrs;
+            rule.getAttrs = dom => {
+                const attrs = attrsOf(dom);
+                attrs.imageUrl = (dom.getAttribute(SRC) || attrs.imageUrl).replace(/&amp;/g, '&');
+                const raw = typedRef(dom.getAttribute(REF), attrs.imageUrl);
+                if (raw !== null) attrs.htmlAttrs = { [REF]: raw };
+                return attrs;
+            };
+        });
+        delete editor.wwEditor.schema.cached.domParser;
+
+        // ToastUI's Markdown preview is never shown here, but would load its pictures
+        // (from the reference): another empty element in their place.
+        editor.on('beforePreviewRender', html => html.replace(/<img\b/gi, '<br'));
+    }
+
     /**
      * Wraps getMarkdown() / setMarkdown() of one editor. `base` = the text as
      * stored and what ToastUI makes of it; while the editor still says
@@ -561,6 +664,7 @@
         });
 
         hardBreaks(editor, holder);
+        pictures(editor, opts.mediaBase);
         guard(editor);
         editor.setMarkdown(opts.value || '', false);
         ready = true;
@@ -620,6 +724,7 @@
             minHeight: '120px',
             dark: opts.dark,
             upload: opts.upload,
+            mediaBase: opts.mediaBase,
             paste: opts.paste,
             i18n: opts.i18n,
             onChange: md => {
@@ -699,8 +804,8 @@
     }
 
     window.Station0Markdown = {
-        create, remove, init, activate, destroy, toolbar, toolsOf, syncTheme, pasteLines,
+        create, remove, init, activate, destroy, toolbar, toolsOf, syncTheme, pasteLines, mediaBase,
         // Pure helpers + the picker, for tests (tests/js/markdown-field.test.mjs, markdown-lazy.test.mjs).
-        _pure: { formatOf, toolsOf, toolbar, TOOLS, levelOfLine, lineWithLevel, labelOf, moveIndex, headingPicker, previewText, LEVELS, I18N }
+        _pure: { formatOf, toolsOf, toolbar, TOOLS, levelOfLine, lineWithLevel, labelOf, moveIndex, headingPicker, previewText, pictureUrl, typedRef, LEVELS, I18N }
     };
 })();
