@@ -5,10 +5,11 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.63.0] - 2026-12-24
 
-Typed text no longer disappears from the page and collection item forms
-without a question. Nothing to do on update.
+Editing is safer: typed text no longer disappears from the page and collection
+item forms without a question, and the text editor shows the pictures stored
+next to a page and keeps them on cut and paste. Nothing to do on update.
 
 ### Added
 - **Leaving a form with unsaved changes asks first**: closing the tab,
@@ -3270,6 +3271,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.63.0]: https://github.com/lexislav/station0/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/lexislav/station0/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/lexislav/station0/compare/v0.60.19...v0.61.0
 [0.60.19]: https://github.com/lexislav/station0/compare/v0.60.18...v0.60.19

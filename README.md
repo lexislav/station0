@@ -225,7 +225,7 @@ Search log** shows top queries and those without results. Reference:
 
 ## Unsaved changes
 
-*(Unreleased)* The page and collection-item forms ask before unsaved text is
+*(≥ 0.63)* The page and collection-item forms ask before unsaved text is
 left behind (closing the tab, a link, another language tab), and check the
 sign-in before they save: an editor who was signed out meanwhile signs in in a
 new tab and saves the same form. A form opened by one account is never saved
