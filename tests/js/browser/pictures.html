@@ -1,0 +1,166 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Pictures stored next to the page, in the real ToastUI bundle; run headless by tests/Admin/PicturesBrowserTest.php. -->
+<div id="host"></div>
+<pre id="result">pending</pre>
+<script>
+// Every address a picture was asked from, before any editor exists.
+const asked = [];
+new PerformanceObserver(l => l.getEntries().forEach(e => asked.push(e.name))).observe({ type: 'resource' });
+const errors = [];
+addEventListener('error', e => { if (e.message && !e.message.startsWith('ResizeObserver')) errors.push(e.message); });
+</script>
+<script src="../../../admin/assets/vendor/toastui-editor-all.min.js"></script>
+<script src="../../../admin/assets/markdown-field.js"></script>
+<script src="../../../admin/assets/block-split.js"></script>
+<script>
+const out = [];
+const check = (name, got, want) => out.push({ name, ok: JSON.stringify(got) === JSON.stringify(want), got, want });
+const wait = (ms = 30) => new Promise(r => setTimeout(r, ms));
+const table = md => md.replace(/-{4,}/g, '---').trimEnd();   // ToastUI fits the rule to the header
+const BASE = '/media/blog/trip';
+function make(value, opts) {
+    const box = document.createElement('div'), holder = document.createElement('div');
+    box.append(holder);
+    document.getElementById('host').append(box);
+    const m = { box, changes: 0 };
+    m.ed = Station0Markdown.create(holder, Object.assign({ value, mediaBase: BASE, onChange: () => { m.changes++; } }, opts));
+    m.view = m.ed.wwEditor.view;
+    m.md = () => m.ed.getMarkdown();
+    m.tab = i => box.querySelectorAll('.toastui-editor-mode-switch .tab-item')[i].click();
+    m.pm = () => box.querySelector('.toastui-editor-ww-container .ProseMirror');
+    m.shown = () => [...m.pm().querySelectorAll('img:not(.ProseMirror-separator)')].map(i => i.getAttribute('src'));
+    m.preview = () => [...box.querySelectorAll('.toastui-editor-md-preview img')].map(i => i.getAttribute('src'));
+    m.find = text => {
+        let at = null;
+        m.view.state.doc.descendants((n, pos) => { if (at === null && n.isText && n.text.includes(text)) at = pos + n.text.indexOf(text); });
+        return at;
+    };
+    m.type = (text, at) => { const p = m.find(at) + at.length; m.ed.setSelection(p, p); m.view.dispatch(m.view.state.tr.insertText(text)); };
+    m.select = (a, b) => m.ed.setSelection(m.find(a), m.find(b) + b.length);
+    m.clip = type => {
+        const dt = new DataTransfer();
+        m.pm().dispatchEvent(new ClipboardEvent(type, { clipboardData: dt, bubbles: true, cancelable: true }));
+        return dt;
+    };
+    m.paste = dt => {
+        if (typeof dt === 'string') { const html = dt; dt = new DataTransfer(); dt.setData('text/html', html); }
+        m.pm().dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    };
+    return m;
+}
+(async () => {
+    // [reference as typed, shown from]
+    const refs = [
+        ['lake.jpg', BASE + '/lake.jpg'],
+        ['jezírko.jpg', BASE + '/jez%C3%ADrko.jpg'],
+        ['jez%C3%ADrko.jpg', BASE + '/jez%C3%ADrko.jpg'],
+        ['<my lake.jpg>', BASE + '/my%20lake.jpg'],
+        ['my%20lake.jpg', BASE + '/my%20lake.jpg'],
+        ['<čistá voda.jpg>', BASE + '/%C4%8Dist%C3%A1%20voda.jpg'],
+        ['<lake(1.jpg>', BASE + '/lake(1.jpg'],
+        ['lake_(1)_b.jpg', BASE + '/lake_(1)_b.jpg'],
+        ['100%.jpg', BASE + '/100%25.jpg'],
+        ['a&b.jpg', BASE + '/a&b.jpg'],
+        ['lake.jpg "The lake"', BASE + '/lake.jpg'],
+        ["lake.jpg 'It is a \"lake\"'", BASE + '/lake.jpg'],
+        ['./lake.jpg', BASE + '/./lake.jpg'],
+        ['/media/other/lake.jpg', '/media/other/lake.jpg'],
+        [BASE + '/lake.jpg', BASE + '/lake.jpg'],
+        ['/assets/lake.jpg', '/assets/lake.jpg'],
+        ['https://example.invalid/a%20b.jpg', 'https://example.invalid/a%20b.jpg'],
+    ];
+    const around = [
+        ['paragraph', r => `one ![Lake](${r}) two`],
+        ['alone', r => `one\n\n![Lake](${r})\n\ntwo`],
+        ['list', r => `* one\n    ![Lake](${r})\n* two`],
+        ['quote', r => `> one ![Lake](${r}) two`],
+        ['table', r => `| one | b |\n| --- | --- |\n| ![Lake](${r}) | two |\n`],
+        ['linked', r => `one [![Lake](${r})](/x) two`],
+        ['breaks', r => `one\\\n**é** ![Lake](${r})\\\ntwo`],
+    ];
+    await Promise.all(refs.flatMap(([ref, url]) => around.map(async ([where, tpl]) => {
+        const n = ref + ' / ' + where + ': ', md = tpl(ref), m = make(md);
+        check(n + 'shown', m.shown(), [url]);
+        check(n + 'hidden preview loads nothing', m.preview(), []);
+        check(n + 'loaded, not changed', [m.md(), m.changes], [md, 0]);
+        m.tab(0); await wait();
+        check(n + 'Markdown mode', [m.md(), m.ed.mdEditor.getMarkdown()], [md, md]);
+        m.tab(1); await wait();
+        check(n + 'and back', [m.md(), m.shown()], [md, [url]]);
+        await wait(600);
+        m.type('X', 'one');
+        check(n + 'text next to it edited', table(m.md()), table(md.replace('one', 'oneX')));
+        m.tab(0); await wait(); m.tab(1); await wait(); m.type('Y', 'two');
+        check(n + 'edited after switching', [table(m.md()), m.shown()], [table(md.replace('one', 'oneX').replace('two', 'twoY')), [url]]);
+        const u = make(md); await wait(600); u.type('X', 'one'); u.ed.exec('undo');
+        check(n + 'undo', [u.md(), u.shown()], [md, [url]]);
+    })));
+
+    await Promise.all(refs.map(async ([ref, url]) => {
+        const n = ref + ': ', md = `one ![Lake](${ref}) two`;
+        // Copied and cut: the clipboard has the reference, another editor (or the same) gets it back.
+        const a = make(md); a.select('one', 'two');
+        const copied = a.clip('copy');
+        const html = copied.getData('text/html');
+        check(n + 'clipboard without the address', ref.startsWith('/media/') || !html.includes('/media/'), true);
+        const b = make(''); b.paste(copied);
+        check(n + 'into another editor', [b.md(), b.shown()], [md, [url]]);
+        a.ed.setSelection(a.view.state.doc.content.size - 1, a.view.state.doc.content.size - 1); a.paste(copied);
+        check(n + 'pasted twice', [a.md(), a.shown()], [md + md, [url, url]]);
+        const c = make(md); await wait(600); c.select('one', 'two');
+        const cut = c.clip('cut');
+        check(n + 'cut', c.md(), '');
+        c.paste(cut);
+        check(n + 'cut and pasted back', [c.md(), c.shown()], [md, [url]]);
+        // Deleted, then undone.
+        const d = make(md); await wait(600); d.select('one', 'two'); d.view.dispatch(d.view.state.tr.deleteSelection());
+        check(n + 'deleted', d.shown(), []);
+        d.ed.exec('undo');
+        check(n + 'deletion undone', [d.md(), d.shown()], [md, [url]]);
+        // A copy of the drawn <img> itself (the browser's own markup) is the reference again.
+        const e = make('');
+        e.paste('<p>' + a.pm().querySelector('img').outerHTML + '</p>');
+        check(n + 'drawn picture read back', [e.md().includes('/media/'), e.shown()], [ref.startsWith('/media/'), [url]]);
+        // The browser puts one into the text by itself (a native drop).
+        const g = make('one');
+        g.pm().querySelector('p').append(a.pm().querySelector('img').cloneNode());
+        await wait();
+        check(n + 'put in by the browser', [g.md().includes('/media/'), g.md().startsWith('one!['), g.shown()], [ref.startsWith('/media/'), true, [url]]);
+        // Insert block (block-split.js) splits the text around it.
+        const s = make(`one\n\n![Lake](${ref})\n\ntwo`); s.ed.setSelection(s.find('one') + 3, s.find('one') + 3);
+        const k = Station0BlockSplit.mark(s.ed);
+        const p = Station0BlockSplit._pure.split(k.markdown, k.marker);
+        check(n + 'Insert block', [p.before, p.after], ['one', `![Lake](${ref})\n\ntwo`]);
+    }));
+
+    // An upload: the hook inserts the bare name.
+    const up = make('one', { images: true, upload: () => Promise.resolve({ filename: 'new.jpg' }) });
+    const insert = () => new Promise(r => up.ed.eventEmitter.emit('addImageBlobHook', new File(['x'], 'new.jpg', { type: 'image/jpeg' }), (u, alt) => { up.ed.exec('addImage', { imageUrl: u, altText: alt }); r(); }, 'ui'));
+    await insert();
+    check('uploaded', [up.md(), up.shown()], ['one![new.jpg](new.jpg)', [BASE + '/new.jpg']]);
+    up.tab(0); await wait(); await insert(); await wait();
+    check('uploaded in Markdown mode: hidden preview', up.preview(), []);
+
+    // Not saved yet: a broken picture, no request, the text as typed.
+    const fresh = make('one ![Lake](lake.jpg) two', { mediaBase: '' });
+    fresh.type('X', 'one');
+    check('no folder yet', [fresh.md(), fresh.shown(), fresh.pm().querySelector('img').alt], ['oneX ![Lake](lake.jpg) two', [''], 'Lake']);
+
+    // A forged reference on the clipboard is not taken over.
+    const f = make(''); f.paste('<p data-pm-slice="0 0 []"><img src="lake.jpg" alt="a" data-md-ref="x.jpg) **b** ![c](d.jpg"></p>');
+    check('forged reference', f.md(), '![a](lake.jpg)');
+    // Pasted into a table, a bare | must not end the cell.
+    const pipe = make('one ![a](<a|b.jpg>) two'); pipe.select('one', 'two');
+    const t = make('| a | b |\n| --- | --- |\n| x | y |'); t.ed.setSelection(t.find('x') + 1, t.find('x') + 1); t.paste(pipe.clip('copy'));
+    check('| in a table cell', /[^\\|\s]\|b\.jpg/.test(t.md()), false);
+
+    const { mediaBase } = Station0Markdown;
+    check('mediaBase', ['', '/', '/about', '/blog/trip/'].map(mediaBase), ['', '/media/~', '/media/about', '/media/blog/trip']);
+
+    await wait(300);
+    check('never asked from the form\'s address', asked.filter(u => u.startsWith(new URL('.', location.href).href) && /jpg/.test(u)), []);
+    check('no script errors', errors, []);
+})().catch(e => out.push({ name: 'exception', ok: false, got: String(e && e.stack || e) }))
+    .finally(() => { document.getElementById('host').remove(); document.getElementById('result').textContent = JSON.stringify(out); });
+</script>

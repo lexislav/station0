@@ -921,6 +921,19 @@ index), body only (`FrontMatter::replaceBody()`, other blocks' text kept), an
 emptied translation ⇒ `[]`, no event. `find()` reads every body: that screen
 only. Pending revisions are not listed. Tests:
 `tests/Admin/UnknownBlocksAppTest.php`.
+**Pictures in the editor (0.63):** `markdown-field.js` `pictures(editor,
+base)`, `create()` / `init()` opt `mediaBase` (`Station0Markdown.mediaBase(
+pagePath)`: `/media/<path>`, home `/media/~`, '' = unsaved ⇒ empty `src`; item
+= `/media/_collections/<name>/<slug>`). The ProseMirror node and the Markdown
+hold the stored reference; only the drawn `<img src>` (node view wrapped by
+`view.setProps()`) is `pictureUrl(ref, base)` = `MediaService::resolveRef()`'s
+rule. Never put the address into the node: `htmlAttrs.src` or ToastUI's
+`customHTMLRenderer` leak it. `data-md-src` on the drawn `<img>` = the reference,
+read back by `parseDOM`; `data-md-ref` (node `htmlAttrs`, clipboard) =
+destination + title as typed (`typedRef()` checks it against the url), written
+back by the `image` convertor. Hidden Markdown preview: `beforePreviewRender` turns `<img` into `<br` (loads nothing).
+Tests: `tests/js/browser/pictures.html` via `PicturesBrowserTest` (+ the
+rendered forms).
 **One editor (0.45.1):** text blocks and markdown fields are both
 `Station0Markdown.create(holder, {value, format, images, minHeight, dark,
 upload, paste, onChange, modeSwitch: {parent, before}, i18n})` — the only

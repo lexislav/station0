@@ -17,6 +17,13 @@ site/content/pages/home.txt + logo.svg → /media/~/logo.svg
 site/content/collections/people/ada/portrait.jpg → /media/_collections/people/ada/portrait.jpg
 ```
 
+The admin's text editor (text blocks, `type: markdown` fields) shows such a
+picture from its `/media/…` address, but the text keeps the reference exactly as
+it was typed, title and spelling included. The same rule as on the site says
+what is a file of the page: anything without `://` that does not start with `/`
+or `#`. A page that has not been saved yet has no folder, so a bare name shows as
+a broken picture with its description there.
+
 ## The image field in the admin (0.46)
 
 Every `image` field — page fields, block fields, plugin field sections,
