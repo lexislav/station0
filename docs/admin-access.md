@@ -525,7 +525,7 @@ the file to `TWO_FACTOR_KEY` is a key change too — put the file's value in
 the variable. Without libsodium in PHP (rare builds) secrets stay plain
 text as before.
 
-## Signed out while editing *(Unreleased)*
+## Signed out while editing *(≥ 0.63)*
 
 A page or collection item form can stay open longer than the sign-in lasts.
 Before such a form is sent (save, publish, return, delete, template switch),
