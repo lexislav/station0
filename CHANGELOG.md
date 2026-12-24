@@ -41,6 +41,21 @@ without a question. Nothing to do on update.
   anywhere in the text used to turn `![](jezírko.jpg)` into
   `![](jez%C3%ADrko.jpg)`, `<my pic.jpg>` into `my%20pic.jpg`, and to drop a
   picture's title (`"…"`). They are now saved as they were typed.
+- **Cut and paste keeps the page's own pictures.** A picture stored with the
+  page can be moved within a text and between the texts of that page (text
+  blocks, rich-text fields, list rows, a collection item's body; WYSIWYG and
+  Markdown mode), with its file name, description and title as they were. Before,
+  it was left out where text images are off, which is the default. Pictures from
+  Word, the web or another page are still left out there, with the notice.
+  Formats that never show pictures (`inline`, `basic`) still drop them. See
+  `docs/editor-paste.md` "The page's own pictures".
+- **A copy from another page no longer brings a file name that isn't there.**
+  Where a text takes images, such a picture now points to the other page's file.
+- Formatted text copied in the WYSIWYG mode keeps its formatting and pictures
+  when pasted into Markdown mode or a collection item's body, also where images
+  are on. It used to arrive as plain text.
+- Line breaks and spacing stay as they were when text is moved between texts
+  without images on the same site.
 - **The sign-in dialog could stop answering** when a save was tried again right
   after *Back to the form*: it stayed open and its buttons did nothing. A click on
   its *Save* made while it was still checking the sign-in was lost, too.

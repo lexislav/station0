@@ -332,7 +332,9 @@ article pasted into an empty text block can be split into text and image
 blocks — the image block type says so with `paste: images` in its
 `schema.yaml` *(≥ 0.45)*. Plain-text
 paste (Cmd/Ctrl + Shift + V) is unchanged. Details:
-[docs/editor-paste.md](docs/editor-paste.md).
+[docs/editor-paste.md](docs/editor-paste.md). Pictures already stored with the
+page may be moved between its texts by cut and paste, also where the text takes
+no new images *(≥ 0.63)*.
 
 ## Media & uploads
 

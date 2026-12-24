@@ -387,6 +387,7 @@
             fields: {collectionName: collectionName, itemSlug: item.slug}
         })|json_encode|raw }},
         import: {{ app.pasteImport ? 'true' : 'false' }},
+        mediaBase: {{ (isNew ? '' : '/media/_collections/' ~ collectionName ~ '/' ~ item.slug)|json_encode|raw }},
         i18n: {{ include('@admin/_paste_i18n.twig')|trim|raw }}
     });
 })();

@@ -38,7 +38,7 @@
  * document alone: the address is only in the `src` of the drawn <img>, never in
  * the ProseMirror node, the clipboard or the Markdown. The reference is written
  * back as it was typed (`<my pic.jpg>`, diacritics, a title), which ToastUI
- * would rewrite.
+ * would rewrite. Cut and paste between the page's texts: paste.js.
  *
  * Hard line breaks (`\` or two spaces at a line's end): ToastUI's WYSIWYG mode
  * has no node for them and joined the words. It shows every line of a
@@ -678,8 +678,8 @@
         }
 
         if (window.Station0Paste && opts.paste) {
-            Station0Paste.editor(editor, holder, images && !tools ? opts.paste
-                : Object.assign({}, opts.paste, { format, images, tools }));
+            Station0Paste.editor(editor, holder, Object.assign({}, opts.paste, { mediaBase: opts.mediaBase },
+                images && !tools ? {} : { format, images, tools }));
         }
 
         // The Markdown / WYSIWYG switch: moved next to the block's own actions.
