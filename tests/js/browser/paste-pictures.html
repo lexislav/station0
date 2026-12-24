@@ -1,0 +1,204 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Pictures of a page moved between its texts by cut / copy and paste, in the real ToastUI bundle.
+     POST /paste is answered by the PHP side: run by tests/Admin/PastePicturesBrowserTest.php, first to
+     collect what is sent (window.SERVER empty), then with the answers. -->
+<div id="host"></div>
+<pre id="result">pending</pre>
+<script>window.SERVER = {};/*SERVER*/</script>
+<script src="../../../admin/assets/vendor/toastui-editor-all.min.js"></script>
+<script src="../../../admin/assets/markdown-field.js"></script>
+<script src="../../../admin/assets/paste.js"></script>
+<script>
+const out = [], asked = {}, errors = [];
+addEventListener('error', e => { if (e.message && !e.message.startsWith('ResizeObserver')) errors.push(e.message); });
+const check = (name, got, want) => out.push({ name, ok: JSON.stringify(got) === JSON.stringify(want), got, want });
+const wait = (ms = 30) => new Promise(r => setTimeout(r, ms));
+Math.random = (() => { let n = 0; return () => (n = (n + 0.137) % 1); })();   // the same tokens in both rounds
+window.fetch = async (url, opts) => {
+    const fields = {};
+    opts.body.forEach((v, k) => { fields[k] = v; });
+    const key = JSON.stringify([current, fields]);
+    asked[key] = { url: String(url), fields };
+    if (!SERVER[key]) throw new Error('no answer yet');
+    return { ok: true, json: async () => JSON.parse(JSON.stringify(SERVER[key])) };
+};
+let current = '';
+const HERE = '/media/blog/trip', OTHER = '/media/blog/other';
+const I18N = { skipped: 'skipped {n}', dropped: 'dropped {n}', remote: 'remote {n}', error: 'error' };
+const PASTE = base => ({ adminPath: '/admin', csrf: { nameKey: 'n', name: '1', valueKey: 'v', value: '2' }, upload: null, import: false, mediaBase: base, i18n: I18N });
+
+/** A text: `mode` ww | md | ta (the collection body, a plain textarea). */
+async function make(value, { base = HERE, mode = 'ww', ...opts } = {}) {
+    const box = document.createElement('div');
+    document.getElementById('host').append(box);
+    const m = { box };
+    if (mode === 'ta') {
+        const ta = m.on = document.createElement('textarea');
+        ta.value = value;
+        box.append(ta);
+        Station0Paste.textarea(ta, PASTE(base));
+        m.md = () => ta.value;
+        m.all = () => { ta.focus(); ta.setSelectionRange(0, ta.value.length); };
+        m.undo = () => { ta.focus(); document.execCommand('undo'); };
+        m.end = () => ta.setSelectionRange(ta.value.length, ta.value.length);
+    } else {
+        const holder = document.createElement('div');
+        box.append(holder);
+        const ed = Station0Markdown.create(holder, { value, mediaBase: base, paste: PASTE(undefined), ...opts });
+        if (mode === 'md') { ed.changeMode('markdown', true); await wait(5); }
+        m.on = holder.querySelector('.toastui-editor-' + mode + '-container .ProseMirror');
+        m.md = () => ed.getMarkdown();
+        m.all = () => ed.exec('selectAll');
+        m.undo = () => ed.exec('undo');
+        m.shown = () => [...holder.querySelectorAll('.toastui-editor-ww-container .ProseMirror img[alt]:not([alt=""])')].map(i => i.getAttribute('src'));
+    }
+    m.clip = type => {
+        const dt = new DataTransfer();
+        m.all();
+        m.on.dispatchEvent(new ClipboardEvent(type, { clipboardData: dt, bubbles: true, cancelable: true }));
+        return dt;
+    };
+    m.paste = async dt => {
+        if (typeof dt === 'string') { const html = dt; dt = new DataTransfer(); dt.setData('text/html', html); }
+        const e = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+        m.on.dispatchEvent(e);
+        // What a browser does by itself in a textarea.
+        if (mode === 'ta' && !e.defaultPrevented) m.on.focus(), document.execCommand('insertText', false, dt.getData('text/plain'));
+        await wait(10);
+    };
+    m.notice = () => [...box.querySelectorAll('.paste-notice p')].map(p => p.textContent).join(' ');
+    return m;
+}
+const MARK = 'application/x-station0-owner';
+
+(async () => {
+    const refs = ['lake.jpg', 'lake.jpg "The lake"', '<my lake.jpg> "It is"', 'jezírko.jpg', './lake.jpg', HERE + '/lake.jpg', 'lake_(1)_b.jpg'];
+    const modes = ['ww', 'md', 'ta'];
+    const TOOLS = ['bold', 'image', 'link'];
+    for (const ref of refs) {
+        const md = `one ![Lake \\[1\\]](${ref}) two`;
+        for (const a of modes) for (const b of modes) {
+            for (const [kind, opts] of [['images off', {}], ['images on', { images: true }], ['tools', { tools: TOOLS }]]) {
+                if (b === 'ta' && kind !== 'images off') continue;       // the body has no such options
+                current = [ref, a, b, kind].join(' | ');
+                const from = await make(md, { mode: a }), to = await make('', { mode: b, ...opts });
+                const dt = from.clip('cut');
+                check(current + ': cut', from.md(), '');
+                await to.paste(dt);
+                check(current, [to.md(), to.notice()], [md, '']);
+            }
+        }
+    }
+    // The same text, and undo.
+    for (const mode of modes) {
+        current = 'same text | ' + mode;
+        const md = 'one ![Lake](lake.jpg "T") two', m = await make(md, { mode });
+        await wait(600);                                             // a step of its own in the undo history
+        const dt = m.clip('cut');
+        await wait(600);
+        await m.paste(dt);
+        check(current, m.md(), md);
+        await wait(600);
+        m.undo();
+        // (Chrome undoes a scripted paste right after a scripted cut in one step)
+        if (mode !== 'ta') { check(current + ': paste undone', m.md(), ''); m.undo(); }
+        check(current + ': cut undone', m.md(), md);
+    }
+    // More than a picture: what ToastUI holds comes along unchanged.
+    for (const md of ['## Head\n\nfirst\\\nsecond ![Lake](lake.jpg "T")\n\n* a\n* b **c** [![x](x.jpg)](/y)\n\n> q', '| a | b |\n| --- | --- |\n| ![Lake](<my lake.jpg> "T") | y |']) {
+        current = 'rich | ' + md;
+        const from = await make(md), to = await make('');
+        await to.paste(from.clip('copy'));
+        const back = await make(md);
+        check(current, to.md().trimEnd(), md.replace(/-{3,}/g, '---'));
+        check(current + ': shown', to.shown(), back.shown());
+    }
+    current = 'a | in the description, table row';
+    {
+        const from = await make('| a | b |\n| --- | --- |\n| ![La\\|ke](lake.jpg) | y |'), to = await make('', { mode: 'md' });
+        await to.paste(from.clip('copy'));
+        check(current, to.md().split('\n').pop(), '| ![La\\|ke](lake.jpg) | y |');
+    }
+
+    // Formats that never show a picture drop it.
+    for (const [kind, opts] of [['inline', { format: 'inline' }], ['basic', { format: 'basic' }], ['tools without image', { tools: ['bold'] }]]) {
+        for (const b of ['ww', 'md']) {
+            current = kind + ' | ' + b;
+            const from = await make('one **b** ![Lake](lake.jpg) two'), to = await make('', { mode: b, ...opts });
+            await to.paste(from.clip('copy'));
+            check(current, [to.md().replace(/\s+/g, ' '), to.notice()], ['one **b** two', 'skipped 1']);
+        }
+    }
+
+    // From another page: never the bare name.
+    for (const a of modes) for (const b of modes) for (const [kind, opts] of [['images off', {}], ['images on', { images: true }], ['tools', { tools: TOOLS }]]) {
+        if (b === 'ta' && kind !== 'images off') continue;
+        if (a !== 'ww' && b === 'ww') continue;                          // source text stays text there
+        current = ['other page', a, b, kind].join(' | ');
+        const from = await make('one ![Lake](lake.jpg "T") two', { mode: a, base: OTHER }), to = await make('', { mode: b, ...opts });
+        await to.paste(from.clip('copy'));
+        const off = b !== 'ta' && kind !== 'images on';
+        check(current, [to.md().replace(/ +/g, ' '), to.notice()], off ? ['one two', 'skipped 1'] : [`one ![Lake](${OTHER}/lake.jpg "T") two`, '']);
+    }
+    current = 'other page, source text into WYSIWYG';
+    {
+        const from = await make('one ![Lake](lake.jpg) two', { mode: 'md', base: OTHER }), to = await make('');
+        await to.paste(from.clip('copy'));
+        check(current, to.shown(), []);
+    }
+
+    // A clipboard mark is only believed for this very folder of this very site.
+    const slice = '<p data-pm-slice="1 1 []">one <img src="lake.jpg" alt="Lake"> two</p>';
+    for (const [name, mark] of [['none', ''], ['another site', 'https://elsewhere.example' + HERE], ['base only', HERE], ['sub-page', location.origin + HERE + '/day'], ['home', location.origin + '/media/~'], ['junk', location.origin + HERE + '"><b>']]) {
+        for (const [kind, opts] of [['off', {}], ['on', { images: true }]]) for (const b of ['ww', 'md']) {
+            current = ['mark', name, kind, b].join(' | ');
+            const to = await make('', { mode: b, ...opts }), dt = new DataTransfer();
+            dt.setData('text/html', slice); dt.setData('text/plain', 'one  two');
+            if (mark) dt.setData(MARK, mark);
+            await to.paste(dt);
+            check(current, [/\]\((?!\/media\/)/.test(to.md()), /one.*two/.test(to.md())], [false, true]);
+        }
+    }
+    // Not saved yet: no folder, so nothing is its own.
+    current = 'new page';
+    {
+        const from = await make('one ![Lake](lake.jpg) two', { base: '' }), to = await make('', { base: '' });
+        const dt = from.clip('copy');
+        check(current + ': not marked', dt.getData(MARK), '');
+        await to.paste(dt);
+        check(current, [to.md().replace(/ +/g, ' '), to.notice()], ['one two', 'skipped 1']);
+    }
+
+    // Foreign pictures: web, Word, and an address in a text of this page.
+    const web = '<h2>Hi</h2><p>one <img src="https://cdn.example/a.jpg" alt="A"> two</p>';
+    for (const b of ['ww', 'md']) {
+        current = 'web | off | ' + b;
+        const to = await make('', { mode: b });
+        await to.paste(web);
+        check(current, [to.md().replace(/ +/g, ' '), to.notice()], ['## Hi\n\none two', 'skipped 1']);
+        current = 'web | on | ' + b;
+        const on = await make('', { mode: b, images: true });
+        await on.paste(web);
+        check(current, [on.md(), on.notice()], ['## Hi\n\none ![A](https://cdn.example/a.jpg) two', 'remote 1']);
+        current = 'Word | off | ' + b;
+        const word = await make('', { mode: b });
+        await word.paste('<p class="MsoNormal">one <img src="file:///C:/a.jpg"> two</p>');
+        check(current, [word.md().replace(/ +/g, ' '), word.notice()], ['one two', 'dropped 1']);
+        current = 'mixed | off | ' + b;
+        const from = await make('one ![Lake](lake.jpg) ![A](https://cdn.example/a.jpg) two'), mixed = await make('', { mode: b });
+        await mixed.paste(from.clip('copy'));
+        check(current, [mixed.md().replace(/ +/g, ' '), mixed.notice()], ['one ![Lake](lake.jpg) two', 'skipped 1']);
+    }
+
+    // Source text that only looks like a picture.
+    current = 'code';
+    {
+        const md = '`![a](a.jpg)` \\![b](b.jpg) ![c](c.jpg)', from = await make(md, { mode: 'md', base: OTHER }), to = await make('', { mode: 'md' });
+        await to.paste(from.clip('copy'));
+        check(current, to.md(), '`![a](a.jpg)` \\![b](b.jpg) ');
+    }
+    check('no script errors', errors, []);
+})().catch(e => out.push({ name: 'exception in ' + current, ok: false, got: String(e && e.stack || e) }))
+    .finally(() => { document.getElementById('host').remove(); document.getElementById('result').textContent = JSON.stringify({ rows: out, asked }); });
+</script>

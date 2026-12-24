@@ -11,8 +11,16 @@
  * Markdown at the caret.
  *
  * Left alone: plain-text paste (no HTML — also Cmd/Ctrl+Shift+V), a copy
- * inside a ToastUI editor (ProseMirror's `data-pm-slice`) and a copied image
- * file (ToastUI's addImageBlobHook uploads it).
+ * from a ToastUI editor (ProseMirror's `data-pm-slice`) into a WYSIWYG mode
+ * with the same formatting, and a copied image file (ToastUI's
+ * addImageBlobHook uploads it).
+ *
+ * The page's own pictures: every copy made here is marked with the folder its
+ * bare file names belong to (OWNER). Pasted into a text of the same page (item),
+ * its pictures stay, references as typed, wherever stored pictures show — also
+ * with images: false. From anywhere else a bare name never comes along: it would
+ * name a file that is not there. Another page of this site gives its picture's
+ * address where the target takes images, everything else is left out and counted.
  *
  * Station0Paste.editor(toastEditor, rootEl, opts) / .textarea(el, opts)
  * opts: { adminPath, csrf: {nameKey, name, valueKey, value},
@@ -29,6 +37,8 @@
  *                 a paste into an empty block offers "Split into blocks"; the
  *                 images are stored (data: uploaded, remote imported when import
  *                 is on) before apply() builds the blocks (paste-blocks.js),
+ *         mediaBase: '/media/<owner>' of the bare names in this text ('' = not
+ *                 saved yet: no picture counts as its own),
  *         i18n: {stored, failed, unsaved, remote, dropped, skipped, error, busy,
  *                import, imported, importFailed, split, splitDone} with {n} }
  */
@@ -38,16 +48,35 @@
     const PENDING = 's0-pending:';
     const MIME_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
 
-    function clipboardHtml(e, opts) {
+    /**
+     * How one paste is taken over: null = left to the browser / ToastUI, else
+     *   {html}         through the server (convert()),
+     *   {slice}        a ToastUI copy as HTML for the WYSIWYG mode,
+     *   {text}         Markdown source, as it is,
+     * with `owned` ({token: {alt, ref}}, put back after the server) and `counts`.
+     */
+    function takeOver(e, opts, wysiwyg) {
         const dt = e.clipboardData;
         if (!dt || e.s0Paste) return null;
         const html = dt.getData('text/html');
-        // A copy from a ToastUI editor is left to ToastUI — unless this field
-        // allows less than the editor it came from may have had.
-        if (!html || (/data-pm-slice/.test(html) && !restricted(opts))) return null;
+        const from = dt.getData(OWNER);
+        if (!html) return from ? sourceText(dt.getData('text/plain'), from, opts, wysiwyg) : null;
+        const doc = parse(html);
         const hasImage = Array.from(dt.files || []).some(f => f.type.startsWith('image/'));
-        if (hasImage && parse(html).body.textContent.trim() === '') return null;
-        return html;
+        if (hasImage && doc.body.textContent.trim() === '' && !from) return null;
+
+        const slice = /data-pm-slice/.test(html);
+        // ToastUI takes its own copies best — unless this field allows less formatting
+        // than the editor it came from may have had. Without images a copy from
+        // another program that uses ProseMirror is cleaned like any other.
+        if (slice && wysiwyg && !limited(opts) && (!noImages(opts) || (from && from.startsWith(location.origin + '/')))) {
+            const counts = {};
+            const changed = ownImages(doc, from, opts, counts, null);
+            return changed ? { slice: doc.body.innerHTML, counts } : null;
+        }
+        const counts = {}, owned = {};
+        const changed = ownImages(doc, from, opts, counts, owned);
+        return { html: changed ? '<!DOCTYPE html>' + doc.documentElement.outerHTML : html, counts, owned };
     }
 
     /** The target allows less than a text block: the server restricts the result. */
@@ -55,9 +84,155 @@
         return opts.images === false || !!opts.tools;
     }
 
+    /** The target allows less formatting (images aside). */
+    function limited(opts) {
+        return !!opts.tools || (opts.format || 'full') !== 'full';
+    }
+
     /** The target takes no images. */
     function noImages(opts) {
         return opts.images === false;
+    }
+
+    // ── The page's own pictures ────────────────────────────────────────────
+
+    const OWNER = 'application/x-station0-owner';   // clipboard: origin + mediaBase of the text it came from
+    const REF = 'data-md-ref', SRC = 'data-md-src'; // markdown-field.js: the reference as typed / of a drawn <img>
+    // Markdown source: code and escaped characters (left alone), or a picture ![alt](destination "title").
+    const PICTURE = /(`+)(?!`)[\s\S]*?[^`]\1(?!`)|\\[\s\S]|!\[((?:[^\[\]\\]|\\[\s\S]|\[(?:[^\[\]\\]|\\[\s\S])*\])*)\]\((\s*(?:<[^<>\n]*>|(?:[^\s<>()\\]|\\.|\([^\s()]*\))+)(?:\s+(?:"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'))?\s*)\)/g;
+
+    function ownerOf(opts) {
+        return opts.mediaBase ? location.origin + opts.mediaBase : '';
+    }
+
+    /** Stored pictures show in this target, whether or not it takes new ones (MarkdownFormat::allowed()). */
+    function showsImages(opts) {
+        return (opts.format || 'full') === 'full' && (!opts.tools || [].concat(opts.tools).join(' ').split(/[\s,]+/).includes('image'));
+    }
+
+    /** A file name of the page, as MediaService::resolveRef() (no scheme, no leading slash). */
+    function isBare(ref) {
+        return ref !== '' && !/^([/#]|[a-z][a-z0-9+.-]+:)/i.test(ref) && !ref.includes('://');
+    }
+
+    /** Is this reference, copied `from` there, a file of the target's own folder? */
+    function isOwn(ref, from, opts) {
+        const base = opts.mediaBase;
+        if (!base || from !== ownerOf(opts)) return false;
+        return isBare(ref) || (ref.startsWith(base + '/') && !ref.slice(base.length + 1).includes('/'));
+    }
+
+    /** Another page's file by its address ('' = not of this site, or not known). */
+    function addressOf(ref, from) {
+        if (!from || !from.startsWith(location.origin + '/media/') || /[\s?#"'<>()\\]/.test(from)) return '';
+        return from.slice(location.origin.length) + '/' + ref.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+    }
+
+    /** `lake.jpg "Title"` → [destination, ' "Title"']. */
+    function splitRef(raw) {
+        const m = /^\s*(?:<([^<>\n]*)>|(\S+))([\s\S]*)$/.exec(raw) || [];
+        return [m[1] != null ? m[1] : (m[2] || '').replace(/\\([!-/:-@[-`{-~])/g, '$1'), (m[3] || '').trimEnd()];
+    }
+
+    function count(counts, key) { counts[key] = (counts[key] || 0) + 1; }
+
+    /**
+     * The <img>s of a clipboard document: own ones stay, bare names from elsewhere
+     * become an address or go. `owned` collects what stays as tokens, so that the
+     * server neither drops nor rewrites it. Without it (no server) foreign pictures
+     * go here where images are off. Returns whether anything was changed.
+     */
+    function ownImages(doc, from, opts, counts, owned) {
+        let changed = false;
+        const id = 'S0PIC' + Math.random().toString(36).slice(2).replace(/[^a-z]/g, '') + 'N';
+        doc.querySelectorAll('img').forEach((img, n) => {
+            const ref = (img.getAttribute(SRC) || img.getAttribute('src') || '').trim().replace(/&amp;/g, '&');
+            const raw = img.getAttribute(REF) || ref;
+            const own = isOwn(ref, from, opts) && showsImages(opts);
+            const address = own || noImages(opts) || !isBare(ref) ? '' : addressOf(ref, from);
+            if (own && !owned) return;
+            if (owned && (own || address)) {
+                owned[id + n + 'E'] = { alt: img.getAttribute('alt') || '', ref: own ? raw : address + splitRef(raw)[1] };
+                img.replaceWith(doc.createTextNode(id + n + 'E'));
+            } else if (address) {
+                img.setAttribute('src', address);
+                img.removeAttribute(SRC);
+                img.setAttribute(REF, address + splitRef(raw)[1]);
+            } else if (noImages(opts) ? !owned || isBare(ref) : isBare(ref)) {
+                const link = img.closest('a');
+                img.remove();
+                if (link && link.textContent.trim() === '' && !link.querySelector('img')) link.remove();
+                count(counts, noImages(opts) ? 'skipped' : 'dropped');
+            } else return;
+            changed = true;
+        });
+        return changed;
+    }
+
+    /** A copy of Markdown source (Markdown mode, a textarea), marked with its owner. */
+    function sourceText(text, from, opts, wysiwyg) {
+        const counts = {};
+        const own = raw => isOwn(splitRef(raw)[0], from, opts);
+        if (wysiwyg) {
+            // ToastUI shows source as text; only the page's own pictures are taken out of it.
+            let found = false;
+            const html = replacePictures(text, (whole, alt, raw) => {
+                if (!own(raw) || !showsImages(opts)) return null;
+                found = true;
+                return imgHtml(alt.replace(/\\([!-/:-@[-`{-~])/g, '$1'), raw.trim());
+            }, escapeHtml);
+            const lines = html.split(/\r\n?|\n/);
+            return found ? { slice: '<p data-pm-slice="1 1 []">' + lines.join('</p><p>') + '</p>', counts } : null;
+        }
+        if (from === ownerOf(opts)) return null;
+        const out = replacePictures(text, (whole, alt, raw) => {
+            const [ref, title] = splitRef(raw);
+            if (!isBare(ref)) return null;
+            const address = noImages(opts) ? '' : addressOf(ref, from);
+            if (!address) count(counts, noImages(opts) ? 'skipped' : 'dropped');
+            return address ? '![' + alt + '](' + address + title + ')' : '';
+        });
+        return out === text ? null : { text: out, counts };
+    }
+
+    /** `swap(whole, alt, ref)` for each picture of Markdown source (null = as it is); `rest` for all other text. */
+    function replacePictures(text, swap, rest) {
+        rest = rest || (s => s);
+        let out = '', at = 0;
+        for (const m of text.matchAll(PICTURE)) {
+            const by = m[3] === undefined ? null : swap(m[0], m[2], m[3]);
+            if (by === null) continue;
+            out += rest(text.slice(at, m.index)) + by;
+            at = m.index + m[0].length;
+        }
+        return out + rest(text.slice(at));
+    }
+
+    function escapeHtml(s) {
+        return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    }
+
+    function imgHtml(alt, raw) {
+        return '<img src="' + escapeHtml(splitRef(raw)[0]) + '" alt="' + escapeHtml(alt) + '" ' + REF + '="' + escapeHtml(raw) + '">';
+    }
+
+    /** The server's answer with the own pictures back in place of their tokens. */
+    function putBack(out, owned) {
+        const swap = (s, by) => Object.keys(owned || {}).reduce((t, token) => t.split(token).join(by(owned[token])), s);
+        const picture = p => '![' + p.alt.replace(/[\\[\]]/g, '\\$&').replace(/\s+/g, ' ') + '](' + p.ref + ')';
+        const inMarkdown = md => (md || '').split('\n').map(line => swap(line,
+            p => (/^\s*\|/.test(line) ? picture(p).replace(/(^|[^\\])\|/g, '$1\\|') : picture(p)))).join('\n');   // a table row
+        out.markdown = inMarkdown(out.markdown);
+        out.html = out.html == null ? out.html : swap(out.html, p => imgHtml(p.alt, p.ref));
+        (out.segments || []).forEach(s => { if (s.kind === 'text') s.markdown = inMarkdown(s.markdown); });
+        return out;
+    }
+
+    /** Copy and cut in `root` say whose file names they carry (after the editor filled the clipboard). */
+    function markCopies(root, opts) {
+        ['copy', 'cut'].forEach(type => root.addEventListener(type, e => {
+            if (e.defaultPrevented && e.clipboardData && ownerOf(opts)) e.clipboardData.setData(OWNER, ownerOf(opts));
+        }));
     }
 
     function parse(html) {
@@ -108,8 +283,9 @@
         return imgs.length > 0;
     }
 
-    async function convert(html, opts) {
-        const counts  = { stored: 0, failed: 0, unsaved: 0, skipped: 0 };
+    async function convert(taken, opts) {
+        let html = taken.html;
+        const counts  = Object.assign({ stored: 0, failed: 0, unsaved: 0, skipped: 0, dropped: 0 }, taken.counts);
         const pending = [];
         const doc = parse(html);
         if (await storeImages(doc, opts, counts, pending)) html = '<!DOCTYPE html>' + doc.documentElement.outerHTML;
@@ -126,10 +302,10 @@
         fd.append(opts.csrf.valueKey, opts.csrf.value);
         const res = await fetch(opts.adminPath + '/paste', { method: 'POST', body: fd, credentials: 'same-origin' });
         if (!res.ok) throw new Error('paste ' + res.status);
-        const out = await res.json();
+        const out = putBack(await res.json(), taken.owned);
         out.counts = Object.assign(counts, {
             remote: out.remoteImages || 0,
-            dropped: out.droppedImages || 0,
+            dropped: counts.dropped + (out.droppedImages || 0),
             skipped: counts.skipped + (out.skippedImages || 0)
         });
         out.pending = pending;
@@ -318,14 +494,19 @@
 
     /** One paste: take it over, convert, hand the result to insert(). */
     function handle(e, anchor, opts, insert, ctx) {
-        const html = clipboardHtml(e, opts);
-        if (html === null) return;
+        const taken = takeOver(e, opts, !!ctx.isWysiwyg && ctx.isWysiwyg());
+        if (taken === null) return;
         e.preventDefault();
         e.stopPropagation();
+        if (taken.html === undefined) {
+            insert(taken);
+            notify(anchor, messages(taken.counts, opts.i18n || {}));
+            return;
+        }
         const plain = e.clipboardData.getData('text/plain');
         ctx = Object.assign({}, ctx, { wasEmpty: ctx.getMarkdown().trim() === '' });
         anchor.classList.add('is-pasting');
-        convert(html, opts)
+        convert(taken, opts)
             .then(out => {
                 if (out.markdown) insert(out);
                 notify(anchor, messages(out.counts, opts.i18n || {}), actionsFor(out, opts, ctx));
@@ -338,7 +519,26 @@
     }
 
     function editor(ed, root, opts) {
+        markCopies(root, opts);
+        // As a paste of its own, so ToastUI places it. False = not possible here.
+        const pasteHtml = (html, text) => {
+            const pm = root.querySelector('.toastui-editor-ww-container .ProseMirror');
+            try {
+                const dt = new DataTransfer();
+                dt.setData('text/html', html);
+                dt.setData('text/plain', text);
+                const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+                ev.s0Paste = true;
+                if (!pm || !ev.clipboardData) return false;
+                pm.focus();
+                pm.dispatchEvent(ev);
+                return true;
+            } catch (_) { /* no DataTransfer constructor */ }
+            return false;
+        };
         root.addEventListener('paste', e => handle(e, root, opts, out => {
+            if (out.text !== undefined) { ed.insertText(out.text); return; }
+            if (out.slice !== undefined) { pasteHtml(out.slice, ''); return; }
             if (ed.isMarkdownMode() || out.html === null) {
                 let md = out.markdown;
                 const sel = ed.isMarkdownMode() ? ed.getSelection() : null;
@@ -352,26 +552,14 @@
                 ed.insertText(md);
                 return;
             }
-            const pm = root.querySelector('.toastui-editor-ww-container .ProseMirror');
-            try {
-                // A closed slice: whole blocks, so a pasted heading does not
-                // melt into the paragraph at the caret (ProseMirror's own marker).
-                const doc = parse(out.html);
-                if (window.Station0Markdown) Station0Markdown.pasteLines(doc.body);
-                if (doc.body.firstElementChild) doc.body.firstElementChild.setAttribute('data-pm-slice', '0 0 []');
-                const dt = new DataTransfer();
-                dt.setData('text/html', doc.body.innerHTML);
-                dt.setData('text/plain', out.markdown);
-                const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
-                ev.s0Paste = true;
-                if (pm && ev.clipboardData) {
-                    pm.focus();
-                    pm.dispatchEvent(ev);
-                    return;
-                }
-            } catch (_) { /* no DataTransfer constructor */ }
-            ed.insertText(out.markdown);
+            // A closed slice: whole blocks, so a pasted heading does not
+            // melt into the paragraph at the caret (ProseMirror's own marker).
+            const doc = parse(out.html);
+            if (window.Station0Markdown) Station0Markdown.pasteLines(doc.body);
+            if (doc.body.firstElementChild) doc.body.firstElementChild.setAttribute('data-pm-slice', '0 0 []');
+            if (!pasteHtml(doc.body.innerHTML, out.markdown)) ed.insertText(out.markdown);
         }, {
+            isWysiwyg: () => ed.isWysiwygMode(),
             getMarkdown: () => ed.getMarkdown(),
             setMarkdown: md => ed.setMarkdown(md, false),
             blockEl: root.closest('.block-item')
@@ -379,18 +567,30 @@
     }
 
     function textarea(ta, opts) {
+        // The browser fills the clipboard only after this event: done here, to add the mark.
+        ['copy', 'cut'].forEach(type => ta.addEventListener(type, e => {
+            const text = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+            if (!text || !e.clipboardData || !ownerOf(opts)) return;
+            e.clipboardData.setData('text/plain', text);
+            e.preventDefault();
+            if (type === 'cut' && !document.execCommand('delete')) write('');
+        }));
+        markCopies(ta, opts);
+        const write = text => {
+            if (document.execCommand('insertText', false, text)) return;
+            ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end');
+            ta.dispatchEvent(new Event('input', { bubbles: true }));
+        };
         ta.addEventListener('paste', e => handle(e, ta, opts, out => {
             ta.focus();
+            if (out.text !== undefined) { write(out.text); return; }
             const v = ta.value, s = ta.selectionStart, end = ta.selectionEnd;
             const lineStart = v.lastIndexOf('\n', s - 1) + 1;
             const lineEnd   = v.indexOf('\n', end);
             const md = separated(out.markdown, v.slice(lineStart, s),
                 lineStart > 0 ? v.slice(v.lastIndexOf('\n', lineStart - 2) + 1, lineStart - 1) : '',
                 v.slice(end, lineEnd < 0 ? v.length : lineEnd));
-            if (!document.execCommand('insertText', false, md)) {
-                ta.setRangeText(md, ta.selectionStart, ta.selectionEnd, 'end');
-                ta.dispatchEvent(new Event('input', { bubbles: true }));
-            }
+            write(md);
         }, {
             getMarkdown: () => ta.value,
             setMarkdown: md => { ta.value = md; ta.dispatchEvent(new Event('input', { bubbles: true })); },
@@ -398,5 +598,5 @@
         }));
     }
 
-    window.Station0Paste = { editor, textarea, _pure: { separated, messages, remoteUrls, replaceUrls } };
+    window.Station0Paste = { editor, textarea, _pure: { replacePictures, separated, messages, remoteUrls, replaceUrls } };
 })();

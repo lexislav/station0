@@ -2597,9 +2597,9 @@ sub-field `.field.w-*` = flex share (JS `widthClass()`). Tests:
 `admin/assets/paste.js` (`Station0Paste.editor(ed, root, opts)` in
 `initTextEditor()`, `.textarea()` on the collection `#f-body`; `opts` =
 adminPath, csrf, `upload` {url, fields} | null when unsaved, i18n
-`paste_*`) takes a paste with `text/html` (not plain text, not ToastUI's
-own `data-pm-slice` copy, not a lone copied image file) in the capture
-phase: `data:` / `blob:` images → existing upload endpoint
+`paste_*`, `mediaBase`) takes a paste with `text/html` (not plain text, not
+ToastUI's own `data-pm-slice` copy into a full-format WYSIWYG, not a lone copied
+image file; `takeOver()`) in the capture phase: `data:` / `blob:` images → existing upload endpoint
 (`pasted-image.<ext>`, bare filename), then `POST {adminPath}/paste`
 (`PasteController`, JSON `{markdown, html, remoteImages, droppedImages}`,
 4 MB cap, stores nothing) → `Support\PasteMarkdown::convert()`
@@ -2614,6 +2614,19 @@ caret, blocks padded with blank lines (`separated()`); WYSIWYG: `html`
 (site CommonMark) dispatched as a synthetic paste with `data-pm-slice="0 0
 []"`. Notice `.paste-notice` after the editor, action buttons
 `.paste-notice-actions` (`actionsFor()`; the notice then stays).
+**Own pictures (0.63):** `markCopies()` puts `application/x-station0-owner` =
+`location.origin + mediaBase` on every copy / cut (editors, `#f-body`; none
+while unsaved). `isOwn(ref, from, opts)` = mark equals the target's own ∧ a bare
+name (or a file directly in that folder). `ownImages()`: own ones stay when
+`showsImages()` (full, `tools` with `image`), also with `images: false`; a bare
+name from elsewhere ⇒ `addressOf()` (same site, target takes images) or out
+(`skipped` / `dropped`). WYSIWYG → full-format WYSIWYG = the slice re-dispatched
+(`{slice}`); else through the server with `owned` tokens (`S0PIC…E` text, put
+back by `putBack()`: the server never sees the reference); marked Markdown
+source = `sourceText()` / `replacePictures()` (skips code, escapes). Server
+unchanged. Tests: `tests/js/browser/paste-pictures.html` via
+`PastePicturesBrowserTest` (two runs: requests collected, answered by the app).
+Dragging a picture: `TODO/admin-drag-pictures.md`.
 **Remote image import (0.45):** "Import N images" (`remoteUrls()` of the
 pasted Markdown; `opts.import` = Twig `app.pasteImport` =
 `Bootstrap::pasteImport()` = config `admin.pasteImport` ≠ false, needs
@@ -2717,6 +2730,9 @@ via `tests/Admin/PasteJsTest.php`.
   listeners run once, with the current token (`useToken()`; pass own csrf
   objects in `start({csrf: […]})`). `#session-dialog` states signedout |
   other | failed | ok; closed ⇒ event `s0:submit-cancelled` on the form.
+  Buttons act through `shut()`, never through the dialog's `close` event (it comes
+  with a frame, maybe after the next `showModal()`; only Esc uses it, `asking`);
+  a `look()` during a running check is repeated after it (`next`).
   Posted `form_user` ≠ signed-in id ⇒ 409 `@admin/other-account.twig`
   (AuthMiddleware). Tests: `tests/Admin/UnsavedAppTest.php`,
   `UnsavedBrowserTest.php` (`HeadlessChrome::signedInStub()` for other

@@ -53,6 +53,38 @@ go.
 | `http(s)://` (web pages, Google Docs) | kept as a remote image `![alt](https://…)`, with a notice that it still points to another site and *(≥ 0.45)* an **Import N images** button (below). Google Docs image URLs expire after a while — import those. |
 | 1×1 tracking pixels | dropped silently |
 
+### The page's own pictures *(≥ 0.63)*
+
+A picture that is already stored with the page (or collection item) can be
+moved: cut or copied from one of its texts and pasted into the same or another
+text of that page, it stays, with its reference, description and title exactly as
+typed. That also holds where the text takes no new images (*Fields with a limited
+format*). It works in both editor modes, in text blocks, `markdown` fields, list
+rows and a collection item's body, and between the language tabs of a page.
+
+- Only where the site shows stored pictures: a `basic` or `inline` format, or
+  `tools:` without `image`, still drops them, with the notice.
+- A picture that comes from anywhere else is foreign. Its bare file name never
+  comes along, since it would name a file that is not there:
+
+| Copied from | The target takes images | It doesn't |
+|---|---|---|
+| another page or item of this site | the other page's file, by its address (`/media/other/lake.jpg`; it goes when that page is deleted) | left out, with the notice |
+| another site, or a copy without a known origin | a bare name is left out, with the notice; an `https://` address is kept as for any web page | left out, with the notice |
+
+- A page that has not been saved yet has no folder, so no picture counts as its
+  own.
+- Markdown source copied in Markdown mode and pasted into WYSIWYG shows as text,
+  as before; only the page's own pictures in it become pictures.
+- A picture's `https://` address in the text is not a file of the page; moving it
+  follows the rules for remote images.
+
+How it is recognised: a copy made in the admin's editors carries
+`application/x-station0-owner` on the clipboard = the site's origin + the
+`/media/…` folder of its bare names. It is only believed when it equals the
+target form's own folder. Programs that keep only text and HTML (some clipboard
+managers) lose the mark; the picture then counts as foreign.
+
 ### Importing remote images *(≥ 0.45)*
 
 After a paste with remote images the notice offers **Import N images**
@@ -172,9 +204,10 @@ with headings) is cleaned the same way instead of being left alone.
 
 - A paste without HTML (plain text, **Cmd/Ctrl + Shift + V** "paste as
   plain text").
-- A copy within the editors (ToastUI marks its HTML with `data-pm-slice`),
-  so Markdown pasted from one block to another stays as it is — except
-  into a field with a limited format (above).
+- A copy from an editor (ToastUI marks its HTML with `data-pm-slice`) pasted into
+  a WYSIWYG mode with the full format: ToastUI places it unchanged, only
+  pictures that may not come along are taken out. Into a limited format, Markdown
+  mode or a collection item's body it is converted like any other paste.
 - If the conversion request fails, the plain-text version of the clipboard
   is inserted and a notice says so.
 
@@ -210,4 +243,6 @@ segments), `tests/Support/PasteTargetTest.php`,
 `tests/Service/RemoteImageFetcherTest.php` (refused addresses, redirects,
 sizes, types), `tests/Admin/PasteAppTest.php` (`pasteTargets`, import),
 `tests/js/paste.test.mjs` (run by `tests/Admin/PasteJsTest.php` when
-`node` is installed).
+`node` is installed), `tests/js/browser/paste-pictures.html` (own and foreign
+pictures between all editors, real ToastUI in headless Chrome with the server's
+answers) via `tests/Admin/PastePicturesBrowserTest.php`.

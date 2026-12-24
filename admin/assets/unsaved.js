@@ -231,21 +231,45 @@
         if (first) first.focus();
     }
 
+    var asking = false;       // the dialog waits for its answer
     function ask(answer) {
+        asking = true;
+        next = null;
         dialog.returnValue = '';
         dialog.showModal();
         show(answer);
     }
 
+    /** What the closed dialog said: go on, or back to the form. */
+    function closed(what) {
+        asking = false;
+        if (!busy) return;
+        if (what === 'go') { go(); return; }
+        if (what === 'new-tab') { go(true); return; }
+        var f = busy.form;
+        busy = null;
+        f.dispatchEvent(new CustomEvent('s0:submit-cancelled'));
+    }
+    // Answered here, not in the dialog's `close` event: the browser fires that one with
+    // a frame, which may be after the next save opened the dialog again.
+    function shut(what) {
+        dialog.close(what);
+        closed(what);
+    }
+
     var looking = false;
+    var next    = null;       // asked again while an answer was on its way: null, or `clicked`
     function look(clicked) {
-        if (looking || !busy || !dialog.open) return;
+        if (!busy || !dialog.open) return;
+        // That answer may be older than the sign-in, and a click must not get lost.
+        if (looking) { next = !!(next || clicked); return; }
         looking = true;
         part('again').textContent = '';
         check().then(function (answer) {
             looking = false;
             if (!busy || !dialog.open) return;
-            if (answer.state === 'ok' && clicked) { dialog.close('go'); return; }
+            if (next !== null) { var again = next; next = null; look(again || clicked); return; }
+            if (answer.state === 'ok' && clicked) { shut('go'); return; }
             // Back from the sign-in tab: say so, saving stays the editor's click.
             if (answer.state === 'ok') answer = { state: 'ok' };
             if (answer.state !== dialog.dataset.state) show(answer);
@@ -257,18 +281,12 @@
         dialog.addEventListener('click', function (e) {
             var btn = e.target instanceof Element ? e.target.closest('[data-session]') : null;
             var what = btn ? btn.dataset.session : '';
-            if (what === 'back') dialog.close('');
+            if (what === 'back') shut('');
             if (what === 'retry' || what === 'continue') look(true);
-            if (what === 'new-tab') dialog.close('new-tab');
+            if (what === 'new-tab') shut('new-tab');
         });
-        dialog.addEventListener('close', function () {
-            if (!busy) return;
-            if (dialog.returnValue === 'go') { go(); return; }
-            if (dialog.returnValue === 'new-tab') { go(true); return; }
-            var f = busy.form;
-            busy = null;
-            f.dispatchEvent(new CustomEvent('s0:submit-cancelled'));
-        });
+        // Closed by the browser (Esc). A late event of a dialog already answered changes nothing.
+        dialog.addEventListener('close', function () { if (asking && !dialog.open) closed(''); });
         window.addEventListener('focus', function () { look(false); });
         window.addEventListener('online', function () { look(false); });
         document.addEventListener('visibilitychange', function () { if (!document.hidden) look(false); });
