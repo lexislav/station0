@@ -2717,6 +2717,9 @@ via `tests/Admin/PasteJsTest.php`.
   listeners run once, with the current token (`useToken()`; pass own csrf
   objects in `start({csrf: […]})`). `#session-dialog` states signedout |
   other | failed | ok; closed ⇒ event `s0:submit-cancelled` on the form.
+  Buttons act through `shut()`, never through the dialog's `close` event (it comes
+  with a frame, maybe after the next `showModal()`; only Esc uses it, `asking`);
+  a `look()` during a running check is repeated after it (`next`).
   Posted `form_user` ≠ signed-in id ⇒ 409 `@admin/other-account.twig`
   (AuthMiddleware). Tests: `tests/Admin/UnsavedAppTest.php`,
   `UnsavedBrowserTest.php` (`HeadlessChrome::signedInStub()` for other

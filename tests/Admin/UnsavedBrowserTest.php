@@ -55,10 +55,10 @@ final class UnsavedBrowserTest extends TestCase
             return { ok: a !== 'broken', status: 500, json: async () => a };
         };
         window.confirm = () => true;
+        // Waits for a state, not for a time; gives up loudly.
+        const until = async (what, ok) => { for (let i = 0; i < 200; i++) { if (ok()) return; await wait(25); } throw new Error('never: ' + what); };
         // --dump-dom draws no frames, and Chrome fires a dialog's `close` with a frame.
         const closed = d => setTimeout(() => { if (!d.open) d.dispatchEvent(new Event('close')); }, 50);
-        const close = HTMLDialogElement.prototype.close;
-        HTMLDialogElement.prototype.close = function (v) { close.call(this, v); closed(this); };
         const posted = [];
         window.addEventListener('submit', e => { if (e.target.method === 'dialog') { closed(e.target.closest('dialog')); return; } e.preventDefault(); posted.push({ id: e.target.id, target: e.target.target, data: [...new FormData(e.target, e.submitter)] }); });
         const out = {};
@@ -248,27 +248,36 @@ final class UnsavedBrowserTest extends TestCase
     {
         $this->site();
         $out = $this->scenario($this->form('/admin/pages/about/edit'), <<<'JS'
-            type($('#page-title'), 'Kept title'); type($('.block-item [data-field="text"]'), 'Kept words'); await wait();
+            type($('#page-title'), 'Kept title'); type($('.block-item [data-field="text"]'), 'Kept words');
+            await until('Save on', () => !save.disabled);
+            const shows = state => dialog.open && dialog.dataset.state === state;
             answers = [{ signedIn: false }];
             $('#page-title').focus();
-            document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true, cancelable: true })); await wait();
-            out.dialog = [dialog.open, dialog.dataset.state, document.activeElement.textContent.trim(), posted.length];
-            button('retry').click(); await wait();
-            out.retry = [dialog.open, button('again').textContent !== '', posted.length];
-            button('back').click(); await wait();
-            out.back = [dialog.open, document.activeElement.id, $('#page-title').value, asks(), save.disabled];
-            save.click(); await wait();
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true, cancelable: true }));
+            await until('asked', () => shows('signedout'));
+            out.dialog = [document.activeElement.textContent.trim(), posted.length];
+            button('retry').click();
+            await until('no change', () => button('again').textContent !== '');
+            out.retry = [dialog.open, posted.length];
+            button('back').click();
+            await until('back', () => !dialog.open && document.activeElement.id === 'page-title');
+            out.back = [$('#page-title').value, asks(), save.disabled];
+            save.click();
+            await until('asked again', () => shows('signedout'));
+            dialog.dispatchEvent(new Event('close'));            // the first dialog's own event, late
             answers = [me];
-            window.dispatchEvent(new Event('focus')); await wait();
-            out.returned = [dialog.open, dialog.dataset.state, button('continue').textContent, posted.length];
-            button('continue').click(); await wait();
+            window.dispatchEvent(new Event('focus'));
+            await until('seen the sign-in', () => shows('ok'));
+            out.returned = [button('continue').textContent, posted.length];
+            button('continue').click();
+            await until('saved', () => posted.length > 0);
             out.saved = [dialog.open, posted.length, asks()];
             out.data = posted[0].data;
             JS);
-        self::assertSame([true, 'signedout', 'Sign in (new tab)', 0], $out['dialog']);
-        self::assertSame([true, true, 0], $out['retry']);
-        self::assertSame([false, 'page-title', 'Kept title', true, false], $out['back']);
-        self::assertSame([true, 'ok', 'Save', 0], $out['returned'], 'signed in again: saving stays the editor\'s click');
+        self::assertSame(['Sign in (new tab)', 0], $out['dialog']);
+        self::assertSame([true, 0], $out['retry']);
+        self::assertSame(['Kept title', true, false], $out['back']);
+        self::assertSame(['Save', 0], $out['returned'], 'signed in again: saving stays the editor\'s click');
         self::assertSame([false, 1, false], $out['saved']);
 
         $data = array_column($out['data'], 1, 0);
@@ -279,6 +288,56 @@ final class UnsavedBrowserTest extends TestCase
         $stored = (string) file_get_contents($this->site->dir . '/site/content/pages/about/page.txt');
         self::assertStringContainsString('Title: Kept title', $stored);
         self::assertStringContainsString('Kept words', $stored);
+    }
+
+    /**
+     * The dialog's `close` event comes with a frame, so it may arrive while the
+     * next save is being checked or asked about: neither may be given up. And
+     * what happens while an answer is on its way counts.
+     */
+    public function testNothingIsLostToALateEventOrAnswer(): void
+    {
+        $this->site();
+        $html  = $this->form('/admin/pages/about/edit');
+        $start = <<<'JS'
+            // Answers are given by hand, in order.
+            const open = [];
+            window.fetch = async () => { const a = await new Promise(r => open.push(r)); return { ok: true, json: async () => a }; };
+            const asked = () => until('check', () => open.length > 0);
+            const answer = async a => { await asked(); open.shift()(a); };
+            const out0 = { signedIn: false }, late = () => dialog.dispatchEvent(new Event('close'));
+            const shows = state => until(state, () => dialog.open && dialog.dataset.state === state);
+            const saved = () => until('saved', () => posted.length > 0);
+            type($('#page-title'), 'Mine'); await until('Save on', () => !save.disabled);
+            save.click(); await answer(out0); await shows('signedout');
+            JS;
+        foreach ([
+            'late close event' => <<<'JS'
+                button('back').click();
+                save.click(); await asked(); late();                 // the next save is being checked
+                await answer(out0); await shows('signedout');
+                late();                                              // and asked about
+                button('retry').click(); await answer(me); await saved();
+                JS,
+            'back from the sign-in while an older answer is on its way' => <<<'JS'
+                button('retry').click(); await asked();
+                window.dispatchEvent(new Event('focus'));
+                await answer(out0); await answer(me); await saved();
+                JS,
+            'the click that brought the focus' => <<<'JS'
+                window.dispatchEvent(new Event('focus')); await answer(me); await shows('ok');
+                window.dispatchEvent(new Event('focus')); await asked();
+                button('continue').click();
+                await answer(me); await answer(me); await saved();
+                JS,
+            'Esc' => <<<'JS'
+                dialog.close(); late();
+                save.click(); await answer(me); await saved();
+                JS,
+        ] as $case => $js) {
+            $out = $this->scenario($html, $start . $js . 'out.end = [dialog.open, open.length, posted.length];');
+            self::assertSame(['end' => [false, 0, 1]], $out, $case);
+        }
     }
 
     public function testAnotherAccountIsNamedAndNothingIsPosted(): void

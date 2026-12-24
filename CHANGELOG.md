@@ -41,6 +41,9 @@ without a question. Nothing to do on update.
   anywhere in the text used to turn `![](jezírko.jpg)` into
   `![](jez%C3%ADrko.jpg)`, `<my pic.jpg>` into `my%20pic.jpg`, and to drop a
   picture's title (`"…"`). They are now saved as they were typed.
+- **The sign-in dialog could stop answering** when a save was tried again right
+  after *Back to the form*: it stayed open and its buttons did nothing. A click on
+  its *Save* made while it was still checking the sign-in was lost, too.
 - **A form opened by one account is not saved under another.** After signing
   out and in as somebody else in the same browser, an older form was saved
   under the new name without a word. It is now refused (`409`), and the dialog
