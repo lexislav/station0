@@ -122,6 +122,40 @@ visit, so a filter by source shows the whole visits it brought.
 **Visitors** of a period are the sum of daily unique visitors (ids differ
 from day to day by design).
 
+## Damaged database
+
+*(unreleased)* On storage whose file locks don't hold (some network storage),
+two processes can write at once and damage `analytics.sqlite`. The plugin never
+replaces it by an empty or partial file.
+
+- **Only indexes damaged**: they are rebuilt after a response, every row stays
+  and the page view that met the damage is counted. `app.log` says
+  `analytics: analytics.sqlite had damaged indexes: rebuilt, … rows … all kept`
+  and names the copy of the file as it was (`analytics.sqlite.before-repair-…`).
+- **Only indexes damaged, but a rebuild in place does not help** (a page of an
+  index is used twice): all rows move to a new file with new indexes and the
+  damaged one is kept as `analytics.sqlite.damaged-…`. This happens only when
+  every table is proven sound and every row arrived. Counting goes on, today's
+  visitors are still recognized, and `app.log` says `with all … rows`.
+- **Tables damaged**, or not provably sound: the file is kept, nothing is written to it any more (a
+  write could overwrite sound pages) and page views are not counted. The
+  Traffic page shows a notice and `app.log` has an ERROR line.
+- **Two rows with the same key**, with sound pages: a rebuild would have to
+  delete one, so the file is kept as it is. Counting goes on; the notice says
+  that a repair by hand is needed.
+
+To repair by hand, download the file and run
+`sqlite3 analytics.sqlite ".recover" | sqlite3 new.sqlite`, then upload the new
+file under the old name. To start again without the old numbers, rename
+`analytics.sqlite` over FTP; the next page view creates a new one. Either way,
+counting goes on by itself.
+
+Damage that no error has shown yet is looked for once a day, with the first
+page view (after the response; up to 128 MB, about 5 s at most), and by
+`console analytics:rollup` without a size limit. A kept copy holds no salts and
+is deleted after `rawDays` (30 at most), so it extends no retention period.
+What the repair can't do: README → "Shared hosting / network storage".
+
 ## Collection modes and the beacon
 
 `server` needs no script: nothing runs in the browser and nothing is read

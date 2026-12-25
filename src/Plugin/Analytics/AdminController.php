@@ -11,6 +11,7 @@ use Station0\Service\ContentRepository;
 use Station0\Support\Charts;
 use Station0\Support\Csv;
 use Station0\Support\LocalFormat;
+use Station0\Support\Sqlite;
 
 /**
  * Admin "Traffic" page ({adminPath}/analytics) and its CSV export.
@@ -45,9 +46,30 @@ final class AdminController
         private readonly \Closure $links,
         private readonly array $options = [],
         private readonly LocalFormat $format = new LocalFormat(),
+        private readonly ?Store $store = null,
+        /** @var ?\Closure(callable): void runs a job after the response */
+        private readonly ?\Closure $defer = null,
     ) {}
 
     public function index(Request $request, Response $response): Response
+    {
+        try {
+            return $this->traffic($request, $response);
+        } catch (\Throwable $e) {
+            if ($this->store === null || $this->defer === null || !Sqlite::isCorrupt($e)) {
+                throw $e;
+            }
+            $why = $e->getMessage();
+        }
+        // The report met a damaged file: repaired once this page is out.
+        ($this->defer)(fn (): string => $this->store->repair($why));
+        return $this->twig->render($response->withHeader('Cache-Control', 'private, no-store'), '@analytics/damaged.twig', [
+            'activeNav' => 'plugin-analytics',
+            'health'    => $this->store->health(),
+        ]);
+    }
+
+    private function traffic(Request $request, Response $response): Response
     {
         $q       = $request->getQueryParams();
         $range   = $this->rangeOf($q);
@@ -112,6 +134,7 @@ final class AdminController
             'unconfirmed' => $unconfirmed,
             'unsplit'   => $unsplit,
             'proxy'     => $this->report->proxyNotice(),
+            'health'    => $this->store?->health(),
             'links'     => ($this->links)(),
         ]);
     }

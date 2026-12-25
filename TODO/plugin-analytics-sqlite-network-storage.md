@@ -1,11 +1,23 @@
 ---
-title: Analytics drops writes on network storage — retry, wait longer, log less
+title: Analytics on network storage — fewer writers at once (spool), retry, log less
 status: open
 priority: low
 area: plugin
 created: 2026-12-20
-related: [CHANGELOG 0.60.1, docs/analytics.md, docs/redirects.md, src/Plugin/Analytics/Collector.php, src/Plugin/Redirects/Redirector.php]
+updated: 2026-12-25
+related: [CHANGELOG 0.60.1, src/Support/SqliteRepair.php, docs/analytics.md, docs/redirects.md, src/Plugin/Analytics/Collector.php, src/Plugin/Redirects/Redirector.php]
 ---
+
+## State (2026-12-25)
+Solved: a **damaged** file. Damaged indexes are rebuilt with every row kept, any
+other damaged file is kept, a daily check finds silent damage, and errors are
+logged with their extended code (`Support\SqliteRepair`, README "Shared hosting /
+network storage"). Found on a live NFS site: `analytics.sqlite` with surplus
+entries in `hits_pv`, `hits_visitor` and `sqlite_autoindex_visits_1`, probably
+from two processes that held the write lock at once.
+
+Open: the **cause** (many processes writing to one file on storage whose locks
+don't hold), see "Step 2" below, and the lost writes described next.
 
 ## Problem
 On a site whose storage is NFS (tanecnizona.cz on Forpsi, `"sqlite" =>
@@ -62,10 +74,32 @@ noise of SQLite on network storage and were left for later.
 - The Collector's job runs through `Support\AfterResponse`, a failed FORMAT
   upgrade is rolled back and retried on the next open; the retry of a hit
   belongs in `Collector::flush()`.
+- Codes are extended now (5898 = 10 | 23 << 8): compare `Sqlite::code()`, which
+  masks them. A retry must run inside `Store::guard()` and not on `SqliteOnHold`.
 - Pitfalls: don't block the PHP-FPM worker for seconds in a burst (one
   retry, capped wait); keep `record()` idempotent enough that a retry
   after a failed COMMIT doesn't count a view twice (the transaction rolled
   back ⇒ nothing written, but check `ROLLBACK` on an I/O error).
+
+## Step 2: spool the hits
+Every request writes its hits to a small file of its own; one process at a time
+takes the files over into `analytics.sqlite`. Few writers instead of one per page
+view, so far fewer chances for two at once, and a busy database loses nothing.
+It would replace the retry above. Pitfalls:
+
+- **The visitor fingerprint must not reach the disk.** `Collector` hands `Store`
+  address + user agent, hashed with the day's salt only there. The spool may hold
+  the hash at most, so the salt has to be read before (or the hits lose visits).
+- **The hit's time comes from the file**, not from the take-over: day, visit
+  gap (30 min), order within a visit, and a take-over after midnight, when that
+  day's salt and rollup are already gone.
+- **No double count after a crash** between COMMIT and removing the file: record
+  the file's id in the same transaction, or accept the loss of one file.
+- **Take over by an atomic `rename` / `mkdir`**, not `flock`: locks are what
+  doesn't work there. A dead process's claim has to expire
+  (`SqliteRepair::claim()` shows one way).
+- Limits: number and size of files when nothing takes them over; beacon jobs
+  (`confirm()`, `engage()`) need their page view to be in the database first.
 
 ## Done when
 - Analytics: a test holds `BEGIN EXCLUSIVE` on `analytics.sqlite` from a

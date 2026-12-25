@@ -1,0 +1,7 @@
+{# The database is damaged and could not be repaired (Support\SqliteRepair). #}
+{% if health and (health.hold == 'stopped' or health.result == 'kept') %}
+<div class="error an-health" id="an-damaged" role="alert">
+    <p><strong>{{ t.analytics_damaged_title }}</strong> {{ health.hold == 'stopped' ? t.analytics_damaged_stopped : t.analytics_damaged_counting }}</p>
+    <p>{{ t.analytics_damaged_help }}</p>
+</div>
+{% endif %}

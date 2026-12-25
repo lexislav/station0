@@ -64,6 +64,8 @@ final class Sqlite
         $pdo = new PDO('sqlite:' . ($file ?? ':memory:'), null, null, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_TIMEOUT => max(1, (int) ceil($busy / 1000)),
+            // "10 disk I/O error" says little; 5898 = a journal that was gone (see code()).
+            \Pdo\Sqlite::ATTR_EXTENDED_RESULT_CODES => true,
         ]);
         $pdo->exec('PRAGMA busy_timeout = ' . $busy);
         if ($file !== null) {
@@ -153,19 +155,32 @@ final class Sqlite
      */
     public static function code(Throwable $e): ?int
     {
+        $code = self::extendedCode($e);
+        return $code === null ? null : $code & 0xff;
+    }
+
+    /**
+     * The code as SQLite gave it. Stores opened by open() report extended
+     * codes: 5898 = IOERR_DELETE_NOENT (a journal another process deleted:
+     * the file locks don't work), 779 = CORRUPT_INDEX, 517 = BUSY_SNAPSHOT …
+     * Errors of opening the file itself carry the primary code.
+     */
+    public static function extendedCode(Throwable $e): ?int
+    {
         if ($e instanceof PDOException && is_array($e->errorInfo ?? null) && is_int($e->errorInfo[1] ?? null)) {
-            return $e->errorInfo[1] & 0xff;
+            return $e->errorInfo[1];
         }
         // The PDO constructor: "SQLSTATE[HY000] [14] unable to open database file".
         if (preg_match('/SQLSTATE\[\w+\]:? (?:\[(\d+)\]|General error: (\d+))/', $e->getMessage(), $m)) {
-            return ((int) ($m[1] !== '' ? $m[1] : $m[2])) & 0xff;
+            return (int) ($m[1] !== '' ? $m[1] : $m[2]);
         }
         return null;
     }
 
     /**
      * The file itself is damaged or not SQLite (NOTADB, CORRUPT) — the only
-     * case in which a disposable store may be replaced. Busy, locked, I/O
+     * case in which a disposable store may be replaced (replace()) and one
+     * with data of its own is repaired (SqliteRepair). Busy, locked, I/O
      * and cannot-open errors pass; the file stays.
      */
     public static function isCorrupt(Throwable $e): bool

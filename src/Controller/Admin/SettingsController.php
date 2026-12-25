@@ -14,12 +14,16 @@ use Station0\Plugin\PluginSettings;
 use Station0\Service\MailerService;
 use Station0\Service\RateLimiter;
 use Station0\Support\PageTemplates;
+use Station0\Support\SqliteCheck;
+use Station0\Support\SqliteRepair;
 
 /**
  * `{adminPath}/settings` (admins): environment, plugins, templates, and the
  * "E-mail" section — how mail is sent (`MailerService::describe()`) and a
  * test send (`POST /settings/test-mail`, `MailerService::test()`, sent in the
- * request so the result shows at once; `TEST_MAX` per `TEST_WINDOW` per account).
+ * request so the result shows at once; `TEST_MAX` per `TEST_WINDOW` per account),
+ * and "Databases": an integrity check of the SQLite files on request
+ * (`POST /settings/check-databases`, `SqliteCheck::integrity()`, only reads).
  */
 final class SettingsController
 {
@@ -27,6 +31,8 @@ final class SettingsController
 
     public const TEST_MAX    = 10;
     public const TEST_WINDOW = 3600;
+    /** Seconds after which the database check begins no further file. */
+    public const CHECK_BUDGET = 15.0;
 
     public function __construct(
         private readonly Auth $auth,
@@ -39,11 +45,22 @@ final class SettingsController
         private readonly ?RateLimiter $throttle = null,
         /** @var array<string, mixed> admin strings (`lang`) — the test e-mail's text */
         private readonly array $lang = [],
+        private readonly ?SqliteCheck $sqlite = null,
     ) {}
 
     public function index(Request $request, Response $response): Response
     {
         return $this->render($response, []);
+    }
+
+    /** Check every SQLite file and show the result. Changes nothing. */
+    public function checkDatabases(Request $request, Response $response): Response
+    {
+        if ($this->sqlite === null) {
+            return $response->withStatus(404);
+        }
+        @set_time_limit(120);
+        return $this->render($response, [], $this->sqlite->integrity(self::CHECK_BUDGET));
     }
 
     /** Send a test e-mail (default: to the signed-in admin) and show the outcome. */
@@ -115,8 +132,11 @@ final class SettingsController
         return strtr(is_string($s) ? $s : $fallback, $vars);
     }
 
-    /** @param array<string, mixed> $mailTest outcome of a test send (to, sent, error, detail, transcript) */
-    private function render(Response $response, array $mailTest): Response
+    /**
+     * @param array<string, mixed> $mailTest outcome of a test send (to, sent, error, detail, transcript)
+     * @param ?list<array> $databases result of the database check, null = not run
+     */
+    private function render(Response $response, array $mailTest, ?array $databases = null): Response
     {
         $pageTemplates = PageTemplates::in($this->templatesDir);
 
@@ -156,7 +176,23 @@ final class SettingsController
             'plugins'       => $this->pluginRows(),
             'mail'          => $this->mailer?->describe(),
             'mailTest'      => $mailTest + ['to' => (string) $this->auth->getEmail()],
+            'databases'     => $databases ?? $this->databases(),
+            'databasesChecked' => $databases !== null,
         ]);
+    }
+
+    /** The files and what earlier automatic checks and repairs noted, without checking anything. */
+    private function databases(): ?array
+    {
+        if ($this->sqlite === null) {
+            return null;
+        }
+        $out = [];
+        foreach ($this->sqlite->databases() as $file => $kind) {
+            $out[] = ['name' => basename($file), 'kind' => $kind, 'size' => (int) @filesize($file),
+                'state' => null, 'messages' => [], 'repair' => SqliteRepair::status($file)];
+        }
+        return $out;
     }
 
     /** Enabled plugins, with a settings link where the user may edit them. */

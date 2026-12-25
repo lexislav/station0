@@ -14,6 +14,7 @@ use Station0\Service\Languages;
 use Station0\Service\Page;
 use Station0\Support\BotCheck;
 use Station0\Support\ClientIp;
+use Station0\Support\SqliteOnHold;
 
 /**
  * Counts page views from the request the browser sends anyway — no
@@ -347,10 +348,22 @@ final class Collector implements MiddlewareInterface
         $n = 0;
         foreach ($jobs as $job) {
             try {
-                $job(($this->store)());
+                $store = ($this->store)();
+                // A damaged file is repaired here and the job done once more.
+                $store->guard(static fn (): mixed => $job($store));
                 $n++;
+            } catch (SqliteOnHold) {
+                // Being repaired, or given up: said once in the log, not per page view.
             } catch (\Throwable $e) {
                 $this->logger?->warning('analytics: write dropped: ' . $e->getMessage());
+                unset($e);   // its trace may keep the connection open, which a repair must close
+            }
+        }
+        if (isset($store)) {
+            try {
+                $store->checkDaily();
+            } catch (\Throwable $e) {
+                $this->logger?->warning('analytics: daily check failed: ' . $e->getMessage());
             }
         }
         return $n;

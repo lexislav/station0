@@ -206,13 +206,7 @@ switch ($command) {
                 }
             }
         }
-        $options = \Station0\Support\Sqlite::options($config);
-        $check   = new \Station0\Support\SqliteCheck(
-            $config['paths']['cache'],
-            $options,
-            $config['paths']['logs'] . '/app.log',
-            !empty($config['tasks']['php']) ? (string) $config['tasks']['php'] : \Station0\Support\SqliteCheck::DETECT_PHP,
-        );
+        $check = \Station0\Bootstrap::sqliteCheck($config);
         $r = $check->run($days, null, $since);
         $when = fn (int $t): string => date('Y-m-d H:i', $t);
         echo "SQLite: journal {$r['journal']}" . ($r['busyMs'] !== null ? ", busyMs {$r['busyMs']}" : '') . "\n";
@@ -248,8 +242,23 @@ switch ($command) {
         if ($r['pending'] && $r['log']['total'] > 0) {
             echo "  (Chyby jsou ještě z doby WAL — nehodnotí se, dokud přepnutí neproběhne.)\n";
         }
+        echo "  Kontrola databází (integrity_check):\n";
+        foreach ($r['integrity'] as $db) {
+            echo '    ' . str_pad($db['name'], 20) . ' ' . match ($db['state']) {
+                \Station0\Support\SqliteIntegrity::OK      => 'OK',
+                \Station0\Support\SqliteIntegrity::INDEXES => 'POŠKOZENÉ INDEXY (řádky tabulek jsou v pořádku)',
+                \Station0\Support\SqliteIntegrity::DAMAGED => 'POŠKOZENÁ',
+                default => 'NEZKONTROLOVÁNA',
+            } . ($db['messages'] !== [] ? ' — ' . implode('; ', array_slice($db['messages'], 0, 3)) : '') . "\n";
+            if ($db['repair']['hold'] === \Station0\Support\SqliteRepair::HOLD_STOPPED) {
+                echo "      Automatická oprava nepomohla, do souboru se už nezapisuje.\n";
+            }
+            foreach ($db['repair']['copies'] as $copy) {
+                echo "      kopie: {$copy['name']}\n";
+            }
+        }
         if ($r['advice'] === []) {
-            echo "\nNastavení odpovídá úložišti.\n";
+            echo "\nNastavení odpovídá úložišti, databáze jsou v pořádku.\n";
             if ($r['journal'] === 'wal' && !$r['wal']['verified'] && $r['storage']['fs'] === null) {
                 echo "Test WAL ale neproběhl ve dvou procesech a souborový systém není známý — spusťte příkaz z příkazové řádky serveru.\n";
             }
@@ -261,6 +270,12 @@ switch ($command) {
                 'journal-delete' => "  - WAL tu nejspíš nefunguje spolehlivě. Do site/config.php:\n      'sqlite' => ['journal' => 'delete'],\n",
                 'busy-ms'        => "  - Zámky čekají příliš krátce. Do site/config.php např.:\n      'sqlite' => ['journal' => '{$r['journal']}', 'busyMs' => 2000],\n",
                 'ask-host'       => "  - Chyby I/O i bez WAL: zeptejte se hostingu, zda je web na síťovém úložišti (NFS) sdíleném mezi servery.\n",
+                'accounts-indexes' => "  - db.sqlite (účty) má poškozené indexy. Sama se neopravuje: soubor nejdřív zkopírujte, pak spusťte\n      sqlite3 " . $config['paths']['db'] . " 'REINDEX; PRAGMA integrity_check;'\n",
+                'accounts-damaged' => "  - db.sqlite (účty) je poškozená. Soubor zkopírujte a obnovte ho ze zálohy; bez ní zkuste\n      sqlite3 " . $config['paths']['db'] . " .recover | sqlite3 nova.sqlite\n",
+                'store-damaged'  => "  - O opravu statistik a logů se Station0 pokusí samo při dalším zápisu nebo denní kontrole; analytics.sqlite hned: console analytics:rollup. Výsledek je v app.log.\n",
+                'store-kept'     => "  - Automatická oprava statistik nebo logu nepomohla, soubor zůstal. Opravte jeho kopii (sqlite3 soubor .recover | sqlite3 novy) a vraťte ji, nebo soubor přejmenujte a začne nový.\n",
+                'index-damaged'  => "  - Index obsahu vytvořte znovu: console search:rebuild, console relations:rebuild.\n",
+                'check-again'    => "  - Některou databázi se nepodařilo zkontrolovat (zámek, čtení, práva). Spusťte příkaz znovu.\n",
                 default          => "  - {$advice}\n",
             };
         }

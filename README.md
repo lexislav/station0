@@ -117,12 +117,50 @@ or `file is not a database` in `writable/logs/app.log`.
 *(≥ 0.40)* Whatever the journal mode, such errors no longer reach visitors:
 a relation or search lookup that hits a busy or failing file answers empty
 for that request (one warning in the log, never a 500), and the file is left
-alone. Only a damaged file (`file is not a database`, `malformed`) is
-replaced — under a lock, by renaming an empty file over it, so requests
-that still have it open are not disturbed. If you see those log lines, ask
+alone. A damaged file (`file is not a database`, `malformed`) is dealt with
+as described below. If you see those log lines, ask
 the host whether the web root is on network storage and set
 `journal: delete`. Switching an existing file out of WAL needs a moment
 without other readers; it happens on the next quiet request.
+
+**What `journal: delete` does not solve.** It removes one problem, WAL's
+memory shared between processes. SQLite still relies on the storage's file
+locks to keep two processes from writing at once, and on some network storage
+those locks do not always hold. Two writes at the same moment then damage the
+file, usually an index first, and nothing in Station0's settings can rule that
+out. It is less likely with little traffic and more likely in bursts. Where the
+host offers local (non-network) storage, put `writable/` there.
+
+**Damaged statistics files repair themselves** *(unreleased)*.
+`analytics.sqlite`, `redirects.sqlite` and `search-log.sqlite` hold data that
+can't be rebuilt from content. When one is found damaged, by an error or by the
+check that runs once a day after a response:
+
+| Damage | What happens |
+|---|---|
+| only indexes (the rows are all readable) | the file is copied, its indexes are rebuilt and checked, and only then is the repair committed: no row is lost |
+| only indexes, but rebuilding them in place does not help (one page used twice) | every row moves to a new file and the damaged one is kept next to it. Only when it is proven that no table is damaged and every row arrived |
+| more than that, `analytics.sqlite` | the file stays as it is, never replaced by an empty or partial one. While its pages are damaged nothing more is written to it (visits are not counted), and the Traffic page says so |
+| more than that, `redirects.sqlite`, `search-log.sqlite` | the readable rows move to a new file and the damaged one is kept next to it |
+
+- Every case writes one line to `writable/logs/app.log` with the name of the
+  kept copy: `<file>.before-repair-<date>` (the last 2, at most 30 days) or
+  `<file>.damaged-<date>` (the last 3; of `analytics.sqlite` at most 30 days). Notes about checks and repairs are in
+  `writable/.sqlite-health/`; it can be deleted.
+- At most 3 repairs per file in 24 hours. Locks and I/O errors never start one.
+- Files over 128 MB are not checked daily in a web request. Use
+  `console sqlite:check`, *Settings → Databases*, or `analytics:rollup` in cron.
+- The two files in `writable/cache/` are still replaced by an empty one and
+  rebuilt from the content.
+- A repair is no protection against the next damage. It can't bring back rows
+  from damaged pages or rows that another process overwrote before, and on storage without working locks another web node can
+  write during the repair itself.
+
+**Back up `writable/db.sqlite` regularly.** It holds the accounts, sign-ins and
+two-factor settings, depends on the same locks and is **never** repaired
+automatically: Station0 only reports damage. For damaged indexes, copy the file
+first and then run `sqlite3 writable/db.sqlite 'REINDEX; PRAGMA integrity_check;'`;
+for anything worse restore the backup.
 
 **Check it:** `php vendor/bin/console sqlite:check [--days=7] [--since=…]` *(≥ 0.41.2)*
 writes and reads a WAL test file from two PHP processes in
@@ -146,6 +184,11 @@ the advice is not sent to the host over its old WAL errors. The `Soubory`
 line shows the mode each store file is in; while one is still in WAL (the
 switch out of it waits for a moment without other readers) the errors are
 not judged at all. `--since='2026-12-17 14:30'` sets the start by hand.
+
+*(unreleased)* The command also runs SQLite's `integrity_check` on every
+database, `writable/db.sqlite` included, and exits with 1 when one is damaged
+or could not be checked. It only reads. Without a console, an admin can run the
+same check at *Settings → Databases*.
 
 ## This package
 
@@ -1422,7 +1465,7 @@ php vendor/bin/console relations:rebuild          # re-read every content file i
 php vendor/bin/console search:rebuild             # rebuild the full-text search index
 php vendor/bin/console fields:check [--template=a,b] [--collection=c]   # published content missing required fields
 php vendor/bin/console pages:orphans [--delete]   # sub-page folders left behind by deletes before 0.56
-php vendor/bin/console sqlite:check [--days=7] [--since=…]  # does WAL work on this storage? SQLite errors in app.log since the journal switch
+php vendor/bin/console sqlite:check [--days=7] [--since=…]  # are the databases sound? does WAL work on this storage? SQLite errors in app.log since the journal switch
 php vendor/bin/console assets:relink [--dry-run]         # deprecated: absolute /media links → bare filenames
 php vendor/bin/console assets:sanitize-svg [--dry-run]   # clean stored SVGs
 php vendor/bin/console assets:shrink [--dry-run]         # shrink stored images (media.shrink, 0.51)

@@ -11,6 +11,8 @@ use PHPUnit\Framework\TestCase;
 use Station0\Plugin\Redirects\Log;
 use Station0\Support\Fs;
 use Station0\Support\Sqlite;
+use Station0\Support\SqliteRepair;
+use Station0\Tests\Support\DamagesSqlite;
 
 /**
  * The log's own file (writable/redirects.sqlite): moving the rows of the
@@ -18,6 +20,8 @@ use Station0\Support\Sqlite;
  */
 final class LogFileTest extends TestCase
 {
+    use DamagesSqlite;
+
     private string $dir;
     private string $main;
     private string $file;
@@ -252,7 +256,10 @@ final class LogFileTest extends TestCase
         $log = $this->log();
         $log->hit('new');
         self::assertSame(['new'], array_keys($log->hits()));
-        self::assertTrue($this->handler->hasWarningThatContains('damaged, replaced'));
+        self::assertTrue($this->handler->hasWarningThatContains('is damaged beyond a rebuild of its indexes'));
+        $kept = self::kept($this->file, 'damaged');
+        self::assertCount(1, $kept);
+        self::assertStringStartsWith('garbage', (string) file_get_contents($this->dir . '/' . $kept[0]));
         self::assertSame(1, (int) self::open($this->main)->query('SELECT COUNT(*) FROM users')->fetchColumn());
     }
 
@@ -270,7 +277,100 @@ final class LogFileTest extends TestCase
         fclose($fh);
 
         self::assertSame([], $this->log(['journal' => 'delete'])->entries());
-        self::assertTrue($this->handler->hasWarningThatContains('damaged, replaced'));
+        self::assertTrue($this->handler->hasWarningThatContains('a new file took its place'));
+        self::assertCount(1, self::kept($this->file, 'damaged'));
+    }
+
+    private function fill(int $paths): void
+    {
+        $log = $this->log(['journal' => 'delete']);
+        $log->hit('rule');
+        for ($i = 0; $i < $paths; $i++) {
+            $log->record404('/some/long/path/' . $i);
+        }
+        $log->patient()->ignore('/some/long/path/3');
+    }
+
+    public function testDamagedIndexesAreRepairedAndTheMissCounted(): void
+    {
+        $this->fill(300);
+        self::damageIndexes($this->file, "DELETE FROM station0_404 WHERE path = '/some/long/path/7'", 'station0_404');
+
+        $log = $this->log(['journal' => 'delete']);
+        $log->record404('/some/long/path/7');
+        $log->record404('/new');
+
+        self::assertSame(['ok'], self::integrity($this->file));
+        $pdo = self::open($this->file);
+        self::assertSame(301, (int) $pdo->query('SELECT COUNT(*) FROM station0_404')->fetchColumn());
+        self::assertSame(1, (int) $pdo->query("SELECT ignored FROM station0_404 WHERE path = '/some/long/path/3'")->fetchColumn());
+        self::assertSame(1, $log->hits()['rule']['hits']);
+        self::assertTrue($this->handler->hasWarningThatContains('had damaged indexes: rebuilt'));
+        self::assertCount(1, self::kept($this->file, 'before-repair'));
+    }
+
+    /** Beyond that: what can be read moves on, "ignored" included, and the damaged file stays. */
+    public function testReadableRowsSurviveDamagedPages(): void
+    {
+        $this->fill(300);
+        self::damageTable($this->file, 'station0_404_daily');
+        Fs::removeTree($this->dir . '/' . SqliteRepair::HOME);   // today's check ran while the log was filled
+        $before = hash_file('sha256', $this->file);
+
+        $log = $this->log(['journal' => 'delete']);
+        self::assertSame(SqliteRepair::REPLACED, $log->checkDaily());
+
+        $pdo = self::open($this->file);
+        self::assertSame(300, (int) $pdo->query('SELECT COUNT(*) FROM station0_404')->fetchColumn());
+        self::assertSame(1, (int) $pdo->query("SELECT ignored FROM station0_404 WHERE path = '/some/long/path/3'")->fetchColumn());
+        $daily = (int) $pdo->query('SELECT COUNT(*) FROM station0_404_daily')->fetchColumn();
+        self::assertTrue($daily > 100 && $daily < 300, (string) $daily);
+        self::assertSame(1, $log->hits()['rule']['hits']);
+        self::assertSame($before, hash_file('sha256', $this->dir . '/' . self::kept($this->file, 'damaged')[0]));
+    }
+
+    /** Damaged index pages: all rows move, and the log says "all", not "readable". */
+    public function testDamagedIndexPagesLoseNothing(): void
+    {
+        $this->fill(300);
+        Fs::removeTree($this->dir . '/' . SqliteRepair::HOME);
+        self::shareIndexPage($this->file, 'station0_404_daily_path', 'station0_404_daily');
+        self::assertSame(SqliteRepair::MOVED, $this->log(['journal' => 'delete'])->checkDaily());
+        $pdo = self::open($this->file);
+        self::assertSame([300, 300], [(int) $pdo->query('SELECT COUNT(*) FROM station0_404')->fetchColumn(),
+            (int) $pdo->query('SELECT COUNT(*) FROM station0_404_daily')->fetchColumn()]);
+        self::assertSame(1, $this->log(['journal' => 'delete'])->hits()['rule']['hits']);
+        self::assertTrue($this->handler->hasWarningThatContains('with all 601 rows in 4 tables'));
+    }
+
+    /** Damaged before the rows of the main database were moved: they are the only copy, and still move. */
+    public function testRowsOfTheMainDatabaseSurviveADamagedNewFile(): void
+    {
+        $this->mainDatabase();
+        file_put_contents($this->file, str_repeat('garbage ', 1000));
+        self::assertCount(2, $this->log()->entries(), 'one of the three is ignored');
+        self::assertSame(3, (int) self::open($this->file)->query('SELECT COUNT(*) FROM station0_404')->fetchColumn());
+        self::assertCount(1, self::kept($this->file, 'damaged'));
+    }
+
+    public function testALockIsNoReasonForARepair(): void
+    {
+        $this->fill(3);
+        Fs::removeTree($this->dir . '/' . SqliteRepair::HOME);
+        self::damageIndexes($this->file, "DELETE FROM station0_404 WHERE path = '/some/long/path/1'");
+        $before = hash_file('sha256', $this->file);
+        $lock = self::open($this->file);
+        $lock->exec('BEGIN EXCLUSIVE');
+        try {
+            $this->log(['journal' => 'delete', 'busyMs' => 50])->hit('r');
+            self::fail('no lock met');
+        } catch (\PDOException $e) {
+            self::assertStringContainsString('database is locked', $e->getMessage());
+        }
+        $lock->exec('ROLLBACK');
+        self::assertSame($before, hash_file('sha256', $this->file));
+        self::assertDirectoryDoesNotExist($this->dir . '/' . SqliteRepair::HOME);
+        self::assertSame([], $this->handler->getRecords());
     }
 
     public function testPatientWaitsForTheLock(): void

@@ -8,6 +8,8 @@ use Closure;
 use PDO;
 use Psr\Log\LoggerInterface;
 use Station0\Support\Sqlite;
+use Station0\Support\SqliteOnHold;
+use Station0\Support\SqliteRepair;
 use Throwable;
 
 /**
@@ -25,6 +27,11 @@ use Throwable;
  * `BUSY_MS`, or any other error ⇒ the search is not counted, logged once
  * per instance, and the page renders as usual. Rows of the table in the
  * main database (≤ 0.23) are moved over when the file is created.
+ *
+ * A damaged file is repaired (Support\SqliteRepair); when a rebuild of its
+ * indexes does not help, the readable rows move to a new file and the
+ * damaged one is kept. A search on the site only notes the damage: the
+ * repair, and the count of that search, run after the response ($defer).
  */
 final class SearchLog
 {
@@ -50,6 +57,9 @@ final class SearchLog
     private array $seen = [];
 
     private ?PDO $pdo = null;
+    /** Sqlite::identity() of the file before it was opened. */
+    private ?int $identity = null;
+    private ?SqliteRepair $repair = null;
     private bool $warned = false;
 
     /**
@@ -65,6 +75,8 @@ final class SearchLog
         private readonly ?LoggerInterface $logger = null,
         /** Sqlite::options() of the site config (journal mode, lock wait). */
         private readonly array $sqlite = [],
+        /** @var ?Closure(callable): void runs a job after the response; null = at once */
+        private readonly ?Closure $defer = null,
     ) {
         if ($db instanceof PDO) {
             $db->exec(self::SCHEMA);
@@ -80,6 +92,7 @@ final class SearchLog
         }
         $file  = (string) $this->db;
         $fresh = !is_file($file) || filesize($file) === 0;
+        $this->identity = Sqlite::identity($file);
         $pdo = Sqlite::open($file, $this->sqlite, self::BUSY_MS);
         $pdo->exec(self::SCHEMA);
         $this->pdo = $pdo;
@@ -134,8 +147,15 @@ final class SearchLog
         $this->seen[$query . '|' . $lang] = true;
         try {
             $this->write($query, $lang, $results);
+        } catch (SqliteOnHold) {
+            return false;   // being repaired: has a log line of its own
         } catch (Throwable $e) {
-            $this->warn('write', $e);
+            if (!is_string($this->db) || !Sqlite::isCorrupt($e)) {
+                $this->warn('write', $e);
+                return false;
+            }
+            $this->pdo = null;
+            $this->later(fn () => $this->guard(fn () => $this->write($query, $lang, $results)));
             return false;
         }
         if (random_int(1, 50) === 1) {
@@ -144,12 +164,68 @@ final class SearchLog
             } catch (Throwable $e) {
                 $this->warn('prune', $e);
             }
+            if (is_string($this->db) && $this->repairer()->due()) {
+                $this->later(fn () => $this->checkDaily());
+            }
         }
         return true;
     }
 
+    /** After the response (or at once without $defer); a failure is a warning. */
+    private function later(Closure $job): void
+    {
+        $job = function () use ($job): void {
+            try {
+                $job();
+            } catch (SqliteOnHold) {
+                // Being repaired by another request.
+            } catch (Throwable $e) {
+                $this->warn('write', $e);
+            }
+        };
+        $this->defer !== null ? ($this->defer)($job) : $job();
+    }
+
+    /** Look for damage that no error has shown yet (at most once a day), and repair it. */
+    public function checkDaily(): ?string
+    {
+        return is_string($this->db) && $this->repairer()->check() ? $this->repairer()->run(...$this->release()) : null;
+    }
+
+    /**
+     * Run $work; a damaged file it meets is repaired and $work runs once more.
+     *
+     * @template T
+     * @param Closure(): T $work
+     * @return T
+     */
+    private function guard(Closure $work): mixed
+    {
+        return is_string($this->db) ? $this->repairer()->guard($work, $this->release(...)) : $work();
+    }
+
+    private function repairer(): SqliteRepair
+    {
+        return $this->repair ??= new SqliteRepair((string) $this->db, $this->sqlite, $this->logger, 'Search log',
+            rebuild: static function (?PDO $old, PDO $new): string {
+                $new->exec(self::SCHEMA);
+                return SqliteRepair::salvage($old, $new, ['station0_search_log']);
+            });
+    }
+
+    /** Close the connection. */
+    private function release(): array
+    {
+        $handle = SqliteRepair::handle($this->pdo, $this->identity);
+        $this->pdo = null;
+        return $handle;
+    }
+
     private function write(string $query, string $lang, int $results): void
     {
+        if (is_string($this->db)) {
+            SqliteRepair::assertWritable($this->db);
+        }
         $this->pdo()->prepare('INSERT INTO station0_search_log (query, lang, day, hits, results) VALUES (:q, :l, :d, 1, :r)
             ON CONFLICT (query, lang, day) DO UPDATE SET hits = hits + 1, results = excluded.results')
             ->execute([':q' => $query, ':l' => $lang, ':d' => date('Y-m-d'), ':r' => max(0, $results)]);
@@ -183,6 +259,11 @@ final class SearchLog
      *               total: int, searches: int, queries: int, empty: int}
      */
     public function report(int $days = 30, bool $none = false, int $limit = 100, int $offset = 0): array
+    {
+        return $this->guard(fn (): array => $this->read($days, $none, $limit, $offset));
+    }
+
+    private function read(int $days, bool $none, int $limit, int $offset): array
     {
         $since = date('Y-m-d', strtotime('-' . max(0, $days - 1) . ' days'));
         $base  = 'SELECT query, lang, SUM(hits) AS hits, COUNT(*) AS days, MAX(day) AS last,
@@ -219,7 +300,7 @@ final class SearchLog
 
     public function clear(): void
     {
-        $this->pdo()->exec('DELETE FROM station0_search_log');
+        $this->guard(fn () => $this->pdo()->exec('DELETE FROM station0_search_log'));
         $this->seen = [];
     }
 }

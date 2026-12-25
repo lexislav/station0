@@ -528,7 +528,39 @@ replace; `referrers()` / `search()` / `count()` never throw PDOException),
 `Redirects\Log`, main PDO (`busyMs` only). Own file only for visitor-driven,
 frequent, disposable writes; other plugin tables = `Registrar::migration()`
 in the main DB (`docs/plugins.md` "Migrations"). Tests: `tests/Support/SqliteTest.php`,
-`tests/Routing/SqliteFailureAppTest.php`. `Support\SqliteCheck` (0.41.2,
+`tests/Routing/SqliteFailureAppTest.php`. `open()` sets
+`ATTR_EXTENDED_RESULT_CODES` (not the main PDO: Delight reads SQLSTATE 23000):
+`extendedCode()`, `code()` = masked primary.
+**Damaged stores (unreleased):** `Support\SqliteRepair` for data that can't be
+rebuilt (Analytics `Store`, `Redirects\Log`, `SearchLog`; the indexes in `cache/`
+keep `Sqlite::replace()`). Store side: `guard($work, $release)` (corrupt ⇒ close,
+`run()`, `$work` once more), `assertWritable()` before every write (one stat;
+`SqliteOnHold` ⇒ callers stay silent), `check()` daily. `run()`: claim =
+`mkdir hold/<n>` (fresh `STALE` 900 s, a dead one overtaken by `n + 1`), attempt
+noted first (`ATTEMPTS` 3 / `WINDOW` 24 h), integrity check → copy
+`.before-repair-<stamp>` → BEGIN IMMEDIATE, stat signature unchanged since the
+copy, REINDEX, `integrity_check`, row counts, COMMIT only when clean. Else
+`moveAll()` ⇒ MOVED (all stores): `onlyIndexesDamaged()` on a scratch copy
+(indexes struck from `sqlite_master`, tables declared bare, `integrity_check`
+= tables only; rows that need overflow pages, wrong column types, views,
+WITHOUT ROWID ⇒ not proven), all rows via `ATTACH` into a new file (counts,
+`integrity_check`, `sqlite_sequence`, `user_version`; DETACH before the check,
+it covers attached files), old one `.damaged-<stamp>`, `secrets:` (today's
+salts, kept in the new file) wiped from it by bytes. Not proven ⇒ with
+`rebuild:` = `salvage()` into a new file, old one `.damaged-<stamp>` ⇒ REPLACED
+(redirects, search log); without (analytics) ⇒ KEPT, pages damaged ⇒
+`hold/stopped.json` (signature of the file; another file ⇒ lifted). `scrub:`
+empties analytics salts in copies. State in `<dir>/.sqlite-health/<file>/`.
+Never open, copy or read a database file with PHP functions while this process
+has it open through SQLite: closing it drops SQLite's POSIX locks (hence the
+WeakReference check and stat-only signatures). `Support\SqliteIntegrity` =
+`integrity_check` judged `ok | indexes | damaged | unchecked` (I/O and lock
+messages ⇒ unchecked). `SqliteCheck::integrity($budget)` over `databases()`
+(accounts `paths.db` read-only, never repaired) ⇒ `sqlite:check` and Settings
+`#databases` (`POST /settings/check-databases`, admin). Tests:
+`tests/Support/SqliteRepairTest.php`, trait `DamagesSqlite` (exact damage),
+`tests/Plugin/Analytics/DamagedDatabaseAppTest.php`, `LogFileTest`,
+`SearchLogTest`, `tests/Admin/DatabaseCheckAppTest.php`. `Support\SqliteCheck` (0.41.2,
 `console sqlite:check [--days=N] [--since=…]`): `wal()` (test file in the
 cache dir, second process `-r` via `TaskLauncher::detectPhp()` / `tasks.php`,
 else two connections ⇒ `verified` false, "NEOVĚŘEN"), `storage()`
@@ -2407,7 +2439,7 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   of the main DB (`legacy`, own connection) + `user_version` `IMPORTED` in one
   IMMEDIATE transaction, then `dropLegacy()` (tables + their
   `station0_migrations` rows) ⇒ `SETTLED`, retried on the next open.
-  `guard()`: corrupt ⇒ `Sqlite::replace()` + once more; `write()` = one
+  `guard()`: corrupt ⇒ `SqliteRepair` + once more; `write()` = one
   transaction per call. Tests: `LogFileTest`.
 - **Events:** `page.saved` with `previous_path` and `page.moved` →
   `recordMove()` (note "Renamed/Moved in admin by {email}") when `auto`;
