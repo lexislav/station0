@@ -171,7 +171,9 @@ final class PagePlacementAppTest extends TestCase
     private function parentsApp(int $role = Role::ADMIN): App
     {
         $this->app();
+        // Streams default to newest first, and undated records then follow the file times: title order instead.
         foreach ([
+            'news/page'                    => "Title: News\nAllowedChildTemplates: article\nChildOrder: custom",
             'about/team/page'              => 'Title: Team',
             'about/team/jobs/page'         => 'Title: Jobs',
             'news/first/more/page'         => 'Title: More',
@@ -263,7 +265,7 @@ final class PagePlacementAppTest extends TestCase
     {
         $this->parentsApp();
         foreach (glob($this->dir('*.txt')) as $home) {
-            file_put_contents($home, "Title: Home\nStatus: published\nAllowedChildTemplates: page, article\n---\n");
+            file_put_contents($home, "Title: Home\nStatus: published\nAllowedChildTemplates: page, article\nChildOrder: custom\n---\n");
         }
         $labels = $this->parentLabels((string) $this->get($this->reboot(), '/admin/pages/new')->getBody());
         self::assertSame(['/', '/mag', '/news', '/news/first/more/series', '/news/topics'], array_keys($labels));
@@ -275,7 +277,7 @@ final class PagePlacementAppTest extends TestCase
         $write = fn (string $file, string $meta) => $this->site->write("site/content/pages/$file.txt", "$meta\nStatus: published\n---\n");
         $write('about/page', "Title: About\nRoles: admin");
         // A stream the user may not open still is one: its open record is no parent to offer.
-        $write('news/page', "Title: News\nRoles: admin\nAllowedChildTemplates: article");
+        $write('news/page', "Title: News\nRoles: admin\nAllowedChildTemplates: article\nChildOrder: custom");
         $write('news/first/article', "Title: First\nRoles: contributor");
         $write('news/topics/page', "Title: Topics\nRoles: contributor\nAllowedChildTemplates: article");
 
