@@ -28,8 +28,10 @@ use WeakReference;
  * 3. REINDEX and a full integrity_check in ONE transaction, committed only
  *    when the check is clean and no table lost or gained a row, else rolled
  *    back: a repair that does not work leaves the file as it was;
- * 4. damage that stays: with $rebuild the readable rows go to a new file and
- *    the damaged one is kept as `<file>.damaged-<time>`; without it
+ * 4. damage that stays, but provably in indexes only (moveAll()): every row
+ *    goes to a new file, the damaged one is kept as `<file>.damaged-<time>`;
+ * 5. anything else: with $rebuild the readable rows go to a new file, the
+ *    damaged one kept the same way; without it
  *    (analytics) the file stays where it is, and while pages are damaged
  *    nothing writes to it any more (each write could overwrite sound pages).
  *
@@ -46,6 +48,8 @@ final class SqliteRepair
     public const SOUND = 'sound';
     /** REINDEX fixed it, every row kept. */
     public const REPAIRED = 'repaired';
+    /** Only indexes were damaged, REINDEX could not help: a new file with every row is in place, the damaged one kept beside it. */
+    public const MOVED = 'moved';
     /** A new file with the readable rows is in place, the damaged one kept beside it. */
     public const REPLACED = 'replaced';
     /** Damaged beyond REINDEX; the file was left as it is. */
@@ -83,6 +87,8 @@ final class SqliteRepair
      * @param ?Closure $rebuild (?PDO $old, PDO $new): string — fill a new file from the damaged one ($old null:
      *                          not readable at all), return what was saved; null = the file is never replaced
      * @param ?Closure $scrub   (PDO $db): void — delete what must not outlive the day in a kept copy
+     * @param ?Closure $secrets (PDO $db): list<string> — the same as strings, wiped byte by byte from a kept
+     *                          damaged file (SQL on damaged pages could fail, or damage more)
      * @param int      $copyDays days a copy of a repaired file is kept
      * @param int      $graceMs wait after the claim, longer than a store's own lock wait
      */
@@ -93,6 +99,7 @@ final class SqliteRepair
         private readonly string $label = 'SQLite',
         private readonly ?Closure $rebuild = null,
         private readonly ?Closure $scrub = null,
+        private readonly ?Closure $secrets = null,
         private readonly int $copyDays = 30,
         private readonly int $graceMs = 500,
         ?Closure $clock = null,
@@ -165,7 +172,7 @@ final class SqliteRepair
     /** Whether a run() result means "try again". */
     public static function usable(string $result): bool
     {
-        return in_array($result, [self::SOUND, self::REPAIRED, self::REPLACED], true);
+        return in_array($result, [self::SOUND, self::REPAIRED, self::MOVED, self::REPLACED], true);
     }
 
     /** [identity, reference] of a connection its owner is about to drop, for run(). */
@@ -386,9 +393,9 @@ final class SqliteRepair
         }
         $messages = array_slice($again['messages'], 0, 5);
         $summary  = 'is damaged beyond a rebuild of its indexes (' . implode('; ', array_slice($messages, 0, 2)) . ')';
-        return $this->rebuild === null
+        return $this->moveAll($claim, $summary) ?? ($this->rebuild === null
             ? $this->keep(SqliteIntegrity::pagesSound($again['messages']), $messages, $summary)
-            : $this->rebuildFile($claim, $summary);
+            : $this->rebuildFile($claim, $summary));
     }
 
     /**
@@ -467,11 +474,255 @@ final class SqliteRepair
         }
     }
 
+    /**
+     * Every row into a new file with new indexes, when it is proven that only
+     * indexes are damaged (a page of an index that something else uses too:
+     * REINDEX can't free it). Null = not proven, nothing was changed.
+     *
+     * Rows overwritten before the damage was found are gone without a trace;
+     * no check can tell, and REINDEX could not either.
+     */
+    private function moveAll(int $claim, string $summary): ?array
+    {
+        $new = $this->tempName();
+        $scratch = $this->tempName();
+        $to = null;
+        try {
+            $before = $this->settledSignature();
+            $this->duplicate($scratch);
+            if (!self::onlyIndexesDamaged($scratch)) {
+                return null;
+            }
+            self::unlinkDatabase($scratch);   // its room is needed for the new file
+
+            $to = Sqlite::open($new, ['busyMs' => 10000] + $this->options);
+            $to->prepare('ATTACH ? AS old')->execute([$this->file]);
+            $to->exec('BEGIN IMMEDIATE');     // locks both files
+            if (self::signature($this->file) !== $before) {
+                throw new \RuntimeException('other processes kept writing to it');
+            }
+            $rows = self::copyTables($to);
+            $secrets = $rows === null || $this->secrets === null ? [] : ($this->secrets)($to);
+            $to->exec($rows === null ? 'ROLLBACK' : 'COMMIT');
+            if (self::signature($this->file) !== $before) {
+                throw new \RuntimeException('other processes kept writing to it');
+            }
+            $to->exec('DETACH old');          // integrity_check looks at attached files too
+            if ($rows === null || SqliteIntegrity::on($to)['state'] !== SqliteIntegrity::OK || self::countRows($to) !== $rows) {
+                return null;
+            }
+            $to->query('PRAGMA wal_checkpoint(TRUNCATE)')->fetchAll();
+            $to = null;
+            // With a WAL the DETACH may have written it back, so only a file without one can be compared again.
+            if (str_ends_with($before, '|-') && self::signature($this->file) !== $before) {
+                throw new \RuntimeException('other processes kept writing to it');
+            }
+            $kept = $this->swap($new, $claim);
+            $wiped = self::wipe($kept, $secrets);
+            return [self::MOVED, $summary . ', in indexes only: a new file took its place with all '
+                . array_sum($rows) . ' rows in ' . count($rows) . ' tables. The damaged one is kept as ' . basename($kept) . '.'
+                . ($wiped ? '' : ' It could not be cleared of visitor salts: delete it.')];
+        } catch (Throwable $e) {
+            // A lock, the disk, another writer: another time. Damage after all, two rows with one key…: not provable.
+            return $e instanceof PDOException && !SqliteIntegrity::passing(Sqlite::code($e))
+                ? null
+                : [self::BUSY, $summary . ', not moved to a new file: ' . $e->getMessage()];
+        } finally {
+            $to = null;
+            self::unlinkDatabase($new);
+            self::unlinkDatabase($scratch);
+        }
+    }
+
+    /**
+     * Whether every table of $scratch, a copy this destroys, is sound and
+     * complete. Its indexes are struck from the schema and the tables
+     * declared without keys, so that integrity_check walks nothing but the
+     * tables and sqlite_master; a page two tables share, or a table and the
+     * list of free pages, is reported then. That does not depend on the
+     * wording of messages, which name the damaged tree only in new SQLite
+     * versions, or on a check that breaks off at a damaged index.
+     *
+     * Not seen that way: a foreign page inside a long row (overflow pages
+     * have no type) or a leaf of another table. So long rows, and values of
+     * another type than their column, prove nothing.
+     */
+    private static function onlyIndexesDamaged(string $scratch): bool
+    {
+        $pdo = self::plain($scratch);
+        $room = (int) $pdo->query('PRAGMA page_size')->fetchColumn() - 300;   // a row up to this has no overflow page
+        $schema = $pdo->query('SELECT type, name, sql FROM sqlite_master ORDER BY rowid')->fetchAll(PDO::FETCH_ASSOC);
+        $bare = [];
+        foreach ($schema as ['type' => $type, 'name' => $name, 'sql' => $sql]) {
+            if (strlen((string) $sql) + 3 * strlen($name) + 60 > $room) {
+                return false;
+            }
+            if ($type === 'index' || self::internal($name)) {
+                continue;
+            }
+            if ($type !== 'table' || !preg_match('/^CREATE TABLE\b/i', (string) $sql) || preg_match('/\bWITHOUT\s+ROWID\b/i', (string) $sql)) {
+                return false;   // nothing Station0 makes
+            }
+            $columns = $pdo->query('PRAGMA table_xinfo(' . self::quote($name) . ')')->fetchAll(PDO::FETCH_ASSOC);
+            $length = [];
+            $wrong  = [];
+            foreach ($columns as $column) {
+                if ((int) $column['hidden'] !== 0) {
+                    return false;
+                }
+                $field    = self::quote($column['name']);
+                $length[] = "COALESCE(length(CAST({$field} AS BLOB)), 0) + 10";
+                $types    = ['INTEGER' => "'integer'", 'TEXT' => "'text'"][strtoupper($column['type'])] ?? null;
+                if ($types !== null) {
+                    $wrong[] = "typeof({$field}) NOT IN ({$types}, 'null')";
+                }
+            }
+            $bad = $pdo->query('SELECT COUNT(*) FROM ' . self::quote($name) . ' NOT INDEXED WHERE '
+                . implode(' + ', $length) . " > {$room}" . ($wrong === [] ? '' : ' OR ' . implode(' OR ', $wrong)))->fetchColumn();
+            if ((int) $bad !== 0) {
+                return false;
+            }
+            $bare[$name] = 'CREATE TABLE ' . self::quote($name) . ' (' . implode(', ', array_map(self::quote(...), array_column($columns, 'name'))) . ')';
+        }
+        $pdo->exec('PRAGMA writable_schema = 1');
+        $pdo->exec('BEGIN IMMEDIATE');
+        $pdo->exec("DELETE FROM sqlite_master WHERE type = 'index'");
+        $set = $pdo->prepare("UPDATE sqlite_master SET sql = ? WHERE type = 'table' AND name = ?");
+        foreach ($bare as $name => $sql) {
+            $set->execute([$sql, $name]);
+        }
+        $pdo->exec('COMMIT');
+        $set = $pdo = null;
+        // Every page of the old indexes is "never used" now: no limit may cut the list short.
+        return SqliteIntegrity::on(self::plain($scratch), limit: 1_000_000_000)['state'] === SqliteIntegrity::OK;
+    }
+
+    /**
+     * Schema, rows, versions of the attached `old` into `main`, in the
+     * caller's transaction. Null = not every row arrived.
+     *
+     * @return ?array<string, int> rows per table
+     */
+    private static function copyTables(PDO $to): ?array
+    {
+        $schema = $to->query('SELECT type, name, sql FROM old.sqlite_master WHERE sql IS NOT NULL ORDER BY rowid')->fetchAll(PDO::FETCH_ASSOC);
+        $rows = [];
+        foreach ($schema as ['type' => $type, 'name' => $name, 'sql' => $sql]) {
+            if ($type !== 'table' || self::internal($name)) {
+                continue;
+            }
+            $table = self::quote($name);
+            $to->exec($sql);
+            $names = implode(', ', array_map(self::quote(...), $to->query("PRAGMA main.table_info({$table})")->fetchAll(PDO::FETCH_COLUMN, 1)));
+            $rows[$name] = (int) $to->query("SELECT COUNT(*) FROM old.{$table} NOT INDEXED")->fetchColumn();
+            if ($to->exec("INSERT INTO main.{$table} ({$names}) SELECT {$names} FROM old.{$table} NOT INDEXED ORDER BY rowid") !== $rows[$name]) {
+                return null;
+            }
+        }
+        if (in_array('sqlite_sequence', array_column($schema, 'name'), true)) {
+            $to->exec('DELETE FROM main.sqlite_sequence');
+            $to->exec('INSERT INTO main.sqlite_sequence (name, seq) SELECT name, seq FROM old.sqlite_sequence');
+        }
+        foreach ($schema as ['type' => $type, 'sql' => $sql]) {
+            if ($type === 'index') {
+                $to->exec($sql);
+            }
+        }
+        foreach (['user_version', 'application_id'] as $pragma) {
+            $to->exec("PRAGMA main.{$pragma} = " . (int) $to->query("PRAGMA old.{$pragma}")->fetchColumn());
+        }
+        ksort($rows);
+        return $rows;
+    }
+
+    /** SQLite's own tables: `sqlite_sequence` is copied apart, `sqlite_stat*` only helps the query planner. */
+    private static function internal(string $name): bool
+    {
+        return str_starts_with(strtolower($name), 'sqlite_');
+    }
+
+    private static function quote(string $name): string
+    {
+        return '"' . str_replace('"', '""', $name) . '"';
+    }
+
+    private static function plain(string $file): PDO
+    {
+        return new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    }
+
+    private function tempName(): string
+    {
+        return dirname($this->file) . '/.s0-' . bin2hex(random_bytes(8)) . '.sqlite';
+    }
+
+    /** Overwrite every occurrence of $secrets in a file that nothing here has open through SQLite. */
+    private static function wipe(string $file, array $secrets): bool
+    {
+        $secrets = array_filter($secrets, static fn (string $s): bool => $s !== '');
+        if ($secrets === []) {
+            return true;
+        }
+        $overlap = max(array_map(strlen(...), $secrets)) - 1;
+        foreach ([$file, $file . '-wal'] as $path) {
+            if (!is_file($path)) {
+                continue;
+            }
+            $fh = @fopen($path, 'r+b');
+            if ($fh === false) {
+                return false;
+            }
+            $done = true;
+            for ($at = 0; $done && fseek($fh, $at) === 0 && ($chunk = (string) fread($fh, 1 << 20)) !== ''; $at += max(1, strlen($chunk) - $overlap)) {
+                foreach ($secrets as $secret) {
+                    for ($i = 0; ($i = strpos($chunk, $secret, $i)) !== false; $i += strlen($secret)) {
+                        $done = $done && fseek($fh, $at + $i) === 0 && fwrite($fh, str_repeat('0', strlen($secret))) === strlen($secret);
+                    }
+                }
+                if (strlen($chunk) <= $overlap) {
+                    break;
+                }
+            }
+            if (!fclose($fh) || !$done) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Put $new in the place of the file and keep that as `damaged`; returns
+     * its name. No connection of this process may be open.
+     */
+    private function swap(string $new, int $claim): string
+    {
+        if (!$this->owns($claim)) {
+            throw new \RuntimeException('the repair took too long');
+        }
+        $kept = $this->freeName('damaged');
+        @chmod($new, (@fileperms($this->file) ?: 0664) & 0777);
+        // A second name first, so the damaged file never has none.
+        if (!@link($this->file, $kept) && !@rename($this->file, $kept)) {
+            throw new \RuntimeException('the damaged file could not be kept under another name');
+        }
+        if (@filesize($this->file . '-wal') > 0) {
+            @rename($this->file . '-wal', $kept . '-wal');
+        }
+        // Never let the old file's journal be played back into the new one.
+        foreach (['-wal', '-shm', '-journal'] as $suffix) {
+            @unlink($this->file . $suffix);
+        }
+        if (!@rename($new, $this->file)) {
+            @rename($kept, $this->file);
+            throw new \RuntimeException('the new file could not be put in place');
+        }
+        return $kept;
+    }
+
     /** Readable rows into a new file, the damaged one kept under another name. */
     private function rebuildFile(int $claim, string $summary): array
     {
-        $new  = dirname($this->file) . '/.s0-' . bin2hex(random_bytes(8)) . '.sqlite';
-        $kept = $this->freeName('damaged');
+        $new = $this->tempName();
         try {
             $old = null;
             try {
@@ -488,25 +739,10 @@ final class SqliteRepair
             $sound = SqliteIntegrity::on($to)['state'] === SqliteIntegrity::OK;
             $to->query('PRAGMA wal_checkpoint(TRUNCATE)')->fetchAll();   // all of it in the one file that is moved
             $old = $to = null;
-            if (!$sound || !$this->owns($claim)) {
+            if (!$sound) {
                 throw new \RuntimeException('the new file could not be completed');
             }
-            @chmod($new, (@fileperms($this->file) ?: 0664) & 0777);
-            // A second name first, so the damaged file never has none.
-            if (!@link($this->file, $kept) && !@rename($this->file, $kept)) {
-                throw new \RuntimeException('the damaged file could not be kept under another name');
-            }
-            if (@filesize($this->file . '-wal') > 0) {
-                @rename($this->file . '-wal', $kept . '-wal');
-            }
-            // Never let the old file's journal be played back into the new one.
-            foreach (['-wal', '-shm', '-journal'] as $suffix) {
-                @unlink($this->file . $suffix);
-            }
-            if (!@rename($new, $this->file)) {
-                @rename($kept, $this->file);
-                throw new \RuntimeException('the new file could not be put in place');
-            }
+            $kept = $this->swap($new, $claim);
             return [self::REPLACED, $summary . ". It is kept as " . basename($kept) . "; a new file took its place with {$saved}."];
         } catch (Throwable $e) {
             $old = $to = null;
@@ -730,24 +966,9 @@ final class SqliteRepair
     /** Copy the file (and its WAL) as `before-repair`. No connection of this process may be open. */
     private function copy(): string
     {
-        $size = (int) @filesize($this->file);
-        $free = @disk_free_space(dirname($this->file));
-        // The copy, and the journal of a REINDEX.
-        if ($free !== false && $free < $size * 2 + 1024 * 1024) {
-            throw new \RuntimeException('not enough disk space');
-        }
         $copy = $this->freeName('before-repair');
         try {
-            foreach (['', '-wal'] as $suffix) {
-                $length = (int) @filesize($this->file . $suffix);
-                if ($suffix !== '' && $length === 0) {
-                    continue;
-                }
-                if (!@copy($this->file . $suffix, $copy . $suffix) || filesize($copy . $suffix) < $length) {
-                    throw new \RuntimeException('writing it failed');
-                }
-                @chmod($copy . $suffix, (@fileperms($this->file) ?: 0664) & 0777);
-            }
+            $this->duplicate($copy);
             if ($this->scrub !== null) {
                 $pdo = Sqlite::open($copy, ['journal' => 'delete', 'busyMs' => 1000]);
                 $pdo->exec('PRAGMA secure_delete = 1');
@@ -760,6 +981,26 @@ final class SqliteRepair
             throw $e;
         }
         return $copy;
+    }
+
+    private function duplicate(string $copy): void
+    {
+        $size = (int) @filesize($this->file);
+        $free = @disk_free_space(dirname($this->file));
+        // The copy, and the journal of a REINDEX.
+        if ($free !== false && $free < $size * 2 + 1024 * 1024) {
+            throw new \RuntimeException('not enough disk space');
+        }
+        foreach (['', '-wal'] as $suffix) {
+            $length = (int) @filesize($this->file . $suffix);
+            if ($suffix !== '' && $length === 0) {
+                continue;
+            }
+            if (!@copy($this->file . $suffix, $copy . $suffix) || filesize($copy . $suffix) < $length) {
+                throw new \RuntimeException('writing a copy failed');
+            }
+            @chmod($copy . $suffix, (@fileperms($this->file) ?: 0664) & 0777);
+        }
     }
 
     private function freeName(string $kind): string
@@ -798,8 +1039,11 @@ final class SqliteRepair
                 self::unlinkDatabase($copy);
             }
         }
-        foreach (array_slice(self::copies($this->file, 'damaged'), self::KEEP_DAMAGED) as $copy) {
-            self::unlinkDatabase($copy);
+        foreach (self::copies($this->file, 'damaged') as $i => $copy) {
+            // With $scrub it holds visitor data, which has a retention period.
+            if ($i >= self::KEEP_DAMAGED || ($this->scrub !== null && self::copyTime($copy) < $this->now() - $this->copyDays * 86400)) {
+                self::unlinkDatabase($copy);
+            }
         }
         $hold = $this->path('hold');
         if (!is_dir($hold)) {

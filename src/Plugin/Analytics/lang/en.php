@@ -122,7 +122,7 @@ return [
     'analytics_damaged_title' => 'The statistics database is damaged and could not be repaired automatically.',
     'analytics_damaged_stopped' => 'New page views are not counted, so that nothing more is lost; the figures shown may be incomplete.',
     'analytics_damaged_counting' => 'Page views are still counted, but some writes may fail and the figures may be incomplete.',
-    'analytics_damaged_help' => 'The file writable/analytics.sqlite is kept as it is. Download it, repair it (sqlite3 analytics.sqlite .recover) and put it back, or rename it over FTP: the next page view then starts a new, empty one. See docs/analytics.md, "Damaged database".',
+    'analytics_damaged_help' => 'The file writable/analytics.sqlite is kept as it is. Download it, make a repaired file from it (sqlite3 analytics.sqlite .recover | sqlite3 new.sqlite) and upload that as analytics.sqlite, or rename it over FTP: the next page view then starts a new, empty one. See docs/analytics.md, "Damaged database".',
     'analytics_repairing_title' => 'The statistics database is damaged.',
     'analytics_repairing_text' => 'An automatic repair starts as soon as this page is sent. Reload it in a minute. The result is in Settings → Databases and in app.log.',
     'analytics_proxy_title'  => 'The site seems to be behind a proxy.',

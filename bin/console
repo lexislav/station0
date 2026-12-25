@@ -272,7 +272,7 @@ switch ($command) {
                 'ask-host'       => "  - Chyby I/O i bez WAL: zeptejte se hostingu, zda je web na síťovém úložišti (NFS) sdíleném mezi servery.\n",
                 'accounts-indexes' => "  - db.sqlite (účty) má poškozené indexy. Sama se neopravuje: soubor nejdřív zkopírujte, pak spusťte\n      sqlite3 " . $config['paths']['db'] . " 'REINDEX; PRAGMA integrity_check;'\n",
                 'accounts-damaged' => "  - db.sqlite (účty) je poškozená. Soubor zkopírujte a obnovte ho ze zálohy; bez ní zkuste\n      sqlite3 " . $config['paths']['db'] . " .recover | sqlite3 nova.sqlite\n",
-                'store-damaged'  => "  - Statistiky a logy se opravují samy při dalším zápisu nebo denní kontrole; analytics.sqlite hned: console analytics:rollup. Výsledek je v app.log.\n",
+                'store-damaged'  => "  - O opravu statistik a logů se Station0 pokusí samo při dalším zápisu nebo denní kontrole; analytics.sqlite hned: console analytics:rollup. Výsledek je v app.log.\n",
                 'store-kept'     => "  - Automatická oprava statistik nebo logu nepomohla, soubor zůstal. Opravte jeho kopii (sqlite3 soubor .recover | sqlite3 novy) a vraťte ji, nebo soubor přejmenujte a začne nový.\n",
                 'index-damaged'  => "  - Index obsahu vytvořte znovu: console search:rebuild, console relations:rebuild.\n",
                 'check-again'    => "  - Některou databázi se nepodařilo zkontrolovat (zámek, čtení, práva). Spusťte příkaz znovu.\n",

@@ -135,6 +135,108 @@ final class SqliteRepairTest extends TestCase
         self::assertNull(SqliteRepair::status($this->file)['result']);
     }
 
+    /** A page of an index used twice: REINDEX can't free it, a new file with every row can. */
+    #[DataProvider('sharedPages')]
+    public function testDamageOnlyInIndexPagesMovesEveryRowToANewFile(string $index, string $owner, string $journal): void
+    {
+        $pdo = self::plain($this->file);
+        $pdo->exec('CREATE TABLE s (id INTEGER PRIMARY KEY AUTOINCREMENT, v TEXT); INSERT INTO s VALUES (41, NULL); PRAGMA user_version = 7; PRAGMA application_id = 99');
+        $pdo->exec('DELETE FROM t WHERE id IN (5, 900)');
+        unset($pdo);
+        self::shareIndexPage($this->file, $index, $owner);
+        self::assertSame(SqliteIntegrity::DAMAGED, SqliteIntegrity::file($this->file)['state']);
+        $all = fn (string $file): array => array_map(static fn (string $table): string => md5(serialize(self::plain($file)
+            ->query("SELECT rowid, * FROM {$table} NOT INDEXED ORDER BY " . ($table === 'u' ? 'k' : 'id'))->fetchAll(PDO::FETCH_NUM))), ['t', 's']);
+        $before = $all($this->file);
+        $bytes  = hash_file('sha256', $this->file);
+        $schema = 'SELECT type, name, sql FROM sqlite_master ORDER BY type, name';
+        $was    = self::plain($this->file)->query($schema)->fetchAll(PDO::FETCH_NUM);
+        if ($journal === 'wal') {
+            Sqlite::open($this->file, ['journal' => 'wal'])->query('SELECT 1')->fetchAll();
+            self::age($this->file);
+            $bytes = hash_file('sha256', $this->file);
+        }
+
+        // No $rebuild: what analytics does.
+        self::assertSame(SqliteRepair::MOVED, $this->repair(journal: $journal)->run());
+
+        self::assertSame(['ok'], self::integrity($this->file));
+        self::assertSame($before, $all($this->file));
+        self::assertSame(['t' => 2998, 'u' => 3000], $this->rows());
+        $new = self::plain($this->file);
+        self::assertSame($was, $new->query($schema)->fetchAll(PDO::FETCH_NUM));
+        self::assertSame([7, 99], [(int) $new->query('PRAGMA user_version')->fetchColumn(), (int) $new->query('PRAGMA application_id')->fetchColumn()]);
+        $new->exec('INSERT INTO s (v) VALUES (NULL)');
+        self::assertSame('42', $new->lastInsertId(), 'sqlite_sequence came along');
+        self::assertSame($bytes, hash_file('sha256', $this->dir . '/' . self::kept($this->file, 'damaged')[0]));
+        self::assertSame([], self::kept($this->file, 'before-repair'));
+        self::assertSame([], glob($this->dir . '/.s0-*'));
+        self::assertTrue($this->handler->hasWarningThatContains('with all 5999 rows in 3 tables'));
+        self::assertNull(SqliteRepair::onHold($this->file));
+        self::assertTrue(SqliteRepair::usable(SqliteRepair::MOVED));
+    }
+
+    public static function sharedPages(): array
+    {
+        return [
+            'with another index' => ['t_k', 'sqlite_autoindex_u_1', 'delete'],
+            'key of a table'     => ['sqlite_autoindex_u_1', 't_k', 'delete'],
+            'with a table'       => ['t_k', 't', 'delete'],
+            'WAL'                => ['t_k', 'u', 'wal'],
+        ];
+    }
+
+    /** Index pages are damaged, but something makes "every row" unprovable: the file stays. */
+    #[DataProvider('unprovable')]
+    public function testAnythingNotProvablyCompleteIsKept(string $sql, ?string $table): void
+    {
+        if ($table !== null) {
+            self::damageIndexes($this->file, $sql, 'u');
+        } else {
+            self::plain($this->file)->exec($sql);
+        }
+        self::shareIndexPage($this->file, 't_k', 'sqlite_autoindex_u_1');
+        $before = hash_file('sha256', $this->file);
+        self::assertSame(SqliteRepair::KEPT, $this->repair()->run());
+        self::assertSame($before, hash_file('sha256', $this->file));
+        self::assertSame([], self::kept($this->file, 'damaged'));
+        self::assertSame([], glob($this->dir . '/.s0-*'));
+        self::assertSame(SqliteRepair::HOLD_STOPPED, SqliteRepair::onHold($this->file));
+    }
+
+    public static function unprovable(): array
+    {
+        return [
+            'two rows with one key'                => ["INSERT INTO u VALUES ('key 1', 99)", 'u'],
+            'a row on overflow pages'              => ["INSERT INTO t VALUES (5000, hex(zeroblob(4000)), 1)", null],
+            'a value of another type'              => ["INSERT INTO t VALUES (5000, 'x', 'text')", null],
+            'a table without rowid'                => ['CREATE TABLE w (k TEXT PRIMARY KEY) WITHOUT ROWID', null],
+        ];
+    }
+
+    /** One page in two tables: one of them has lost rows, a "complete" copy would be a lie. */
+    public function testAPageSharedByTablesIsNeverMoved(): void
+    {
+        self::shareIndexPage($this->file, 't_k', 'sqlite_autoindex_u_1');
+        $pdo   = self::plain($this->file);
+        $roots = $pdo->query('SELECT name, rootpage FROM sqlite_master')->fetchAll(PDO::FETCH_KEY_PAIR);
+        $size  = (int) $pdo->query('PRAGMA page_size')->fetchColumn();
+        unset($pdo);
+        $fh = fopen($this->file, 'r+');
+        $cell = static function (string $name) use ($fh, $roots, $size): int {
+            fseek($fh, ($roots[$name] - 1) * $size + 12);
+            return ($roots[$name] - 1) * $size + unpack('n', (string) fread($fh, 2))[1];
+        };
+        fseek($fh, $cell('u'));
+        $child = (string) fread($fh, 4);
+        fseek($fh, $cell('t'));
+        fwrite($fh, $child);
+        fclose($fh);
+        self::age($this->file);
+        self::assertSame(SqliteRepair::KEPT, $this->repair()->run());
+        self::assertSame([], self::kept($this->file, 'damaged'));
+    }
+
     /** Two rows with one key: REINDEX would have to delete one. */
     public function testDuplicateKeysAreNotResolvedByDeleting(): void
     {
@@ -211,6 +313,10 @@ final class SqliteRepairTest extends TestCase
         self::assertFalse($this->repair()->check());
         self::assertSame([], self::kept($this->file, 'before-repair'));
         self::assertCount(SqliteRepair::KEEP_DAMAGED, self::kept($this->file, 'damaged'), 'these hold rows found nowhere else');
+        self::plain($this->file)->exec('SELECT 1');
+        $this->now += 86400;
+        self::assertFalse($this->repair(scrub: static fn () => null)->check());
+        self::assertSame([], self::kept($this->file, 'damaged'), 'visitor data has a retention period');
     }
 
     public function testAttemptsAreLimited(): void

@@ -79,6 +79,34 @@ trait DamagesSqlite
         touch($file, time() - 60);
     }
 
+    /**
+     * Two writers gave one page to two trees: the root of $index points to a
+     * page of $owner (a table or another index) instead of its own.
+     * REINDEX in place cannot free such a page.
+     */
+    private static function shareIndexPage(string $file, string $index, string $owner): void
+    {
+        $pdo = self::plain($file);
+        $pdo->query('PRAGMA journal_mode = DELETE')->fetchAll();
+        $roots = $pdo->query('SELECT name, rootpage FROM sqlite_master')->fetchAll(PDO::FETCH_KEY_PAIR);
+        $size  = (int) $pdo->query('PRAGMA page_size')->fetchColumn();
+        unset($pdo);
+        $fh = fopen($file, 'r+');
+        $at = [];
+        foreach ([$index => 2, $owner => null] as $name => $type) {
+            fseek($fh, ($roots[$name] - 1) * $size);
+            $page = (string) fread($fh, $size);
+            self::assertContains(ord($page[0]), $type === null ? [2, 5] : [$type], "{$name} needs more rows: its root must be an interior page");
+            $at[$name] = ($roots[$name] - 1) * $size + unpack('n', $page, 12)[1];
+        }
+        fseek($fh, $at[$owner]);
+        $child = (string) fread($fh, 4);
+        fseek($fh, $at[$index]);
+        fwrite($fh, $child);
+        fclose($fh);
+        self::age($file);
+    }
+
     /** @return list<string> */
     private static function integrity(string $file): array
     {

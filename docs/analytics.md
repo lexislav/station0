@@ -126,13 +126,18 @@ from day to day by design).
 
 *(unreleased)* On storage whose file locks don't hold (some network storage),
 two processes can write at once and damage `analytics.sqlite`. The plugin never
-replaces it by an empty file.
+replaces it by an empty or partial file.
 
 - **Only indexes damaged**: they are rebuilt after a response, every row stays
   and the page view that met the damage is counted. `app.log` says
   `analytics: analytics.sqlite had damaged indexes: rebuilt, … rows … all kept`
   and names the copy of the file as it was (`analytics.sqlite.before-repair-…`).
-- **Pages damaged**: the file is kept, nothing is written to it any more (a
+- **Only indexes damaged, but a rebuild in place does not help** (a page of an
+  index is used twice): all rows move to a new file with new indexes and the
+  damaged one is kept as `analytics.sqlite.damaged-…`. This happens only when
+  every table is proven sound and every row arrived. Counting goes on, today's
+  visitors are still recognized, and `app.log` says `with all … rows`.
+- **Tables damaged**, or not provably sound: the file is kept, nothing is written to it any more (a
   write could overwrite sound pages) and page views are not counted. The
   Traffic page shows a notice and `app.log` has an ERROR line.
 - **Two rows with the same key**, with sound pages: a rebuild would have to

@@ -122,7 +122,7 @@ return [
     'analytics_damaged_title' => 'Databáze statistik je poškozená a automaticky ji opravit nešlo.',
     'analytics_damaged_stopped' => 'Nová zobrazení se nepočítají, aby se neztratilo nic dalšího; zobrazená čísla mohou být neúplná.',
     'analytics_damaged_counting' => 'Zobrazení se počítají dál, některé zápisy ale mohou selhat a čísla mohou být neúplná.',
-    'analytics_damaged_help' => 'Soubor writable/analytics.sqlite zůstává, jak je. Stáhněte ho, opravte (sqlite3 analytics.sqlite .recover) a vraťte zpět, nebo ho přes FTP přejmenujte: další zobrazení pak založí nový, prázdný. Viz docs/analytics.md, „Damaged database“.',
+    'analytics_damaged_help' => 'Soubor writable/analytics.sqlite zůstává, jak je. Stáhněte ho, vytvořte z něj opravený soubor (sqlite3 analytics.sqlite .recover | sqlite3 new.sqlite) a ten nahrajte jako analytics.sqlite, nebo ho přes FTP přejmenujte: další zobrazení pak založí nový, prázdný. Viz docs/analytics.md, „Damaged database“.',
     'analytics_repairing_title' => 'Databáze statistik je poškozená.',
     'analytics_repairing_text' => 'Automatická oprava začne hned po odeslání této stránky. Za minutu ji načtěte znovu. Výsledek je v Nastavení → Databáze a v app.log.',
     'analytics_proxy_title'  => 'Web zřejmě běží za proxy.',

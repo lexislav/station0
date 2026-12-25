@@ -539,7 +539,14 @@ keep `Sqlite::replace()`). Store side: `guard($work, $release)` (corrupt ⇒ clo
 `mkdir hold/<n>` (fresh `STALE` 900 s, a dead one overtaken by `n + 1`), attempt
 noted first (`ATTEMPTS` 3 / `WINDOW` 24 h), integrity check → copy
 `.before-repair-<stamp>` → BEGIN IMMEDIATE, stat signature unchanged since the
-copy, REINDEX, `integrity_check`, row counts, COMMIT only when clean. Else with
+copy, REINDEX, `integrity_check`, row counts, COMMIT only when clean. Else
+`moveAll()` ⇒ MOVED (all stores): `onlyIndexesDamaged()` on a scratch copy
+(indexes struck from `sqlite_master`, tables declared bare, `integrity_check`
+= tables only; rows that need overflow pages, wrong column types, views,
+WITHOUT ROWID ⇒ not proven), all rows via `ATTACH` into a new file (counts,
+`integrity_check`, `sqlite_sequence`, `user_version`; DETACH before the check,
+it covers attached files), old one `.damaged-<stamp>`, `secrets:` (today's
+salts, kept in the new file) wiped from it by bytes. Not proven ⇒ with
 `rebuild:` = `salvage()` into a new file, old one `.damaged-<stamp>` ⇒ REPLACED
 (redirects, search log); without (analytics) ⇒ KEPT, pages damaged ⇒
 `hold/stopped.json` (signature of the file; another file ⇒ lifted). `scrub:`

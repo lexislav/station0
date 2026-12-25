@@ -73,10 +73,10 @@ final class SqliteIntegrity
      *
      * @return array{state: string, messages: list<string>}
      */
-    public static function on(PDO $pdo, ?string $table = null): array
+    public static function on(PDO $pdo, ?string $table = null, int $limit = self::LIMIT): array
     {
         try {
-            $what = $table === null ? (string) self::LIMIT : "'" . str_replace("'", "''", $table) . "'";
+            $what = $table === null ? (string) $limit : "'" . str_replace("'", "''", $table) . "'";
             $rows = $pdo->query("PRAGMA integrity_check({$what})")->fetchAll(PDO::FETCH_COLUMN);
         } catch (Throwable $e) {
             return self::failed($e);
@@ -102,7 +102,7 @@ final class SqliteIntegrity
         $state = $rows === [] ? self::UNCHECKED : self::OK;
         foreach ($messages as $line) {
             // "unable to get the page. error code=10": the storage failed, not the file.
-            if (preg_match('/error code[= ]+(\d+)/', $line, $m) && in_array((int) $m[1] & 0xff, self::PASSING, true)) {
+            if (preg_match('/error code[= ]+(\d+)/', $line, $m) && self::passing((int) $m[1] & 0xff)) {
                 return ['state' => self::UNCHECKED, 'messages' => $messages];
             }
             if (preg_match(self::UNUSED, $line)) {
@@ -115,6 +115,12 @@ final class SqliteIntegrity
             }
         }
         return ['state' => $state, 'messages' => $messages];
+    }
+
+    /** Whether a primary result code is about access to the file (lock, I/O, memory, disk), not its content. */
+    public static function passing(?int $code): bool
+    {
+        return in_array($code, self::PASSING, true);
     }
 
     /** Whether the messages are only about entries and keys: every page can still be read and written. */

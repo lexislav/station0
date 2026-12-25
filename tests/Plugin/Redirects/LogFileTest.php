@@ -329,6 +329,20 @@ final class LogFileTest extends TestCase
         self::assertSame($before, hash_file('sha256', $this->dir . '/' . self::kept($this->file, 'damaged')[0]));
     }
 
+    /** Damaged index pages: all rows move, and the log says "all", not "readable". */
+    public function testDamagedIndexPagesLoseNothing(): void
+    {
+        $this->fill(300);
+        Fs::removeTree($this->dir . '/' . SqliteRepair::HOME);
+        self::shareIndexPage($this->file, 'station0_404_daily_path', 'station0_404_daily');
+        self::assertSame(SqliteRepair::MOVED, $this->log(['journal' => 'delete'])->checkDaily());
+        $pdo = self::open($this->file);
+        self::assertSame([300, 300], [(int) $pdo->query('SELECT COUNT(*) FROM station0_404')->fetchColumn(),
+            (int) $pdo->query('SELECT COUNT(*) FROM station0_404_daily')->fetchColumn()]);
+        self::assertSame(1, $this->log(['journal' => 'delete'])->hits()['rule']['hits']);
+        self::assertTrue($this->handler->hasWarningThatContains('with all 601 rows in 4 tables'));
+    }
+
     /** Damaged before the rows of the main database were moved: they are the only copy, and still move. */
     public function testRowsOfTheMainDatabaseSurviveADamagedNewFile(): void
     {

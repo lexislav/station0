@@ -71,6 +71,35 @@ final class DamagedDatabaseAppTest extends TestCase
         self::assertSame(1, $this->countRows('salt'), "today's visitors stay recognizable");
     }
 
+    /** REINDEX can't free a page of an index that is used twice (site without a console: counting must go on). */
+    public function testDamagedIndexPagesMoveEverythingToANewFile(): void
+    {
+        $app = $this->site(400);
+        $this->visit($app, '/', ip: '198.51.7.1');
+        $this->flush();
+        $visits = $this->countRows('visits');
+        $salt   = (string) self::plain($this->dbFile())->query('SELECT value FROM salt')->fetchColumn();
+        $this->container = null;
+        gc_collect_cycles();
+        self::shareIndexPage($this->dbFile(), 'hits_visitor', 'hits');
+
+        $app = $this->reboot();
+        self::assertSame(SqliteRepair::MOVED, $this->container->get(\Station0\Plugin\Analytics\Store::class)->checkDaily(true));
+        self::assertSame(['ok'], self::integrity($this->dbFile()));
+        self::assertSame(401, $this->countRows('hits'));
+
+        $this->visit($app, '/', ip: '198.51.7.1');
+        self::assertSame(1, $this->flush());
+        self::assertSame(402, $this->countRows('hits'));
+        self::assertSame($visits, $this->countRows('visits'), 'the same visitor, the same visit: today\'s salt came along');
+
+        $kept = dirname($this->dbFile()) . '/' . self::kept($this->dbFile(), 'damaged')[0];
+        self::assertStringContainsString($salt, (string) file_get_contents($this->dbFile()));
+        self::assertStringNotContainsString($salt, (string) file_get_contents($kept), 'no salt in the kept file');
+        $html = (string) $this->visit($this->reboot(Role::EDITOR), '/admin/analytics')->getBody();
+        self::assertStringNotContainsString('id="an-damaged"', $html);
+    }
+
     public function testDamagedPagesKeepTheFileAndStopTheWrites(): void
     {
         $app = $this->site(400);
@@ -90,6 +119,7 @@ final class DamagedDatabaseAppTest extends TestCase
         $res = $this->visit($this->reboot(Role::EDITOR), '/admin/analytics');
         self::assertSame(200, $res->getStatusCode());
         self::assertStringContainsString('id="an-damaged"', (string) $res->getBody());
+        self::assertStringContainsString('.recover | sqlite3 new.sqlite', (string) $res->getBody());
 
         // The admin renames it: counting starts again.
         rename($this->dbFile(), $this->dbFile() . '.old');

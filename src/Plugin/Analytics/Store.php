@@ -41,7 +41,8 @@ use Station0\Support\SqliteRepair;
  * a hit is dropped rather than waited for.
  *
  * A damaged file is repaired (guard(), Support\SqliteRepair), never replaced
- * by an empty one: when a rebuild of the indexes does not help, it is kept
+ * by an empty or partial one: when a rebuild of the indexes in place does not
+ * help, a new file takes over only with provably every row; else it is kept
  * and, while its pages are damaged, no longer written to.
  */
 final class Store
@@ -193,6 +194,7 @@ final class Store
                 $db->exec('DELETE FROM salt');
                 $db->exec('DELETE FROM beacon_limit');
             },
+            secrets: static fn (PDO $db): array => $db->query('SELECT value FROM main.salt')->fetchAll(PDO::FETCH_COLUMN),
             copyDays: min(30, $this->rawDays));
     }
 

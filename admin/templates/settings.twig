@@ -83,11 +83,11 @@
                         {% elseif db.repair.checked %}<span class="muted">{{ t.settings_db_last|replace({'{time}': db.repair.checked|admin_datetime}) }}{% if db.repair.checkState == 'large' %} {{ t.settings_db_large }}{% endif %}</span>{% endif %}
                         {% if db.messages %}<details class="settings-mail-transcript"><summary>{{ t.settings_db_messages }}</summary><pre>{{ db.messages|join("\n") }}</pre></details>{% endif %}
                         {% set failed = db.state != 'ok' and (db.repair.hold == 'stopped' or db.repair.result == 'kept') %}
-                        {% if bad and not failed %}<div class="settings-db-advice">{{ attribute(t, 'settings_db_advice_' ~ db.kind ~ (db.kind == 'accounts' ? '_' ~ db.state : '')) }}</div>{% endif %}
+                        {% if bad and not failed %}<div class="settings-db-advice">{{ attribute(t, 'settings_db_advice_' ~ db.kind ~ (db.kind == 'accounts' ? '_' ~ db.state : (db.kind == 'store' and db.state == 'damaged' ? '_damaged' : ''))) }}</div>{% endif %}
                         {% if failed and db.repair.hold == 'stopped' %}<div class="settings-db-bad">{{ t.settings_db_stopped }}</div>
                         {% elseif db.repair.hold == 'repair' %}<div>{{ t.settings_db_repairing }}</div>
                         {% elseif failed %}<div class="settings-db-bad">{{ t.settings_db_kept }}</div>
-                        {% elseif db.repair.result in ['repaired', 'replaced'] %}<div class="muted">{{ attribute(t, 'settings_db_' ~ db.repair.result)|replace({'{time}': db.repair.done|admin_datetime}) }}</div>{% endif %}
+                        {% elseif db.repair.result in ['repaired', 'moved', 'replaced'] %}<div class="muted">{{ attribute(t, 'settings_db_' ~ db.repair.result)|replace({'{time}': db.repair.done|admin_datetime}) }}</div>{% endif %}
                         {% for copy in db.repair.copies %}<div class="cell-sub">{{ t.settings_db_copy }} <code>{{ copy.name }}</code> ({{ copy.size|admin_size }})</div>{% endfor %}
                     </td>
                 </tr>

@@ -75,14 +75,15 @@ final class DatabaseCheckAppTest extends TestCase
         self::assertStringContainsString('Station0 never repairs this file by itself', $html);
         self::assertStringContainsString('Damage was found.', $html);
         self::assertSame($before, $this->hashes());
-        self::assertStringContainsString('It is repaired automatically', $html);
+        self::assertStringContainsString('A repair is tried automatically', $html);
+        self::assertStringNotContainsString('It is repaired automatically', $html);
 
         // Tried and given up: no promise of an automatic repair next to that.
         $file = $this->site->dir . '/writable/analytics.sqlite';
         self::assertSame('kept', (new \Station0\Support\SqliteRepair($file, ['journal' => 'delete'], graceMs: 0))->run());
         $html = (string) $this->post($this->reboot(), '/admin/settings/check-databases', [], '/admin/settings')->getBody();
         self::assertStringContainsString('The automatic repair did not help.', $html);
-        self::assertStringNotContainsString('It is repaired automatically', $html);
+        self::assertStringNotContainsString('A repair is tried automatically', $html);
     }
 
     public function testCzech(): void

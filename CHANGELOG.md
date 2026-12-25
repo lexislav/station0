@@ -17,6 +17,10 @@ hosting / network storage" in the README again.
   `redirects.sqlite` or `search-log.sqlite` has damaged indexes, they are
   rebuilt after the response and no row is lost. The file as it was stays next
   to it as `….before-repair-<date>`; `app.log` gets one line.
+- **When only indexes are damaged but a rebuild in place does not help, every row
+  moves to a new file** and the damaged one is kept as `….damaged-<date>`. It
+  happens only when all tables are proven sound, so analytics keeps counting
+  without a repair by hand.
 - **A daily check finds damage before an error does** (files up to 128 MB, after
   the response; `analytics:rollup` checks without a limit).
 - **Settings → Databases** (admins): an integrity check of every SQLite file on
@@ -25,8 +29,8 @@ hosting / network storage" in the README again.
   1 on damage.
 
 ### Changed
-- **Damage beyond the indexes never loses the file.** `analytics.sqlite` is kept,
-  nothing more is written to it while its pages are damaged, and the Traffic
+- **Damage beyond the indexes never loses the file.** `analytics.sqlite` is kept
+  (never replaced by a partial file), nothing more is written to it while its pages are damaged, and the Traffic
   page says so. For the redirect log and the search log the readable rows move
   to a new file, and the damaged one is kept as `….damaged-<date>`.
 - The Traffic page answers with a notice when it meets a damaged file, instead

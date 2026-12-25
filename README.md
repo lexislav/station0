@@ -139,12 +139,13 @@ check that runs once a day after a response:
 | Damage | What happens |
 |---|---|
 | only indexes (the rows are all readable) | the file is copied, its indexes are rebuilt and checked, and only then is the repair committed: no row is lost |
-| more than that, `analytics.sqlite` | the file stays as it is, never replaced by an empty one. While its pages are damaged nothing more is written to it (visits are not counted), and the Traffic page says so |
+| only indexes, but rebuilding them in place does not help (one page used twice) | every row moves to a new file and the damaged one is kept next to it. Only when it is proven that no table is damaged and every row arrived |
+| more than that, `analytics.sqlite` | the file stays as it is, never replaced by an empty or partial one. While its pages are damaged nothing more is written to it (visits are not counted), and the Traffic page says so |
 | more than that, `redirects.sqlite`, `search-log.sqlite` | the readable rows move to a new file and the damaged one is kept next to it |
 
 - Every case writes one line to `writable/logs/app.log` with the name of the
   kept copy: `<file>.before-repair-<date>` (the last 2, at most 30 days) or
-  `<file>.damaged-<date>` (the last 3). Notes about checks and repairs are in
+  `<file>.damaged-<date>` (the last 3; of `analytics.sqlite` at most 30 days). Notes about checks and repairs are in
   `writable/.sqlite-health/`; it can be deleted.
 - At most 3 repairs per file in 24 hours. Locks and I/O errors never start one.
 - Files over 128 MB are not checked daily in a web request. Use
@@ -152,7 +153,7 @@ check that runs once a day after a response:
 - The two files in `writable/cache/` are still replaced by an empty one and
   rebuilt from the content.
 - A repair is no protection against the next damage. It can't bring back rows
-  from damaged pages, and on storage without working locks another web node can
+  from damaged pages or rows that another process overwrote before, and on storage without working locks another web node can
   write during the repair itself.
 
 **Back up `writable/db.sqlite` regularly.** It holds the accounts, sign-ins and

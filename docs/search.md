@@ -211,7 +211,8 @@ what is stored and catches up next time.
 ## When things go wrong
 
 - **Damaged `search-log.sqlite`** *(unreleased)*: repaired after the response:
-  damaged indexes are rebuilt with every row kept; after worse damage the
+  damaged indexes are rebuilt with every row kept (in a new file when that does
+  not work in place); after worse damage the
   readable rows move to a new file and the damaged one stays as
   `search-log.sqlite.damaged-<date>` (README → "Shared hosting / network
   storage").
