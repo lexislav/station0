@@ -208,8 +208,19 @@ with headings) is cleaned the same way instead of being left alone.
   a WYSIWYG mode with the full format: ToastUI places it unchanged, only
   pictures that may not come along are taken out. Into a limited format, Markdown
   mode or a collection item's body it is converted like any other paste.
-- If the conversion request fails, the plain-text version of the clipboard
-  is inserted and a notice says so.
+
+## When something goes wrong
+
+A paste is never lost silently *(≥ 0.63.1)*. The plain-text version of the
+clipboard goes in (or, when there is none, the text of its HTML), with a notice:
+
+- the conversion request fails, or its result is empty;
+- the WYSIWYG editor does not take the formatted content (checked in the text
+  itself, not by what the browser reports). Pictures are left out then, too;
+  **Split into blocks**, where offered, still brings everything.
+
+When not even the plain text goes in, the notice says that the content is still
+on the clipboard.
 
 ## How it works
 
@@ -230,7 +241,9 @@ stored by the endpoint.
   paragraph or table at the caret.
 - WYSIWYG mode: the rendered `html` is handed to ToastUI as a paste of its
   own (a closed ProseMirror slice — a pasted heading stays a heading), so
-  ToastUI's Markdown is what gets stored.
+  ToastUI's Markdown is what gets stored. The event carries the content itself:
+  a scripted `ClipboardEvent` arrives empty in Firefox *(fixed in 0.63.1, before
+  that such a paste inserted nothing there)*.
 - A notice under the editor lists stored, left-out and remote images,
   with the *Import* / *Split into blocks* buttons where they apply
   (`admin/assets/paste-blocks.js` builds the blocks through the page
@@ -245,4 +258,8 @@ sizes, types), `tests/Admin/PasteAppTest.php` (`pasteTargets`, import),
 `tests/js/paste.test.mjs` (run by `tests/Admin/PasteJsTest.php` when
 `node` is installed), `tests/js/browser/paste-pictures.html` (own and foreign
 pictures between all editors, real ToastUI in headless Chrome with the server's
-answers) via `tests/Admin/PastePicturesBrowserTest.php`.
+answers) via `tests/Admin/PastePicturesBrowserTest.php`,
+`tests/Admin/PasteKeysFirefoxTest.php` (real copy, cut and paste key presses in
+headless Firefox, `FIREFOX_BIN` or a usual install; skipped without one) and
+`tests/Admin/PasteRefusedBrowserTest.php` (nothing lost silently), both on
+`tests/js/browser/paste-keys.html`.
