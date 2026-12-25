@@ -5,6 +5,20 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+The Parent list of a new page is short again on sites with a blog. Nothing to
+do on update.
+
+### Fixed
+- **Parent page: a stream is one entry.** The list on the new page form offered
+  every record of a stream (each blog post) as a parent. It now offers the
+  stream page only; a page below it is listed when it is a stream by its own
+  `AllowedChildTemplates`. A record the form was opened for (*Add child page*)
+  stays selected. What a save accepts did not change.
+- `?parent=/blog/post/` with a trailing slash selected the top level in that
+  list, not the page the form named.
+
 ## [0.64.0] - 2026-12-25
 
 A damaged statistics database is repaired, or kept and reported. Before, the
