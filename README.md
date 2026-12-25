@@ -131,7 +131,7 @@ file, usually an index first, and nothing in Station0's settings can rule that
 out. It is less likely with little traffic and more likely in bursts. Where the
 host offers local (non-network) storage, put `writable/` there.
 
-**Damaged statistics files repair themselves** *(unreleased)*.
+**Damaged statistics files repair themselves** *(≥ 0.64)*.
 `analytics.sqlite`, `redirects.sqlite` and `search-log.sqlite` hold data that
 can't be rebuilt from content. When one is found damaged, by an error or by the
 check that runs once a day after a response:
@@ -185,7 +185,7 @@ line shows the mode each store file is in; while one is still in WAL (the
 switch out of it waits for a moment without other readers) the errors are
 not judged at all. `--since='2026-12-17 14:30'` sets the start by hand.
 
-*(unreleased)* The command also runs SQLite's `integrity_check` on every
+*(≥ 0.64)* The command also runs SQLite's `integrity_check` on every
 database, `writable/db.sqlite` included, and exits with 1 when one is damaged
 or could not be checked. It only reads. Without a console, an admin can run the
 same check at *Settings → Databases*.

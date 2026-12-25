@@ -124,7 +124,7 @@ from day to day by design).
 
 ## Damaged database
 
-*(unreleased)* On storage whose file locks don't hold (some network storage),
+*(≥ 0.64)* On storage whose file locks don't hold (some network storage),
 two processes can write at once and damage `analytics.sqlite`. The plugin never
 replaces it by an empty or partial file.
 

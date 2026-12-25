@@ -5,7 +5,7 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.64.0] - 2026-12-25
 
 A damaged statistics database is repaired, or kept and reported. Before, the
 redirect log and the search log were replaced by an empty file, and analytics
@@ -3329,6 +3329,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.64.0]: https://github.com/lexislav/station0/compare/v0.63.1...v0.64.0
 [0.63.1]: https://github.com/lexislav/station0/compare/v0.63.0...v0.63.1
 [0.63.0]: https://github.com/lexislav/station0/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/lexislav/station0/compare/v0.61.0...v0.62.0

@@ -531,7 +531,7 @@ in the main DB (`docs/plugins.md` "Migrations"). Tests: `tests/Support/SqliteTes
 `tests/Routing/SqliteFailureAppTest.php`. `open()` sets
 `ATTR_EXTENDED_RESULT_CODES` (not the main PDO: Delight reads SQLSTATE 23000):
 `extendedCode()`, `code()` = masked primary.
-**Damaged stores (unreleased):** `Support\SqliteRepair` for data that can't be
+**Damaged stores (0.64):** `Support\SqliteRepair` for data that can't be
 rebuilt (Analytics `Store`, `Redirects\Log`, `SearchLog`; the indexes in `cache/`
 keep `Sqlite::replace()`). Store side: `guard($work, $release)` (corrupt ⇒ close,
 `run()`, `$work` once more), `assertWritable()` before every write (one stat;
