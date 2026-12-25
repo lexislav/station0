@@ -210,6 +210,11 @@ what is stored and catches up next time.
 
 ## When things go wrong
 
+- **Damaged `search-log.sqlite`** *(unreleased)*: repaired after the response:
+  damaged indexes are rebuilt with every row kept; after worse damage the
+  readable rows move to a new file and the damaged one stays as
+  `search-log.sqlite.damaged-<date>` (README → "Shared hosting / network
+  storage").
 - **No FTS5 in PHP's SQLite**: search returns nothing, the admin dialog says
   so, `app.log` notes `Search unavailable`. Every mainstream PHP build has
   FTS5.

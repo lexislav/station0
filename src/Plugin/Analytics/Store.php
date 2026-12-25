@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Station0\Plugin\Analytics;
 
 use PDO;
+use Psr\Log\LoggerInterface;
 use Station0\Support\Sqlite;
+use Station0\Support\SqliteRepair;
 
 /**
  * `writable/analytics.sqlite` — its own file, outside `cache/`, so
@@ -37,6 +39,10 @@ use Station0\Support\Sqlite;
  * Maintenance (rollup, salt rotation, pruning) runs on the first hit of a
  * day and from `console analytics:rollup`. Writes use a short busy timeout:
  * a hit is dropped rather than waited for.
+ *
+ * A damaged file is repaired (guard(), Support\SqliteRepair), never replaced
+ * by an empty one: when a rebuild of the indexes does not help, it is kept
+ * and, while its pages are damaged, no longer written to.
  */
 final class Store
 {
@@ -69,6 +75,11 @@ final class Store
     public const ROLLUP_LIMIT = 500;
 
     private ?PDO $pdo = null;
+    /** Sqlite::identity() of the file before it was opened. */
+    private ?int $seen = null;
+    private ?SqliteRepair $repair = null;
+    /** maintain() ran in this instance: time for the daily look at the file. */
+    private bool $maintained = false;
 
     /** @var \Closure(): int */
     private readonly \Closure $clock;
@@ -81,6 +92,7 @@ final class Store
         private readonly int $busyMs = 250,
         /** Sqlite::options() of the site config (journal mode, lock wait). */
         private readonly array $sqlite = [],
+        private readonly ?LoggerInterface $logger = null,
     ) {
         $this->clock = $clock ?? static fn (): int => time();
     }
@@ -100,8 +112,10 @@ final class Store
         if ($this->pdo !== null) {
             return $this->pdo;
         }
+        $this->seen = Sqlite::identity($this->file);
         $pdo = Sqlite::open($this->file, $this->sqlite, $this->busyMs);
         if (self::version($pdo) < self::FORMAT) {
+            SqliteRepair::assertWritable($this->file);
             $this->pdo = $pdo;   // rollup() in upgrade() works on this connection
             try {
                 // Schema, upgrade and version stand or fall together: a step
@@ -123,6 +137,71 @@ final class Store
             }
         }
         return $this->pdo = $pdo;
+    }
+
+    /** The database for a write; throws while the file is being repaired or is too damaged to write to. */
+    private function writable(): PDO
+    {
+        SqliteRepair::assertWritable($this->file);
+        return $this->pdo();
+    }
+
+    /**
+     * Run $work (which uses this store); a damaged file it meets is repaired
+     * and $work runs once more. After the response or in the console only: a
+     * large file takes a while.
+     *
+     * @template T
+     * @param \Closure(): T $work
+     * @return T
+     */
+    public function guard(\Closure $work): mixed
+    {
+        return $this->repairer()->guard($work, $this->release(...));
+    }
+
+    /** Repair the file now (an admin's request met the damage; run after its response). */
+    public function repair(string $why = ''): string
+    {
+        return $this->repairer()->run(...[...$this->release(), $why]);
+    }
+
+    /**
+     * Once a day, after maintain(): look for damage that no error has shown
+     * yet, and repair it. $force = now and without a size limit (console).
+     */
+    public function checkDaily(bool $force = false): ?string
+    {
+        if (!$force && !$this->maintained) {
+            return null;
+        }
+        $this->maintained = false;
+        return $this->repairer()->check($force) ? $this->repair() : null;
+    }
+
+    /** SqliteRepair::status() of the file, for the admin. */
+    public function health(): array
+    {
+        return SqliteRepair::status($this->file);
+    }
+
+    private function repairer(): SqliteRepair
+    {
+        return $this->repair ??= new SqliteRepair($this->file, $this->sqlite, $this->logger, 'analytics',
+            // The salts of a kept copy would let a past day's visitors be recomputed.
+            scrub: static function (PDO $db): void {
+                $db->exec('DELETE FROM salt');
+                $db->exec('DELETE FROM beacon_limit');
+            },
+            copyDays: min(30, $this->rawDays));
+    }
+
+    /** Close the connection. */
+    private function release(): array
+    {
+        $handle = SqliteRepair::handle($this->pdo, $this->seen);
+        $this->pdo = null;
+        return $handle;
     }
 
     private static function version(PDO $pdo): int
@@ -230,7 +309,7 @@ final class Store
      */
     public function record(array $hit): void
     {
-        $pdo = $this->pdo();
+        $pdo = $this->writable();
         $now = $this->now();
         $day = date('Y-m-d', $now);
         $salt = $this->salt($day);
@@ -288,7 +367,7 @@ final class Store
     /** Beacon: the page view `pv` of today was shown by a browser that runs scripts. */
     public function confirm(string $pv): bool
     {
-        $st = $this->pdo()->prepare('UPDATE hits SET human = 1 WHERE pv = ? AND day = ?');
+        $st = $this->writable()->prepare('UPDATE hits SET human = 1 WHERE pv = ? AND day = ?');
         $st->execute([$pv, $this->today()]);
         return $st->rowCount() > 0;
     }
@@ -304,7 +383,7 @@ final class Store
     public function engage(string $pv, int $ms): void
     {
         $ms = max(0, min($ms, self::VISIT_GAP * 1000));
-        $this->pdo()->prepare('UPDATE hits SET engaged = MIN(engaged + ?, ?) WHERE pv = ? AND day = ?')
+        $this->writable()->prepare('UPDATE hits SET engaged = MIN(engaged + ?, ?) WHERE pv = ? AND day = ?')
             ->execute([$ms, 4 * 3600 * 1000, $pv, $this->today()]);
     }
 
@@ -317,7 +396,7 @@ final class Store
      */
     public function beaconAllowed(string $network, bool $view = false): int
     {
-        $pdo = $this->pdo();
+        $pdo = $this->writable();
         $day = $this->today();
         $key = substr(hash('sha256', $this->salt($day) . '|beacon|' . $network), 0, 16);
         $win = intdiv($this->now(), 60);
@@ -366,7 +445,7 @@ final class Store
      */
     public function forgetPastSalts(): void
     {
-        $pdo   = $this->pdo();
+        $pdo   = $this->writable();
         $today = $this->today();
         $pdo->prepare('DELETE FROM salt WHERE day < ?')->execute([$today]);
         $pdo->prepare('DELETE FROM beacon_limit WHERE day < ?')->execute([$today]);
@@ -381,7 +460,7 @@ final class Store
      */
     public function maintain(): array
     {
-        $pdo   = $this->pdo();
+        $pdo   = $this->writable();
         $today = $this->today();
         $rolled = [];
         $pdo->exec('BEGIN IMMEDIATE');
@@ -412,6 +491,7 @@ final class Store
             Sqlite::rollBack($pdo);
             throw $e;
         }
+        $this->maintained = true;
         return ['rolled' => $rolled, 'pruned' => $pruned];
     }
 
@@ -493,7 +573,7 @@ final class Store
         $get = $pdo->prepare('SELECT v FROM marks WHERE k = ?');
         $get->execute([$key]);
         [$at, $upTo] = array_map('intval', array_pad(explode('|', (string) $get->fetchColumn()), 2, '0'));
-        if ($last === $upTo || ($at > 0 && $now - $at < self::MARK_EVERY)) {
+        if ($last === $upTo || ($at > 0 && $now - $at < self::MARK_EVERY) || SqliteRepair::onHold($this->file) !== null) {
             return false;
         }
         try {
@@ -547,7 +627,7 @@ final class Store
     /** Delete data: everything, or days before $before (Y-m-d). Returns rows removed. */
     public function purge(?string $before = null): int
     {
-        $pdo = $this->pdo();
+        $pdo = $this->writable();
         $n = 0;
         foreach (['hits', 'visits', 'daily', 'daily_dim', 'daily_h', 'daily_dim_h', 'daily_b', 'daily_dim_b', 'proxy_check', 'beacon_limit', 'salt'] as $table) {
             if ($before === null) {

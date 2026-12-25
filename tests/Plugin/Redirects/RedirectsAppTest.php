@@ -674,7 +674,7 @@ final class RedirectsAppTest extends TestCase
 
         file_put_contents($file, str_repeat('garbage ', 1000));
         $check('damaged');
-        self::assertTrue($this->log->hasWarningThatContains('damaged, replaced'));
+        self::assertTrue($this->log->hasWarningThatContains('is damaged beyond a rebuild of its indexes'));
         self::assertSame([1], array_column($this->container->get(Log::class)->hits(), 'hits'));
 
         unlink($file);

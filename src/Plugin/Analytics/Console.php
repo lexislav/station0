@@ -6,6 +6,8 @@ namespace Station0\Plugin\Analytics;
 
 use Station0\Plugin\Registrar;
 use Station0\Support\Csv;
+use Station0\Support\SqliteOnHold;
+use Station0\Support\SqliteRepair;
 
 /** `php vendor/bin/console analytics:*` commands. */
 final class Console
@@ -13,11 +15,23 @@ final class Console
     public static function register(Registrar $r): void
     {
         $r->command('analytics:rollup', function () use ($r): int {
-            $result = $r->get(Store::class)->maintain();
+            $store  = $r->get(Store::class);
+            try {
+                $result = $store->guard(static fn (): array => $store->maintain());
+            } catch (SqliteOnHold $e) {
+                echo 'Not rolled up: ' . $e->getMessage() . "\n";
+                return 1;
+            }
             echo 'Rolled up: ' . ($result['rolled'] === [] ? 'nothing' : implode(', ', $result['rolled']))
                 . '; raw hits pruned: ' . $result['pruned'] . "\n";
+            // No visitor and no size limit here: a file too large for the daily check gets it from cron.
+            $repair = $store->checkDaily(force: true);
+            if ($repair !== null) {
+                echo "Database damaged: {$repair} (details in app.log)\n";
+                return SqliteRepair::usable($repair) ? 0 : 1;
+            }
             return 0;
-        }, 'Roll up finished days, rotate the salt, prune old data');
+        }, 'Roll up finished days, rotate the salt, prune old data, check the file');
 
         $r->command('analytics:purge', function (array $args) use ($r): int {
             $before = self::option($args, 'before');

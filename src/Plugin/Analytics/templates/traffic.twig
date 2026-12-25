@@ -20,6 +20,7 @@
     <span class="an-now" title="{{ t.analytics_now_hint }}"><i></i>{{ t.analytics_now|replace({'{n}': now|admin_number}) }}</span>
 </div>
 <p class="muted an-intro">{{ t.analytics_intro }}</p>
+{% include '@analytics/_health.twig' %}
 {% if proxy %}
 <div class="notice an-proxy" id="an-proxy" role="status">
     <p><strong>{{ t.analytics_proxy_title }}</strong> {{ t.analytics_proxy_text|replace({'{share}': proxy.share, '{header}': proxy.header}) }}</p>

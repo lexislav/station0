@@ -22,6 +22,9 @@ use Throwable;
  *   damaged file, masked rollback) — only those since the configured
  *   journal mode took effect (`Sqlite::switchedAt()`, or `--since`);
  *   older ones are only counted, as `before`.
+ * - integrity: `PRAGMA integrity_check` of every database file, the account
+ *   database included; also behind Settings → Databases. Only looks: the
+ *   stores repair themselves (SqliteRepair), `db.sqlite` never is.
  * - stores: the journal mode each store file is in (its header), so a
  *   switch that has not happened yet (a WAL file still open somewhere) is
  *   seen.
@@ -42,6 +45,8 @@ final class SqliteCheck
         'disk I/O error'               => 'io',
         'file is not a database'       => 'damaged',
         'database disk image is malformed' => 'damaged',
+        'had damaged indexes'          => 'damaged',   // SqliteRepair, found by the daily check
+        'is damaged beyond'            => 'damaged',
         'unable to open database file' => 'cantopen',
         'cannot rollback'              => 'rollback',
     ];
@@ -52,7 +57,7 @@ final class SqliteCheck
     /** $php default: find the CLI (`TaskLauncher::detectPhp()`). */
     public const DETECT_PHP = 'detect';
 
-    private readonly ?string $php;
+    private readonly ?string $phpOption;
 
     public function __construct(
         /** Where the stores live (writable/cache); its parent holds the others. */
@@ -63,8 +68,74 @@ final class SqliteCheck
         /** PHP CLI for the second process; null = test with two connections of this process (not verified). */
         ?string $php = self::DETECT_PHP,
         private readonly string $mountsFile = '/proc/mounts',
+        /** The account database (`paths.db`), opened read-only. */
+        private readonly ?string $accounts = null,
+        /** @var list<string> database files outside the store directories */
+        private readonly array $others = [],
     ) {
-        $this->php = $php === self::DETECT_PHP ? \Station0\Service\TaskLauncher::detectPhp() : $php;
+        $this->phpOption = $php;
+    }
+
+    /** The PHP CLI for the second process, looked for on first use (Settings doesn't need it). */
+    private function php(): ?string
+    {
+        return $this->phpOption === self::DETECT_PHP ? \Station0\Service\TaskLauncher::detectPhp() : $this->phpOption;
+    }
+
+    /** What a database file holds: accounts, data that exists nowhere else, or an index rebuilt from content. */
+    public const ACCOUNTS = 'accounts';
+    public const STORE    = 'store';
+    public const INDEX    = 'index';
+    private const INDEXES = ['search.sqlite', 'relations.sqlite'];
+    /** integrity(): not looked at, the time was up. */
+    public const SKIPPED = 'skipped';
+
+    /** @return array<string, string> file ⇒ kind, the accounts first */
+    public function databases(): array
+    {
+        $out = [];
+        if ($this->accounts !== null && is_file($this->accounts)) {
+            $out[$this->accounts] = self::ACCOUNTS;
+        }
+        $files = [];
+        foreach ($this->storeDirs() as $dir) {
+            array_push($files, ...(glob($dir . '/*.sqlite') ?: []));
+        }
+        $known = array_map(realpath(...), array_keys($out));
+        foreach ([...$files, ...$this->others] as $file) {
+            if (!is_file($file) || in_array(realpath($file), $known, true)) {
+                continue;
+            }
+            $known[]    = realpath($file);
+            $out[$file] = in_array(basename($file), self::INDEXES, true) ? self::INDEX : self::STORE;
+        }
+        return $out;
+    }
+
+    /**
+     * Check every database. No further file is begun after $budget seconds
+     * (a web request); it is SKIPPED then.
+     *
+     * @return list<array{name: string, kind: string, size: int, state: string, messages: list<string>, repair: array}>
+     */
+    public function integrity(?float $budget = null): array
+    {
+        $start = microtime(true);
+        $out = [];
+        foreach ($this->databases() as $file => $kind) {
+            $check = $budget !== null && microtime(true) - $start > $budget
+                ? ['state' => self::SKIPPED, 'messages' => []]
+                : SqliteIntegrity::file($file, $kind === self::ACCOUNTS);
+            $out[] = [
+                'name'     => basename($file),
+                'kind'     => $kind,
+                'size'     => (int) @filesize($file),
+                'state'    => $check['state'],
+                'messages' => array_slice($check['messages'], 0, 5),
+                'repair'   => SqliteRepair::status($file),
+            ];
+        }
+        return $out;
     }
 
     /**
@@ -131,7 +202,8 @@ final class SqliteCheck
      */
     private function secondProcess(string $file): ?array
     {
-        if ($this->php === null || $this->php === '' || !function_exists('proc_open') || !is_executable($this->php)) {
+        $php = $this->php();
+        if ($php === null || $php === '' || !function_exists('proc_open') || !is_executable($php)) {
             return null;
         }
         $code = '$f = $argv[1]; try {'
@@ -141,7 +213,7 @@ final class SqliteCheck
             . ' $p->exec("INSERT INTO t VALUES (2)");'
             . ' echo json_encode(["seen" => $seen]);'
             . ' } catch (Throwable $e) { echo json_encode(["error" => $e->getMessage()]); }';
-        $proc = @proc_open([$this->php, '-r', $code, $file], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $proc = @proc_open([$php, '-r', $code, $file], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($proc)) {
             return null;
         }
@@ -313,7 +385,7 @@ final class SqliteCheck
      * errors judged. `pending` = the configuration is out of WAL but a
      * store file still is in it (the switch waits for a quiet moment).
      *
-     * @return array{journal: string, busyMs: ?int, wal: array, storage: array, stores: array, switched: ?array, pending: bool, log: array, advice: list<string>}
+     * @return array{journal: string, busyMs: ?int, wal: array, storage: array, stores: array, switched: ?array, pending: bool, log: array, integrity: list<array>, advice: list<string>}
      */
     public function run(int $days = 7, ?int $now = null, ?int $since = null): array
     {
@@ -329,6 +401,7 @@ final class SqliteCheck
             'switched' => $switched,
             'pending'  => $journal !== 'wal' && in_array('wal', $stores, true),
             'log'      => $this->log($days, $now, $since ?? $switched['at'] ?? null),
+            'integrity' => $this->integrity(),
         ];
         $result['advice'] = self::advice($result);
         return $result;
@@ -341,7 +414,10 @@ final class SqliteCheck
      * `ask-host` (errors not explained by the journal mode). The log counts
      * only errors since the current mode took effect (run()); while a
      * switch out of WAL is `pending`, its errors still belong to WAL and
-     * suggest nothing.
+     * suggest nothing. From the integrity check: `accounts-indexes` /
+     * `accounts-damaged` (`db.sqlite`), `store-damaged`,
+     * `store-kept` (its automatic repair did not help), `index-damaged`,
+     * `check-again` (a file could not be checked).
      *
      * @return list<string>
      */
@@ -361,6 +437,18 @@ final class SqliteCheck
         if ($judged && (($kinds['io'] ?? 0) > 0 || ($kinds['damaged'] ?? 0) > 0)) {
             $out[] = 'ask-host';
         }
-        return $out;
+        foreach ((array) ($r['integrity'] ?? []) as $db) {
+            $damaged = in_array($db['state'], [SqliteIntegrity::INDEXES, SqliteIntegrity::DAMAGED], true);
+            if ($damaged) {
+                $out[] = match ($db['kind']) {
+                    self::ACCOUNTS => $db['state'] === SqliteIntegrity::INDEXES ? 'accounts-indexes' : 'accounts-damaged',
+                    self::INDEX    => 'index-damaged',
+                    default        => $db['repair']['result'] === SqliteRepair::KEPT ? 'store-kept' : 'store-damaged',
+                };
+            } elseif ($db['state'] !== SqliteIntegrity::OK) {
+                $out[] = 'check-again';
+            }
+        }
+        return array_values(array_unique($out));
     }
 }

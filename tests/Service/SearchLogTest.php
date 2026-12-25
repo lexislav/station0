@@ -10,6 +10,8 @@ use Station0\Service\SearchLog;
 
 final class SearchLogTest extends TestCase
 {
+    use \Station0\Tests\Support\DamagesSqlite;
+
     private PDO $pdo;
     private array $dirs = [];
 
@@ -168,5 +170,55 @@ final class SearchLogTest extends TestCase
     {
         $this->pdo->prepare('INSERT INTO station0_search_log (query, lang, day, hits, results) VALUES (?, ?, ?, ?, ?)')
             ->execute([$query, $lang, date('Y-m-d', strtotime($dayOffset . ' days')), $hits, $results]);
+    }
+
+    /** A visitor's search notes the damage; repair and count follow after the response. */
+    public function testDamagedIndexesAreRepairedAfterTheResponse(): void
+    {
+        [$dir, $file] = $this->filled(40);
+        self::damageIndexes($file, "DELETE FROM station0_search_log WHERE query = 'word 7'", 'station0_search_log');
+        $jobs = [];
+        $handler = new \Monolog\Handler\TestHandler();
+        $log = new SearchLog($file, logger: new \Monolog\Logger('t', [$handler]), sqlite: ['journal' => 'delete'],
+            defer: function (callable $job) use (&$jobs): void { $jobs[] = $job; });
+
+        self::assertFalse($log->record('word 7', '', 1));
+        self::assertNotSame(['ok'], self::integrity($file), 'nothing repaired while the visitor waits');
+        self::assertSame([], $handler->getRecords());
+        while ($jobs !== []) {
+            array_shift($jobs)();
+        }
+        self::assertSame(['ok'], self::integrity($file));
+        self::assertSame(40, $log->report(30, false, 100)['total'], 'every row, and the search counted');
+        self::assertTrue($handler->hasWarningThatContains('had damaged indexes: rebuilt'));
+        self::assertCount(1, self::kept($file, 'before-repair'));
+    }
+
+    public function testDamagedPagesKeepTheFileAndTheReadableRows(): void
+    {
+        [$dir, $file] = $this->filled(400);
+        self::damageTable($file, 'station0_search_log');
+        $before = hash_file('sha256', $file);
+        $handler = new \Monolog\Handler\TestHandler();
+        $log = new SearchLog($file, logger: new \Monolog\Logger('t', [$handler]), sqlite: ['journal' => 'delete']);
+        $total = $log->report(30, false, 1000)['total'];
+        self::assertTrue($total > 200 && $total < 400, (string) $total);
+        self::assertSame($before, hash_file('sha256', $dir . '/' . self::kept($file, 'damaged')[0]));
+        self::assertTrue($handler->hasWarningThatContains('a new file took its place'));
+    }
+
+    /** @return array{string, string} */
+    private function filled(int $queries): array
+    {
+        $dir = sys_get_temp_dir() . '/s0-searchlog-' . bin2hex(random_bytes(5));
+        mkdir($dir);
+        $this->dirs[] = $dir;
+        $file = $dir . '/search-log.sqlite';
+        $log = new SearchLog($file, sqlite: ['journal' => 'delete']);
+        for ($i = 0; $i < $queries; $i++) {
+            $log->record('word ' . $i, '', 1);
+        }
+        unset($log);
+        return [$dir, $file];
     }
 }

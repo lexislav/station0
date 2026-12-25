@@ -698,6 +698,10 @@ td.row-links > * + * { margin-left: var(--s-3); }
 .settings-mail-warn { color: var(--danger); font-size: var(--text-sm); margin-top: var(--s-1); }
 .settings-mail-hint { margin: var(--s-2) 0 var(--s-4); }
 .settings-mail-form .form-actions { margin-top: var(--s-3); }
+.settings-databases td { vertical-align: top; }
+.settings-db-ok { color: var(--ok); }
+.settings-db-bad { color: var(--danger); }
+.settings-db-advice { font-size: var(--text-sm); margin-top: var(--s-1); }
 .settings-mail-transcript { margin-top: var(--s-2); }
 .settings-mail-transcript pre {
     max-height: 16rem; overflow: auto; margin: var(--s-2) 0 0; padding: var(--s-2);

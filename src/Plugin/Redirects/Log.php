@@ -8,6 +8,7 @@ use Closure;
 use PDO;
 use Psr\Log\LoggerInterface;
 use Station0\Support\Sqlite;
+use Station0\Support\SqliteRepair;
 use Throwable;
 
 /**
@@ -25,8 +26,9 @@ use Throwable;
  * so it must never hold the write lock of (or damage) the database with the
  * accounts. Opened on first use. A write waits at most BUSY_MS for the lock
  * and throws when it can't have it (Redirector drops the count); the admin
- * and the console wait longer (patient()). A damaged file is replaced by an
- * empty one — only statistics are lost, the rules are in _redirects.yaml.
+ * and the console wait longer (patient()). A damaged file is repaired
+ * (guard(), Support\SqliteRepair); when a rebuild of its indexes does not
+ * help, the readable rows move to a new file and the damaged one is kept.
  *
  * Up to 0.60.18 the tables were in the main database. The first open moves
  * the rows here (settle()).
@@ -78,9 +80,10 @@ final class Log
         SQL;
 
     private ?PDO $pdo = null;
-    /** Sqlite::identity() of the file before it was opened (for replace()). */
+    /** Sqlite::identity() of the file before it was opened (for the repair). */
     private ?int $seen = null;
     private bool $patient = false;
+    private ?SqliteRepair $repair = null;
 
     /**
      * @param PDO|string    $db      the file, opened on first use, or a database (tables are created in it)
@@ -254,8 +257,9 @@ final class Log
 
     /**
      * Run $work (it calls pdo() itself, so no reference to a closed
-     * connection stays around). A damaged file is replaced by an empty one
-     * and $work runs once more; every other error is the caller's.
+     * connection stays around). A damaged file is repaired and $work runs
+     * once more; every other error is the caller's. Visitors never wait for
+     * it: their counts are written after the response.
      *
      * @template T
      * @param Closure(): T $work
@@ -263,27 +267,50 @@ final class Log
      */
     private function guard(Closure $work): mixed
     {
-        try {
-            return $work();
-        } catch (Throwable $e) {
-            if (!is_string($this->db) || !Sqlite::isCorrupt($e)) {
-                throw $e;
-            }
-            $this->pdo = null;
-            $result = Sqlite::replace($this->db, $this->seen);
-            if ($result === 0) {
-                throw $e;
-            }
-            if ($result === Sqlite::REPLACED) {
-                $this->logger?->warning('Redirects: ' . self::FILE . ' damaged, replaced by an empty one: ' . $e->getMessage());
-            }
-            return $work();
+        return is_string($this->db) ? $this->repairer()->guard($work, $this->release(...)) : $work();
+    }
+
+    private function repairer(): SqliteRepair
+    {
+        return $this->repair ??= new SqliteRepair((string) $this->db, $this->sqlite, $this->logger, 'Redirects',
+            rebuild: static function (?PDO $old, PDO $new): string {
+                $new->exec(self::SCHEMA);
+                $saved = SqliteRepair::salvage($old, $new, array_keys(self::TABLES));
+                // How far the move from the main database got; unknown = 0: whatever is still there is moved.
+                $version = $old === null ? 0 : (int) $old->query('PRAGMA user_version')->fetchColumn();
+                $new->exec('PRAGMA user_version = ' . (in_array($version, [self::IMPORTED, self::SETTLED], true) ? $version : 0));
+                return $saved;
+            });
+    }
+
+    /** Close the connection. */
+    private function release(): array
+    {
+        $handle = SqliteRepair::handle($this->pdo, $this->seen);
+        $this->pdo = null;
+        return $handle;
+    }
+
+    /** Now and then, after a counted write: is the daily look for unnoticed damage due? */
+    private function maybeCheck(): void
+    {
+        if (is_string($this->db) && random_int(1, 50) === 1) {
+            $this->checkDaily();
         }
+    }
+
+    /** Look for damage that no error has shown yet (at most once a day), and repair it. */
+    public function checkDaily(): ?string
+    {
+        return is_string($this->db) && $this->repairer()->check() ? $this->repairer()->run(...$this->release()) : null;
     }
 
     /** guard() with $work in one write transaction: one lock, one commit. */
     private function write(Closure $work): mixed
     {
+        if (is_string($this->db)) {
+            SqliteRepair::assertWritable($this->db);
+        }
         return $this->guard(fn (): mixed => $this->pdo()->inTransaction()
             ? $work()
             : Sqlite::transaction($this->pdo(), static fn (): mixed => $work()));
@@ -350,6 +377,7 @@ final class Log
         if (random_int(1, 50) === 1) {
             $this->prune();
         }
+        $this->maybeCheck();
         return true;
     }
 
@@ -708,13 +736,22 @@ final class Log
                 ON CONFLICT(rule) DO UPDATE SET hits = hits + 1, last_hit = excluded.last_hit')
                 ->execute([$ruleId, date('c')]);
         });
+        $this->maybeCheck();
     }
 
     /** @return array<string, array{hits: int, last_hit: ?string}> rule id ⇒ counter */
     public function hits(): array
     {
         $out = [];
-        foreach ($this->rows('SELECT rule, hits, last_hit FROM station0_redirect_hits') as $r) {
+        try {
+            $rows = $this->rows('SELECT rule, hits, last_hit FROM station0_redirect_hits');
+        } catch (Throwable $e) {
+            if (!Sqlite::isCorrupt($e)) {
+                throw $e;
+            }
+            $rows = [];   // damaged and not repaired yet: the list of rules must open all the same
+        }
+        foreach ($rows as $r) {
             $out[$r['rule']] = ['hits' => (int) $r['hits'], 'last_hit' => $r['last_hit']];
         }
         return $out;

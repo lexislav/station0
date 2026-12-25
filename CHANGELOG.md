@@ -5,6 +5,42 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+A damaged statistics database is repaired, or kept and reported. Before, the
+redirect log and the search log were replaced by an empty file, and analytics
+went on failing. Nothing to do on update; on network storage, read "Shared
+hosting / network storage" in the README again.
+
+### Added
+- **Statistics databases repair themselves.** When `analytics.sqlite`,
+  `redirects.sqlite` or `search-log.sqlite` has damaged indexes, they are
+  rebuilt after the response and no row is lost. The file as it was stays next
+  to it as `….before-repair-<date>`; `app.log` gets one line.
+- **A daily check finds damage before an error does** (files up to 128 MB, after
+  the response; `analytics:rollup` checks without a limit).
+- **Settings → Databases** (admins): an integrity check of every SQLite file on
+  request, the last automatic check, repairs and kept copies. It only reads.
+- `console sqlite:check` runs the same check, accounts included, and exits with
+  1 on damage.
+
+### Changed
+- **Damage beyond the indexes never loses the file.** `analytics.sqlite` is kept,
+  nothing more is written to it while its pages are damaged, and the Traffic
+  page says so. For the redirect log and the search log the readable rows move
+  to a new file, and the damaged one is kept as `….damaged-<date>`.
+- The Traffic page answers with a notice when it meets a damaged file, instead
+  of an error 500.
+- SQLite errors of these stores and of the content indexes are logged with their
+  extended code (`5898 disk I/O error` instead of `10`), which tells a failed
+  read from a failed lock.
+
+### Documentation
+- `"sqlite" => ["journal" => "delete"]` is no longer described as the whole
+  solution on network storage: it does not replace working file locks. New: what
+  is repaired and what isn't, and that `writable/db.sqlite` (accounts), which is
+  never repaired automatically, needs regular backups.
+
 ## [0.63.1] - 2026-12-25
 
 Pasting formatted text works in Firefox. Nothing to do on update.

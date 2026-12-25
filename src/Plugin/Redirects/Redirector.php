@@ -10,6 +10,7 @@ use Psr\Log\LoggerInterface;
 use Slim\Views\Twig;
 use Station0\Middleware\LanguageMiddleware;
 use Station0\Plugin\Plugins;
+use Station0\Support\SqliteOnHold;
 
 /**
  * Answers requests from the rules: the 404/410 fallback (notFound resolver)
@@ -83,6 +84,8 @@ final class Redirector
         ($this->defer)(function () use ($what, $write): void {
             try {
                 $write(($this->log)());
+            } catch (SqliteOnHold) {
+                // The log is being repaired; that has a log line of its own.
             } catch (\Throwable $e) {
                 $this->logger?->warning('Redirects: ' . $what . ' failed: ' . $e->getMessage());
             }

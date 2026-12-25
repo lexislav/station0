@@ -1148,6 +1148,7 @@ final class Bootstrap
             legacy: fn () => $c->get(PDO::class),
             logger: $c->get(Logger::class),
             sqlite: \Station0\Support\Sqlite::options($config),
+            defer: fn (callable $job) => $c->get(\Station0\Support\AfterResponse::class)->defer($job),
         ));
         $container->set(\Station0\Controller\Admin\SearchLogController::class, fn ($c) => new \Station0\Controller\Admin\SearchLogController(
             $c->get(\Station0\Service\SearchLog::class),
@@ -1488,6 +1489,7 @@ final class Bootstrap
             $c->get(MailerService::class),
             $c->get(RateLimiter::class),
             $c->get('lang'),
+            self::sqliteCheck($config),
         ));
 
         // Stored blocks of a type the site no longer has: overview + removal (admins).
@@ -1658,6 +1660,9 @@ final class Bootstrap
 
                 $authed->get('/settings', [SettingsController::class, 'index'])
                     ->setName('admin.settings')
+                    ->add($roleMiddleware('admin'));
+                $authed->post('/settings/check-databases', [SettingsController::class, 'checkDatabases'])
+                    ->setName('admin.settings.check-databases')
                     ->add($roleMiddleware('admin'));
                 $authed->post('/settings/test-mail', [SettingsController::class, 'testMail'])
                     ->setName('admin.settings.test-mail')
@@ -2000,6 +2005,20 @@ final class Bootstrap
             $c->get(Languages::class),
             $c->get(Logger::class),
             \Station0\Support\Sqlite::options($config),
+        );
+    }
+
+    /** The check of the site's SQLite files: `console sqlite:check` and Settings → Databases. */
+    public static function sqliteCheck(array $config): \Station0\Support\SqliteCheck
+    {
+        $analytics = $config['plugins']['analytics'] ?? null;
+        return new \Station0\Support\SqliteCheck(
+            $config['paths']['cache'],
+            \Station0\Support\Sqlite::options($config),
+            $config['paths']['logs'] . '/app.log',
+            !empty($config['tasks']['php']) ? (string) $config['tasks']['php'] : \Station0\Support\SqliteCheck::DETECT_PHP,
+            accounts: $config['paths']['db'] ?? null,
+            others: is_array($analytics) && is_string($analytics['db'] ?? null) && trim($analytics['db']) !== '' ? [trim($analytics['db'])] : [],
         );
     }
 

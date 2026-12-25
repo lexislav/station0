@@ -123,7 +123,7 @@ final class Plugin extends BasePlugin
         $r->service(Store::class, function (ContainerInterface $c) use ($options) {
             $file = $options['db'] !== '' ? $options['db'] : self::defaultDb($c->get('config'));
             return new Store($file, $options['rawDays'], $options['retentionMonths'],
-                sqlite: \Station0\Support\Sqlite::options($c->get('config')));
+                sqlite: \Station0\Support\Sqlite::options($c->get('config')), logger: $c->get(Logger::class));
         });
         $r->service(Report::class, function (ContainerInterface $c): Report {
             $store = $c->get(Store::class);
@@ -174,6 +174,8 @@ final class Plugin extends BasePlugin
             fn (): array => self::links($c),
             $options,
             $c->get(LocalFormat::class),
+            $c->get(Store::class),
+            fn (callable $job) => $c->get(AfterResponse::class)->defer($job),
         ));
 
         // ── Public side ───────────────────────────────────────────────────

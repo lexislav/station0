@@ -332,7 +332,11 @@ accounts, where a burst of bots could hold up sign-ins. A miss or a hit is
 written after the response, in one transaction, and waits at most 250 ms
 (`sqlite.busyMs` when set) for the file: when it is busy or not writable, that
 one count is dropped with a warning in `app.log` and the visitor gets the same
-answer. A damaged file is replaced by an empty one. The file holds statistics
+answer. A damaged file is repaired *(unreleased)*: damaged indexes are rebuilt
+with every row kept; after worse damage the readable rows, *Ignore* marks and
+counts included, move to a new file and the damaged one stays as
+`redirects.sqlite.damaged-<date>` (README → "Shared hosting / network
+storage"). The file holds statistics
 only — deleting it loses the log, the *Ignore* marks and the counts, never a
 rule. The first use after the update moves the rows over from the main
 database and then drops the old tables there; when that database is busy, the
