@@ -505,19 +505,27 @@ final class SqliteRepairTest extends TestCase
             @unlink($this->file . $suffix);
         }
         $before = hash_file('sha256', $this->file);
-        $count  = fn (): ?int => (function (): ?int {
+        $rows   = function (): ?array {
             try {
-                return $this->rows()['t'];
+                $pdo = self::plain($this->file);
+                return array_map(static fn (string $table): array => $pdo->query("SELECT rowid, * FROM {$table} NOT INDEXED ORDER BY rowid")
+                    ->fetchAll(PDO::FETCH_NUM), ['t', 'u']);
             } catch (PDOException) {
                 return null;
             }
-        })();
-        $rows   = $count();
+        };
+        $was    = $rows();
 
         $result = $this->repair()->run();
-        if ($result === SqliteRepair::REPAIRED) {
-            self::assertSame(['ok'], self::integrity($this->file));
-            self::assertSame($rows, $count());
+        if (in_array($result, [SqliteRepair::REPAIRED, SqliteRepair::MOVED], true)) {
+            // Not "ok" to the letter: a page may stay unused, which harms nothing.
+            $check = SqliteIntegrity::file($this->file);
+            self::assertSame(SqliteIntegrity::OK, $check['state'], implode("\n", $check['messages']));
+            self::assertNotNull($was);
+            self::assertTrue($was === $rows(), 'every row as it was');
+            $kept = self::kept($this->file, $result === SqliteRepair::MOVED ? 'damaged' : 'before-repair');
+            self::assertCount(1, $kept);
+            self::assertSame($before, hash_file('sha256', $this->dir . '/' . $kept[0]));
         } else {
             self::assertContains($result, [SqliteRepair::SOUND, SqliteRepair::KEPT]);
             self::assertSame($before, hash_file('sha256', $this->file));
