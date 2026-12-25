@@ -2205,9 +2205,10 @@ final class PageController
      */
     private function newPlacement(string $template, string $parentUrl, ?Page $parent, bool $given): array
     {
+        $parentUrl = $parent->urlPath ?? $parentUrl; // as the options spell it (`/news/` ⇒ `/news`)
         $templates = $this->availablePageTemplates($parent);
         $stream    = $given && $parent !== null && $this->content->effectiveAllowedChildTemplates($parent) !== [];
-        $parents   = $stream ? [] : $this->parentOptions();
+        $parents   = $stream ? [] : $this->parentOptions($parentUrl);
         $only      = $stream || array_column($parents, 'url') === [$parentUrl];
         // A refused template (422) stays the selected one; the editor picks another.
         $known     = $templates === [] || in_array($template, $templates, true);
@@ -2314,14 +2315,30 @@ final class PageController
         return strtr(is_string($s) ? $s : $fallback, $vars);
     }
 
-    /** All page URLs for the "Parent" dropdown, including root "/" */
-    private function parentOptions(): array
+    /**
+     * The "Parent" select: root "/", ordinary pages, and a stream as one entry.
+     * Pages below a stream, at any depth, are its records and left out, except
+     * one that is a stream by its own AllowedChildTemplates (not by the implicit
+     * rule of the `stream` template, which every record there meets).
+     * $current, the parent the form has, is always offered: without its option
+     * the browser would select, and post, another parent.
+     *
+     * @return list<array{url: string, label: string}>
+     */
+    private function parentOptions(string $current): array
     {
-        $opts = $this->mayCreateUnder('/') ? [['url' => '/', 'label' => '/ (root)']] : [];
+        $opts  = $this->mayCreateUnder('/') ? [['url' => '/', 'label' => '/ (root)']] : [];
+        $below = []; // urlPath => [are its sub-pages records?, left-out pages down to it]
         foreach ($this->content->all() as $p) {
-            if ($p->urlPath !== '/' && $this->mayCreateUnder($p->urlPath)) {
-                $depth  = $p->depth();
-                $indent = str_repeat('— ', $depth - 1);
+            [$inStream, $gaps] = $p->urlPath === '/' ? [false, 0] : ($below[$p->parent->urlPath ?? '/'] ?? [false, 0]);
+            $leftOut = $inStream && $p->allowedChildTemplates === [] && $p->urlPath !== $current;
+            $below[$p->urlPath] = [
+                $inStream || $this->content->effectiveAllowedChildTemplates($p) !== [],
+                $gaps + ($leftOut ? 1 : 0),
+            ];
+            if ($p->urlPath !== '/' && !$leftOut && $this->mayCreateUnder($p->urlPath)) {
+                // Indented under the nearest page of the list.
+                $indent = str_repeat('— ', $p->depth() - 1 - $gaps);
                 $opts[] = ['url' => $p->urlPath, 'label' => $indent . $p->urlPath . ' (' . $p->title . ')'];
             }
         }

@@ -1376,6 +1376,10 @@ options, problem}}; `choice` = `fixed` | `hidden` | `text` | `change` |
 a `hidden` `.placement-choice` with the select; `[data-reveal]` (*Change*)
 swaps them and empties `parent_given`. The parent → template script needs the
 parent select (`GET /pages/templates` ⇒ `templates`, `labels`, `headings`).
+`parentOptions($current)`: a stream (homepage included) is one entry, pages
+below it are left out unless they have their own `AllowedChildTemplates` (not
+the implicit `stream` rule) or are the form's current parent; a save accepts
+any parent.
 Existing page: `problem` `not_allowed` (the save stays refused, 422) |
 `missing` (no `.twig`; saves) ⇒ `#template-problem`, the stored template is
 always an `<option>`. `newHeading()` ⇒ `#new-heading` + `<title>`; Czech

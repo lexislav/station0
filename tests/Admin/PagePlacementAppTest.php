@@ -165,6 +165,129 @@ final class PagePlacementAppTest extends TestCase
         ], $api);
     }
 
+    // ─── The Parent list: a stream is one entry ───
+
+    /** Pages for the Parent list: ordinary ones, records of /news and what lies below them. */
+    private function parentsApp(int $role = Role::ADMIN): App
+    {
+        $this->app();
+        foreach ([
+            'about/team/page'              => 'Title: Team',
+            'about/team/jobs/page'         => 'Title: Jobs',
+            'news/first/more/page'         => 'Title: More',
+            'news/first/more/deep/page'    => 'Title: Deep',
+            'news/first/more/series/page'  => "Title: Series\nAllowedChildTemplates: article",
+            'news/first/more/series/p1/article' => 'Title: Part 1',
+            'news/topics/page'             => "Title: Topics\nAllowedChildTemplates: article, review",
+            'news/topics/t1/article'       => 'Title: Topic 1',
+            'log/stream'                   => 'Title: Log',
+            'log/entry/stream'             => 'Title: Entry',
+            'log/entry/reply/stream'       => 'Title: Reply',
+        ] as $file => $meta) {
+            $this->site->write("site/content/pages/$file.txt", "$meta\nStatus: published\n---\nText\n");
+        }
+        $this->site->write('site/templates/stream.twig', '<h1>{{ page.title }}</h1>');
+        return $this->reboot($role);
+    }
+
+    /** @return array<string, string> url => label of the Parent options */
+    private function parentLabels(string $html): array
+    {
+        $out = [];
+        foreach (\Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR)->querySelectorAll('[name=parent] option') as $o) {
+            $out[$o->getAttribute('value')] = $o->textContent;
+        }
+        return $out;
+    }
+
+    public function testParentListOffersAStreamAsOneEntry(): void
+    {
+        $html = (string) $this->get($this->parentsApp(), '/admin/pages/new')->getBody();
+
+        // In tree order; a nested stream is indented under the nearest listed page.
+        self::assertSame([
+            '/'                       => '/ (root)',
+            '/about'                  => '/about (About)',
+            '/about/team'             => '— /about/team (Team)',
+            '/about/team/jobs'        => '— — /about/team/jobs (Jobs)',
+            '/ghost'                  => '/ghost (Ghost)',
+            '/log'                    => '/log (Log)',
+            '/mag'                    => '/mag (Magazine)',
+            '/news'                   => '/news (News)',
+            '/news/first/more/series' => '— /news/first/more/series (Series)',
+            '/news/topics'            => '— /news/topics (Topics)',
+        ], array_intersect_key($labels = $this->parentLabels($html), array_flip(preg_grep('~^/($|about|ghost|log|mag|news)~', array_keys($labels)))));
+
+        // *Change* of a form opened under an ordinary page: the same list.
+        $card = $this->form($this->reboot(), '/admin/pages/new?parent=/about');
+        self::assertSame(array_keys($labels), $card['parent']['options']);
+    }
+
+    public function testARecordTheFormIsOpenedForStaysInTheParentList(): void
+    {
+        $app = $this->parentsApp();
+        foreach (['/news/first', '/news/first/', '/news/first/more/deep'] as $given) {
+            $card = $this->form($app, '/admin/pages/new?parent=' . $given);
+            $url  = rtrim($given, '/');
+            self::assertSame('change', $card['parent']['change'] ? 'change' : 'fixed');
+            self::assertSame($url, $card['parent']['value']);
+            self::assertSame([$url], array_values(array_filter(
+                $card['parent']['options'], static fn (string $u): bool => in_array($u, ['/news/first', '/news/odd', '/news/first/more', '/news/first/more/deep'], true),
+            )), 'no other record');
+        }
+
+        // Refused, or the template switched — also when picked with *Change* (no parent_given).
+        $data = ['title' => 'X', 'slug' => '', 'fields' => '{}', 'body' => '', 'parent' => '/news/first', 'template' => 'page'];
+        foreach (['', '1'] as $given) {
+            $res = $this->post($app, '/admin/pages/create', $data + ['parent_given' => $given, 'visibility_status' => 'published',
+                'visibility_publish_at' => '2030-01-02T00:00', 'visibility_expire_at' => '2030-01-01T00:00'], '/admin/pages/new');
+            self::assertSame(422, $res->getStatusCode());
+            self::assertSame('/news/first', $this->card((string) $res->getBody())['parent']['value']);
+
+            $res = $this->post($app, '/admin/pages/create', $data + ['parent_given' => $given, 'retemplate' => '1'], '/admin/pages/new');
+            self::assertSame(200, $res->getStatusCode());
+            self::assertSame('/news/first', $this->card((string) $res->getBody())['parent']['value']);
+        }
+
+        // Accepted as before.
+        $res = $this->post($app, '/admin/pages/create', $data + ['parent_given' => '1'], '/admin/pages/new');
+        self::assertSame(302, $res->getStatusCode());
+        self::assertFileExists($this->dir('news/first/x/page.txt'));
+        // Also one the form does not offer.
+        $res = $this->post($app, '/admin/pages/create', ['parent' => '/news/first/more/deep'] + $data + ['parent_given' => ''], '/admin/pages/new');
+        self::assertSame(302, $res->getStatusCode());
+        self::assertFileExists($this->dir('news/first/more/deep/x/page.txt'));
+    }
+
+    public function testParentListOfAHomepageThatIsAStream(): void
+    {
+        $this->parentsApp();
+        foreach (glob($this->dir('*.txt')) as $home) {
+            file_put_contents($home, "Title: Home\nStatus: published\nAllowedChildTemplates: page, article\n---\n");
+        }
+        $labels = $this->parentLabels((string) $this->get($this->reboot(), '/admin/pages/new')->getBody());
+        self::assertSame(['/', '/mag', '/news', '/news/first/more/series', '/news/topics'], array_keys($labels));
+    }
+
+    public function testParentListKeepsTheRightsOfTheUser(): void
+    {
+        $this->parentsApp();
+        $write = fn (string $file, string $meta) => $this->site->write("site/content/pages/$file.txt", "$meta\nStatus: published\n---\n");
+        $write('about/page', "Title: About\nRoles: admin");
+        // A stream the user may not open still is one: its open record is no parent to offer.
+        $write('news/page', "Title: News\nRoles: admin\nAllowedChildTemplates: article");
+        $write('news/first/article', "Title: First\nRoles: contributor");
+        $write('news/topics/page', "Title: Topics\nRoles: contributor\nAllowedChildTemplates: article");
+
+        foreach ([Role::EDITOR, Role::CONTRIBUTOR] as $role) {
+            $app    = $this->reboot($role);
+            $labels = $this->parentLabels((string) $this->get($app, '/admin/pages/new')->getBody());
+            self::assertSame(['/', '/blog', '/blog/post', '/ghost', '/log', '/mag', '/news/first/more/series', '/news/topics', '/quiet'], array_keys($labels));
+            self::assertSame(403, $this->get($app, '/admin/pages/new?parent=/about/team')->getStatusCode());
+            self::assertSame('/news/first', $this->form($app, '/admin/pages/new?parent=/news/first')['parent']['value']);
+        }
+    }
+
     public function testRefusedSaveKeepsTheFormsMode(): void
     {
         $app  = $this->app();
