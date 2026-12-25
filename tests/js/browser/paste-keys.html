@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Texts to copy, cut and paste between with real key presses, in the real ToastUI bundle:
+     driven by tests/Admin/PasteKeysFirefoxTest.php, which also answers POST /paste (ASKED). -->
+<div id="web" contenteditable="true"></div>
+<div id="host"></div>
+<script src="../../../admin/assets/vendor/toastui-editor-all.min.js"></script>
+<script src="../../../admin/assets/markdown-field.js"></script>
+<script src="../../../admin/assets/paste.js"></script>
+<script>
+const HERE = '/media/blog/trip', texts = {}, errors = window.errors = [];
+addEventListener('error', e => { if (e.message && !e.message.startsWith('ResizeObserver')) errors.push(e.message); });
+
+const realFetch = window.fetch.bind(window);
+/** Requests waiting for the test: [{url, fields, answer(json), fail()}] */
+const ASKED = window.ASKED = [];
+window.fetch = (url, opts) => /^(data|blob):/.test(url) ? realFetch(url) : new Promise((done, failed) => {
+    const fields = {};
+    opts.body.forEach((v, k) => { fields[k] = v instanceof File ? 'file ' + v.name + ' ' + v.size : v; });
+    ASKED.push({ url: String(url), fields, answer: json => done({ ok: true, json: async () => json }), fail: () => failed(new Error('offline')) });
+});
+
+const I18N = { skipped: 'skipped {n}', dropped: 'dropped {n}', remote: 'remote {n}', stored: 'stored {n}', failed: 'failed {n}', error: 'error', plain: 'plain', nothing: 'nothing',
+    import: 'Import {n}', imported: 'imported {n}', importFailed: 'import failed {n}', split: 'Split {n}', splitDone: 'split {n}' };
+
+/** A text under `name`: mode ww | md | ta (the collection body, a plain textarea). */
+function make(name, value, { base = HERE, mode = 'ww', split = false, ...opts } = {}) {
+    if (texts[name]) texts[name].box.remove();
+    const box = document.createElement('div'), t = texts[name] = { box };
+    document.getElementById('host').append(box);
+    const how = { adminPath: '/admin', csrf: { nameKey: 'n', name: '1', valueKey: 'v', value: '2' }, i18n: I18N,
+        upload: { url: '/admin/upload', fields: { pagePath: '/blog/trip' } }, import: true };
+    if (split) {
+        box.className = 'block-item';
+        how.split = { targets: [{ type: 'gallery', list: 'images', src: 'src' }], apply: (el, segments) => { window.SPLIT = segments; } };
+    }
+    if (mode === 'ta') {
+        const ta = t.on = document.createElement('textarea');
+        ta.value = value;
+        box.append(ta);
+        Station0Paste.textarea(ta, { ...how, mediaBase: base });
+        t.md = () => ta.value;
+        return;
+    }
+    const holder = document.createElement('div');
+    box.append(holder);
+    const ed = t.ed = Station0Markdown.create(holder, { value, mediaBase: base, paste: how, ...opts });
+    if (mode === 'md') ed.changeMode('markdown', true);
+    t.on = holder.querySelector('.toastui-editor-' + mode + '-container .ProseMirror');
+    t.md = () => ed.getMarkdown();
+}
+/** A web page to copy from. */
+function web(html) { const el = document.getElementById('web'); el.innerHTML = html; el.focus(); }
+/** Clicks the first button of the notice. */
+function act(name) { texts[name].box.querySelector('.paste-notice-actions button').click(); }
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+/** Caret into a text (its end), ready for the keys. */
+function into(name) {
+    const t = texts[name];
+    t.box.scrollIntoView();
+    if (t.ed) t.ed.moveCursorToEnd(true);
+    t.on.focus();
+    if (!t.ed) t.on.setSelectionRange(t.on.value.length, t.on.value.length);
+}
+function state(name) { return { md: texts[name].md(), notice: [...texts[name].box.querySelectorAll('.paste-notice p:not(.paste-notice-actions)')].map(p => p.textContent).join(' ') }; }
+</script>

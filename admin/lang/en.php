@@ -416,6 +416,8 @@ return [
     'paste_remote'          => '{n} image(s) still point to another website — import them (or download and upload them) to keep them here.',
     'paste_skipped'         => '{n} image(s) left out — this field takes no images.',
     'paste_error'           => 'The pasted content could not be cleaned; it was inserted as plain text.',
+    'paste_plain'           => 'The formatting could not be pasted; the text was inserted as plain text, without formatting and images.',
+    'paste_nothing'         => 'The content could not be pasted. It is still on the clipboard — try pasting without formatting (Ctrl/Cmd + Shift + V).',
     'paste_import'          => 'Import {n} image(s) into the page',
     'paste_imported'        => '{n} image(s) imported — stored here now.',
     'paste_import_failed'   => '{n} image(s) could not be imported — they still point to another website.',

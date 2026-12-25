@@ -5,6 +5,24 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Pasting formatted text works in Firefox. Nothing to do on update.
+
+### Fixed
+- **Formatted text pasted in Firefox no longer disappears.** In the WYSIWYG mode
+  of a text block or rich-text field, a paste from a web page, Word or Google
+  Docs inserted nothing and said nothing; the same went for text moved between
+  the admin's own texts when the target allows less formatting, on a page not
+  saved yet, or with a picture from another page. After a cut the text was gone
+  from the form. Firefox now gives the same result as Chrome: headings, lists,
+  links, tables, line breaks and the page's own pictures, taken back by one undo.
+- **A paste is never lost silently, in any browser.** When the editor does not
+  take the formatted content, the plain text goes in and a notice says that the
+  formatting was left out; when even that fails, the notice says that the content
+  is still on the clipboard. The same when the cleaned content comes back empty,
+  or when the clipboard has no plain-text version and the server does not answer.
+
 ## [0.63.0] - 2026-12-24
 
 Editing is safer: typed text no longer disappears from the page and collection

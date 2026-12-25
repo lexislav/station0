@@ -497,6 +497,8 @@ return [
     'paste_remote'      => 'Obrázky, které dál vedou na jiný web: {n} — chcete-li je mít tady, stáhněte je sem (nebo ručně nahrajte).',
     'paste_skipped'     => 'Vynechané obrázky: {n} — do tohoto pole obrázky nepatří.',
     'paste_error'       => 'Vložený obsah se nepodařilo vyčistit, vložil se jako prostý text.',
+    'paste_plain'       => 'Formátování se nepodařilo vložit, text se vložil jako prostý, bez formátování a obrázků.',
+    'paste_nothing'     => 'Obsah se nepodařilo vložit. Zůstává ve schránce — zkuste vložit bez formátování (Ctrl/Cmd + Shift + V).',
     'paste_import'      => 'Stáhnout obrázky sem ({n})',
     'paste_imported'    => 'Staženo obrázků: {n} — teď jsou uložené tady.',
     'paste_import_failed' => 'Obrázky, které se nepodařilo stáhnout: {n} — dál vedou na jiný web.',

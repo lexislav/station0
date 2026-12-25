@@ -6,9 +6,10 @@
  * item's) upload endpoint first and replaced by the stored filename, then
  * `POST {adminPath}/paste` (Station0\Support\PasteMarkdown) turns the HTML
  * into clean Markdown. ToastUI's Markdown mode gets the Markdown, its
- * WYSIWYG mode the same Markdown rendered back to plain HTML (a synthetic
- * paste event, so ToastUI's own paste handling places it), a textarea the
- * Markdown at the caret.
+ * WYSIWYG mode the same Markdown rendered back to plain HTML (a paste event of
+ * our own that carries the content itself, so ToastUI's own paste handling places
+ * it: pasteEvent()), a textarea the Markdown at the caret. A paste is never lost
+ * silently: what the editor did not take goes in as plain text, with a notice.
  *
  * Left alone: plain-text paste (no HTML — also Cmd/Ctrl+Shift+V), a copy
  * from a ToastUI editor (ProseMirror's `data-pm-slice`) into a WYSIWYG mode
@@ -39,8 +40,8 @@
  *                 is on) before apply() builds the blocks (paste-blocks.js),
  *         mediaBase: '/media/<owner>' of the bare names in this text ('' = not
  *                 saved yet: no picture counts as its own),
- *         i18n: {stored, failed, unsaved, remote, dropped, skipped, error, busy,
- *                import, imported, importFailed, split, splitDone} with {n} }
+ *         i18n: {stored, failed, unsaved, remote, dropped, skipped, error, plain,
+ *                nothing, import, imported, importFailed, split, splitDone} with {n} }
  */
 (function () {
     'use strict';
@@ -492,53 +493,80 @@
         return pre + md + (after.trim() !== '' ? '\n\n' : '');
     }
 
-    /** One paste: take it over, convert, hand the result to insert(). */
+    /** The text of clipboard HTML, for a clipboard without a plain-text version. */
+    function plainOf(html) {
+        const doc = parse(html);
+        doc.querySelectorAll('script, style').forEach(el => el.remove());
+        return doc.body.textContent.trim();
+    }
+
+    /**
+     * One paste: take it over, convert, hand the result to insert(out, plain).
+     * That answers what was lost: undefined = nothing, 'plain' = the formatting
+     * (the plain text went in), 'nothing' = all of it.
+     */
     function handle(e, anchor, opts, insert, ctx) {
         const taken = takeOver(e, opts, !!ctx.isWysiwyg && ctx.isWysiwyg());
         if (taken === null) return;
         e.preventDefault();
         e.stopPropagation();
+        const i18n  = opts.i18n || {};
+        const plain = e.clipboardData.getData('text/plain') || plainOf(e.clipboardData.getData('text/html'));
         if (taken.html === undefined) {
-            insert(taken);
-            notify(anchor, messages(taken.counts, opts.i18n || {}));
+            const lost = insert(taken, plain);
+            notify(anchor, lost ? [say(i18n, lost)] : messages(taken.counts, i18n));
             return;
         }
-        const plain = e.clipboardData.getData('text/plain');
         ctx = Object.assign({}, ctx, { wasEmpty: ctx.getMarkdown().trim() === '' });
         anchor.classList.add('is-pasting');
         convert(taken, opts)
             .then(out => {
-                if (out.markdown) insert(out);
-                notify(anchor, messages(out.counts, opts.i18n || {}), actionsFor(out, opts, ctx));
+                const list = messages(out.counts, i18n);
+                let lost;
+                if (out.markdown) lost = insert(out, plain);
+                else if (plain.trim() && !list.length) lost = insert({ markdown: plain, html: null }, plain) || 'plain';
+                // Plain text holds no pictures to import; splitting still brings everything.
+                notify(anchor, lost ? [say(i18n, lost)] : list, actionsFor(lost ? Object.assign({}, out, { markdown: '' }) : out, opts, ctx));
             })
             .catch(() => {
-                if (plain) insert({ markdown: plain, html: null });
-                notify(anchor, [(opts.i18n || {}).error || 'Paste failed.']);
+                const lost = plain ? insert({ markdown: plain, html: null }, plain) : 'nothing';
+                notify(anchor, [say(i18n, lost === 'nothing' ? lost : 'error')]);
             })
             .finally(() => anchor.classList.remove('is-pasting'));
     }
 
+    /**
+     * A paste event that carries its content itself. Not a ClipboardEvent: Firefox
+     * hands on none of the data given to its constructor (`clipboardData` is there,
+     * its `types` are empty), so the editor would see an empty clipboard.
+     */
+    function pasteEvent(html, text) {
+        const data = { 'text/html': html, 'text/plain': text };
+        const ev = new Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'clipboardData', {
+            value: { types: Object.keys(data), items: [], files: [], getData: type => data[type] || '' }
+        });
+        ev.s0Paste = true;
+        return ev;
+    }
+
     function editor(ed, root, opts) {
         markCopies(root, opts);
-        // As a paste of its own, so ToastUI places it. False = not possible here.
-        const pasteHtml = (html, text) => {
-            const pm = root.querySelector('.toastui-editor-ww-container .ProseMirror');
-            try {
-                const dt = new DataTransfer();
-                dt.setData('text/html', html);
-                dt.setData('text/plain', text);
-                const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
-                ev.s0Paste = true;
-                if (!pm || !ev.clipboardData) return false;
-                pm.focus();
-                pm.dispatchEvent(ev);
-                return true;
-            } catch (_) { /* no DataTransfer constructor */ }
-            return false;
+        const view = () => ed.wwEditor.view;
+        /** `change` ran in the WYSIWYG mode: did it put anything into the text? */
+        const arrived = change => {
+            const before = view().state.doc;
+            try { change(); } catch (_) { /* judged by the text */ }
+            return view().state.doc !== before;
         };
-        root.addEventListener('paste', e => handle(e, root, opts, out => {
-            if (out.text !== undefined) { ed.insertText(out.text); return; }
-            if (out.slice !== undefined) { pasteHtml(out.slice, ''); return; }
+        /** As a paste of its own, so ToastUI places it; else the plain text. → what was lost, see handle(). */
+        const pasteHtml = (html, text, plain) => {
+            if (arrived(() => { view().dom.focus(); view().dom.dispatchEvent(pasteEvent(html, text)); })) return undefined;
+            return plain && arrived(() => ed.insertText(plain)) ? 'plain' : 'nothing';
+        };
+        root.addEventListener('paste', e => handle(e, root, opts, (out, plain) => {
+            if (out.text !== undefined) { ed.insertText(out.text); return undefined; }
+            if (out.slice !== undefined) return pasteHtml(out.slice, '', plain);
             if (ed.isMarkdownMode() || out.html === null) {
                 let md = out.markdown;
                 const sel = ed.isMarkdownMode() ? ed.getSelection() : null;
@@ -549,15 +577,16 @@
                     md = separated(md, (lines[line - 1] || '').slice(0, ch - 1), lines[line - 2] || '',
                         (lines[endLine - 1] || '').slice(endCh - 1));
                 }
+                if (!ed.isMarkdownMode()) return arrived(() => ed.insertText(md)) ? undefined : 'nothing';
                 ed.insertText(md);
-                return;
+                return undefined;
             }
             // A closed slice: whole blocks, so a pasted heading does not
             // melt into the paragraph at the caret (ProseMirror's own marker).
             const doc = parse(out.html);
             if (window.Station0Markdown) Station0Markdown.pasteLines(doc.body);
             if (doc.body.firstElementChild) doc.body.firstElementChild.setAttribute('data-pm-slice', '0 0 []');
-            if (!pasteHtml(doc.body.innerHTML, out.markdown)) ed.insertText(out.markdown);
+            return pasteHtml(doc.body.innerHTML, out.markdown, plain);
         }, {
             isWysiwyg: () => ed.isWysiwygMode(),
             getMarkdown: () => ed.getMarkdown(),

@@ -2611,8 +2611,11 @@ GFM tables, one-column tables flattened, links without Google redirect /
 `utm_*`, images `http(s)` kept (counted), `data:` / `file:` … dropped
 (counted), lone nbsp kept). Markdown mode / textarea: inserted at the
 caret, blocks padded with blank lines (`separated()`); WYSIWYG: `html`
-(site CommonMark) dispatched as a synthetic paste with `data-pm-slice="0 0
-[]"`. Notice `.paste-notice` after the editor, action buttons
+(site CommonMark) dispatched as a paste of its own with `data-pm-slice="0 0
+[]"`: `pasteEvent()` = a plain `Event('paste')` with its own `clipboardData`
+object — never `new ClipboardEvent(…, {clipboardData})`, Firefox hands it on
+empty. `arrived()` compares the ProseMirror document: not taken ⇒ plain text
+(`paste_plain`), else `paste_nothing`; `insert()` returns what was lost. Notice `.paste-notice` after the editor, action buttons
 `.paste-notice-actions` (`actionsFor()`; the notice then stays).
 **Own pictures (0.63):** `markCopies()` puts `application/x-station0-owner` =
 `location.origin + mediaBase` on every copy / cut (editors, `#f-body`; none
@@ -2626,6 +2629,11 @@ back by `putBack()`: the server never sees the reference); marked Markdown
 source = `sourceText()` / `replacePictures()` (skips code, escapes). Server
 unchanged. Tests: `tests/js/browser/paste-pictures.html` via
 `PastePicturesBrowserTest` (two runs: requests collected, answered by the app).
+Scripted paste events prove nothing about Firefox: `PasteKeysFirefoxTest` =
+real key presses in headless Firefox (trait `HeadlessFirefox`: Marionette over a
+socket, own clipboard checked, `FIREFOX_BIN`, skipped without one) on
+`tests/js/browser/paste-keys.html`; `PasteRefusedBrowserTest` = an emptied
+event and a refusing editor, in Chrome.
 Dragging a picture: `TODO/admin-drag-pictures.md`.
 **Remote image import (0.45):** "Import N images" (`remoteUrls()` of the
 pasted Markdown; `opts.import` = Twig `app.pasteImport` =
