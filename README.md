@@ -1268,11 +1268,11 @@ actions:              # exactly these cards, in this order
 Everyone sees only the cards for what they may do.
 
 Below the cards are boxes: *Waiting for review*, *Continue where you left off*,
-*Coming up* *(≥ 0.66)* and the widgets of plugins, such as *Most read* for one
-section *(≥ 0.68)*. `boxes:` in the same file orders,
+*Coming up* and the widgets of plugins, such as *Most read* for one
+section. `boxes:` in the same file orders,
 resizes and hides them.
 
-Admins can do all of this with *Adjust* on the dashboard *(≥ 0.67)*, for everyone or per
+Admins can do all of this with *Adjust* on the dashboard, for everyone or per
 role, and may let roles keep a version of their own. Details:
 [docs/dashboard.md](docs/dashboard.md).
 

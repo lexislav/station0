@@ -7,7 +7,7 @@ namespace Station0\Service;
 use Psr\Log\LoggerInterface;
 
 /**
- * "Continue where you left off" (0.66): the pages and items each account
+ * "Continue where you left off" (0.65): the pages and items each account
  * saved last, newest first, in UserPrefs (`recent`, JSON). Only the address,
  * the language and the time are stored; titles and rights are looked up when
  * the list is shown. Fed by the content events (record / moved / deleted) and

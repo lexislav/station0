@@ -1213,7 +1213,7 @@ final class Bootstrap
             $c->get(\Station0\Service\UserDashboard::class),
         ));
 
-        // Edit mode of the dashboard (0.67).
+        // Edit mode of the dashboard (0.65).
         $container->set(\Station0\Controller\Admin\DashboardEditController::class, fn ($c) => new \Station0\Controller\Admin\DashboardEditController(
             $c->get(Twig::class),
             $c->get(\Station0\Service\DashboardEditor::class),
@@ -1538,7 +1538,7 @@ final class Bootstrap
                     $events->on($kind . '.' . $what, $notice);
                 }
             }
-            // "Continue where you left off" on the dashboard (0.66).
+            // "Continue where you left off" on the dashboard (0.65).
             foreach (['page.saved', 'page.moved', 'page.deleted', 'page.translation.deleted',
                 'collection.item.saved', 'collection.item.deleted', 'collection.item.translation.deleted'] as $what) {
                 $events->on($what, fn (array $payload, string $event) => $c->get(\Station0\Service\RecentEntries::class)->onEvent($payload, $event));

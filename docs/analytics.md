@@ -93,7 +93,7 @@ WAL journal unless the core `sqlite.journal` option says otherwise — set
 |---|---|---|
 | `hits` | per page view: time, page folder path + language, visitor id, visit start, entry flag, referrer (host; host + path for links within the site; no query), source / channel and `utm_source` / `utm_medium` / `utm_campaign` of the visit, device class, browser and OS family (no versions), country (only from `geoip` / `countryHeader`), beacon fields (page view id, engaged ms) | `rawDays` |
 | `visits` | page views and last hit per visit | `rawDays` |
-| `daily`, `daily_dim` | per day: visitors, visits, page views, bounces, time on page; the same per page, entry / exit page, source, channel, UTM, device, browser, OS, country, language (top 500 each; of the pages also the first 50 of every folder, at most 500 more, *0.68*) | `retentionMonths` |
+| `daily`, `daily_dim` | per day: visitors, visits, page views, bounces, time on page; the same per page, entry / exit page, source, channel, UTM, device, browser, OS, country, language (top 500 each; of the pages also the first 50 of every folder, at most 500 more, *0.65*) | `retentionMonths` |
 | `daily_h`, `daily_dim_h` | the same over confirmed views (*0.37*, see "Confirmed views") | `retentionMonths` |
 | `daily_b`, `daily_dim_b` | the same without probable bots (*0.38*, see "Probable bots") | `retentionMonths` |
 | `proxy_check` | per day: counted views, how many came through an untrusted proxy, the header's name — no addresses (*0.37*) | `rawDays` |
@@ -261,11 +261,11 @@ which day, and does not compare a period with one of those days. With
   when those are on.
 - **Dashboard widget** "Traffic": visitors today and in 7 days (Δ vs the 7
   before), sparkline, top 5 pages.
-- **Dashboard box "Most read"** *(≥ 0.68)*: the pages with the most visitors, linked to
+- **Dashboard box "Most read"** *(≥ 0.65)*: the pages with the most visitors, linked to
   their edit forms. Settings: section (a stream, all levels below it; or the whole
   site), period (7 days, 30 days, 90 days, 12 months) and number of pages (1–20). Add it
   with *Adjust* on the dashboard, once per section you care about
-  ([dashboard.md](dashboard.md#settings-of-a-box--068)). Translations count together.
+  ([dashboard.md](dashboard.md#settings-of-a-box--065)). Translations count together.
   Bots are left out as on the Traffic page. Views from before a rename or move count
   at the new address for 30 days after it; then they are left out, so a longer period
   can show a renamed page too low.

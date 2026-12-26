@@ -7,7 +7,7 @@ namespace Station0\Service;
 use Station0\Support\Visibility;
 
 /**
- * "Coming up" on the dashboard (0.66): published pages and items that go live
+ * "Coming up" on the dashboard (0.65): published pages and items that go live
  * (PublishAt) or expire (ExpireAt) by themselves in the next days, in every
  * language. Front matter only (ContentIndex), like VisibilityHorizon.
  */

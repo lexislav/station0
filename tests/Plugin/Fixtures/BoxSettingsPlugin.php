@@ -26,7 +26,7 @@ final class BoxSettingsPlugin extends BasePlugin
             'dates'  => ['type' => 'boolean', 'label' => 'Dates'],
             'note'   => ['type' => 'text', 'label' => 'Note'],
         ];
-        // Before 0.68: its second parameter is its own business.
+        // Before box settings: its second parameter is its own business.
         $r->dashboardWidget('old', 'Old', '@boxes/widget.twig', fn (array $user, string $own = 'untouched'): array => ['text' => $own]);
         $r->dashboardWidget('list', 'List', '@boxes/widget.twig', fn (array $user, array $set): array => $show($set), settings: $fields);
         $r->dashboardWidget('late', 'Late', '@boxes/widget.twig', fn (array $user, array $set): array => $show($set), lazy: true, settings: $fields, optional: true);

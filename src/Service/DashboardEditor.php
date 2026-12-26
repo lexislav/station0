@@ -7,7 +7,7 @@ namespace Station0\Service;
 use Station0\Plugin\WidgetSettings;
 
 /**
- * What the dashboard's edit mode shows and saves (0.67), for one of:
+ * What the dashboard's edit mode shows and saves (0.65), for one of:
  * `everyone` and a role name (DashboardLayout, admins only), `me`
  * (UserDashboard). Rights are the controller's business.
  *

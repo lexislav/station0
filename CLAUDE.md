@@ -2039,7 +2039,7 @@ file ⇒ `app.log` warning, default cards. `page.saved` + `previous_path` /
 `DashboardLayout::pageMoved()` (subtree;
 replaced in the text, comments kept, else dumped anew). Tests: `tests/Admin/QuickActionsAppTest.php`.
 
-## Dashboard boxes (0.66)
+## Dashboard boxes (0.65)
 
 Reference: `docs/dashboard.md`. `Service\DashboardBoxes::all($widgets)`: ids
 `core:review|drafts|recent|upcoming` (`CORE` ⇒ default width) and
@@ -2060,7 +2060,7 @@ throws. `Service\Upcoming::entries()`: `DAYS` 14, published only, a blocker othe
 than a scheduled parent ⇒ left out, a translation's same date once. Tests:
 `tests/Admin/DashboardBoxesAppTest.php`.
 
-## Dashboard edit mode (0.67)
+## Dashboard edit mode (0.65)
 
 Reference: `docs/dashboard.md`. `Service\UserDashboard` (used by `QuickActions` +
 `DashboardBoxes`) = layout of the signed-in user, per part (`actions`, `boxes`):
@@ -2080,7 +2080,7 @@ what is followed ⇒ not stored; `hidden` = available boxes left out ⇒ others 
 UI `@admin/dashboard-edit.twig` + `admin/assets/dashboard-edit.js` (hidden input
 `layout` always current, `Station0Unsaved`). Tests: `tests/Admin/DashboardEditAppTest.php`.
 
-## Dashboard box settings (0.68)
+## Dashboard box settings (0.65)
 
 `Registrar::dashboardWidget(…, settings:, optional:)`: fields via `settingFields($schema,
 true)` (`WIDGET_SETTING_TYPES`; select `options` or `options_from: streams`).

@@ -1,7 +1,7 @@
 # Dashboard: quick actions and boxes
 
-The dashboard has cards on top (shortcuts) and [boxes](#boxes--066) below them.
-Admins arrange both with [*Adjust*](#adjusting-in-the-admin--067); everything can
+The dashboard has cards on top (shortcuts) and [boxes](#boxes--065) below them.
+Admins arrange both with [*Adjust*](#adjusting-in-the-admin--065); everything can
 also be written in files.
 
 The cards on top of the admin dashboard are shortcuts: *New article*, *New
@@ -83,7 +83,7 @@ it is renamed or moved in the admin, its path (and the paths of pages below it)
 is rewritten in the file; comments stay as long as the path is written like in
 the page's address (`/articles`). After a move by hand, change it yourself.
 
-## Boxes *(≥ 0.66)*
+## Boxes *(≥ 0.65)*
 
 | Box | Shows | Width |
 |---|---|---|
@@ -92,7 +92,7 @@ the page's address (`/articles`). After a move by hand, change it yourself.
 | `core:recent` | *Continue where you left off*: the last 10 pages and items the signed-in user saved | half |
 | `core:upcoming` | *Coming up*: what goes live or expires by itself in the next 14 days | half |
 | `<plugin>:<widget>` | a plugin's widget: `analytics:traffic`, `redirects:404-trend` | the plugin's |
-| `analytics:most-read` | *Most read*, for one section or the whole site *(≥ 0.68)*; only where you add it | half |
+| `analytics:most-read` | *Most read*, for one section or the whole site *(≥ 0.65)*; only where you add it | half |
 
 Without any setting they show in this order, plugin widgets last. *Continue where
 you left off* and *Coming up* stay away while they have nothing to list.
@@ -124,7 +124,7 @@ plugin that is off is skipped without a note.
 - The boxes of the bundled plugins load after the page, so a slow statistics
   database does not hold up the dashboard. A box that fails offers *Try again*.
 
-### Settings of a box *(≥ 0.68)*
+### Settings of a box *(≥ 0.65)*
 
 A box with settings can be there more than once, for example *Most read* for the
 articles and again for the products:
@@ -148,7 +148,7 @@ settings of *Most read* are in [analytics.md](analytics.md#the-admin).
 - A box set to a section that is gone, or that the user may not open, does not show.
 - A value the box does not allow counts as not set.
 
-## Adjusting in the admin *(≥ 0.67)*
+## Adjusting in the admin *(≥ 0.65)*
 
 Admins have an *Adjust* button on the dashboard. It opens the cards and boxes as
 tiles: drag them or use ↑ / ↓, × removes one, a box has one of three widths,

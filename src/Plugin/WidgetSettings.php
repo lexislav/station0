@@ -8,7 +8,7 @@ use Station0\Service\NavGroups;
 use Station0\Service\PageFields;
 
 /**
- * Settings of one placed dashboard box (0.68): the fields come from
+ * Settings of one placed dashboard box (0.65): the fields come from
  * Registrar::dashboardWidget(), the raw values from the dashboard layout, a
  * request or the edit mode. A value a field does not allow counts as not set.
  *

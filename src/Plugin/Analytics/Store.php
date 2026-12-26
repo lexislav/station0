@@ -77,7 +77,7 @@ final class Store
     /**
      * Pages beyond ROLLUP_LIMIT that a day still keeps: the first ones of each
      * folder, so the most read of a small section stay right on a site where
-     * bigger ones fill the list (0.68). At most PAGES_EXTRA in all.
+     * bigger ones fill the list (0.65). At most PAGES_EXTRA in all.
      */
     public const PAGES_PER_FOLDER = 50;
     public const PAGES_EXTRA      = 500;
