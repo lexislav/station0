@@ -7,13 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-The 404 log of the redirects plugin tells people from search engines and bots.
-Nothing to do on update: `writable/redirects.sqlite` gets its new columns by
+Cards on the dashboard for what editors add most, such as *New article*, and a 404
+log that tells people from search engines and bots.
+
+Nothing to do on update. The dashboard changes only when you label a section
+(`NewLabel:` in a page, `new_label:` in a `_collection.yaml`) or add
+`site/content/_dashboard.yaml`. If a template has a page field named `newlabel`,
+rename it: the name is now reserved. `writable/redirects.sqlite` gets its new columns by
 itself. Of the misses recorded before the update, those that named the missing
 address as their own referrer count as bots; the rest can't be sorted and count
 as people.
 
 ### Added
+- **Quick actions on the dashboard.** A page with `NewLabel: New article` or a
+  collection with `new_label: New banner` gets a card that opens the form for a
+  new page or item right there. The label can differ per admin language.
+- **`site/content/_dashboard.yaml`** sets which cards show and in what order,
+  and adds own links. Paths in it follow pages renamed or moved in the admin.
+  Everyone sees only the cards for what they may do. See `docs/dashboard.md`.
 - **404 log: People · Search engines · Bots · All.** The log opens on the misses
   of people and says how many paths it leaves out. Bots are recognized by the
   rule analytics and the search log use, plus requests that name the missing

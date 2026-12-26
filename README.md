@@ -1248,6 +1248,27 @@ subtree; the homepage's own value is not inherited). Both must pass. So a
 may open. Selects with `options_from` still offer such a collection's items
 in other forms. Details: [docs/admin-access.md](docs/admin-access.md).
 
+## Quick actions on the dashboard
+
+A section gets its own *New …* card on the admin dashboard *(≥ 0.65)* when it
+says what people add there: `NewLabel: New article` in the front matter of a
+page (a stream), `new_label: New banner` in a `_collection.yaml`. The label may
+be a map per admin language. Order, hidden cards and own links are set in
+`site/content/_dashboard.yaml`:
+
+```yaml
+actions:              # exactly these cards, in this order
+  - page: /articles
+  - collection: banners
+  - new-page
+  - link: https://example.com/manual
+    label: { cs: Příručka, en: Manual }
+```
+
+Everyone sees only the cards for what they may do. Without a label and without
+the file the dashboard stays as it was. Details:
+[docs/dashboard.md](docs/dashboard.md).
+
 ## Admin roles
 
 | Role | May |

@@ -5,11 +5,23 @@
     <h1>{{ t.dashboard_title }}</h1>
 </div>
 <p class="muted">{{ t.dashboard_logged_in_as }}: <a href="{{ app.adminPath }}/profile"><strong>{{ user.email }}</strong></a></p>
+{% if cards is not empty %}
 <ul class="cards">
+    {% for card in cards %}
+    {% if card.type == 'page-count' %}
     <li><a href="{{ app.adminPath }}/pages"><span class="big">{{ pageCount|admin_number }}</span> {{ t.dashboard_pages }}</a></li>
+    {% elseif card.type == 'new-page' %}
     <li><a href="{{ app.adminPath }}/pages/new" class="card-action">{{ icons.icon('plus', 20) }} {{ t.dashboard_new_page }}</a></li>
-    {% if user.isChief ?? user.isAdmin %}<li><a href="{{ app.adminPath }}/users" class="card-action">{{ t.dashboard_users }} →</a></li>{% endif %}
+    {% elseif card.type == 'users' %}
+    <li><a href="{{ app.adminPath }}/users" class="card-action">{{ t.dashboard_users }} →</a></li>
+    {% elseif card.type == 'link' %}
+    <li><a href="{{ card.url }}" class="card-action"{% if card.external %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ card.label }} {{ card.external ? '↗' : '→' }}</a></li>
+    {% else %}
+    <li><a href="{{ card.url }}" class="card-action" data-new="{{ card.type }}">{{ icons.icon('plus', 20) }} {{ card.label }}</a></li>
+    {% endif %}
+    {% endfor %}
 </ul>
+{% endif %}
 {% if reviewQueue is not null and (reviewQueue is not empty or (myDrafts is null)) %}
 <section class="card review-widget" id="review-queue">
     <h2>{{ t.review_queue_title }}{% if reviewQueue is not empty %} <span class="tag pending">{{ reviewQueue|length }}</span>{% endif %}</h2>

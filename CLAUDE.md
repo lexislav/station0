@@ -1070,7 +1070,7 @@ two or more; first = default, no prefix; others under `/{code}`.
   never a content file of its own (`contentFileIn()` skips it); `/media`
   refuses it. `ContentRepository::buildPage()` merges it over the default
   file (`mergeTranslation()`): translated keys win, `SHARED_KEYS` (template,
-  sort, allowedchildtemplates, childorder, group, listing, cascade, access) and
+  sort, allowedchildtemplates, childorder, newlabel, group, listing, cascade, access) and
   `translate: false` page fields (`TemplateBlocks::sharedFields()`, closure
   wired in Bootstrap) always from the default; empty body → default body.
   Status / dates per translation (inherited when absent).
@@ -2019,6 +2019,25 @@ required param without default is skipped, logged to `app.log`), source
 `hook`, the admin user as `user`. A failing hook never breaks the admin
 action. Changes made by tasks (via repositories) fire no events, so hooks
 cannot loop. Sort-only reorders fire nothing.
+
+## Dashboard quick actions (0.65)
+
+Reference: `docs/dashboard.md`. `DashboardController` ⇒ `cards` from
+`Service\QuickActions::cards($mayManageUsers)` (container): entries of
+`Service\DashboardLayout::actions()` (`site/content/_dashboard.yaml` `actions:`;
+null = not set, `[]` = none), else `defaults()` = labelled pages (tree order),
+labelled collections, `page-count`, `new-page`, `users`. Labels: `NewLabel:`
+(`Page::$newLabel`, raw text | map; in `RESERVED_KEYS`, `SHARED_KEYS`,
+`RESERVED_FIELD_NAMES`; front matter only), `new_label:` in
+`_collection.yaml`; `QuickActions::text($label, $locale)` = exact code →
+language → first text. Rights per card, never stored:
+`NavGroups::canCreateUnder()` (also behind `PageController::mayCreateUnder()`)
++ `ContentRights::maySeePage()`, `canAccessCollection()`, chief editor for
+`users`. Links: http(s) or a local path (`isLink()`). Unknown entry / broken
+file ⇒ `app.log` warning, default cards. `page.saved` + `previous_path` /
+`page.moved` listener in Bootstrap ⇒ `DashboardLayout::pageMoved()` (subtree;
+replaced in the text, comments kept, else dumped anew). Next phases:
+`TODO/admin-adjustable-dashboard.md`. Tests: `tests/Admin/QuickActionsAppTest.php`.
 
 ## Members-only access (`access`)
 

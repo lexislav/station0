@@ -61,6 +61,12 @@ final class Page
      */
     public ?string $childOrder = null;
 
+    /**
+     * `NewLabel:` as stored — the dashboard card that adds a page here, a
+     * text or a map admin language ⇒ text (QuickActions::text()).
+     */
+    public mixed $newLabel = null;
+
     /** Editorial status: draft | pending | published | archived (see Visibility) */
     public string $status;
 
