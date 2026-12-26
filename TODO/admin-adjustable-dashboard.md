@@ -1,5 +1,5 @@
 ---
-title: Adjustable admin dashboard — quick actions, boxes, layouts per role and per person
+title: Adjustable admin dashboard — boxes, layouts per role and per person
 status: open
 priority: high
 area: admin
@@ -7,20 +7,17 @@ created: 2026-12-26
 related: [src/Controller/Admin/DashboardController.php, admin/templates/dashboard.twig, src/Plugin/Registrar.php, src/Plugin/TwigExtension.php, src/Service/UserPrefs.php, docs/plugins.md, docs/analytics.md, TODO/plugin-admin-layer.md]
 ---
 
-Plan approved by the user on 2026-12-26. Building has not started; phase 1 is
-meant for 0.65.0, together with the 404 log change (PR 223). That release
-waits for phase 1, so keep it small.
+Plan approved by the user on 2026-12-26. Phase 1 (quick actions: labels on
+sections, `actions:` in `_dashboard.yaml`) is built, see `docs/dashboard.md`.
+Phases 2–4 have not started.
 
 ## Problem
 The dashboard is fixed (`DashboardController::index()`, `dashboard.twig`): page
 count, *New page*, *Users*, the review queue or own drafts, then the plugin
 widgets in plugin order.
 
-- An editor who writes only articles has no direct way to a new one: *New page*
-  makes them pick a parent and a template. The form already does the right thing
-  with `/pages/new?parent=/articles`; only the link is missing
-  (a real site: its editors create almost only articles and print issues).
-- Nothing can be ordered or hidden, for a role or for a person.
+- Boxes can't be ordered or hidden, and nothing can be set for a role or for a person
+  (the action cards can, for the whole site).
 - A plugin widget has no settings and can't be placed twice (most read articles
   *and* most read products).
 
@@ -55,38 +52,6 @@ on a layout format that has already been used.
   environments, so they don't belong in content. `forget()` already covers a
   deleted account.
 - A broken file ⇒ built-in dashboard + one line in `app.log`, never an error page.
-
-### Phase 1 — quick actions (0.65.0)
-- **Label on the section itself:** front matter `NewLabel:` on a stream page,
-  `new_label:` in `_collection.yaml`. A string, or a map per *admin* language
-  (`cs: Nový článek`), falling back to the first entry. It can't be derived from
-  the title (Czech gender and number), and on the section it survives renames and
-  moves with no path stored. A structure key: `RESERVED_KEYS`, `SHARED_KEYS`,
-  `TemplateBlocks::RESERVED_FIELD_NAMES`, kept by a save in the admin, front
-  matter only (like `AllowedChildTemplates`).
-- **A labelled section gets a card** to `/pages/new?parent=…` or
-  `/collections/{name}/new`. Several allowed templates: the form asks.
-- **Order and hiding:** `_dashboard.yaml`
-
-  ```yaml
-  actions:              # exactly these, in this order; absent = labelled sections, then the built-in cards
-    - page: /articles
-    - collection: banners
-    - new-page
-    - link: https://example.com/manual
-      label: { cs: Příručka, en: Manual }
-    # left out = hidden: new-page, page-count, users
-  ```
-
-  A section listed without a label of its own uses its title.
-- **Rights:** the check of `PageController::mayCreateUnder()` moved to a shared
-  place (not copied), `CollectionController::canAccess()` for collections; the
-  Users card for chief editors and above. Links: `http(s)` or a local path only.
-- **Moves:** the page's own label moves with it. Paths in `_dashboard.yaml` are
-  rewritten on `page.saved` with `previous_path` and `page.moved`, subtrees
-  included (`PageMoves` keeps only 200 moves / 30 days, so it is no substitute). A
-  missing section ⇒ no card, no error.
-- **No key and no file ⇒ the dashboard is exactly today's.**
 
 ### Phase 2 — boxes
 - Core boxes and plugin widgets become one kind (`core:recent`,
@@ -139,21 +104,14 @@ on a layout format that has already been used.
 ## Decisions
 | Decision | Why |
 |---|---|
-| Quick actions alone first | Solve a real site's need; the 404 change waits for them |
-| Unconfigured site unchanged in phase 1 | Cards for every stream would crowd it, and template names read badly as labels |
 | Nobody may adjust until the admin ticks a role | A site handed over looks the same for everyone |
 | One layout for everyone + exceptions per role | Four layouts are four things to maintain; rights already filter |
 | Fixed widths, no free placement | Works by keyboard, by touch and on a phone |
 
 ## Done when
-- **Phase 1:** app tests for labels (string, per language, fallback), several
-  templates, order and hiding, own links; rights (`Roles:`, group roles,
-  contributor, collection roles); moved, renamed, deleted and missing sections;
-  broken file; the key kept by a save and shared by translations; and no key + no
-  file ⇒ the dashboard as before. Docs, `README.md`, `CHANGELOG.md`, `CLAUDE.md`.
 - **Phases 2–4:** each its own PR with tests (failing and slow box, conflict,
   unticked role, two copies of one box, an old plugin's widget unchanged) and
   `docs/plugins.md`. This file shrinks with each one and goes with the last.
-- **Skeleton `get-station0`** (separate PR after each release): phase 1
+- **Skeleton `get-station0`** (separate PR after each release): for phase 1
   `NewLabel` on `/blog` and `/catalog`, `new_label` on `banners`, a `/guide/admin`
   paragraph, `AGENTS.md`, dashboard screenshots, the wipe-demo manifest.

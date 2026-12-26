@@ -111,11 +111,10 @@ final class PageController
         return true;
     }
 
-    /** May the user add a page (or move one) under $parentUrl? = may open a new child there. */
+    /** May the user add a page (or move one) under $parentUrl? */
     private function mayCreateUnder(string $parentUrl): bool
     {
-        // '*' never is a page slug, so only the parent chain decides.
-        return $this->mayOpen(rtrim('/' . trim($parentUrl, '/'), '/') . '/*');
+        return $this->groups === null || $this->groups->canCreateUnder($parentUrl);
     }
 
     // ─── Contributor rules (ContentRights) ───

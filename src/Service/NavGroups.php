@@ -242,6 +242,13 @@ final class NavGroups
             && $this->rolesAllow($this->rolesOfPage($path));
     }
 
+    /** May the current user add a page (or move one) under $parentUrl? = may open a new child there. */
+    public function canCreateUnder(string $parentUrl): bool
+    {
+        // '*' never is a page slug, so only the parent chain decides.
+        return $this->canAccessPage(rtrim('/' . trim($parentUrl, '/'), '/') . '/*');
+    }
+
     /**
      * Own roles that apply to a page: the `Roles:` of its nearest
      * ancestor-or-self that declares it (the homepage's own value only for

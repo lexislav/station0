@@ -61,7 +61,8 @@ When a page is read in English, `page.en.txt` is merged over `page.txt`:
   blocks) is an empty page in that language: the admin stores it when an
   editor removes every block on the translation tab.
 - **Structure keys always come from the default file:** `Template`, `Sort`,
-  `AllowedChildTemplates`, `ChildOrder`, `Group`, `Listing`, `Cascade` and `Access`.
+  `AllowedChildTemplates`, `ChildOrder`, `NewLabel`, `Group`, `Listing`, `Cascade`
+  and `Access`.
 - **Shared page fields:** a template field with `translate: false` is read
   from the default file only. Use it for prices, images and similar values.
 

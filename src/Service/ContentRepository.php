@@ -63,7 +63,7 @@ final class ContentRepository
     public const RESERVED_KEYS = [
         'title', 'metatitle', 'published', 'publishedat', 'author', 'updated', 'template', 'sort',
         'allowedchildtemplates', 'group', 'status', 'publishat', 'expireat', 'listing', 'cascade',
-        'childorder', 'createdby', 'reviewnote',
+        'childorder', 'createdby', 'reviewnote', 'newlabel',
     ];
 
     /**
@@ -72,7 +72,7 @@ final class ContentRepository
      */
     public const SHARED_KEYS = [
         'template', 'sort', 'allowedchildtemplates', 'group', 'listing', 'cascade', 'access',
-        'childorder', 'roles', 'createdby',
+        'childorder', 'roles', 'createdby', 'newlabel',
     ];
 
     /**
@@ -1361,6 +1361,7 @@ final class ContentRepository
             ? trim((string) $meta['reviewnote']) : null;
         $page->childOrder = isset($meta['childorder']) && is_string($meta['childorder']) && trim($meta['childorder']) !== ''
             ? trim($meta['childorder']) : null;
+        $page->newLabel = $meta['newlabel'] ?? null;
         $page->deferBody(fn (): string => $this->bodyOf($filePath, $mergeFrom));
         $page->parent = $parent;
 
@@ -1548,6 +1549,7 @@ final class ContentRepository
             'Sort'        => $page->sort !== null ? (string) $page->sort : null,
             'AllowedChildTemplates' => $page->allowedChildTemplates ? implode(', ', $page->allowedChildTemplates) : null,
             'ChildOrder'  => PageOrder::normalize($page->childOrder),
+            'NewLabel'    => $page->newLabel,
             'Group'       => $page->group,
             'CreatedBy'   => $page->createdBy !== null ? (string) $page->createdBy : null,
             'ReviewNote'  => $page->reviewNote,

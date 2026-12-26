@@ -1210,7 +1210,23 @@ final class Bootstrap
             $c->get(ContentRepository::class),
             $roles,
             $c->get(\Station0\Service\ReviewQueue::class),
-            $c->get(\Station0\Service\ContentRights::class)
+            $c->get(\Station0\Service\ContentRights::class),
+            $c->get(\Station0\Service\QuickActions::class),
+        ));
+
+        $container->set(\Station0\Service\DashboardLayout::class, fn ($c) => new \Station0\Service\DashboardLayout(
+            $config['paths']['content'] . '/' . \Station0\Service\DashboardLayout::FILE,
+            fn (string $problem) => $c->get(Logger::class)->warning('Dashboard: ' . $problem),
+        ));
+
+        $container->set(\Station0\Service\QuickActions::class, fn ($c) => new \Station0\Service\QuickActions(
+            $c->get(\Station0\Service\DashboardLayout::class),
+            $c->get(ContentRepository::class),
+            $c->get(CollectionRepository::class),
+            $c->get(NavGroups::class),
+            $c->get(\Station0\Service\ContentRights::class),
+            $config['adminPath'],
+            (string) ($config['admin_locale'] ?? 'en'),
         ));
 
         // Public pages. Signed-in admins / editors may preview non-live pages;
@@ -1464,6 +1480,14 @@ final class Bootstrap
                 foreach (\Station0\Service\ReviewNotice::KINDS as $what) {
                     $events->on($kind . '.' . $what, $notice);
                 }
+            }
+            // Dashboard cards of a renamed / moved page follow it (0.65).
+            foreach (['page.saved', 'page.moved'] as $what) {
+                $events->on($what, function (array $payload) use ($c): void {
+                    if (isset($payload['previous_path'], $payload['path'])) {
+                        $c->get(\Station0\Service\DashboardLayout::class)->pageMoved((string) $payload['previous_path'], (string) $payload['path']);
+                    }
+                });
             }
             return $events;
         });
