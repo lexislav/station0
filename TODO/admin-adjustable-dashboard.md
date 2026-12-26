@@ -1,5 +1,5 @@
 ---
-title: Adjustable admin dashboard — boxes, layouts per role and per person
+title: Adjustable admin dashboard — edit mode, layouts per role and per person, box settings
 status: open
 priority: high
 area: admin
@@ -7,17 +7,16 @@ created: 2026-12-26
 related: [src/Controller/Admin/DashboardController.php, admin/templates/dashboard.twig, src/Plugin/Registrar.php, src/Plugin/TwigExtension.php, src/Service/UserPrefs.php, docs/plugins.md, docs/analytics.md, TODO/plugin-admin-layer.md]
 ---
 
-Plan approved by the user on 2026-12-26. Phase 1 (quick actions: labels on
-sections, `actions:` in `_dashboard.yaml`) is built, see `docs/dashboard.md`.
-Phases 2–4 have not started.
+Plan approved by the user on 2026-12-26. Phase 1 (quick actions) and phase 2 (boxes:
+`boxes:` in `_dashboard.yaml`, recent and coming-up boxes, lazy plugin widgets) are
+built, see `docs/dashboard.md`. Phases 3 and 4 have not started.
 
 ## Problem
-The dashboard is fixed (`DashboardController::index()`, `dashboard.twig`): page
-count, *New page*, *Users*, the review queue or own drafts, then the plugin
-widgets in plugin order.
+The dashboard's cards and boxes are ordered and hidden in
+`site/content/_dashboard.yaml`, one layout for the whole site.
 
-- Boxes can't be ordered or hidden, and nothing can be set for a role or for a person
-  (the action cards can, for the whole site).
+- Only someone who can edit that file can arrange it, and nothing can be set for a
+  role or for a person.
 - A plugin widget has no settings and can't be placed twice (most read articles
   *and* most read products).
 
@@ -52,24 +51,6 @@ on a layout format that has already been used.
   environments, so they don't belong in content. `forget()` already covers a
   deleted account.
 - A broken file ⇒ built-in dashboard + one line in `app.log`, never an error page.
-
-### Phase 2 — boxes
-- Core boxes and plugin widgets become one kind (`core:recent`,
-  `analytics:traffic`), ordered and hidden by `boxes:` in the same file.
-- *Continue where you left off*: the user's last ~10 saved entries, from the
-  content events, stored as `UserPrefs` key `recent`. `Updated:` / mtime don't say
-  who, and the history can be off. Follows moves, drops deleted entries. A
-  contributor's revision saves (`saveRevision()`) dispatch no `*.saved` event and
-  need their own call.
-- *Waiting for review* / *My drafts*: as now.
-- *Coming up*: entries going live or expiring in the next 14 days (index only,
-  like `VisibilityHorizon::scan()`).
-- **Speed:** core boxes render with the page; a plugin widget may ask to load
-  after it (own request per box, `private, no-store`, role checked again,
-  placeholder of the same width, *Try again*). A failing box is logged and
-  skipped, as today.
-- Not built: page counts and other totals nobody acts on, a notes box, an
-  activity feed of all users.
 
 ### Phase 3 — edit mode
 - *Adjust* on the dashboard; one editor for everyone, a role, or oneself.
@@ -109,9 +90,10 @@ on a layout format that has already been used.
 | Fixed widths, no free placement | Works by keyboard, by touch and on a phone |
 
 ## Done when
-- **Phases 2–4:** each its own PR with tests (failing and slow box, conflict,
+- **Phases 3–4:** each its own PR with tests (conflict,
   unticked role, two copies of one box, an old plugin's widget unchanged) and
   `docs/plugins.md`. This file shrinks with each one and goes with the last.
 - **Skeleton `get-station0`** (separate PR after each release): for phase 1
   `NewLabel` on `/blog` and `/catalog`, `new_label` on `banners`, a `/guide/admin`
-  paragraph, `AGENTS.md`, dashboard screenshots, the wipe-demo manifest.
+  paragraph, `AGENTS.md`, dashboard screenshots, the wipe-demo manifest. For phase 2 an example `boxes:` in the same
+  paragraph and `AGENTS.md`, and the dashboard screenshots again.

@@ -1,4 +1,6 @@
-# Dashboard: quick actions
+# Dashboard: quick actions and boxes
+
+The dashboard has cards on top (shortcuts) and [boxes](#boxes--066) below them.
 
 The cards on top of the admin dashboard are shortcuts: *New article*, *New
 banner*, a link to the office manual. Without any setting they are the page
@@ -79,6 +81,46 @@ it is renamed or moved in the admin, its path (and the paths of pages below it)
 is rewritten in the file; comments stay as long as the path is written like in
 the page's address (`/articles`). After a move by hand, change it yourself.
 
+## Boxes *(≥ 0.66)*
+
+| Box | Shows | Width |
+|---|---|---|
+| `core:review` | *Waiting for review*, for editors and above, also when it is empty | full |
+| `core:drafts` | *My drafts*, for contributors | full |
+| `core:recent` | *Continue where you left off*: the last 10 pages and items the signed-in user saved | half |
+| `core:upcoming` | *Coming up*: what goes live or expires by itself in the next 14 days | half |
+| `<plugin>:<widget>` | a plugin's widget: `analytics:traffic`, `redirects:404-trend` | the plugin's |
+
+Without any setting they show in this order, plugin widgets last. *Continue where
+you left off* and *Coming up* stay away while they have nothing to list.
+
+Order, width and hiding go into the same file as the cards:
+
+```yaml
+# site/content/_dashboard.yaml
+boxes:
+  - core:recent
+  - core:upcoming
+  - box: analytics:traffic
+    size: full            # third | half | full
+  - core:review
+```
+
+With `boxes:` the dashboard shows exactly these. A box left out is hidden, also
+one of a plugin you turn on later. `boxes: []` = none. `actions:` and `boxes:`
+are independent: setting one leaves the other at its default. A box of a
+plugin that is off is skipped without a note.
+
+- **Continue where you left off** counts saves in the admin from the update on, per
+  language, and a contributor's proposed changes. Entries follow renames and
+  moves; deleted ones and those the user may not open any more are left out.
+  The list is stored per account in `writable/db.sqlite` (addresses and times only).
+- **Coming up** lists published entries by `PublishAt` / `ExpireAt`. A page under a
+  draft or archived parent is left out, because nothing changes for visitors. A
+  translation is listed only when its date differs from the default language's.
+- The boxes of the bundled plugins load after the page, so a slow statistics
+  database does not hold up the dashboard. A box that fails offers *Try again*.
+
 ## Who sees which card
 
 Every card is checked for the signed-in user when the dashboard is shown:
@@ -89,12 +131,13 @@ Every card is checked for the signed-in user when the dashboard is shown:
 - *Users* is for chief editors and admins only, whatever the file says.
 
 The file and the labels grant nothing: they only choose among what the user may
-do anyway.
+do anyway. The same goes for boxes: a plugin's role is checked again when its box
+loads.
 
 ## When something is missing or broken
 
 - A page or collection that does not exist gives no card.
 - An entry Station0 does not know, or a link that is not `http(s)` or a local
   path, is left out; `app.log` names it.
-- A file that can't be read (a YAML error) counts as no file: the default cards
-  show and `app.log` gets a line.
+- A file that can't be read (a YAML error) counts as no file: the default cards and
+  boxes show and `app.log` gets a line.

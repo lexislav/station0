@@ -1205,13 +1205,38 @@ final class Bootstrap
         ));
 
         $container->set(DashboardController::class, fn ($c) => new DashboardController(
-            $c->get(Auth::class),
             $c->get(Twig::class),
             $c->get(ContentRepository::class),
-            $roles,
+            $c->get('admin.user'),
+            $c->get(\Station0\Service\QuickActions::class),
+            $c->get(\Station0\Service\DashboardBoxes::class),
+        ));
+
+        $container->set(\Station0\Service\DashboardBoxes::class, fn ($c) => new \Station0\Service\DashboardBoxes(
+            $c->get(\Station0\Service\DashboardLayout::class),
             $c->get(\Station0\Service\ReviewQueue::class),
             $c->get(\Station0\Service\ContentRights::class),
-            $c->get(\Station0\Service\QuickActions::class),
+            $c->get(\Station0\Service\RecentEntries::class),
+            $c->get(\Station0\Service\Upcoming::class),
+        ));
+
+        $container->set(\Station0\Service\RecentEntries::class, fn ($c) => new \Station0\Service\RecentEntries(
+            $c->get(UserPrefs::class),
+            $c->get(ContentRepository::class),
+            $c->get(CollectionRepository::class),
+            $c->get(NavGroups::class),
+            $c->get(\Station0\Service\ContentRights::class),
+            $config['adminPath'],
+            fn (): ?int => ($c->get('admin.user'))()['id'] ?? null,
+            $c->get(Logger::class),
+        ));
+
+        $container->set(\Station0\Service\Upcoming::class, fn ($c) => new \Station0\Service\Upcoming(
+            $c->get(ContentRepository::class),
+            $c->get(CollectionRepository::class),
+            $c->get(NavGroups::class),
+            $config['adminPath'],
+            $c->get(Languages::class),
         ));
 
         $container->set(\Station0\Service\DashboardLayout::class, fn ($c) => new \Station0\Service\DashboardLayout(
@@ -1290,6 +1315,7 @@ final class Bootstrap
             moves: new \Station0\Service\PageMoves(dirname((string) $config['paths']['cache']) . '/' . \Station0\Service\PageMoves::FILE),
             rights: $c->get(\Station0\Service\ContentRights::class),
             lang: $c->get('lang'),
+            recent: $c->get(\Station0\Service\RecentEntries::class),
         ));
 
         $container->set(UserController::class, fn ($c) => new UserController(
@@ -1419,6 +1445,7 @@ final class Bootstrap
                 => $c->get(\Station0\Service\ContentQuery::class)->usedBy($kind, $target, $lang),
             $c->get(\Station0\Service\ContentRights::class),
             new \Station0\Service\PageMoves(dirname((string) $config['paths']['cache']) . '/' . \Station0\Service\PageMoves::FILE),
+            $c->get(\Station0\Service\RecentEntries::class),
         ));
 
         $container->set(ThumbService::class, fn ($c) => self::thumbService(
@@ -1480,6 +1507,11 @@ final class Bootstrap
                 foreach (\Station0\Service\ReviewNotice::KINDS as $what) {
                     $events->on($kind . '.' . $what, $notice);
                 }
+            }
+            // "Continue where you left off" on the dashboard (0.66).
+            foreach (['page.saved', 'page.moved', 'page.deleted', 'page.translation.deleted',
+                'collection.item.saved', 'collection.item.deleted', 'collection.item.translation.deleted'] as $what) {
+                $events->on($what, fn (array $payload, string $event) => $c->get(\Station0\Service\RecentEntries::class)->onEvent($payload, $event));
             }
             // Dashboard cards of a renamed / moved page follow it (0.65).
             foreach (['page.saved', 'page.moved'] as $what) {
@@ -1614,6 +1646,7 @@ final class Bootstrap
                 $authed->get(AuthMiddleware::STATUS_PATH, [AuthController::class, 'status'])->setName('admin.login.status');
                 $authed->get('', [DashboardController::class, 'index'])->setName('admin.dashboard');
                 $authed->get('/', [DashboardController::class, 'index']);
+                $authed->get('/dashboard/box/{plugin}/{id}', [DashboardController::class, 'box'])->setName('admin.dashboard.box');
 
                 $authed->get('/pages', [AdminPageController::class, 'index'])->setName('admin.pages.index');
                 $authed->get('/pages/new', [AdminPageController::class, 'createForm'])->setName('admin.pages.new');

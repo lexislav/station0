@@ -13,7 +13,8 @@ use PDO;
  * preferences need no schema change. Created on first use, like
  * `station0_throttle`.
  *
- * Today: `theme` — the admin colour scheme (System | Dark | Light).
+ * Today: `theme` — the admin colour scheme (System | Dark | Light) — and
+ * `recent` — the entries saved last (RecentEntries).
  */
 final class UserPrefs
 {
@@ -57,6 +58,18 @@ final class UserPrefs
                 ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value')->execute([$userId, $key, $value]);
         }
         unset($this->loaded[$userId]);
+    }
+
+    /**
+     * $key of every account that has it.
+     *
+     * @return array<int, string> user id ⇒ value
+     */
+    public function all(string $key): array
+    {
+        $stmt = $this->pdo->prepare('SELECT user_id, value FROM station0_user_prefs WHERE key = ?');
+        $stmt->execute([$key]);
+        return $stmt->fetchAll(PDO::FETCH_KEY_PAIR) ?: [];
     }
 
     /** Drop every preference of a deleted account. */

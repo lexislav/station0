@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Cards on the dashboard for what editors add most, such as *New article*, and a 404
 log that tells people from search engines and bots.
 
-Nothing to do on update. The dashboard changes only when you label a section
-(`NewLabel:` in a page, `new_label:` in a `_collection.yaml`) or add
-`site/content/_dashboard.yaml`. If a template has a page field named `newlabel`,
+Nothing to do on update. Cards appear only when you label a section (`NewLabel:`
+in a page, `new_label:` in a `_collection.yaml`) or list them in
+`site/content/_dashboard.yaml`; two new boxes appear by themselves and can be hidden there. If a template has a page field named `newlabel`,
 rename it: the name is now reserved. `writable/redirects.sqlite` gets its new columns by
 itself. Of the misses recorded before the update, those that named the missing
 address as their own referrer count as bots; the rest can't be sorted and count
@@ -34,8 +34,18 @@ as people.
   end) and through the rule form. No IP address or user agent is stored.
 - The daily chart shows bots and search engines as separate parts.
 - `redirects:404 --kind=people|engines|bots|all`.
+- **Boxes on the dashboard: *Continue where you left off* and *Coming up*.** The first
+  lists the last 10 pages and items you saved, the second what goes live or expires in
+  the next 14 days. They show by themselves once they have something to list.
+- **`boxes:` in `_dashboard.yaml`** orders, resizes and hides the dashboard's boxes,
+  core ones and plugin widgets alike.
+- Plugins: `dashboardWidget(…, lazy: true)` loads a widget after the page.
 
 ### Changed
+- *Traffic* and *Not found (404)* on the dashboard load after the page, so a slow
+  statistics database does not hold it up. A box that fails offers *Try again*.
+- *Waiting for review* and *My drafts* look like the other boxes.
+- `dashboard` is a reserved plugin name.
 - The **Not found (404)** dashboard widget and `redirects:404` count the misses
   of people. The widget names the others in a line below.
 - A full 404 log drops paths only bots asked for first, and bots can take at

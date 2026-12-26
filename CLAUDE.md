@@ -2039,6 +2039,27 @@ file ⇒ `app.log` warning, default cards. `page.saved` + `previous_path` /
 replaced in the text, comments kept, else dumped anew). Next phases:
 `TODO/admin-adjustable-dashboard.md`. Tests: `tests/Admin/QuickActionsAppTest.php`.
 
+## Dashboard boxes (0.66)
+
+Reference: `docs/dashboard.md`. `Service\DashboardBoxes::all($widgets)`: ids
+`core:review|drafts|recent|upcoming` (`CORE` ⇒ default width) and
+`<plugin>:<widget>`, order / size from `DashboardLayout::boxes()` (`boxes:`; null
+= not set ⇒ core, then `TwigExtension::widgets()` = metas the user may see).
+Core rows null ⇒ no box (recent / upcoming when empty). `DashboardController`
+renders plugin bodies (`renderWidget()`: null = nothing, throws after logging);
+`lazy` ⇒ `html` null ⇒ `[data-box-src]` filled by `admin/assets/dashboard.js` from
+`GET {adminPath}/dashboard/box/{plugin}/{id}?size=` (`box()`: role again, 200 / 204 /
+404 / 500, session closed before the render; a redirect = failure). Template
+`@admin/_dashboard_boxes.twig` (`data-box`, `#review-queue`, `#my-drafts`,
+`#recent-entries`, `#upcoming`, `#widget-<plugin>-<id>`).
+`Service\RecentEntries`: `UserPrefs` key `recent` (JSON `{e, l, t}`, `KEEP` 20,
+`SHOW` 10), fed by `onEvent()` (saved / moved / deleted listeners in Bootstrap;
+moves + deletes rewrite every account's list via `UserPrefs::all()`) and by
+`record()` in both controllers' `saveRevision()` (no `*.saved` event there); never
+throws. `Service\Upcoming::entries()`: `DAYS` 14, published only, a blocker other
+than a scheduled parent ⇒ left out, a translation's same date once. Tests:
+`tests/Admin/DashboardBoxesAppTest.php`.
+
 ## Members-only access (`access`)
 
 Off by default. In `site/config.php`:
@@ -2121,10 +2142,9 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   and the `/media` 404 in `AssetController`; first Response wins),
   `twigFunction/Filter/Global`, `templates(ns, dir)`, `adminNav` (`plugin_nav()`
   in `layout.twig`, `data-nav="plugin-{name}"`), `contentPanel` / `contentBadge`,
-  `dashboardWidget` (`TwigExtension::widgets()` called by
-  `DashboardController` → `@admin/_plugin_widgets.twig`, `.dashboard-widgets`
-  6-col grid, sizes `Registrar::WIDGET_SIZES`; role, `data($user)` null ⇒
-  hidden, throw ⇒ logged + skipped; redirects: `404-trend`; tests
+  `dashboardWidget` (boxes of the dashboard, see "Dashboard boxes"; role,
+  `data($user)` null ⇒ hidden, throw ⇒ logged + skipped, `lazy` ⇒ own request;
+  redirects `404-trend`, analytics `traffic`, both lazy; tests
   `tests/Plugin/DashboardWidgetsAppTest.php`),
   `command` (bin/console default branch; `$r->get()` = the console's container),
   `migration` (applied in the `PDO` factory, `station0_migrations`; each in

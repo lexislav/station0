@@ -8,6 +8,7 @@ use Delight\Auth\Role;
 use PHPUnit\Framework\TestCase;
 use Station0\Plugin\Registrar;
 use Station0\Tests\Plugin\Fixtures\FixturePlugin;
+use Station0\Tests\Plugin\Fixtures\LazyWidgetPlugin;
 use Station0\Tests\Plugin\Fixtures\WidgetPlugin;
 
 /** Registrar::dashboardWidget() on the admin dashboard. */
@@ -63,8 +64,45 @@ final class DashboardWidgetsAppTest extends TestCase
         foreach ([[], [FixturePlugin::class => []]] as $plugins) {
             $html = (string) $this->get($this->boot($plugins, Role::ADMIN), '/admin')->getBody();
             self::assertStringContainsString('<ul class="cards">', $html);
-            self::assertStringNotContainsString('dashboard-widget', $html);
+            self::assertStringNotContainsString('id="widget-', $html);
+            self::assertStringNotContainsString('data-box-src', $html);
         }
+    }
+
+    // ─── Boxes loaded after the page (lazy: true) ───
+
+    public function testLazyWidgetIsAPlaceholderFilledByItsOwnRequest(): void
+    {
+        $app  = $this->boot([LazyWidgetPlugin::class => []], Role::ADMIN);
+        $html = (string) $this->get($app, '/admin')->getBody();
+        self::assertSame(0, LazyWidgetPlugin::$calls, 'the dashboard does not run data()');
+        self::assertStringContainsString('id="widget-slow-numbers"', $html);
+        self::assertStringContainsString('data-box-src="/admin/dashboard/box/slow/numbers?size=third"', $html);
+        self::assertStringContainsString('/admin/assets/dashboard.js', $html);
+
+        $res = $this->get($app, '/admin/dashboard/box/slow/numbers?size=full');
+        self::assertSame(200, $res->getStatusCode());
+        self::assertSame('private, no-store', $res->getHeaderLine('Cache-Control'));
+        self::assertStringContainsString('ed@example.com [slow/numbers/full] @ /admin/slow', (string) $res->getBody());
+        self::assertStringNotContainsString('<html', (string) $res->getBody());
+    }
+
+    public function testLazyWidgetAnswersNothingFailedForeignAndUnknown(): void
+    {
+        $app    = $this->boot([LazyWidgetPlugin::class => []], Role::EDITOR);
+        $status = fn (string $id): int => $this->get($app, '/admin/dashboard/box/' . $id)->getStatusCode();
+        self::assertSame(204, $status('slow/nothing'));
+        self::assertSame(500, $status('slow/broken'));
+        self::assertTrue($this->log->hasErrorThatContains("Plugin 'slow' dashboard widget 'broken' failed: too slow"));
+        self::assertSame('', (string) $this->get($app, '/admin/dashboard/box/slow/broken')->getBody(), 'no message leaks');
+        self::assertSame(404, $status('slow/admins'), 'the role is checked again');
+        self::assertSame(404, $status('slow/gone'));
+        self::assertSame(404, $status('other/numbers'));
+        self::assertStringNotContainsString('widget-slow-admins', (string) $this->get($app, '/admin')->getBody());
+
+        $out = $this->get($this->reboot(null), '/admin/dashboard/box/slow/numbers');
+        self::assertNotSame(200, $out->getStatusCode());
+        self::assertStringNotContainsString('@ /admin/slow', (string) $out->getBody());
     }
 
     public function testDeclarationIsValidated(): void

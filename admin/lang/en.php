@@ -132,6 +132,14 @@ return [
     'dashboard_new_page'     => 'New page',
     'dashboard_users'        => 'Users',
     'dashboard_widgets'      => 'Widgets',
+    'dashboard_recent' => 'Continue where you left off',
+    'dashboard_upcoming' => 'Coming up',
+    'dashboard_goes_live' => 'goes live',
+    'dashboard_expires' => 'expires',
+    'dashboard_upcoming_more' => 'and {n} more in the next 14 days',
+    'dashboard_box_loading' => 'Loading…',
+    'dashboard_box_failed' => 'This box could not be loaded.',
+    'dashboard_box_retry' => 'Try again',
 
     // Pages list
     'pages_title'           => 'Pages',

@@ -209,7 +209,7 @@ final class Plugin extends BasePlugin
         // script confirmed, the other modes leave out Bots' suspect visits.
         $scope = self::scopeOf($options['collect']);
         $r->dashboardWidget('traffic', 'analytics_widget_title', '@analytics/widget.twig',
-            fn (array $user): array => self::widget($r->get(Report::class)->scoped($scope)), 'editor');
+            fn (array $user): array => self::widget($r->get(Report::class)->scoped($scope)), 'editor', lazy: true);
 
         $r->contentPanel('page', 'traffic', 'analytics_panel', '@analytics/panel.twig',
             function (?Page $page) use ($r, $scope): ?array {

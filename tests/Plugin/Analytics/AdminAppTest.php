@@ -131,7 +131,8 @@ final class AdminAppTest extends TestCase
     public function testDashboardWidgetAndPagePanel(): void
     {
         $app  = $this->seeded();
-        $html = (string) $this->visit($app, '/admin')->getBody();
+        $html = (string) $this->visit($app, '/admin')->getBody()
+            . $this->visit($app, '/admin/dashboard/box/analytics/traffic')->getBody();
         self::assertStringContainsString('id="widget-analytics-traffic"', $html);
         self::assertStringContainsString('<span class="an-widget-big">3</span> visitors today', $html);
         self::assertStringContainsString('<li><span>/about</span><span class="muted">2</span></li>', $html);

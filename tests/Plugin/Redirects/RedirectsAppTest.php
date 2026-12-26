@@ -218,8 +218,7 @@ final class RedirectsAppTest extends TestCase
 
     public function testDashboardWidgetShowsTheMissTrend(): void
     {
-        $empty = (string) $this->get($this->app(), '/admin')->getBody();
-        self::assertStringContainsString('id="widget-redirects-404-trend"', $empty);
+        $empty = (string) $this->get($this->app(), '/admin/dashboard/box/redirects/404-trend')->getBody();
         self::assertStringContainsString('No misses in the last 14 days.', $empty);
 
         $app = $this->app();
@@ -227,6 +226,8 @@ final class RedirectsAppTest extends TestCase
         $this->get($app, '/missing');
         $this->get($app, '/gone');
         $html = (string) $this->get($this->reboot(), '/admin')->getBody();
+        self::assertStringContainsString('id="widget-redirects-404-trend"', $html);
+        $html = (string) $this->get($this->reboot(), '/admin/dashboard/box/redirects/404-trend')->getBody();
         self::assertStringContainsString('<span class="r404-widget-big">3</span> misses by people in 14 days', $html);
         self::assertStringContainsString('still open: 3', $html);
         self::assertStringContainsString('href="/admin/redirects/404"', $html);
@@ -302,7 +303,7 @@ final class RedirectsAppTest extends TestCase
         }
         $pdo = new \PDO('sqlite:' . $this->site->dir . '/writable/redirects.sqlite');
         $pdo->exec("INSERT INTO station0_404_refs VALUES ('/guess', 'http://localhost/guess', 1, 2, '" . date('c') . "')");
-        $widget = (string) $this->get($this->reboot(), '/admin')->getBody();
+        $widget = (string) $this->get($this->reboot(), '/admin/dashboard/box/redirects/404-trend')->getBody();
         self::assertMatchesRegularExpression('~>1</span> misses by people in 14 days~', $widget);
         self::assertStringContainsString('Not counted: bots 2', $widget);
         $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
@@ -312,7 +313,7 @@ final class RedirectsAppTest extends TestCase
         // A file that can't be written keeps the widget.
         $pdo->exec("INSERT INTO station0_404_refs VALUES ('/lost', 'http://localhost/lost', 1, 1, '" . date('c') . "');
             CREATE TRIGGER t BEFORE DELETE ON station0_404_refs BEGIN SELECT RAISE(ABORT, 'no'); END");
-        self::assertMatchesRegularExpression('~>1</span> misses by people in 14 days~', (string) $this->get($this->reboot(), '/admin')->getBody());
+        self::assertMatchesRegularExpression('~>1</span> misses by people in 14 days~', (string) $this->get($this->reboot(), '/admin/dashboard/box/redirects/404-trend')->getBody());
     }
 
     /** Only bots came: the empty log and the widget say so. */
@@ -331,7 +332,7 @@ final class RedirectsAppTest extends TestCase
         $app = $this->app(null);
         $this->get($app, '/backup', self::SCANNER);
         $this->get($app, '/offer', self::GOOGLE);
-        $widget = (string) $this->get($this->reboot(), '/admin')->getBody();
+        $widget = (string) $this->get($this->reboot(), '/admin/dashboard/box/redirects/404-trend')->getBody();
         self::assertStringContainsString('No misses by people in the last 14 days.', $widget);
         self::assertStringContainsString('Not counted: bots 1 · search engines 1', $widget);
     }

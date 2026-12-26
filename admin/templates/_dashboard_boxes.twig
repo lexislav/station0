@@ -1,0 +1,84 @@
+{#
+  Boxes of the dashboard (Service\DashboardBoxes): boxes = [{box, size, rows}]
+  for the core ones, [{box, size, widget, html}] for plugin widgets
+  (Registrar::dashboardWidget). html null = loaded after the page by
+  admin/assets/dashboard.js from {adminPath}/dashboard/box/{plugin}/{id}.
+  size: third | half | full (one column below 761 px).
+#}
+{% if boxes is not empty %}
+<section class="dashboard-widgets" aria-label="{{ t.dashboard_widgets }}" data-loading="{{ t.dashboard_box_loading }}" data-failed="{{ t.dashboard_box_failed }}" data-retry="{{ t.dashboard_box_retry }}">
+    {% for b in boxes %}
+    {% if b.box == 'core:review' %}
+    <article class="dashboard-widget size-{{ b.size }}" id="review-queue" data-box="{{ b.box }}">
+        <h2 class="dashboard-widget-title">{{ t.review_queue_title }}{% if b.rows is not empty %} <span class="tag pending">{{ b.rows|length }}</span>{% endif %}</h2>
+        <div class="dashboard-widget-body">
+        {% if b.rows is empty %}
+            <p class="muted">{{ t.review_queue_empty }}</p>
+        {% else %}
+            <ul class="review-queue">
+                {% for e in b.rows %}
+                <li><a href="{{ e.url }}">{{ e.title }}</a>{% if e.lang %} <span class="badge-lang">{{ e.lang|upper }}</span>{% endif %}{% if e.revision ?? false %} <span class="tag hidden revision-tag">{{ t.revision_tag }}</span>{% endif %} <span class="cell-sub">{{ e.context }}</span></li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        </div>
+    </article>
+    {% elseif b.box == 'core:drafts' %}
+    <article class="dashboard-widget size-{{ b.size }}" id="my-drafts" data-box="{{ b.box }}">
+        <h2 class="dashboard-widget-title">{{ t.review_mine_title }}</h2>
+        <div class="dashboard-widget-body">
+        {% if b.rows is empty %}
+            <p class="muted">{{ t.review_mine_empty }}</p>
+        {% else %}
+            <ul class="review-queue">
+                {% for e in b.rows %}
+                <li>
+                    <a href="{{ e.url }}">{{ e.title }}</a>{% if e.lang %} <span class="badge-lang">{{ e.lang|upper }}</span>{% endif %}
+                    {% if e.revision ?? false %}<span class="tag hidden revision-tag">{{ t.revision_tag }}</span>{% endif %}
+                    {% if e.status == 'pending' %}<span class="tag pending">{{ t.pages_status_pending }}</span>
+                    {% elseif e.note %}<span class="tag planned" title="{{ e.note }}">{{ t.review_returned_tag }}</span>
+                    {% else %}<span class="tag">{{ t.pages_status_draft }}</span>{% endif %}
+                    <span class="cell-sub">{{ e.context }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        </div>
+    </article>
+    {% elseif b.box == 'core:recent' %}
+    <article class="dashboard-widget size-{{ b.size }}" id="recent-entries" data-box="{{ b.box }}">
+        <h2 class="dashboard-widget-title">{{ t.dashboard_recent }}</h2>
+        <div class="dashboard-widget-body">
+            <ul class="box-list">
+                {% for e in b.rows %}
+                <li><span class="box-entry"><a href="{{ e.url }}">{{ e.title }}</a>{% if e.lang %} <span class="badge-lang">{{ e.lang|upper }}</span>{% endif %} <span class="cell-sub">{{ e.context }}</span></span> <span class="box-when">{{ e.at|admin_datetime }}</span></li>
+                {% endfor %}
+            </ul>
+        </div>
+    </article>
+    {% elseif b.box == 'core:upcoming' %}
+    <article class="dashboard-widget size-{{ b.size }}" id="upcoming" data-box="{{ b.box }}">
+        <h2 class="dashboard-widget-title">{{ t.dashboard_upcoming }}</h2>
+        <div class="dashboard-widget-body">
+            <ul class="box-list">
+                {% for e in b.rows|slice(0, upcomingShow) %}
+                <li><span class="box-entry"><a href="{{ e.url }}">{{ e.title }}</a>{% if e.lang %} <span class="badge-lang">{{ e.lang|upper }}</span>{% endif %} <span class="cell-sub">{{ e.context }}</span></span> <span class="box-when"><span class="tag {{ e.transition == 'publish' ? 'ok' : 'planned' }}">{{ e.transition == 'publish' ? t.dashboard_goes_live : t.dashboard_expires }}</span> {{ e.at|admin_datetime }}</span></li>
+                {% endfor %}
+            </ul>
+            {% if b.rows|length > upcomingShow %}<p class="muted">{{ t.dashboard_upcoming_more|replace({'{n}': (b.rows|length - upcomingShow)|admin_number}) }}</p>{% endif %}
+        </div>
+    </article>
+    {% else %}
+    {% set w = b.widget %}
+    <article class="dashboard-widget size-{{ b.size }}" id="widget-{{ w.plugin }}-{{ w.id }}" data-plugin="{{ w.plugin }}" data-box="{{ b.box }}">
+        <h2 class="dashboard-widget-title">{{ attribute(t, w.label) ?? w.label }}</h2>
+        {% if b.html is null %}
+        <div class="dashboard-widget-body is-loading" aria-busy="true" data-box-src="{{ app.adminPath }}/dashboard/box/{{ w.plugin }}/{{ w.id }}?size={{ b.size }}"><p class="muted">{{ t.dashboard_box_loading }}</p></div>
+        {% else %}
+        <div class="dashboard-widget-body">{{ b.html|raw }}</div>
+        {% endif %}
+    </article>
+    {% endif %}
+    {% endfor %}
+</section>
+{% endif %}
