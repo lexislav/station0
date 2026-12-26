@@ -77,6 +77,8 @@ final class PageController
         private readonly ?ContentRights $rights = null,
         /** @var array<string, mixed> admin strings */
         private readonly array $lang = [],
+        /** "Continue where you left off": a revision save fires no `page.saved`. */
+        private readonly ?\Station0\Service\RecentEntries $recent = null,
     ) {}
 
     private ?RequiredCheck $requiredCheck = null;
@@ -1676,6 +1678,7 @@ final class PageController
             // A return note stays with the draft it asked for; submitting clears it.
             $state === Revision::PENDING ? null : ($revision['note'] ?? null),
         );
+        $this->recent?->record(\Station0\Service\RecentEntries::page($page->urlPath), $lang ?? '');
         if ($state === Revision::PENDING && ($revision['state'] ?? null) !== Revision::PENDING) {
             $this->events?->dispatch('page.submitted', $this->pagePayload($page, $page->urlPath) + [
                 'revision'   => true,

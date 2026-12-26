@@ -46,7 +46,7 @@ final class ProxyAndBotsAppTest extends TestCase
         self::assertStringContainsString('id="an-proxy"', $html);
         self::assertStringContainsString('The site seems to be behind a proxy.', $html);
         self::assertStringContainsString("'proxy' => ['trusted' => 'auto', 'ipHeader' => 'X-Forwarded-For'],", $html);
-        $dash = (string) $this->visit($app, '/admin')->getBody();
+        $dash = (string) $this->visit($app, '/admin/dashboard/box/analytics/traffic')->getBody();
         self::assertStringContainsString('/admin/analytics#an-proxy', $dash);
     }
 
@@ -165,7 +165,7 @@ final class ProxyAndBotsAppTest extends TestCase
         // Period links keep the choice.
         self::assertStringContainsString('href="/admin/analytics?period=30d&amp;views=all"', $html);
 
-        $dash = (string) $this->visit($app, '/admin')->getBody();
+        $dash = (string) $this->visit($app, '/admin/dashboard/box/analytics/traffic')->getBody();
         self::assertStringContainsString('Confirmed views (bots left out).', $dash);
     }
 

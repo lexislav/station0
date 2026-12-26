@@ -242,6 +242,14 @@ return [
     'dashboard_new_page'     => 'Nová stránka',
     'dashboard_users'        => 'Uživatelé',
     'dashboard_widgets'      => 'Přehledy',
+    'dashboard_recent' => 'Pokračujte, kde jste skončili',
+    'dashboard_upcoming' => 'Co se chystá',
+    'dashboard_goes_live' => 'zveřejní se',
+    'dashboard_expires' => 'vyprší',
+    'dashboard_upcoming_more' => 'a další v příštích 14 dnech: {n}',
+    'dashboard_box_loading' => 'Načítám…',
+    'dashboard_box_failed' => 'Tento box se nepodařilo načíst.',
+    'dashboard_box_retry' => 'Zkusit znovu',
 
     // Seznam stránek
     'pages_title'            => 'Stránky',

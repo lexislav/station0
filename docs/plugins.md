@@ -166,7 +166,7 @@ Extend `Station0\Plugin\BasePlugin` for `defaults()`, `configure()` and
 | `adminNav(label, url = null, role = 'admin', icon = null)` | admin menu tab. `url` is relative to the admin path (`null` = `/{name}`). `label` may be a translation key. Its `data-nav` id is `plugin-{name}` (`-2`, `-3` … for more), so pass `activeNav: 'plugin-{name}'` from your pages |
 | `contentPanel(target, id, label, template, data, role = null)` | panel on the page or collection-item edit form (see below) |
 | `contentBadge(target, provider, role = null)` | small label on a list row (see below) |
-| `dashboardWidget(id, label, template, data, role = null, size = 'half')` | a box on the admin dashboard (see [Dashboard widgets](#dashboard-widgets)) |
+| `dashboardWidget(id, label, template, data, role = null, size = 'half', lazy = false)` | a box on the admin dashboard (see [Dashboard widgets](#dashboard-widgets)) |
 | `command(name, fn (array $args): ?int, help)` | `php vendor/bin/console {name} …`. It gets the arguments after the name and returns the exit code (`null` = 0) |
 | `migration(id, sql)` | SQLite schema change, applied once (see below) |
 | `translations(['en' => […], 'cs' => […]])` | merged into the admin's `t`. Core keys win, so prefix yours (`hello_…`) |
@@ -480,7 +480,8 @@ row**, so it must be O(1) against a cached index. `tone` is `info`
 $r->dashboardWidget('visits', 'hello_widget_title', '@hello/widget.twig',
     fn (array $user): ?array => ['today' => $r->get(Greeter::class)->today()],
     'editor',   // role; null = everyone who may enter the admin
-    'half');    // third | half (default) | full
+    'half',     // third | half (default) | full
+    lazy: true); // load after the page (≥ 0.66), default false
 ```
 
 ```twig
@@ -489,23 +490,29 @@ $r->dashboardWidget('visits', 'hello_widget_title', '@hello/widget.twig',
 <p><a href="{{ pluginUrl }}">All greetings →</a></p>
 ```
 
-Widgets sit below the dashboard's own cards (*Waiting for review* / *My
-drafts*, ≥ 0.52), in plugin order (config order,
-then declaration order), on a grid of thirds and halves; `full` takes the
+Widgets sit below the dashboard's own boxes, in plugin order (config order,
+then declaration order), unless the site orders, resizes or hides them as
+`{plugin}:{id}` in `_dashboard.yaml` *(≥ 0.66, [dashboard.md](dashboard.md))*, on a grid of thirds and halves; `full` takes the
 whole row. Below 761 px every widget is one column. The core draws the box
 and its title (`label`, a translation key or plain text); the template only
 fills the body. Use the admin's design tokens (`var(--surface)`,
 `var(--text-muted)`, `var(--accent)` …), never hex colors, so the widget
 follows light and dark mode. A `<style>` block in the template is fine.
 
+- **`lazy: true`** *(≥ 0.66)* gives the box a request of its own after the page
+  (`GET {adminPath}/dashboard/box/{plugin}/{id}`): the dashboard shows at once and
+  the box fills in. Use it for data from a database or a service. The role is
+  checked again there, `data()` null removes the box, a failure shows *Try
+  again*. A `<style>` works in such a template, a `<script>` does not run.
 - **`data(array $user)`** runs on every dashboard view, so keep it cheap
-  (aggregates, a cached index). `null` hides the widget (nothing to show,
+  (aggregates, a cached index) or make the widget lazy. `null` hides the widget (nothing to show,
   feature switched off).
 - **Errors.** A `data()` or template that throws is logged
   (`Plugin '…' dashboard widget '…' failed`) and the widget is left out —
   the dashboard always renders.
 - **Roles.** `role` hides the widget from users without that role. Admin
   always passes.
+- `widget.size` is the width in use, which the site may have changed.
 - `id` is `[a-z0-9][a-z0-9_-]*`, unique per plugin; the box gets
   `id="widget-{plugin}-{id}"`.
 

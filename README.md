@@ -1265,8 +1265,11 @@ actions:              # exactly these cards, in this order
     label: { cs: Příručka, en: Manual }
 ```
 
-Everyone sees only the cards for what they may do. Without a label and without
-the file the dashboard stays as it was. Details:
+Everyone sees only the cards for what they may do.
+
+Below the cards are boxes: *Waiting for review*, *Continue where you left off*,
+*Coming up* *(≥ 0.66)* and the widgets of plugins. `boxes:` in the same file orders,
+resizes and hides them. Details:
 [docs/dashboard.md](docs/dashboard.md).
 
 ## Admin roles

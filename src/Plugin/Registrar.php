@@ -255,8 +255,10 @@ final class Registrar
      * widget {plugin, id, label, size} and pluginUrl. $label is a lang key
      * or plain text; $role null = everyone who may enter the admin.
      * $size: third | half (default) | full; below 761 px every widget is full.
+     * $lazy: the box loads in a request of its own after the page — for data
+     * that takes time; its template can't run scripts.
      */
-    public function dashboardWidget(string $id, string $label, string $template, callable $data, ?string $role = null, string $size = 'half'): self
+    public function dashboardWidget(string $id, string $label, string $template, callable $data, ?string $role = null, string $size = 'half', bool $lazy = false): self
     {
         if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/', $id)) {
             throw new \InvalidArgumentException("Invalid widget id '{$id}'.");
@@ -276,6 +278,7 @@ final class Registrar
             'data'     => $data,
             'role'     => $role,
             'size'     => $size,
+            'lazy'     => $lazy,
         ];
         return $this;
     }

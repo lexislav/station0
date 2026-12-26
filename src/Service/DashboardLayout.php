@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Plugin\Registrar;
 use Station0\Support\AtomicFile;
 use Symfony\Component\Yaml\Yaml;
 
@@ -17,7 +18,13 @@ use Symfony\Component\Yaml\Yaml;
  *     - link: https://example.com/manual
  *       label: { cs: Příručka, en: Manual }
  *
- * No file, or no `actions:` ⇒ actions() is null = the default cards.
+ *   boxes:                  # these boxes, in this order; the rest is hidden (0.66)
+ *     - core:recent
+ *     - box: analytics:traffic
+ *       size: full          # third | half | full; none = the box's own
+ *
+ * No file, or no `actions:` / `boxes:` ⇒ actions() / boxes() is null = the
+ * default ones.
  * A file that can't be read counts as no file and is logged: the layout
  * restricts nothing, so the dashboard must not suffer from it.
  *
@@ -62,6 +69,41 @@ final class DashboardLayout
                 continue;
             }
             $out[$action['type'] . ' ' . ($action['path'] ?? $action['name'] ?? $action['url'] ?? '')] ??= $action;
+        }
+        return array_values($out);
+    }
+
+    /**
+     * Boxes in order (DashboardBoxes): `box` = `core:<name>` or
+     * `<plugin>:<widget>`, `size` null = the box's own. null = not set, [] = no
+     * box at all. A box of a plugin that is off stays in the list, unknown here.
+     *
+     * @return list<array{box: string, size: ?string}>|null
+     */
+    public function boxes(): ?array
+    {
+        $raw = $this->data()['boxes'] ?? null;
+        if ($raw === null) {
+            return null;
+        }
+        if (!is_array($raw) || !array_is_list($raw)) {
+            $this->report('`boxes` must be a list');
+            return null;
+        }
+        $out = [];
+        foreach ($raw as $i => $entry) {
+            $id   = trim((string) (is_array($entry) && is_scalar($entry['box'] ?? null) ? $entry['box'] : (is_string($entry) ? $entry : '')));
+            $size = is_array($entry) ? ($entry['size'] ?? null) : null;
+            if (!preg_match('/^[a-z][a-z0-9-]*:[a-z0-9][a-z0-9_-]*$/', $id)
+                || (str_starts_with($id, 'core:') && !isset(DashboardBoxes::CORE[$id]))) {
+                $this->report('entry ' . ($i + 1) . ' of `boxes` is not known');
+                continue;
+            }
+            if ($size !== null && !in_array($size, Registrar::WIDGET_SIZES, true)) {
+                $this->report('entry ' . ($i + 1) . ' of `boxes`: size is one of ' . implode(', ', Registrar::WIDGET_SIZES));
+                $size = null;
+            }
+            $out[$id] ??= ['box' => $id, 'size' => $size];
         }
         return array_values($out);
     }

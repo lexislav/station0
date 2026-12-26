@@ -164,42 +164,47 @@ final class TwigExtension extends AbstractExtension implements GlobalsInterface
     }
 
     /**
-     * Rendered dashboard widgets the current admin user may see, in plugin
-     * order. data() null hides a widget; a failing data() or template is
-     * logged and the widget left out, so the dashboard always renders.
+     * Dashboard widgets the current admin user may see, in plugin order; not
+     * rendered yet (DashboardBoxes orders them, renderWidget() fills them).
      *
-     * @return list<array{plugin: string, id: string, label: string, size: string, html: string}>
+     * @return list<array{plugin: string, id: string, label: string, size: string, lazy: bool}>
      */
-    public function widgets(Environment $env): array
+    public function widgets(): array
     {
-        $declared = $this->plugins->all('widgets');
-        if ($declared === []) {
-            return [];
+        $out = [];
+        foreach ($this->plugins->all('widgets') as [$plugin, $widget]) {
+            if ($widget['role'] === null || $this->can($widget['role'])) {
+                $out[] = ['plugin' => $plugin, 'id' => $widget['id'], 'label' => $widget['label'], 'size' => $widget['size'], 'lazy' => $widget['lazy']];
+            }
         }
-        $user = ($this->user)();
-        $out  = [];
-        foreach ($declared as [$plugin, $widget]) {
-            if ($widget['role'] !== null && !$this->can($widget['role'])) {
+        return $out;
+    }
+
+    /**
+     * Body of a widget from widgets(); null = nothing to show (data() null).
+     *
+     * @param array{plugin: string, id: string, label: string, size: string} $meta
+     * @throws \Throwable a failing data() or template — logged here
+     */
+    public function renderWidget(Environment $env, array $meta): ?string
+    {
+        foreach ($this->plugins->all('widgets') as [$plugin, $widget]) {
+            if ($plugin !== $meta['plugin'] || $widget['id'] !== $meta['id']) {
                 continue;
             }
-            $meta = ['plugin' => $plugin, 'id' => $widget['id'], 'label' => $widget['label'], 'size' => $widget['size']];
             try {
-                $data = ($widget['data'])($user);
-                if ($data === null) {
-                    continue;
-                }
-                $html = $env->render($widget['template'], [
+                $data = ($widget['data'])(($this->user)());
+                return $data === null ? null : $env->render($widget['template'], [
                     'data'      => $data,
-                    'widget'    => $meta,
+                    'widget'    => ['plugin' => $plugin, 'id' => $meta['id'], 'label' => $meta['label'], 'size' => $meta['size']],
                     'pluginUrl' => $this->adminPath . '/' . $plugin,
                 ]);
             } catch (\Throwable $e) {
                 $this->logger?->error(sprintf("Plugin '%s' dashboard widget '%s' failed: %s", $plugin, $widget['id'], $e->getMessage()));
-                continue;
+                throw $e;
             }
-            $out[] = $meta + ['html' => $html];
         }
-        return $out;
+        return null;
     }
 
     /** @return list<array{plugin: string, label: string, title: string, tone: string}> */

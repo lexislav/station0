@@ -162,7 +162,7 @@ final class BotHeuristicsTest extends TestCase
         self::assertMatchesRegularExpression('#Page views</span><strong>31</strong>#', $html);
         self::assertStringContainsString('Every counted view, including 30 page views', $html);
 
-        $dash = (string) $this->visit($this->reboot(Role::EDITOR), '/admin')->getBody();
+        $dash = (string) $this->visit($this->reboot(Role::EDITOR), '/admin/dashboard/box/analytics/traffic')->getBody();
         self::assertStringContainsString('Probable bots left out (30 views this week).', $dash);
     }
 }

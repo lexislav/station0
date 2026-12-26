@@ -252,7 +252,7 @@ final class Plugin extends BasePlugin
                         'days'  => count($trend),
                         'spark' => Charts::spark($daily, '', 280, 44),
                     ];
-                }, 'editor');
+                }, 'editor', lazy: true);
         }
 
         // ── Console ───────────────────────────────────────────────────────

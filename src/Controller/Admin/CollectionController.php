@@ -56,6 +56,8 @@ final class CollectionController
         private readonly ?ContentRights $rights = null,
         /** Where items renamed in the admin went (a save to an old slug says so); shared with the pages. */
         private readonly ?PageMoves $moves = null,
+        /** "Continue where you left off": a revision save fires no `collection.item.saved`. */
+        private readonly ?\Station0\Service\RecentEntries $recent = null,
     ) {}
 
     // ─── Languages ───
@@ -619,6 +621,7 @@ final class CollectionController
             $revision['base'] ?? ContentVersion::of($this->versionedFile($live, $lang)),
             $state === Revision::PENDING ? null : ($revision['note'] ?? null),
         );
+        $this->recent?->record(\Station0\Service\RecentEntries::item($item->collection, $item->slug), $lang ?? '');
         if ($state === Revision::PENDING && ($revision['state'] ?? null) !== Revision::PENDING) {
             $this->events?->dispatch('collection.item.submitted', [
                 'collection' => $item->collection, 'slug' => $item->slug, 'title' => $item->title,
