@@ -160,9 +160,10 @@ final class RecentEntries
         return $lang !== '' ? '?lang=' . rawurlencode($lang) : '';
     }
 
+    /** Is $stored $entry, or a page below it? Nothing is below the homepage: deleting it removes its own file only. */
     private static function covers(string $entry, string $stored): bool
     {
-        return $stored === $entry || str_starts_with($stored, rtrim($entry, '/') . '/');
+        return $stored === $entry || ($entry !== self::page('/') && str_starts_with($stored, $entry . '/'));
     }
 
     /** @param \Closure(array{e: string, l: string, t: int}): ?array $change null = drop the row */
