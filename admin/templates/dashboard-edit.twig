@@ -20,10 +20,33 @@
 </li>
 {% endmacro %}
 {% macro boxNote(b, t) %}{{ b.plugin ?? (attribute(t, 'dashboard_note_' ~ b.box|replace({'core:': ''})) ?? '') }}{% endmacro %}
+{% macro setting(f, t) %}
+{% set label = attribute(t, f.label) ?? f.label %}
+{% set attrs %} data-setting="{{ f.name }}" data-unset="{{ f.unset|json_encode }}"{% endset %}
+{% if f.type == 'boolean' %}
+<label class="dash-check"><input type="checkbox"{{ attrs }}{% if f.value %} checked{% endif %}> {{ label }}</label>
+{% else %}
+<label>{{ label }}
+    {% if f.type == 'select' %}
+    {% set known = f.options|column('value') %}
+    <select{{ attrs }}{% if f.options_from is defined %} data-names{% endif %}>
+        {% if f.options_from is defined %}<option value="">{{ f.placeholder is defined ? (attribute(t, f.placeholder) ?? f.placeholder) : '—' }}</option>{% endif %}
+        {% for o in f.options %}<option value="{{ o.value }}"{% if o.value == f.value %} selected{% endif %}>{{ attribute(t, o.label) ?? o.label }}</option>{% endfor %}
+        {% if f.value != '' and f.value not in known %}<option value="{{ f.value }}" selected>{{ f.value }} – {{ t.dashboard_edit_missing }}</option>{% endif %}
+    </select>
+    {% elseif f.type == 'number' %}
+    <input type="number" class="input"{{ attrs }} value="{{ f.value }}" step="{{ f.step ?? 'any' }}"{% if f.min is defined %} min="{{ f.min }}"{% endif %}{% if f.max is defined %} max="{{ f.max }}"{% endif %}{% if f.unset is not null %} required{% endif %}>
+    {% else %}
+    <input type="text" class="input"{{ attrs }} value="{{ f.value }}" maxlength="200">
+    {% endif %}
+</label>
+{% endif %}
+{% endmacro %}
 {% macro boxTile(b, t) %}
-<li class="dashboard-widget dash-tile size-{{ b.size }}" data-box="{{ b.box }}" data-default="{{ b.default }}">
+<li class="dashboard-widget dash-tile size-{{ b.size }}" data-box="{{ b.box }}" data-default="{{ b.default }}"{% if b.settings ?? {} %} data-settings="{{ b.settings|json_encode }}"{% endif %}>
     <span class="dash-tile-head"><span class="dash-handle" aria-hidden="true">⠿</span> <strong class="dash-tile-label">{{ attribute(t, b.label) ?? b.label }}</strong> {% if not b.found %}<span class="tag gone">{{ t.dashboard_edit_missing }}</span>{% endif %}</span>
     <span class="cell-sub dash-tile-sub">{{ _self.boxNote(b, t) }}</span>
+    {% if b.fields ?? [] %}<span class="dash-settings">{% for f in b.fields %}{{ _self.setting(f, t) }}{% endfor %}</span>{% endif %}
     <span class="dash-tile-foot">
         <select data-size data-label="{{ t.dashboard_edit_width }}">
             {% for size in ['third', 'half', 'full'] %}<option value="{{ size }}"{% if size == b.size %} selected{% endif %}>{{ attribute(t, 'dashboard_width_' ~ size) }}</option>{% endfor %}
@@ -88,8 +111,8 @@
         <details class="dash-link">
             <summary>{{ t.dashboard_edit_add_link }}</summary>
             <span class="dash-add-row" data-add-link data-invalid="{{ t.dashboard_edit_link_invalid }}" data-twice="{{ t.dashboard_edit_link_twice }}">
-                <label>{{ t.dashboard_edit_link_url }} <input type="text" inputmode="url" data-link="url" placeholder="https://"></label>
-                <label>{{ t.dashboard_edit_link_label }} <input type="text" data-link="label" maxlength="120"></label>
+                <label>{{ t.dashboard_edit_link_url }} <input type="text" class="input" inputmode="url" data-link="url" placeholder="https://"></label>
+                <label>{{ t.dashboard_edit_link_label }} <input type="text" class="input" data-link="label" maxlength="120"></label>
                 <button type="button" class="btn">{{ t.dashboard_edit_add_link_button }}</button>
             </span>
         </details>
@@ -105,7 +128,7 @@
     <div class="dash-add">
         <span class="dash-add-row" data-add="boxes">
             <select aria-label="{{ t.dashboard_edit_add_box }}">
-                {% for b in layout.moreBoxes %}<option data-box="{{ b.box }}" data-default="{{ b.default }}" data-label="{{ attribute(t, b.label) ?? b.label }}" data-sub="{{ _self.boxNote(b, t) }}"{% if b.new %} data-new{% endif %}>{{ attribute(t, b.label) ?? b.label }}{% if b.new %} – {{ t.dashboard_edit_new }}{% endif %}</option>{% endfor %}
+                {% for b in layout.moreBoxes %}<option data-box="{{ b.box }}" data-default="{{ b.default }}" data-label="{{ attribute(t, b.label) ?? b.label }}" data-sub="{{ _self.boxNote(b, t) }}"{% if b.fields %} data-many{% endif %}{% if b.new %} data-new{% endif %}>{{ attribute(t, b.label) ?? b.label }}{% if b.new %} – {{ t.dashboard_edit_new }}{% endif %}</option>{% endfor %}
             </select>
             <button type="button" class="btn">{{ t.dashboard_edit_add_box }}</button>
         </span>
@@ -136,6 +159,7 @@
 
 <template id="dash-action-tpl">{{ _self.actionTile({entry: '', type: 'link', label: '-', sub: '', found: true}, t) }}</template>
 <template id="dash-box-tpl">{{ _self.boxTile({box: '', size: 'half', default: 'half', label: '-', plugin: '', found: true}, t) }}</template>
+{% for b in layout.moreBoxes %}{% if b.fields %}<template data-box-tpl="{{ b.box }}">{{ _self.boxTile(b, t) }}</template>{% endif %}{% endfor %}
 {% include '@admin/_unsaved.twig' %}
 <script src="{{ app.adminPath }}/assets/vendor/sortable.min.js?v={{ app.assetVersion }}"></script>
 <script src="{{ app.adminPath }}/assets/dashboard-edit.js?v={{ app.assetVersion }}"{% if locked %} data-locked{% endif %}></script>

@@ -42,7 +42,13 @@ as people.
 - ***Adjust* on the dashboard.** Admins arrange cards and boxes by dragging or with
   buttons, for everyone or for one role, and choose which roles may keep a version
   of their own (none at first). See `docs/dashboard.md`.
+- **Box *Most read*** (analytics): the pages with the most visitors in one section or on
+  the whole site. Add it with *Adjust*, as many times as you have sections.
+- Statistics keep the first 50 pages of every folder per day besides the top 500, so
+  small sections stay right on big sites. It applies to days summarized after the update.
 - Plugins: `dashboardWidget(…, lazy: true)` loads a widget after the page.
+- Plugins: `dashboardWidget(…, settings: […])` gives every placed box its own settings and
+  lets a widget be placed more than once; `optional: true` only offers it in *Add box*.
 
 ### Changed
 - *Traffic* and *Not found (404)* on the dashboard load after the page, so a slow

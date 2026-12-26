@@ -167,14 +167,16 @@ final class TwigExtension extends AbstractExtension implements GlobalsInterface
      * Dashboard widgets the current admin user may see, in plugin order; not
      * rendered yet (DashboardBoxes orders them, renderWidget() fills them).
      *
-     * @return list<array{plugin: string, id: string, label: string, size: string, lazy: bool}>
+     * @return list<array{plugin: string, id: string, label: string, size: string, lazy: bool, fields: list<array<string, mixed>>, optional: bool}>
+     *         fields = its settings (WidgetSettings)
      */
     public function widgets(): array
     {
         $out = [];
         foreach ($this->plugins->all('widgets') as [$plugin, $widget]) {
             if ($widget['role'] === null || $this->can($widget['role'])) {
-                $out[] = ['plugin' => $plugin, 'id' => $widget['id'], 'label' => $widget['label'], 'size' => $widget['size'], 'lazy' => $widget['lazy']];
+                $out[] = ['plugin' => $plugin, 'id' => $widget['id'], 'label' => $widget['label'], 'size' => $widget['size'], 'lazy' => $widget['lazy'],
+                    'fields' => $widget['settings'], 'optional' => $widget['optional']];
             }
         }
         return $out;
@@ -183,7 +185,7 @@ final class TwigExtension extends AbstractExtension implements GlobalsInterface
     /**
      * Body of a widget from widgets(); null = nothing to show (data() null).
      *
-     * @param array{plugin: string, id: string, label: string, size: string} $meta
+     * @param array{plugin: string, id: string, label: string, size: string, values?: array<string, mixed>} $meta values = settings of this box
      * @throws \Throwable a failing data() or template — logged here
      */
     public function renderWidget(Environment $env, array $meta): ?string
@@ -193,10 +195,12 @@ final class TwigExtension extends AbstractExtension implements GlobalsInterface
                 continue;
             }
             try {
-                $data = ($widget['data'])(($this->user)());
+                $values = $meta['values'] ?? WidgetSettings::values($widget['settings'], []);
+                // One argument for a widget without settings: its callable may have a second one of its own.
+                $data = $widget['settings'] === [] ? ($widget['data'])(($this->user)()) : ($widget['data'])(($this->user)(), $values);
                 return $data === null ? null : $env->render($widget['template'], [
                     'data'      => $data,
-                    'widget'    => ['plugin' => $plugin, 'id' => $meta['id'], 'label' => $meta['label'], 'size' => $meta['size']],
+                    'widget'    => ['plugin' => $plugin, 'id' => $meta['id'], 'label' => $meta['label'], 'size' => $meta['size'], 'settings' => $values],
                     'pluginUrl' => $this->adminPath . '/' . $plugin,
                 ]);
             } catch (\Throwable $e) {

@@ -74,6 +74,13 @@ final class Store
 
     /** Rows kept per day and dimension in the rollup (the long tail is cut). */
     public const ROLLUP_LIMIT = 500;
+    /**
+     * Pages beyond ROLLUP_LIMIT that a day still keeps: the first ones of each
+     * folder, so the most read of a small section stay right on a site where
+     * bigger ones fill the list (0.68). At most PAGES_EXTRA in all.
+     */
+    public const PAGES_PER_FOLDER = 50;
+    public const PAGES_EXTRA      = 500;
 
     private ?PDO $pdo = null;
     /** Sqlite::identity() of the file before it was opened. */
@@ -603,10 +610,36 @@ final class Store
         }
         $ins = $pdo->prepare("INSERT INTO daily_dim{$suffix} (day, dim, value, visitors, visits, pageviews, bounces) VALUES (?, ?, ?, ?, ?, ?, ?)");
         foreach (array_keys(self::DIMS) as $dim) {
-            foreach ($agg->dimension($dim, $where, [$day], $day, $day, self::ROLLUP_LIMIT) as $row) {
+            $rows = $agg->dimension($dim, $where, [$day], $day, $day, $dim === 'page' ? PHP_INT_MAX : self::ROLLUP_LIMIT);
+            foreach ($dim === 'page' ? self::keptPages($rows) : $rows as $row) {
                 $ins->execute([$day, $dim, $row['value'], $row['visitors'], $row['visits'], $row['pageviews'], $row['bounces']]);
             }
         }
+    }
+
+    /**
+     * The page rows a day keeps, of all of them in order.
+     *
+     * @param list<array{value: string}> $rows
+     * @return list<array{value: string}>
+     */
+    public static function keptPages(array $rows): array
+    {
+        $rank = $extra = [];
+        foreach ($rows as $i => $row) {
+            $folder = substr($row['value'], 0, (int) strrpos($row['value'], '/'));
+            $rank[$folder] = ($rank[$folder] ?? 0) + 1;
+            if ($i >= self::ROLLUP_LIMIT && $rank[$folder] <= self::PAGES_PER_FOLDER) {
+                $extra[$i] = $rank[$folder];
+            }
+        }
+        // Too many folders: every folder's first before any folder's second.
+        asort($extra);
+        $kept = array_slice($rows, 0, self::ROLLUP_LIMIT);
+        foreach (array_keys(array_slice($extra, 0, self::PAGES_EXTRA, true)) as $i) {
+            $kept[] = $rows[$i];
+        }
+        return $kept;
     }
 
     /**

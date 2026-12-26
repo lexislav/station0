@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Plugin\WidgetSettings;
+
 /**
  * The boxes of the admin dashboard, core and plugin ones alike (0.66), in the
  * order of the user's layout (UserDashboard) — exactly those — or,
- * without it, the core boxes and then every plugin widget.
+ * without it, the core boxes and then every plugin widget that is not optional.
  *
  * A box's id is `core:<name>` or `<plugin>:<widget>`. Core boxes come with their
  * data; a plugin's is rendered by the caller (TwigExtension::renderWidget()).
- * A box the user may not see, or one with nothing to show, is left out.
+ * A box the user may not see, or one with nothing to show, is left out; so is
+ * one set to a stream that is gone or closed to them (0.68).
  */
 final class DashboardBoxes
 {
@@ -37,12 +40,17 @@ final class DashboardBoxes
         private readonly ContentRights $rights,
         private readonly RecentEntries $recent,
         private readonly Upcoming $upcoming,
+        private readonly ContentRepository $pages,
+        private readonly NavGroups $groups,
     ) {}
 
+    /** @var list<array{value: string, label: string}>|null streams the user may open (memo) */
+    private ?array $streams = null;
+
     /**
-     * @param list<array{plugin: string, id: string, label: string, size: string, lazy: bool}> $widgets
+     * @param list<array{plugin: string, id: string, label: string, size: string, lazy: bool, fields: list<array<string, mixed>>, optional: bool}> $widgets
      *        plugin widgets the user may see (TwigExtension::widgets())
-     * @return list<array<string, mixed>> `box` (id), `size`, and `rows` (core) or `widget` (plugin)
+     * @return list<array<string, mixed>> `box` (id), `size`, `n` (1 = the first of this id), and `rows` (core) or `widget` (plugin, see widget())
      */
     public function all(array $widgets): array
     {
@@ -51,10 +59,15 @@ final class DashboardBoxes
             $byId[$widget['plugin'] . ':' . $widget['id']] = $widget;
         }
         $order = $this->layout->boxes()
-            ?? array_map(static fn (string $id): array => ['box' => $id, 'size' => null], [...array_keys(self::CORE), ...array_keys($byId)]);
+            ?? array_map(static fn (string $id): array => ['box' => $id, 'size' => null], [
+                ...array_keys(self::CORE),
+                ...array_keys(array_filter($byId, static fn (array $w): bool => !$w['optional'])),
+            ]);
 
         $out = [];
-        foreach ($order as ['box' => $id, 'size' => $size]) {
+        $n   = [];
+        foreach ($order as $entry) {
+            ['box' => $id, 'size' => $size] = $entry;
             if (isset(self::CORE[$id])) {
                 $rows = $this->rows($id);
                 if ($rows !== null) {
@@ -62,7 +75,55 @@ final class DashboardBoxes
                 }
             } elseif (isset($byId[$id])) {
                 $size ??= $byId[$id]['size'];
-                $out[] = ['box' => $id, 'size' => $size, 'widget' => ['size' => $size] + $byId[$id]];
+                $widget = $this->widget(['size' => $size] + $byId[$id], $entry['settings'] ?? []);
+                if ($widget !== null) {
+                    $n[$id] = ($n[$id] ?? 0) + 1;
+                    $out[]  = ['box' => $id, 'size' => $size, 'n' => $n[$id], 'widget' => $widget];
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * A plugin widget with the settings of one box: `settings` (what differs from
+     * the defaults), `values` (all, typed), `about` (titles of the chosen
+     * streams). null = set to a stream that is gone or not for this user.
+     *
+     * @param array<string, mixed> $widget one of TwigExtension::widgets()
+     * @return array<string, mixed>|null
+     */
+    public function widget(array $widget, array $settings): ?array
+    {
+        $fields = $this->fields($widget['fields']);
+        if (!WidgetSettings::usable($fields, $settings)) {
+            return null;
+        }
+        $values = WidgetSettings::values($fields, $settings);
+        $about  = [];
+        foreach (array_filter($fields, WidgetSettings::isStream(...)) as $field) {
+            $about[] = array_column($field['options'], 'label', 'value')[$values[$field['name']]] ?? '';
+        }
+        return ['settings' => WidgetSettings::changed($fields, $settings), 'values' => $values, 'about' => implode(', ', array_filter($about))] + $widget;
+    }
+
+    /** Settings with the options of `options_from: streams`: those the user may open, by address. */
+    private function fields(array $fields): array
+    {
+        foreach ($fields as $i => $field) {
+            if (WidgetSettings::isStream($field)) {
+                $fields[$i]['options'] = $this->streams ??= $this->streams();
+            }
+        }
+        return $fields;
+    }
+
+    private function streams(): array
+    {
+        $out = [];
+        foreach ($this->pages->in('')->all() as $page) {
+            if ($page->allowedChildTemplates !== [] && $this->groups->canAccessPage($page->urlPath) && $this->rights->maySeePage($page)) {
+                $out[] = ['value' => $page->urlPath, 'label' => $page->title];
             }
         }
         return $out;
@@ -71,9 +132,9 @@ final class DashboardBoxes
     /**
      * Boxes to choose from in the edit mode, in the default order.
      *
-     * @param list<array{plugin: string, id: string, label: string, size: string, lazy: bool}> $widgets
+     * @param list<array{plugin: string, id: string, label: string, size: string, lazy: bool, fields: list<array<string, mixed>>, optional: bool}> $widgets
      * @param bool $everyRole also core boxes the signed-in user never gets (an admin arranges for others)
-     * @return array<string, array{label: string, size: string, plugin: ?string}> label = lang key or text
+     * @return array<string, array{label: string, size: string, plugin: ?string, fields: list<array<string, mixed>>, optional: bool}> label = lang key or text
      */
     public function choices(array $widgets, bool $everyRole): array
     {
@@ -85,11 +146,12 @@ final class DashboardBoxes
                 default       => true,
             };
             if ($mine || $everyRole) {
-                $out[$id] = ['label' => self::TITLES[$id], 'size' => $size, 'plugin' => null];
+                $out[$id] = ['label' => self::TITLES[$id], 'size' => $size, 'plugin' => null, 'fields' => [], 'optional' => false];
             }
         }
         foreach ($widgets as $widget) {
-            $out[$widget['plugin'] . ':' . $widget['id']] = ['label' => $widget['label'], 'size' => $widget['size'], 'plugin' => $widget['plugin']];
+            $out[$widget['plugin'] . ':' . $widget['id']] = ['label' => $widget['label'], 'size' => $widget['size'], 'plugin' => $widget['plugin'],
+                'fields' => $this->fields($widget['fields']), 'optional' => $widget['optional']];
         }
         return $out;
     }

@@ -69,7 +69,8 @@ final class DashboardController
     /**
      * `GET {adminPath}/dashboard/box/{plugin}/{id}` — the body of one plugin
      * widget, for those loaded after the page (dashboard.js). 404 = no such
-     * widget for this user (the role is checked here again), 204 = nothing to
+     * widget for this user (the role and a chosen stream are checked here again;
+     * `settings[…]` = those of the box), 204 = nothing to
      * show, 500 = it failed (logged).
      */
     public function box(Request $request, Response $response, array $args): Response
@@ -83,6 +84,10 @@ final class DashboardController
             }
             if (in_array($size, Registrar::WIDGET_SIZES, true)) {
                 $widget['size'] = $size;
+            }
+            $widget = $this->boxes->widget($widget, \Station0\Service\DashboardLayout::readSettings($request->getQueryParams()['settings'] ?? []) ?? []);
+            if ($widget === null) {
+                break;
             }
             // PHP holds the session for one request at a time: let go of it, so
             // a slow box does not make the next click wait. (The form token of
