@@ -1,0 +1,142 @@
+{#
+  Edit mode of the dashboard (DashboardEditController): cards and boxes as
+  tiles, arranged by admin/assets/dashboard-edit.js, posted as JSON in `layout`.
+#}
+{% extends '@admin/layout.twig' %}
+{% macro scopeName(name, t) %}{{ name == 'me' ? t.dashboard_for_me : (name == 'everyone' ? t.dashboard_for_everyone : (attribute(t, 'role_' ~ name) ?? name)) }}{% endmacro %}
+{% macro buttons(t) %}
+<span class="dash-tile-buttons">
+    <button type="button" class="btn btn-sm" data-move="-1" data-label="{{ t.dashboard_edit_up }}">↑</button>
+    <button type="button" class="btn btn-sm" data-move="1" data-label="{{ t.dashboard_edit_down }}">↓</button>
+    <button type="button" class="btn btn-sm" data-remove data-label="{{ t.dashboard_edit_remove }}">×</button>
+</span>
+{% endmacro %}
+{% macro actionLabel(a, t) %}{{ a.type == 'page-count' ? t.dashboard_edit_page_count : (a.type == 'new-page' ? t.dashboard_new_page : (a.type == 'users' ? t.dashboard_users : a.label)) }}{% endmacro %}
+{% macro actionTile(a, t) %}
+<li class="dash-tile" data-entry="{{ a.entry|json_encode }}">
+    <span class="dash-handle" aria-hidden="true">⠿</span>
+    <span class="dash-tile-text"><strong class="dash-tile-label">{{ (_self.actionLabel(a, t)|trim) ?: a.sub }}</strong> <span class="cell-sub dash-tile-sub">{{ a.label is null and a.type in ['page', 'collection'] ? '' : a.sub }}</span>{% if not a.found %} <span class="tag gone">{{ t.dashboard_edit_missing }}</span>{% endif %}</span>
+    {{ _self.buttons(t) }}
+</li>
+{% endmacro %}
+{% macro boxNote(b, t) %}{{ b.plugin ?? (attribute(t, 'dashboard_note_' ~ b.box|replace({'core:': ''})) ?? '') }}{% endmacro %}
+{% macro boxTile(b, t) %}
+<li class="dashboard-widget dash-tile size-{{ b.size }}" data-box="{{ b.box }}" data-default="{{ b.default }}">
+    <span class="dash-tile-head"><span class="dash-handle" aria-hidden="true">⠿</span> <strong class="dash-tile-label">{{ attribute(t, b.label) ?? b.label }}</strong> {% if not b.found %}<span class="tag gone">{{ t.dashboard_edit_missing }}</span>{% endif %}</span>
+    <span class="cell-sub dash-tile-sub">{{ _self.boxNote(b, t) }}</span>
+    <span class="dash-tile-foot">
+        <select data-size data-label="{{ t.dashboard_edit_width }}">
+            {% for size in ['third', 'half', 'full'] %}<option value="{{ size }}"{% if size == b.size %} selected{% endif %}>{{ attribute(t, 'dashboard_width_' ~ size) }}</option>{% endfor %}
+        </select>
+        {{ _self.buttons(t) }}
+    </span>
+</li>
+{% endmacro %}
+{% block body %}
+{% set me = admin_user() %}
+{% set locked = problem is not null %}
+<form method="post" action="{{ app.adminPath }}/dashboard/edit" id="dashboard-form" class="dash-edit" {% include '@admin/_unsaved_attrs.twig' with {unsaved: rerendered} %}>
+<input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+<input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+<input type="hidden" name="form_user" value="{{ me.id ?? '' }}">
+<input type="hidden" name="for" value="{{ for }}">
+<input type="hidden" name="base_version" value="{{ version }}">
+<input type="hidden" name="layout" value="">
+<div class="toolbar">
+    <h1>{{ t.dashboard_edit_title }}</h1>
+    <span class="dash-edit-actions">
+        <a class="btn" href="{{ app.adminPath }}">{{ t.dashboard_edit_back }}</a>
+        <button type="submit" class="btn primary" id="save-btn" data-save-shortcut disabled>{{ t.page_save }}</button>
+    </span>
+</div>
+
+{% if scopes|length > 1 %}
+<nav class="filter-pills" id="dashboard-scopes" aria-label="{{ t.dashboard_edit_for }}">
+    {% for s in scopes %}
+    <a href="{{ app.adminPath }}/dashboard/edit?for={{ s.for|url_encode }}"{% if s.for == for %} class="active" aria-current="page"{% endif %}>{{ _self.scopeName(s.for, t) }}{% if s.own and s.for != 'everyone' %} <span class="tag subtle">{{ t.dashboard_edit_own }}</span>{% endif %}</a>
+    {% endfor %}
+</nav>
+{% endif %}
+
+{% if saved %}<p class="notice-ok" role="status">{{ t.dashboard_edit_saved }}</p>{% endif %}
+{% if locked %}<p class="error" role="alert" id="dashboard-file-problem">{{ t.dashboard_edit_broken }} <code>{{ problem }}</code></p>
+{% elseif error %}<p class="error" role="alert">{{ attribute(t, error)|replace({'{reason}': reason}) }}</p>{% endif %}
+{% if conflict %}
+<div class="error edit-conflict" role="alert">
+    <p>{{ t.dashboard_edit_conflict }}</p>
+    <p>
+        <button type="submit" class="btn danger" name="force_overwrite" value="1">{{ t.edit_conflict_overwrite }}</button>
+        <a class="btn" href="{{ app.adminPath }}/dashboard/edit?for={{ for|url_encode }}" data-unsaved-discard>{{ t.edit_conflict_reload }}</a>
+    </p>
+</div>
+{% endif %}
+<p class="muted" id="dashboard-edit-hint">{{ for == 'me' ? (isSet ? t.dashboard_hint_me_own : t.dashboard_hint_me) : (for == 'everyone' ? t.dashboard_hint_everyone : (isSet ? t.dashboard_hint_role_own : t.dashboard_hint_role)) }}</p>
+
+<section class="dash-edit-part">
+    <h2>{{ t.dashboard_edit_actions }}</h2>
+    <ul class="dash-list" data-list="actions">
+        {% for a in layout.actions %}{{ _self.actionTile(a, t) }}{% endfor %}
+    </ul>
+    <p class="muted dash-empty" hidden>{{ t.dashboard_edit_no_actions }}</p>
+    <div class="dash-add">
+        <span class="dash-add-row" data-add="actions">
+            <select aria-label="{{ t.dashboard_edit_add_action }}">
+                {% for a in layout.moreActions %}<option data-entry="{{ a.entry|json_encode }}" data-sub="{{ a.sub }}">{{ _self.actionLabel(a, t)|trim }}</option>{% endfor %}
+            </select>
+            <button type="button" class="btn">{{ t.dashboard_edit_add_action }}</button>
+        </span>
+        <details class="dash-link">
+            <summary>{{ t.dashboard_edit_add_link }}</summary>
+            <span class="dash-add-row" data-add-link data-invalid="{{ t.dashboard_edit_link_invalid }}" data-twice="{{ t.dashboard_edit_link_twice }}">
+                <label>{{ t.dashboard_edit_link_url }} <input type="text" inputmode="url" data-link="url" placeholder="https://"></label>
+                <label>{{ t.dashboard_edit_link_label }} <input type="text" data-link="label" maxlength="120"></label>
+                <button type="button" class="btn">{{ t.dashboard_edit_add_link_button }}</button>
+            </span>
+        </details>
+    </div>
+</section>
+
+<section class="dash-edit-part">
+    <h2>{{ t.dashboard_edit_boxes }}</h2>
+    <ul class="dashboard-widgets dash-boxes" data-list="boxes">
+        {% for b in layout.boxes %}{{ _self.boxTile(b, t) }}{% endfor %}
+    </ul>
+    <p class="muted dash-empty" hidden>{{ t.dashboard_edit_no_boxes }}</p>
+    <div class="dash-add">
+        <span class="dash-add-row" data-add="boxes">
+            <select aria-label="{{ t.dashboard_edit_add_box }}">
+                {% for b in layout.moreBoxes %}<option data-box="{{ b.box }}" data-default="{{ b.default }}" data-label="{{ attribute(t, b.label) ?? b.label }}" data-sub="{{ _self.boxNote(b, t) }}"{% if b.new %} data-new{% endif %}>{{ attribute(t, b.label) ?? b.label }}{% if b.new %} – {{ t.dashboard_edit_new }}{% endif %}</option>{% endfor %}
+            </select>
+            <button type="button" class="btn">{{ t.dashboard_edit_add_box }}</button>
+        </span>
+    </div>
+</section>
+
+{% if for == 'everyone' %}
+<fieldset class="edit-section dash-edit-part" id="dashboard-may-adjust">
+    <legend>{{ t.dashboard_adjust_title }}</legend>
+    <p class="muted">{{ t.dashboard_adjust_hint }}</p>
+    <input type="hidden" name="may_adjust[]" value="">
+    {% for role in roles %}
+    <label class="dash-check"><input type="checkbox" name="may_adjust[]" value="{{ role }}"{% if role in mayAdjust %} checked{% endif %}> {{ _self.scopeName(role, t) }}</label>
+    {% endfor %}
+</fieldset>
+{% endif %}
+<p class="visually-hidden" role="status" id="dash-live" data-moved="{{ t.dashboard_edit_moved }}" data-removed="{{ t.dashboard_edit_removed }}" data-added="{{ t.dashboard_edit_added }}" data-width="{{ t.dashboard_edit_resized }}"></p>
+</form>
+
+{% if isSet and not locked %}
+<form method="post" action="{{ app.adminPath }}/dashboard/reset" id="dashboard-reset" data-unsaved-discard data-confirm="{{ for == 'everyone' ? t.dashboard_reset_everyone_confirm : t.dashboard_reset_confirm }}">
+    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+    <input type="hidden" name="for" value="{{ for }}">
+    <button type="submit" class="btn">{{ for == 'me' ? t.dashboard_back_to_default : (for == 'everyone' ? t.dashboard_reset_everyone : t.dashboard_reset_role) }}</button>
+</form>
+{% endif %}
+
+<template id="dash-action-tpl">{{ _self.actionTile({entry: '', type: 'link', label: '-', sub: '', found: true}, t) }}</template>
+<template id="dash-box-tpl">{{ _self.boxTile({box: '', size: 'half', default: 'half', label: '-', plugin: '', found: true}, t) }}</template>
+{% include '@admin/_unsaved.twig' %}
+<script src="{{ app.adminPath }}/assets/vendor/sortable.min.js?v={{ app.assetVersion }}"></script>
+<script src="{{ app.adminPath }}/assets/dashboard-edit.js?v={{ app.assetVersion }}"{% if locked %} data-locked{% endif %}></script>
+{% endblock %}

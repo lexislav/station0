@@ -1210,10 +1210,36 @@ final class Bootstrap
             $c->get('admin.user'),
             $c->get(\Station0\Service\QuickActions::class),
             $c->get(\Station0\Service\DashboardBoxes::class),
+            $c->get(\Station0\Service\UserDashboard::class),
+        ));
+
+        // Edit mode of the dashboard (0.67).
+        $container->set(\Station0\Controller\Admin\DashboardEditController::class, fn ($c) => new \Station0\Controller\Admin\DashboardEditController(
+            $c->get(Twig::class),
+            $c->get(\Station0\Service\DashboardEditor::class),
+            $c->get(\Station0\Service\DashboardLayout::class),
+            $c->get(\Station0\Service\UserDashboard::class),
+            $c->get('admin.user'),
+            $config['adminPath'],
+        ));
+
+        $container->set(\Station0\Service\DashboardEditor::class, fn ($c) => new \Station0\Service\DashboardEditor(
+            $c->get(\Station0\Service\DashboardLayout::class),
+            $c->get(\Station0\Service\UserDashboard::class),
+            $c->get(\Station0\Service\QuickActions::class),
+            $c->get(\Station0\Service\DashboardBoxes::class),
+            array_values(array_intersect(\Station0\Support\Roles::RANKED, $adminRoles)),
+        ));
+
+        $container->set(\Station0\Service\UserDashboard::class, fn ($c) => new \Station0\Service\UserDashboard(
+            $c->get(\Station0\Service\DashboardLayout::class),
+            $c->get(UserPrefs::class),
+            $c->get('admin.user'),
+            $c->get(Logger::class),
         ));
 
         $container->set(\Station0\Service\DashboardBoxes::class, fn ($c) => new \Station0\Service\DashboardBoxes(
-            $c->get(\Station0\Service\DashboardLayout::class),
+            $c->get(\Station0\Service\UserDashboard::class),
             $c->get(\Station0\Service\ReviewQueue::class),
             $c->get(\Station0\Service\ContentRights::class),
             $c->get(\Station0\Service\RecentEntries::class),
@@ -1245,7 +1271,7 @@ final class Bootstrap
         ));
 
         $container->set(\Station0\Service\QuickActions::class, fn ($c) => new \Station0\Service\QuickActions(
-            $c->get(\Station0\Service\DashboardLayout::class),
+            $c->get(\Station0\Service\UserDashboard::class),
             $c->get(ContentRepository::class),
             $c->get(CollectionRepository::class),
             $c->get(NavGroups::class),
@@ -1517,7 +1543,7 @@ final class Bootstrap
             foreach (['page.saved', 'page.moved'] as $what) {
                 $events->on($what, function (array $payload) use ($c): void {
                     if (isset($payload['previous_path'], $payload['path'])) {
-                        $c->get(\Station0\Service\DashboardLayout::class)->pageMoved((string) $payload['previous_path'], (string) $payload['path']);
+                        $c->get(\Station0\Service\UserDashboard::class)->pageMoved((string) $payload['previous_path'], (string) $payload['path']);
                     }
                 });
             }
@@ -1647,6 +1673,10 @@ final class Bootstrap
                 $authed->get('', [DashboardController::class, 'index'])->setName('admin.dashboard');
                 $authed->get('/', [DashboardController::class, 'index']);
                 $authed->get('/dashboard/box/{plugin}/{id}', [DashboardController::class, 'box'])->setName('admin.dashboard.box');
+                $authed->get('/dashboard/edit', [\Station0\Controller\Admin\DashboardEditController::class, 'form'])->setName('admin.dashboard.edit');
+                $authed->post('/dashboard/edit', [\Station0\Controller\Admin\DashboardEditController::class, 'save'])->setName('admin.dashboard.save');
+                $authed->post('/dashboard/reset', [\Station0\Controller\Admin\DashboardEditController::class, 'reset'])->setName('admin.dashboard.reset');
+                $authed->post('/dashboard/keep', [\Station0\Controller\Admin\DashboardEditController::class, 'keep'])->setName('admin.dashboard.keep');
 
                 $authed->get('/pages', [AdminPageController::class, 'index'])->setName('admin.pages.index');
                 $authed->get('/pages/new', [AdminPageController::class, 'createForm'])->setName('admin.pages.new');

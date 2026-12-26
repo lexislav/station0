@@ -39,6 +39,9 @@ as people.
   the next 14 days. They show by themselves once they have something to list.
 - **`boxes:` in `_dashboard.yaml`** orders, resizes and hides the dashboard's boxes,
   core ones and plugin widgets alike.
+- ***Adjust* on the dashboard.** Admins arrange cards and boxes by dragging or with
+  buttons, for everyone or for one role, and choose which roles may keep a version
+  of their own (none at first). See `docs/dashboard.md`.
 - Plugins: `dashboardWidget(…, lazy: true)` loads a widget after the page.
 
 ### Changed

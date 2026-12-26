@@ -6,6 +6,7 @@ namespace Station0\Service;
 
 use Station0\Plugin\Registrar;
 use Station0\Support\AtomicFile;
+use Station0\Support\Roles;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -22,6 +23,12 @@ use Symfony\Component\Yaml\Yaml;
  *     - core:recent
  *     - box: analytics:traffic
  *       size: full          # third | half | full; none = the box's own
+ *   hidden: [redirects:404-trend]  # left out on purpose (written by the admin):
+ *                                  # a box in neither list is marked new there
+ *   roles:                  # for people with this highest role; a part that
+ *     editor:               # is not set comes from the layout for everyone
+ *       boxes: [core:recent]
+ *   may_adjust: [editor]    # who may keep an own copy (UserDashboard, 0.67)
  *
  * No file, or no `actions:` / `boxes:` ⇒ actions() / boxes() is null = the
  * default ones.
@@ -37,6 +44,8 @@ final class DashboardLayout
 
     /** @var array<mixed>|null parsed file (memo) */
     private ?array $data = null;
+    /** @var array<string, array<mixed>|null> role + key ⇒ list (memo, so a mistake is logged once) */
+    private array $lists = [];
 
     public function __construct(
         private readonly string $file,
@@ -45,49 +54,155 @@ final class DashboardLayout
     ) {}
 
     /**
-     * Entries in order, each `{type: page|collection|link|<built-in>, …}` with
-     * `path` / `name` / `url` + `label`. Unknown entries are reported and left
-     * out, a repeated one counts once. null = not set, [] = no card at all.
+     * Cards for people whose highest role is $role: that role's own, else those
+     * for everyone. null = not set, [] = no card at all. See readActions().
      *
      * @return list<array<string, mixed>>|null
      */
-    public function actions(): ?array
+    public function actions(?string $role = null): ?array
     {
-        $raw = $this->data()['actions'] ?? null;
+        return $this->own($role, 'actions') ?? ($role === null ? null : $this->own(null, 'actions'));
+    }
+
+    /**
+     * Boxes in order (DashboardBoxes), as actions(). See readBoxes().
+     *
+     * @return list<array{box: string, size: ?string}>|null
+     */
+    public function boxes(?string $role = null): ?array
+    {
+        return $this->own($role, 'boxes') ?? ($role === null ? null : $this->own(null, 'boxes'));
+    }
+
+    /**
+     * Boxes left out on purpose, of the layout boxes() comes from; null = not
+     * known (a file written by hand).
+     *
+     * @return list<string>|null
+     */
+    public function hidden(?string $role = null): ?array
+    {
+        if ($role !== null && $this->own($role, 'boxes') === null) {
+            $role = null;
+        }
+        return self::readHidden($this->part($role)['hidden'] ?? null);
+    }
+
+    /** Has $role (null = everyone) a layout of its own? */
+    public function isSet(?string $role): bool
+    {
+        return $this->own($role, 'actions') !== null || $this->own($role, 'boxes') !== null;
+    }
+
+    /** @return list<string> roles that may keep an own copy; exactly these, not the ones above */
+    public function mayAdjust(): array
+    {
+        $raw = $this->data()['may_adjust'] ?? [];
+        return array_values(array_intersect(Roles::RANKED, is_array($raw) ? $raw : [$raw]));
+    }
+
+    /** Changes whenever the layout of $role (null = everyone, with `may_adjust`) does. */
+    public function version(?string $role): string
+    {
+        return self::versionOf($this->data(), $role);
+    }
+
+    /** Why the file can't be read; null = it can (or there is none). Such a file is never overwritten. */
+    public function problem(): ?string
+    {
+        try {
+            is_file($this->file) && self::parse((string) file_get_contents($this->file));
+            return null;
+        } catch (\Throwable $e) {
+            return $e->getMessage();
+        }
+    }
+
+    /**
+     * Store the layout of $role (null = everyone). A part that is null is not
+     * set; comments outside the changed parts stay.
+     *
+     * @param array{actions: ?list<array<string, mixed>>, boxes: ?list<array{box: string, size: ?string}>, hidden: ?list<string>} $layout
+     * @param list<string>|null $mayAdjust null = unchanged
+     * @param string|null $version version() the change began from; null = whatever is there now
+     * @return bool false = somebody else changed it meanwhile, nothing written
+     * @throws \RuntimeException the file can't be read or written (unchanged)
+     */
+    public function save(?string $role, array $layout, ?array $mayAdjust = null, ?string $version = null): bool
+    {
+        return (bool) $this->change(function (array $data) use ($role, $layout, $mayAdjust, $version): ?array {
+            if ($version !== null && self::versionOf($data, $role) !== $version) {
+                return null;
+            }
+            $part = array_filter(self::raw($layout), static fn (mixed $v): bool => $v !== null);
+            if ($role === null) {
+                foreach (['actions', 'boxes', 'hidden'] as $key) {
+                    unset($data[$key]);
+                }
+                $data += $part;
+                if ($mayAdjust !== null) {
+                    unset($data['may_adjust']);
+                    $names = array_values(array_intersect(Roles::RANKED, $mayAdjust));
+                    $data += $names === [] ? [] : ['may_adjust' => $names];
+                }
+                return $data;
+            }
+            $roles = is_array($data['roles'] ?? null) ? $data['roles'] : [];
+            unset($roles[$role], $data['roles']);
+            $roles += $part === [] ? [] : [$role => $part];
+            return $data + ($roles === [] ? [] : ['roles' => $roles]);
+        });
+    }
+
+    /**
+     * Entries in order, each `{type: page|collection|link|<built-in>, …}` with
+     * `path` / `name` / `url` + `label`. Unknown entries are left out, a
+     * repeated one counts once.
+     *
+     * @param (\Closure(string $problem): void)|null $report
+     * @return list<array<string, mixed>>|null
+     */
+    public static function readActions(mixed $raw, ?\Closure $report = null): ?array
+    {
         if ($raw === null) {
             return null;
         }
         if (!is_array($raw) || !array_is_list($raw)) {
-            $this->report('`actions` must be a list');
+            $report && $report('`actions` must be a list');
             return null;
         }
         $out = [];
         foreach ($raw as $i => $entry) {
             $action = self::action($entry);
             if ($action === null) {
-                $this->report('entry ' . ($i + 1) . ' of `actions` is not known');
+                $report && $report('entry ' . ($i + 1) . ' of `actions` is not known');
                 continue;
             }
-            $out[$action['type'] . ' ' . ($action['path'] ?? $action['name'] ?? $action['url'] ?? '')] ??= $action;
+            $out[self::key($action)] ??= $action;
         }
         return array_values($out);
     }
 
+    /** What makes an action the same one: its type and address. */
+    public static function key(array $action): string
+    {
+        return $action['type'] . ' ' . ($action['path'] ?? $action['name'] ?? $action['url'] ?? '');
+    }
+
     /**
-     * Boxes in order (DashboardBoxes): `box` = `core:<name>` or
-     * `<plugin>:<widget>`, `size` null = the box's own. null = not set, [] = no
-     * box at all. A box of a plugin that is off stays in the list, unknown here.
+     * `box` = `core:<name>` or `<plugin>:<widget>`, `size` null = the box's own.
+     * A box of a plugin that is off stays in the list, unknown here.
      *
+     * @param (\Closure(string $problem): void)|null $report
      * @return list<array{box: string, size: ?string}>|null
      */
-    public function boxes(): ?array
+    public static function readBoxes(mixed $raw, ?\Closure $report = null): ?array
     {
-        $raw = $this->data()['boxes'] ?? null;
         if ($raw === null) {
             return null;
         }
         if (!is_array($raw) || !array_is_list($raw)) {
-            $this->report('`boxes` must be a list');
+            $report && $report('`boxes` must be a list');
             return null;
         }
         $out = [];
@@ -96,16 +211,56 @@ final class DashboardLayout
             $size = is_array($entry) ? ($entry['size'] ?? null) : null;
             if (!preg_match('/^[a-z][a-z0-9-]*:[a-z0-9][a-z0-9_-]*$/', $id)
                 || (str_starts_with($id, 'core:') && !isset(DashboardBoxes::CORE[$id]))) {
-                $this->report('entry ' . ($i + 1) . ' of `boxes` is not known');
+                $report && $report('entry ' . ($i + 1) . ' of `boxes` is not known');
                 continue;
             }
             if ($size !== null && !in_array($size, Registrar::WIDGET_SIZES, true)) {
-                $this->report('entry ' . ($i + 1) . ' of `boxes`: size is one of ' . implode(', ', Registrar::WIDGET_SIZES));
+                $report && $report('entry ' . ($i + 1) . ' of `boxes`: size is one of ' . implode(', ', Registrar::WIDGET_SIZES));
                 $size = null;
             }
             $out[$id] ??= ['box' => $id, 'size' => $size];
         }
         return array_values($out);
+    }
+
+    /** @return list<string>|null */
+    public static function readHidden(mixed $raw): ?array
+    {
+        return is_array($raw) ? array_values(array_filter($raw, is_string(...))) : null;
+    }
+
+    /**
+     * A layout as it is written, in the file and in an own copy; what the
+     * read…() methods take.
+     *
+     * @return array{actions: ?list<mixed>, boxes: ?list<mixed>, hidden: ?list<string>}
+     */
+    public static function raw(array $layout): array
+    {
+        $action = static fn (array $a): mixed => match ($a['type']) {
+            'page'       => ['page' => $a['path']],
+            'collection' => ['collection' => $a['name']],
+            'link'       => ['link' => $a['url']] + (($a['label'] ?? null) === null ? [] : ['label' => $a['label']]),
+            default      => $a['type'],
+        };
+        $box = static fn (array $b): mixed => $b['size'] === null ? $b['box'] : $b;
+        return [
+            'actions' => isset($layout['actions']) ? array_map($action, $layout['actions']) : null,
+            'boxes'   => isset($layout['boxes']) ? array_map($box, $layout['boxes']) : null,
+            'hidden'  => isset($layout['boxes']) ? ($layout['hidden'] ?? null) : null,
+        ];
+    }
+
+    /** $actions with the pages at and below $from moved to $to. */
+    public static function movedActions(array $raw, string $from, string $to): array
+    {
+        foreach ($raw as $i => $entry) {
+            $path = is_array($entry) && is_string($entry['page'] ?? null) ? NavGroups::pagePath($entry['page']) : null;
+            if ($path !== null && ($path === $from || str_starts_with($path, $from . '/'))) {
+                $raw[$i]['page'] = $to . substr($path, strlen($from));
+            }
+        }
+        return $raw;
     }
 
     /** @return array<string, mixed>|null */
@@ -142,48 +297,144 @@ final class DashboardLayout
     /**
      * A page moved or was renamed: entries of it and of the pages below it
      * follow. Only the paths change in the file, comments and spelling stay
-     * (a spelling the pattern can't find: the file is written anew).
+     * (a spelling the pattern can't find: the part is written anew).
      *
      * @return bool whether the file changed
-     * @throws \RuntimeException the file can't be written (unchanged)
+     * @throws \RuntimeException the file can't be read or written (unchanged)
      */
     public function pageMoved(string $from, string $to): bool
     {
         if ($from === $to || $from === '/' || !is_file($this->file)) {
             return false;
         }
-        // The lock lives outside the content dir, so no stray file ends up in git.
-        $lock = sys_get_temp_dir() . '/station0-dashboard-' . sha1($this->file) . '.lock';
-        return (bool) AtomicFile::locked($lock, function () use ($from, $to): bool {
-            $raw  = (string) file_get_contents($this->file);
-            $data = self::parse($raw);
-            if (!is_array($data['actions'] ?? null)) {
-                return false;
-            }
+        $paths = static fn (string $raw): string => (string) preg_replace_callback(
+            '~(\bpage:[ \t]*["\']?)' . preg_quote($from, '~') . '(?=[/"\'\s,}]|$)~m',
+            static fn (array $m): string => $m[1] . $to,
+            $raw,
+        );
+        return $this->change(static function (array $data) use ($from, $to): ?array {
             $moved = $data;
-            foreach ($moved['actions'] as $i => $entry) {
-                $path = is_array($entry) && is_string($entry['page'] ?? null) ? NavGroups::pagePath($entry['page']) : null;
-                if ($path !== null && ($path === $from || str_starts_with($path, $from . '/'))) {
-                    $moved['actions'][$i]['page'] = $to . substr($path, strlen($from));
+            if (is_array($data['actions'] ?? null)) {
+                $moved['actions'] = self::movedActions($data['actions'], $from, $to);
+            }
+            foreach (is_array($data['roles'] ?? null) ? $data['roles'] : [] as $role => $part) {
+                if (is_array($part) && is_array($part['actions'] ?? null)) {
+                    $moved['roles'][$role]['actions'] = self::movedActions($part['actions'], $from, $to);
                 }
             }
-            if ($moved === $data) {
+            return $moved === $data ? null : $moved;
+        }, $paths);
+    }
+
+    /**
+     * Read, change and write the file under a lock.
+     *
+     * @param \Closure(array<mixed>): ?array<mixed> $change null = leave it
+     * @param (\Closure(string): string)|null $edit the same change on the text; used when it gives the same data
+     */
+    private function change(\Closure $change, ?\Closure $edit = null): bool
+    {
+        // The lock lives outside the content dir, so no stray file ends up in git.
+        $lock = sys_get_temp_dir() . '/station0-dashboard-' . sha1($this->file) . '.lock';
+        return (bool) AtomicFile::locked($lock, function () use ($change, $edit): bool {
+            $text = is_file($this->file) ? (string) file_get_contents($this->file) : '';
+            $data = self::parse($text);
+            $new  = $change($data);
+            if ($new === null) {
                 return false;
             }
-            $text = (string) preg_replace_callback(
-                '~(\bpage:[ \t]*["\']?)' . preg_quote($from, '~') . '(?=[/"\'\s,}]|$)~m',
-                static fn (array $m): string => $m[1] . $to,
-                $raw,
-            );
-            try {
-                $same = self::parse($text) === $moved;
-            } catch (\Throwable) {
-                $same = false;
+            if ($new != $data) {
+                $written = $edit !== null ? $edit($text) : '';
+                if ($edit === null || !self::holds($written, $new)) {
+                    $written = $text;
+                    foreach (array_unique([...array_keys($data), ...array_keys($new)]) as $key) {
+                        if (($data[$key] ?? null) !== ($new[$key] ?? null)) {
+                            $written = self::withKey($written, (string) $key, $new[$key] ?? null);
+                        }
+                    }
+                }
+                if (!self::holds($written, $new)) {
+                    $written = self::dump($new);
+                }
+                if (trim($written) === '') {
+                    if (is_file($this->file) && !unlink($this->file)) {
+                        throw new \RuntimeException('Cannot delete ' . self::FILE);
+                    }
+                } else {
+                    AtomicFile::write($this->file, $written);
+                }
             }
-            AtomicFile::write($this->file, $same ? $text : Yaml::dump($moved, 4, 2));
-            $this->data = null;
+            $this->data  = null;
+            $this->lists = [];
             return true;
         });
+    }
+
+    /** $text with the top-level $key set to $value (null = without it); everything else as it is. */
+    private static function withKey(string $text, string $key, mixed $value): string
+    {
+        $block = $value === null ? '' : self::dump([$key => $value]);
+        $text  = $text === '' || str_ends_with($text, "\n") ? $text : $text . "\n";
+        $lines = preg_split('/(?<=\n)/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $start = array_find_key($lines, static fn (string $l): bool => (bool) preg_match('~^(["\']?)' . preg_quote($key, '~') . '\1[ \t]*:~', $l));
+        if ($start === null) {
+            return $text . $block;
+        }
+        $end = $start + 1;
+        while (isset($lines[$end]) && preg_match('~^([ \t#]|-[ \t\r\n]|\r?\n)~', $lines[$end])) {
+            $end++;
+        }
+        // Comments and empty lines right before the next key belong to that key.
+        while ($end > $start + 1 && preg_match('~^(#|\s*$)~', $lines[$end - 1])) {
+            $end--;
+        }
+        array_splice($lines, $start, $end - $start, [$block]);
+        return implode('', $lines);
+    }
+
+    private static function holds(string $text, array $data): bool
+    {
+        try {
+            return self::parse($text) == $data;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private static function dump(array $data): string
+    {
+        return $data === [] ? '' : Yaml::dump($data, 4, 2, Yaml::DUMP_COMPACT_NESTED_MAPPING | Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
+    }
+
+    private static function versionOf(array $data, ?string $role): string
+    {
+        $part = $role === null
+            ? array_map(static fn (string $key): mixed => $data[$key] ?? null, ['actions', 'boxes', 'hidden', 'may_adjust'])
+            : (is_array($data['roles'] ?? null) ? $data['roles'][$role] ?? null : null);
+        return substr(sha1(serialize($part)), 0, 16);
+    }
+
+    /** The list of $role itself (null = the one for everyone), without falling back. */
+    private function own(?string $role, string $key): ?array
+    {
+        $id = ($role ?? '') . ' ' . $key;
+        if (!array_key_exists($id, $this->lists)) {
+            $raw    = $this->part($role)[$key] ?? null;
+            $report = fn (string $problem) => $this->report($problem . ($role !== null ? " (role {$role})" : ''));
+            $this->lists[$id] = $key === 'boxes' ? self::readBoxes($raw, $report) : self::readActions($raw, $report);
+        }
+        return $this->lists[$id];
+    }
+
+    /** @return array<mixed> */
+    private function part(?string $role): array
+    {
+        $data = $this->data();
+        if ($role === null) {
+            return $data;
+        }
+        $part = is_array($data['roles'] ?? null) ? $data['roles'][$role] ?? null : null;
+        return is_array($part) ? $part : [];
     }
 
     /** @return array<mixed> */

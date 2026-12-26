@@ -12,7 +12,7 @@ use Station0\Support\Slug;
  *
  * A section names its card itself — `NewLabel:` in the page's front matter,
  * `new_label:` in _collection.yaml, a text or one per admin language — so the
- * card moves with it. Which cards show, in what order, is DashboardLayout;
+ * card moves with it. Which cards show, in what order, is UserDashboard;
  * without it: the labelled pages, the labelled collections, then the built-in
  * cards. Without any label either: the built-in cards alone.
  *
@@ -22,7 +22,7 @@ use Station0\Support\Slug;
 final class QuickActions
 {
     public function __construct(
-        private readonly DashboardLayout $layout,
+        private readonly UserDashboard $layout,
         private readonly ContentRepository $pages,
         private readonly CollectionRepository $collections,
         private readonly NavGroups $groups,
@@ -42,13 +42,7 @@ final class QuickActions
     {
         $cards = [];
         foreach ($this->layout->actions() ?? $this->defaults() as $action) {
-            $card = match ($action['type']) {
-                'page'       => $this->pageCard($action['path']),
-                'collection' => $this->collectionCard($action['name']),
-                'link'       => $this->linkCard($action),
-                'users'      => $mayManageUsers ? $action : null,
-                default      => $action,
-            };
+            $card = $this->card($action, $mayManageUsers);
             if ($card !== null) {
                 $cards[] = $card;
             }
@@ -56,8 +50,45 @@ final class QuickActions
         return $cards;
     }
 
-    /** @return list<array<string, mixed>> */
-    private function defaults(): array
+    /**
+     * The card of one entry (DashboardLayout::readActions()) for the signed-in
+     * user; null = gone, or not for them.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function card(array $action, bool $mayManageUsers): ?array
+    {
+        return match ($action['type']) {
+            'page'       => $this->pageCard($action['path']),
+            'collection' => $this->collectionCard($action['name']),
+            'link'       => $this->linkCard($action),
+            'users'      => $mayManageUsers ? $action : null,
+            default      => $action,
+        };
+    }
+
+    /**
+     * Entries to choose from in the edit mode: streams and labelled pages,
+     * every collection, the built-in cards. (Any other page works in the file.)
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function choices(): array
+    {
+        $out = [];
+        foreach ($this->pages->in('')->all() as $page) {
+            if ($page->allowedChildTemplates !== [] || self::text($page->newLabel, $this->locale) !== null) {
+                $out[] = ['type' => 'page', 'path' => $page->urlPath];
+            }
+        }
+        foreach ($this->collections->names() as $name) {
+            $out[] = ['type' => 'collection', 'name' => $name];
+        }
+        return [...$out, ...array_map(static fn (string $type): array => ['type' => $type], DashboardLayout::BUILT_IN)];
+    }
+
+    /** @return list<array<string, mixed>> the cards without any layout */
+    public function defaults(): array
     {
         $out = [];
         foreach ($this->pages->in('')->all() as $page) {

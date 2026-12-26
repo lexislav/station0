@@ -2035,8 +2035,9 @@ language → first text. Rights per card, never stored:
 + `ContentRights::maySeePage()`, `canAccessCollection()`, chief editor for
 `users`. Links: http(s) or a local path (`isLink()`). Unknown entry / broken
 file ⇒ `app.log` warning, default cards. `page.saved` + `previous_path` /
-`page.moved` listener in Bootstrap ⇒ `DashboardLayout::pageMoved()` (subtree;
-replaced in the text, comments kept, else dumped anew). Next phases:
+`page.moved` listener in Bootstrap ⇒ `UserDashboard::pageMoved()` ⇒
+`DashboardLayout::pageMoved()` (subtree;
+replaced in the text, comments kept, else dumped anew). Next phase:
 `TODO/admin-adjustable-dashboard.md`. Tests: `tests/Admin/QuickActionsAppTest.php`.
 
 ## Dashboard boxes (0.66)
@@ -2059,6 +2060,26 @@ moves + deletes rewrite every account's list via `UserPrefs::all()`) and by
 throws. `Service\Upcoming::entries()`: `DAYS` 14, published only, a blocker other
 than a scheduled parent ⇒ left out, a translation's same date once. Tests:
 `tests/Admin/DashboardBoxesAppTest.php`.
+
+## Dashboard edit mode (0.67)
+
+Reference: `docs/dashboard.md`. `Service\UserDashboard` (used by `QuickActions` +
+`DashboardBoxes`) = layout of the signed-in user, per part (`actions`, `boxes`):
+own copy (`UserPrefs` key `dashboard`, JSON as in the file + `base` hashes; only
+while `Roles::top()` is in `may_adjust`, exact role) → `DashboardLayout::actions($role)` /
+`boxes($role)` (role, else everyone) → null = default. `outdated()` (base ≠ now ∧ part
+differs) ⇒ `#dashboard-outdated`, `keep()` / `reset()`. `UserDashboard::pageMoved()` =
+file + every copy, bases carried over. `DashboardLayout::save()` under the lock:
+`version($role)` = hash of that part only; `withKey()` replaces single top-level
+keys in the text (checked by parsing, else dumped anew), empty ⇒ file removed,
+unreadable ⇒ RuntimeException, never overwritten. `raw()` / `read…()` = the one codec.
+`Service\DashboardEditor`: scopes `everyone` | role | `me`; a posted part equal to
+what is followed ⇒ not stored; `hidden` = available boxes left out ⇒ others `new`;
+`me` shows inherited entries only when usable (no foreign titles / paths).
+`DashboardEditController`: `GET|POST {adminPath}/dashboard/edit`, `POST …/reset|keep`,
+`scope()` = the only rights check (admin | may adjust), 422 / 409 / 500 re-render.
+UI `@admin/dashboard-edit.twig` + `admin/assets/dashboard-edit.js` (hidden input
+`layout` always current, `Station0Unsaved`). Tests: `tests/Admin/DashboardEditAppTest.php`.
 
 ## Members-only access (`access`)
 

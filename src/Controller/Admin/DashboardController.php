@@ -13,6 +13,7 @@ use Station0\Service\ContentRepository;
 use Station0\Service\DashboardBoxes;
 use Station0\Service\QuickActions;
 use Station0\Service\Upcoming;
+use Station0\Service\UserDashboard;
 
 /** The admin's first screen: cards on top (QuickActions), boxes below (DashboardBoxes). */
 final class DashboardController
@@ -24,6 +25,7 @@ final class DashboardController
         private readonly \Closure $user,
         private readonly QuickActions $actions,
         private readonly DashboardBoxes $boxes,
+        private readonly UserDashboard $layout,
     ) {}
 
     public function index(Request $request, Response $response): Response
@@ -58,6 +60,8 @@ final class DashboardController
             'cards'        => $cards,
             'pageCount'    => in_array('page-count', array_column($cards, 'type'), true) ? count($this->content->all()) : null,
             'boxes'        => $boxes,
+            'mayAdjust'    => !empty($user['isAdmin']) || $this->layout->mayAdjust(),
+            'outdated'     => $this->layout->outdated(),
             'upcomingShow' => Upcoming::SHOW,
         ]);
     }

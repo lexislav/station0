@@ -13,8 +13,9 @@ use PDO;
  * preferences need no schema change. Created on first use, like
  * `station0_throttle`.
  *
- * Today: `theme` — the admin colour scheme (System | Dark | Light) — and
- * `recent` — the entries saved last (RecentEntries).
+ * Today: `theme` — the admin colour scheme (System | Dark | Light),
+ * `recent` — the entries saved last (RecentEntries) — and `dashboard` — an own
+ * dashboard layout (UserDashboard).
  */
 final class UserPrefs
 {
