@@ -13,7 +13,7 @@ use Station0\Service\DashboardLayout;
 use Station0\Service\UserDashboard;
 
 /**
- * Edit mode of the dashboard (0.67), `{adminPath}/dashboard/edit?for=…`:
+ * Edit mode of the dashboard (0.65), `{adminPath}/dashboard/edit?for=…`:
  * `everyone` and each role for admins, `me` for people whose role may keep an
  * own copy (`may_adjust`). Every action checks that again.
  */

@@ -27,7 +27,7 @@ final class Registrar
     /** Setting field types (scalar options; uploads and lists are not supported yet). */
     public const SETTING_TYPES = ['text', 'textarea', 'number', 'boolean', 'color', 'select'];
 
-    /** Those a dashboard widget's box can have (0.68). */
+    /** Those a dashboard widget's box can have (0.65). */
     public const WIDGET_SETTING_TYPES = ['text', 'number', 'boolean', 'select'];
 
     /** An option key or a dot path to a nested one. */
@@ -260,7 +260,7 @@ final class Registrar
      * $size: third | half (default) | full; below 761 px every widget is full.
      * $lazy: the box loads in a request of its own after the page — for data
      * that takes time; its template can't run scripts.
-     * $settings (0.68): dict-form fields (WIDGET_SETTING_TYPES; a select may have
+     * $settings (0.65): dict-form fields (WIDGET_SETTING_TYPES; a select may have
      * `options_from: streams`, its value is the page path) set per box in the
      * dashboard's edit mode. $data then gets the typed values as its second
      * argument, the template widget.settings, and the box can be placed more

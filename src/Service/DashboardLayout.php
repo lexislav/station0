@@ -19,18 +19,18 @@ use Symfony\Component\Yaml\Yaml;
  *     - link: https://example.com/manual
  *       label: { cs: Příručka, en: Manual }
  *
- *   boxes:                  # these boxes, in this order; the rest is hidden (0.66)
+ *   boxes:                  # these boxes, in this order; the rest is hidden (0.65)
  *     - core:recent
  *     - box: analytics:traffic
  *       size: full          # third | half | full; none = the box's own
  *     - box: analytics:most-read
- *       settings: { stream: /articles }   # what differs from the box's defaults (0.68)
+ *       settings: { stream: /articles }   # what differs from the box's defaults (0.65)
  *   hidden: [redirects:404-trend]  # left out on purpose (written by the admin):
  *                                  # a box in neither list is marked new there
  *   roles:                  # for people with this highest role; a part that
  *     editor:               # is not set comes from the layout for everyone
  *       boxes: [core:recent]
- *   may_adjust: [editor]    # who may keep an own copy (UserDashboard, 0.67)
+ *   may_adjust: [editor]    # who may keep an own copy (UserDashboard, 0.65)
  *
  * No file, or no `actions:` / `boxes:` ⇒ actions() / boxes() is null = the
  * default ones.

@@ -7,14 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Cards on the dashboard for what editors add most, such as *New article*, and a 404
-log that tells people from search engines and bots.
+## [0.65.0] - 2026-12-27
+
+A dashboard you can arrange: cards for what editors add most, such as *New article*,
+boxes to order and hide, per role or per person. And a 404 log that tells people from
+search engines and bots.
 
 Nothing to do on update. Cards appear only when you label a section (`NewLabel:`
-in a page, `new_label:` in a `_collection.yaml`) or list them in
-`site/content/_dashboard.yaml`; two new boxes appear by themselves and can be hidden there. If a template has a page field named `newlabel`,
-rename it: the name is now reserved. `writable/redirects.sqlite` gets its new columns by
-itself. Of the misses recorded before the update, those that named the missing
+in a page, `new_label:` in a `_collection.yaml`) or add them with *Adjust*; two new
+boxes appear by themselves and can be hidden there. If a template has a page field named
+`newlabel`, rename it: the name is now reserved. `writable/redirects.sqlite` gets its new
+columns by itself. Of the misses recorded before the update, those that named the missing
 address as their own referrer count as bots; the rest can't be sorted and count
 as people.
 
@@ -3409,6 +3412,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.65.0]: https://github.com/lexislav/station0/compare/v0.64.1...v0.65.0
 [0.64.1]: https://github.com/lexislav/station0/compare/v0.64.0...v0.64.1
 [0.64.0]: https://github.com/lexislav/station0/compare/v0.63.1...v0.64.0
 [0.63.1]: https://github.com/lexislav/station0/compare/v0.63.0...v0.63.1

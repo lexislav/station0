@@ -8,7 +8,7 @@ use Psr\Log\LoggerInterface;
 use Station0\Support\Roles;
 
 /**
- * The dashboard layout of the signed-in user (0.67): their own copy — only
+ * The dashboard layout of the signed-in user (0.65): their own copy — only
  * while their highest role is in `may_adjust` —, else the layout of that role,
  * else the one for everyone (DashboardLayout), else null = the default. Cards
  * and boxes are decided apart, so a copy that changes the boxes only still

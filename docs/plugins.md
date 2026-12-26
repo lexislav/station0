@@ -481,7 +481,7 @@ $r->dashboardWidget('visits', 'hello_widget_title', '@hello/widget.twig',
     fn (array $user): ?array => ['today' => $r->get(Greeter::class)->today()],
     'editor',   // role; null = everyone who may enter the admin
     'half',     // third | half (default) | full
-    lazy: true); // load after the page (≥ 0.66), default false
+    lazy: true); // load after the page (≥ 0.65), default false
 ```
 
 ```twig
@@ -492,7 +492,7 @@ $r->dashboardWidget('visits', 'hello_widget_title', '@hello/widget.twig',
 
 Widgets sit below the dashboard's own boxes, in plugin order (config order,
 then declaration order), unless the site orders, resizes or hides them as
-`{plugin}:{id}` in `_dashboard.yaml` or with *Adjust* *(≥ 0.66 / 0.67,
+`{plugin}:{id}` in `_dashboard.yaml` or with *Adjust* *(≥ 0.65,
 [dashboard.md](dashboard.md))*; where boxes are set, a new widget waits in *Add box*
 marked *new*. The grid is made of thirds and halves; `full` takes the
 whole row. Below 761 px every widget is one column. The core draws the box
@@ -501,12 +501,12 @@ fills the body. Use the admin's design tokens (`var(--surface)`,
 `var(--text-muted)`, `var(--accent)` …), never hex colors, so the widget
 follows light and dark mode. A `<style>` block in the template is fine.
 
-- **`lazy: true`** *(≥ 0.66)* gives the box a request of its own after the page
+- **`lazy: true`** *(≥ 0.65)* gives the box a request of its own after the page
   (`GET {adminPath}/dashboard/box/{plugin}/{id}`): the dashboard shows at once and
   the box fills in. Use it for data from a database or a service. The role is
   checked again there, `data()` null removes the box, a failure shows *Try
   again*. A `<style>` works in such a template, a `<script>` does not run.
-- **`settings`** *(≥ 0.68)* gives each placed box its own settings, and lets the
+- **`settings`** *(≥ 0.65)* gives each placed box its own settings, and lets the
   widget be placed more than once. They are set in the dashboard's edit mode:
 
   ```php
@@ -527,7 +527,7 @@ follows light and dark mode. A `<style>` block in the template is fine.
   box before `data` runs; what `data` returns from inside a stream is yours to check.
   Give every `number` a `default`. A widget without `settings` is called with the
   user only.
-- **`optional: true`** *(≥ 0.68)*: the widget is offered in *Add box* but does not show
+- **`optional: true`** *(≥ 0.65)*: the widget is offered in *Add box* but does not show
   on a dashboard nobody arranged.
 - **`data(array $user)`** runs on every dashboard view, so keep it cheap
   (aggregates, a cached index) or make the widget lazy. `null` hides the widget (nothing to show,

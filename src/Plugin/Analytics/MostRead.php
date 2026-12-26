@@ -10,7 +10,7 @@ use Station0\Service\PageMoves;
 
 /**
  * The most read pages of the site or of one stream — the dashboard box
- * `analytics:most-read` (0.68).
+ * `analytics:most-read` (0.65).
  *
  * Views are counted per page path, which is the same in every language. Those
  * from before a rename or move count for the page at its new address, as long as

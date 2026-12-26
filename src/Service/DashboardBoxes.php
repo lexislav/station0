@@ -7,14 +7,14 @@ namespace Station0\Service;
 use Station0\Plugin\WidgetSettings;
 
 /**
- * The boxes of the admin dashboard, core and plugin ones alike (0.66), in the
+ * The boxes of the admin dashboard, core and plugin ones alike (0.65), in the
  * order of the user's layout (UserDashboard) — exactly those — or,
  * without it, the core boxes and then every plugin widget that is not optional.
  *
  * A box's id is `core:<name>` or `<plugin>:<widget>`. Core boxes come with their
  * data; a plugin's is rendered by the caller (TwigExtension::renderWidget()).
  * A box the user may not see, or one with nothing to show, is left out; so is
- * one set to a stream that is gone or closed to them (0.68).
+ * one set to a stream that is gone or closed to them (0.65).
  */
 final class DashboardBoxes
 {
