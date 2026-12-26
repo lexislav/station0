@@ -716,6 +716,12 @@ td.row-links > * + * { margin-left: var(--s-3); }
 .dash-boxes { list-style: none; padding: 0; margin-bottom: var(--s-3); }
 .dash-tile-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dash-tile .dash-tile-sub { color: var(--text-muted); font-size: var(--text-sm); }
+.dash-settings { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-2) var(--s-3); margin: var(--s-2) 0 var(--s-3); }
+.dash-settings label { display: grid; gap: var(--s-1); font-size: var(--text-sm); min-width: 0; }
+.dash-settings label.dash-check { display: flex; }
+.dash-settings :is(select, input:not([type=checkbox])) { width: auto; max-width: 100%; }
+.dash-settings input[type=number] { width: 6rem; }
+.dash-edit .input { min-height: var(--control-h); font-size: var(--text-sm); }
 .dash-tile-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); margin-top: auto; }
 .dash-tile-foot select { width: auto; }
 .dash-tile-buttons { display: inline-flex; gap: var(--s-1); }

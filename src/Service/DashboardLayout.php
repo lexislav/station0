@@ -23,6 +23,8 @@ use Symfony\Component\Yaml\Yaml;
  *     - core:recent
  *     - box: analytics:traffic
  *       size: full          # third | half | full; none = the box's own
+ *     - box: analytics:most-read
+ *       settings: { stream: /articles }   # what differs from the box's defaults (0.68)
  *   hidden: [redirects:404-trend]  # left out on purpose (written by the admin):
  *                                  # a box in neither list is marked new there
  *   roles:                  # for people with this highest role; a part that
@@ -67,7 +69,7 @@ final class DashboardLayout
     /**
      * Boxes in order (DashboardBoxes), as actions(). See readBoxes().
      *
-     * @return list<array{box: string, size: ?string}>|null
+     * @return list<array{box: string, size: ?string, settings?: array<string, scalar>}>|null
      */
     public function boxes(?string $role = null): ?array
     {
@@ -122,7 +124,7 @@ final class DashboardLayout
      * Store the layout of $role (null = everyone). A part that is null is not
      * set; comments outside the changed parts stay.
      *
-     * @param array{actions: ?list<array<string, mixed>>, boxes: ?list<array{box: string, size: ?string}>, hidden: ?list<string>} $layout
+     * @param array{actions: ?list<array<string, mixed>>, boxes: ?list<array{box: string, size: ?string, settings?: array<string, scalar>}>, hidden: ?list<string>} $layout
      * @param list<string>|null $mayAdjust null = unchanged
      * @param string|null $version version() the change began from; null = whatever is there now
      * @return bool false = somebody else changed it meanwhile, nothing written
@@ -192,9 +194,11 @@ final class DashboardLayout
     /**
      * `box` = `core:<name>` or `<plugin>:<widget>`, `size` null = the box's own.
      * A box of a plugin that is off stays in the list, unknown here.
+     * `settings` only when there are some; the plugin's fields decide later what
+     * they mean (WidgetSettings). The same box with the same settings counts once.
      *
      * @param (\Closure(string $problem): void)|null $report
-     * @return list<array{box: string, size: ?string}>|null
+     * @return list<array{box: string, size: ?string, settings?: array<string, scalar>}>|null
      */
     public static function readBoxes(mixed $raw, ?\Closure $report = null): ?array
     {
@@ -218,9 +222,29 @@ final class DashboardLayout
                 $report && $report('entry ' . ($i + 1) . ' of `boxes`: size is one of ' . implode(', ', Registrar::WIDGET_SIZES));
                 $size = null;
             }
-            $out[$id] ??= ['box' => $id, 'size' => $size];
+            $settings = self::readSettings(is_array($entry) ? $entry['settings'] ?? [] : []);
+            if ($settings === null) {
+                $report && $report('entry ' . ($i + 1) . ' of `boxes`: settings are names with a single value each');
+                $settings = [];
+            }
+            $out[$id . ' ' . json_encode($settings)] ??= ['box' => $id, 'size' => $size] + ($settings === [] ? [] : ['settings' => $settings]);
         }
         return array_values($out);
+    }
+
+    /** @return array<string, scalar>|null sorted by name; null = not settings */
+    public static function readSettings(mixed $raw): ?array
+    {
+        if (!is_array($raw) || count($raw) > 20) {
+            return null;
+        }
+        foreach ($raw as $name => $value) {
+            if (!preg_match('/^[A-Za-z][A-Za-z0-9_]*$/', (string) $name) || !is_scalar($value) || (is_string($value) && strlen($value) > 500)) {
+                return null;
+            }
+        }
+        ksort($raw);
+        return $raw;
     }
 
     /** @return list<string>|null */
@@ -243,7 +267,9 @@ final class DashboardLayout
             'link'       => ['link' => $a['url']] + (($a['label'] ?? null) === null ? [] : ['label' => $a['label']]),
             default      => $a['type'],
         };
-        $box = static fn (array $b): mixed => $b['size'] === null ? $b['box'] : $b;
+        $box = static fn (array $b): mixed => $b['size'] === null && empty($b['settings'])
+            ? $b['box']
+            : array_filter($b, static fn (mixed $v): bool => $v !== null && $v !== []);
         return [
             'actions' => isset($layout['actions']) ? array_map($action, $layout['actions']) : null,
             'boxes'   => isset($layout['boxes']) ? array_map($box, $layout['boxes']) : null,
@@ -261,6 +287,32 @@ final class DashboardLayout
             }
         }
         return $raw;
+    }
+
+    /** Boxes set to a page (a stream) at or below $from: the same one, now at $to. */
+    public static function movedBoxes(array $raw, string $from, string $to): array
+    {
+        foreach ($raw as $i => $entry) {
+            foreach (is_array($entry) && is_array($entry['settings'] ?? null) ? $entry['settings'] : [] as $name => $value) {
+                $path = is_string($value) && str_starts_with($value, '/') ? NavGroups::pagePath($value) : null;
+                if ($path !== null && ($path === $from || str_starts_with($path, $from . '/'))) {
+                    $raw[$i]['settings'][$name] = $to . substr($path, strlen($from));
+                }
+            }
+        }
+        return $raw;
+    }
+
+    /** Both lists of a stored layout after a move. */
+    public static function moved(array $part, string $from, string $to): array
+    {
+        if (is_array($part['actions'] ?? null)) {
+            $part['actions'] = self::movedActions($part['actions'], $from, $to);
+        }
+        if (is_array($part['boxes'] ?? null)) {
+            $part['boxes'] = self::movedBoxes($part['boxes'], $from, $to);
+        }
+        return $part;
     }
 
     /** @return array<string, mixed>|null */
@@ -296,7 +348,7 @@ final class DashboardLayout
 
     /**
      * A page moved or was renamed: entries of it and of the pages below it
-     * follow. Only the paths change in the file, comments and spelling stay
+     * follow, boxes set to one of them too. Only the paths change in the file, comments and spelling stay
      * (a spelling the pattern can't find: the part is written anew).
      *
      * @return bool whether the file changed
@@ -308,18 +360,15 @@ final class DashboardLayout
             return false;
         }
         $paths = static fn (string $raw): string => (string) preg_replace_callback(
-            '~(\bpage:[ \t]*["\']?)' . preg_quote($from, '~') . '(?=[/"\'\s,}]|$)~m',
+            '~(\b(?!link:)[A-Za-z]\w*:[ \t]*["\']?)' . preg_quote($from, '~') . '(?=[/"\'\s,}]|$)~m',
             static fn (array $m): string => $m[1] . $to,
             $raw,
         );
         return $this->change(static function (array $data) use ($from, $to): ?array {
-            $moved = $data;
-            if (is_array($data['actions'] ?? null)) {
-                $moved['actions'] = self::movedActions($data['actions'], $from, $to);
-            }
+            $moved = self::moved($data, $from, $to);
             foreach (is_array($data['roles'] ?? null) ? $data['roles'] : [] as $role => $part) {
-                if (is_array($part) && is_array($part['actions'] ?? null)) {
-                    $moved['roles'][$role]['actions'] = self::movedActions($part['actions'], $from, $to);
+                if (is_array($part)) {
+                    $moved['roles'][$role] = self::moved($part, $from, $to);
                 }
             }
             return $moved === $data ? null : $moved;

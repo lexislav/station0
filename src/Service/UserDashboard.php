@@ -44,7 +44,7 @@ final class UserDashboard
         return $this->own()['actions'] ?? $this->site->actions($this->role());
     }
 
-    /** @return list<array{box: string, size: ?string}>|null */
+    /** @return list<array{box: string, size: ?string, settings?: array<string, scalar>}>|null */
     public function boxes(): ?array
     {
         return $this->own()['boxes'] ?? $this->site->boxes($this->role());
@@ -53,7 +53,7 @@ final class UserDashboard
     /**
      * The own copy in use; null = none, or the role may not have one (any more).
      *
-     * @return array{actions: ?list<array<string, mixed>>, boxes: ?list<array{box: string, size: ?string}>, hidden: ?list<string>, base: array<string, string>}|null
+     * @return array{actions: ?list<array<string, mixed>>, boxes: ?list<array{box: string, size: ?string, settings?: array<string, scalar>}>, hidden: ?list<string>, base: array<string, string>}|null
      */
     public function own(): ?array
     {
@@ -92,7 +92,7 @@ final class UserDashboard
     }
 
     /**
-     * @param array{actions: ?list<array<string, mixed>>, boxes: ?list<array{box: string, size: ?string}>, hidden: ?list<string>} $layout
+     * @param array{actions: ?list<array<string, mixed>>, boxes: ?list<array{box: string, size: ?string, settings?: array<string, scalar>}>, hidden: ?list<string>} $layout
      *        a part that is null follows the site; both null = no copy
      * @param string|null $version version() the change began from; null = whatever is there now
      * @return bool false = changed meanwhile (another tab or device), nothing written
@@ -126,7 +126,7 @@ final class UserDashboard
     }
 
     /**
-     * A page was renamed or moved: its cards follow, in the site's file and in
+     * A page was renamed or moved: its cards and boxes follow, in the site's file and in
      * every own copy. That is no change of the site's layout, so the copies
      * made from it stay up to date.
      *
@@ -153,19 +153,21 @@ final class UserDashboard
     /** @param list<array<string, string>> $before @param list<array<string, string>> $after hashes per role */
     private function copiesMoved(string $from, string $to, array $before, array $after): void
     {
-        $renamed = array_combine(array_column($before, 'actions'), array_column($after, 'actions'));
+        $renamed = [];
+        foreach (self::PARTS as $part) {
+            $renamed[$part] = array_combine(array_column($before, $part), array_column($after, $part));
+        }
         foreach ($this->prefs->all(self::KEY) as $id => $json) {
             $data = json_decode($json, true);
             if (!is_array($data)) {
                 continue;
             }
-            $new = $data;
-            if (is_array($data['actions'] ?? null)) {
-                $new['actions'] = DashboardLayout::movedActions($data['actions'], $from, $to);
-            }
-            $base = $data['base']['actions'] ?? null;
-            if (is_string($base) && isset($renamed[$base])) {
-                $new['base']['actions'] = $renamed[$base];
+            $new = DashboardLayout::moved($data, $from, $to);
+            foreach (self::PARTS as $part) {
+                $base = $data['base'][$part] ?? null;
+                if (is_string($base) && isset($renamed[$part][$base])) {
+                    $new['base'][$part] = $renamed[$part][$base];
+                }
             }
             if ($new !== $data) {
                 $this->store((int) $id, $new);

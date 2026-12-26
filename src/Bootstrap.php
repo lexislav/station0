@@ -1238,12 +1238,16 @@ final class Bootstrap
             $c->get(Logger::class),
         ));
 
+        $container->set(\Station0\Service\PageMoves::class, fn () => new \Station0\Service\PageMoves(dirname((string) $config['paths']['cache']) . '/' . \Station0\Service\PageMoves::FILE));
+
         $container->set(\Station0\Service\DashboardBoxes::class, fn ($c) => new \Station0\Service\DashboardBoxes(
             $c->get(\Station0\Service\UserDashboard::class),
             $c->get(\Station0\Service\ReviewQueue::class),
             $c->get(\Station0\Service\ContentRights::class),
             $c->get(\Station0\Service\RecentEntries::class),
             $c->get(\Station0\Service\Upcoming::class),
+            $c->get(ContentRepository::class),
+            $c->get(NavGroups::class),
         ));
 
         $container->set(\Station0\Service\RecentEntries::class, fn ($c) => new \Station0\Service\RecentEntries(
@@ -1338,7 +1342,7 @@ final class Bootstrap
             $c->get(MediaService::class),
             fn (string $kind, string $target, string $lang): array
                 => $c->get(\Station0\Service\ContentQuery::class)->usedBy($kind, $target, $lang),
-            moves: new \Station0\Service\PageMoves(dirname((string) $config['paths']['cache']) . '/' . \Station0\Service\PageMoves::FILE),
+            moves: $c->get(\Station0\Service\PageMoves::class),
             rights: $c->get(\Station0\Service\ContentRights::class),
             lang: $c->get('lang'),
             recent: $c->get(\Station0\Service\RecentEntries::class),
@@ -1470,7 +1474,7 @@ final class Bootstrap
             fn (string $kind, string $target, string $lang): array
                 => $c->get(\Station0\Service\ContentQuery::class)->usedBy($kind, $target, $lang),
             $c->get(\Station0\Service\ContentRights::class),
-            new \Station0\Service\PageMoves(dirname((string) $config['paths']['cache']) . '/' . \Station0\Service\PageMoves::FILE),
+            $c->get(\Station0\Service\PageMoves::class),
             $c->get(\Station0\Service\RecentEntries::class),
         ));
 

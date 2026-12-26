@@ -166,7 +166,7 @@ Extend `Station0\Plugin\BasePlugin` for `defaults()`, `configure()` and
 | `adminNav(label, url = null, role = 'admin', icon = null)` | admin menu tab. `url` is relative to the admin path (`null` = `/{name}`). `label` may be a translation key. Its `data-nav` id is `plugin-{name}` (`-2`, `-3` … for more), so pass `activeNav: 'plugin-{name}'` from your pages |
 | `contentPanel(target, id, label, template, data, role = null)` | panel on the page or collection-item edit form (see below) |
 | `contentBadge(target, provider, role = null)` | small label on a list row (see below) |
-| `dashboardWidget(id, label, template, data, role = null, size = 'half', lazy = false)` | a box on the admin dashboard (see [Dashboard widgets](#dashboard-widgets)) |
+| `dashboardWidget(id, label, template, data, role = null, size = 'half', lazy = false, settings = [], optional = false)` | a box on the admin dashboard (see [Dashboard widgets](#dashboard-widgets)) |
 | `command(name, fn (array $args): ?int, help)` | `php vendor/bin/console {name} …`. It gets the arguments after the name and returns the exit code (`null` = 0) |
 | `migration(id, sql)` | SQLite schema change, applied once (see below) |
 | `translations(['en' => […], 'cs' => […]])` | merged into the admin's `t`. Core keys win, so prefix yours (`hello_…`) |
@@ -485,7 +485,7 @@ $r->dashboardWidget('visits', 'hello_widget_title', '@hello/widget.twig',
 ```
 
 ```twig
-{# @hello/widget.twig — gets data, widget {plugin, id, label, size} and pluginUrl #}
+{# @hello/widget.twig — gets data, widget {plugin, id, label, size, settings} and pluginUrl #}
 <p><strong>{{ data.today }}</strong> greetings today</p>
 <p><a href="{{ pluginUrl }}">All greetings →</a></p>
 ```
@@ -506,6 +506,29 @@ follows light and dark mode. A `<style>` block in the template is fine.
   the box fills in. Use it for data from a database or a service. The role is
   checked again there, `data()` null removes the box, a failure shows *Try
   again*. A `<style>` works in such a template, a `<script>` does not run.
+- **`settings`** *(≥ 0.68)* gives each placed box its own settings, and lets the
+  widget be placed more than once. They are set in the dashboard's edit mode:
+
+  ```php
+  $r->dashboardWidget('latest', 'hello_latest', '@hello/latest.twig',
+      fn (array $user, array $set): array => $r->get(Greeter::class)->latest($set['section'], $set['count']),
+      settings: [
+          'section' => ['type' => 'select', 'label' => 'hello_section', 'options_from' => 'streams', 'placeholder' => 'hello_all'],
+          'count'   => ['type' => 'number', 'label' => 'hello_count', 'default' => 5, 'min' => 1, 'max' => 20, 'step' => 1],
+      ]);
+  ```
+
+  Types: `text`, `number`, `boolean`, `select` with static `options`, or with
+  `options_from: streams`. That one lists the streams the user may open; the value
+  is the page path, `''` = none chosen. Labels, option labels and `placeholder` may be
+  translation keys. `data` gets every value as its second argument, typed and
+  checked, and the template has them in `widget.settings`. The chosen stream is
+  added to the box's title. A stream that is gone or closed to the user hides the
+  box before `data` runs; what `data` returns from inside a stream is yours to check.
+  Give every `number` a `default`. A widget without `settings` is called with the
+  user only.
+- **`optional: true`** *(≥ 0.68)*: the widget is offered in *Add box* but does not show
+  on a dashboard nobody arranged.
 - **`data(array $user)`** runs on every dashboard view, so keep it cheap
   (aggregates, a cached index) or make the widget lazy. `null` hides the widget (nothing to show,
   feature switched off).
@@ -516,7 +539,8 @@ follows light and dark mode. A `<style>` block in the template is fine.
   always passes.
 - `widget.size` is the width in use, which the site may have changed.
 - `id` is `[a-z0-9][a-z0-9_-]*`, unique per plugin; the box gets
-  `id="widget-{plugin}-{id}"`.
+  `id="widget-{plugin}-{id}"`, further copies `-2`, `-3` ….
+  Style by class, not by that id.
 
 The bundled `redirects` plugin shows the 404 misses of the last 14 days
 (while `log404` is on); `analytics` shows visitors today / in 7 days.

@@ -92,6 +92,13 @@ return [
     'analytics_widget_week'  => 'in 7 days',
     'analytics_widget_none'  => 'No visits counted yet.',
     'analytics_widget_link'  => 'Traffic →',
+    'analytics_most_read' => 'Most read',
+    'analytics_most_read_stream' => 'Section',
+    'analytics_most_read_all' => 'Whole site',
+    'analytics_most_read_period' => 'Period',
+    'analytics_most_read_count' => 'Number of pages',
+    'analytics_most_read_none' => 'No visits counted in this period.',
+    'analytics_most_read_unit' => 'Visitors, {period}',
 
     'analytics_panel'          => 'Traffic (30 days)',
     'analytics_panel_views'    => 'views',

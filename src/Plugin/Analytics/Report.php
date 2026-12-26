@@ -420,6 +420,44 @@ final class Report
         return $out;
     }
 
+    /**
+     * Visitors and views of every page counted in the period.
+     *
+     * @param list<string> $under only pages below these paths; with $also empty too = every page
+     * @param list<string> $also  and these paths with everything below them
+     * @return array<string, array{visitors: int, pageviews: int}> path ⇒ …, unordered
+     */
+    public function pages(string $from, string $to, array $under = [], array $also = []): array
+    {
+        // `/blog/` … `/blog0`: "0" follows "/", so the index serves the range.
+        $cond = static function (string $column) use ($under, $also): array {
+            $sql = $params = [];
+            foreach ([...$under, ...$also] as $i => $path) {
+                $top   = rtrim($path, '/');
+                $exact = $i >= count($under);
+                $sql[] = "({$column} > ? AND {$column} < ?)" . ($exact ? " OR {$column} = ?" : '');
+                array_push($params, $top . '/', $top . '0', ...($exact ? [$path] : []));
+            }
+            return [$sql === [] ? '1' : '(' . implode(' OR ', $sql) . ')', $params];
+        };
+        [$sql, $params] = $cond('value');
+        $st = $this->store->pdo()->prepare('SELECT value, SUM(visitors) visitors, SUM(pageviews) pageviews FROM ' . $this->dailyDim() . "
+            d WHERE dim = 'page' AND day BETWEEN ? AND ? AND {$sql} GROUP BY value");
+        $st->execute([$from, $to, ...$params]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+
+        [$where, $raw]  = $this->unrolled($from, $to);
+        [$sql, $params] = $cond('path');
+        array_push($rows, ...(new Aggregate($this->store->pdo()))->dimension('page', [...$where, $sql], [...$raw, ...$params], $from, $to, PHP_INT_MAX));
+        $out = [];
+        foreach ($rows as $r) {
+            $path = (string) $r['value'];
+            $out[$path] = ['visitors' => ($out[$path]['visitors'] ?? 0) + (int) $r['visitors'],
+                'pageviews' => ($out[$path]['pageviews'] ?? 0) + (int) $r['pageviews']];
+        }
+        return $out;
+    }
+
     /** Daily totals of every day in [from, to] (export). @return list<array<string, int|string>> */
     public function days(string $from, string $to): array
     {

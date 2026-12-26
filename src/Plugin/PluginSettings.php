@@ -225,7 +225,7 @@ final class PluginSettings
     }
 
     /** Is a typed value one the field allows? Text and booleans always are. */
-    private static function fits(array $field, mixed $value): bool
+    public static function fits(array $field, mixed $value): bool
     {
         switch ($field['type']) {
             case 'select':

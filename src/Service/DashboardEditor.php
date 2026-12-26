@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Plugin\WidgetSettings;
+
 /**
  * What the dashboard's edit mode shows and saves (0.67), for one of:
  * `everyone` and a role name (DashboardLayout, admins only), `me`
@@ -50,8 +52,9 @@ final class DashboardEditor
      * The layout to edit: posted, stored or followed.
      *
      * @param list<array<string, mixed>> $widgets plugin widgets the user may see (TwigExtension::widgets())
-     * @param array{actions: list<array<string, mixed>>, boxes: list<array{box: string, size: ?string}>}|null $posted read()
+     * @param array{actions: list<array<string, mixed>>, boxes: list<array{box: string, size: ?string, settings?: array<string, scalar>}>}|null $posted read()
      * @return array{actions: list<array<string, mixed>>, boxes: list<array<string, mixed>>, moreActions: list<array<string, mixed>>, moreBoxes: list<array<string, mixed>>}
+     *         a box with settings is always among moreBoxes: it can be placed again
      */
     public function view(string $for, bool $mayManageUsers, array $widgets, ?array $posted = null): array
     {
@@ -69,12 +72,13 @@ final class DashboardEditor
         }
 
         $hidden   = $this->hidden($for);
-        $boxes    = array_map(static fn (array $b): array => self::boxTile($b['box'], $b['size'], $choices[$b['box']] ?? null), $shown['boxes']);
+        $boxes    = array_map(static fn (array $b): array => self::boxTile($b['box'], $b['size'], $choices[$b['box']] ?? null, $b['settings'] ?? []), $shown['boxes']);
         $listed   = array_column($shown['boxes'], 'box');
         $moreBoxes = [];
         foreach ($choices as $id => $choice) {
-            if (!in_array($id, $listed, true)) {
-                $moreBoxes[] = ['new' => $hidden !== null && !in_array($id, $hidden, true)] + self::boxTile($id, null, $choice);
+            $placed = in_array($id, $listed, true);
+            if (!$placed || $choice['fields'] !== []) {
+                $moreBoxes[] = ['new' => !$placed && $hidden !== null && !in_array($id, $hidden, true)] + self::boxTile($id, null, $choice);
             }
         }
         // New ones first: the reason somebody opened the list.
@@ -85,7 +89,7 @@ final class DashboardEditor
     /**
      * The posted layout; null = not one the edit mode could have sent.
      *
-     * @return array{actions: list<array<string, mixed>>, boxes: list<array{box: string, size: ?string}>}|null
+     * @return array{actions: list<array<string, mixed>>, boxes: list<array{box: string, size: ?string, settings?: array<string, scalar>}>}|null
      */
     public static function read(string $json): ?array
     {
@@ -110,7 +114,7 @@ final class DashboardEditor
     }
 
     /**
-     * @param array{actions: list<array<string, mixed>>, boxes: list<array{box: string, size: ?string}>} $posted read()
+     * @param array{actions: list<array<string, mixed>>, boxes: list<array{box: string, size: ?string, settings?: array<string, scalar>}>} $posted read()
      * @param list<string>|null $mayAdjust only with `everyone`; null = unchanged
      * @param string|null $version version() the form was opened with; null = overwrite
      * @return bool false = changed meanwhile, nothing stored
@@ -120,10 +124,14 @@ final class DashboardEditor
     {
         $choices = $this->boxes->choices($widgets, $for !== self::ME);
         $base    = $this->followed($for, $mayManageUsers, $choices);
-        $sizes   = static fn (array $list): array => array_map(
-            static fn (array $b): array => [$b['box'], $b['size'] ?? $choices[$b['box']]['size'] ?? null], $list);
+        $clean   = static fn (array $list): array => (array) DashboardLayout::readBoxes(array_map(static function (array $b) use ($choices): array {
+            // A box of a plugin that is off keeps what it has.
+            return isset($choices[$b['box']]) ? ['settings' => WidgetSettings::changed($choices[$b['box']]['fields'], $b['settings'] ?? [])] + $b : $b;
+        }, $list));
+        $same    = static fn (array $list): array => array_map(
+            static fn (array $b): array => [$b['box'], $b['size'] ?? $choices[$b['box']]['size'] ?? null, $b['settings'] ?? []], $clean($list));
 
-        $boxes  = $sizes($posted['boxes']) === $sizes($base['boxes']) ? null : $posted['boxes'];
+        $boxes  = $same($posted['boxes']) === $same($base['boxes']) ? null : $clean($posted['boxes']);
         $layout = [
             'actions' => $posted['actions'] == $base['actions'] ? null : $posted['actions'],
             'boxes'   => $boxes,
@@ -167,10 +175,11 @@ final class DashboardEditor
             default        => ['actions' => $this->site->actions(), 'boxes' => $this->site->boxes()],
         };
         $actions = $site['actions'] ?? $this->actions->defaults();
-        $boxes   = $site['boxes'] ?? array_map(static fn (string $id): array => ['box' => $id, 'size' => null], array_keys($choices));
+        $boxes   = $site['boxes'] ?? array_map(static fn (string $id): array => ['box' => $id, 'size' => null], array_keys(array_filter($choices, static fn (array $c): bool => !$c['optional'])));
         if ($for === self::ME) {
             $actions = array_values(array_filter($actions, fn (array $a): bool => $this->actions->card($a, $mayManageUsers) !== null));
-            $boxes   = array_values(array_filter($boxes, static fn (array $b): bool => isset($choices[$b['box']])));
+            $boxes   = array_values(array_filter($boxes, static fn (array $b): bool => isset($choices[$b['box']])
+                && WidgetSettings::usable($choices[$b['box']]['fields'], $b['settings'] ?? [])));
         }
         return ['actions' => $actions, 'boxes' => $boxes];
     }
@@ -199,7 +208,7 @@ final class DashboardEditor
     }
 
     /** @return array<string, mixed> */
-    private static function boxTile(string $id, ?string $size, ?array $choice): array
+    private static function boxTile(string $id, ?string $size, ?array $choice, array $settings = []): array
     {
         $own = $choice['size'] ?? 'half';
         return [
@@ -209,6 +218,11 @@ final class DashboardEditor
             'label'   => $choice['label'] ?? $id,
             'plugin'  => $choice['plugin'] ?? null,
             'found'   => $choice !== null,
+            'settings' => $settings,
+            'fields'  => array_map(static fn (array $f): array => $f + [
+                'value' => WidgetSettings::values([$f], $settings)[$f['name']],
+                'unset' => WidgetSettings::default($f),
+            ], $choice['fields'] ?? []),
         ];
     }
 

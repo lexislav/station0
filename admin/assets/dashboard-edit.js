@@ -20,7 +20,12 @@
 
     function tiles(kind) { return Array.prototype.slice.call(lists[kind].children); }
     function kindOf(tile) { return tile.parentElement === lists.boxes ? 'boxes' : 'actions'; }
-    function labelOf(tile) { return tile.querySelector('.dash-tile-label').textContent.trim(); }
+    /** With the chosen stream: the same box can be there more than once. */
+    function labelOf(tile) {
+        var name = tile.querySelector('.dash-tile-label').textContent.trim();
+        tile.querySelectorAll('select[data-names]').forEach(function (s) { if (s.value) name += ': ' + s.selectedOptions[0].textContent.trim(); });
+        return name;
+    }
     function say(what, values) {
         live.textContent = live.dataset[what].replace(/\{(\w+)\}/g, function (all, key) { return key in values ? values[key] : all; });
     }
@@ -28,8 +33,22 @@
     /** The stored form of a tile: a box without a width of its own keeps following the default. */
     function entryOf(tile) {
         if (!tile.dataset.box) return JSON.parse(tile.dataset.entry);
-        var size = tile.querySelector('[data-size]').value;
-        return size === tile.dataset.default ? tile.dataset.box : { box: tile.dataset.box, size: size };
+        var size = tile.querySelector('[data-size]').value, settings = settingsOf(tile), entry = { box: tile.dataset.box };
+        if (size !== tile.dataset.default) entry.size = size;
+        if (Object.keys(settings).length) entry.settings = settings;
+        return Object.keys(entry).length === 1 ? tile.dataset.box : entry;
+    }
+
+    /** What differs from the box's defaults, by name; without inputs (its plugin is off) as stored. */
+    function settingsOf(tile) {
+        var inputs = tile.querySelectorAll('[data-setting]'), found = {}, out = {};
+        if (!inputs.length) return JSON.parse(tile.dataset.settings || '{}');
+        inputs.forEach(function (el) {
+            var value = el.type === 'checkbox' ? el.checked : (el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value.trim());
+            if (value !== null && value !== JSON.parse(el.dataset.unset)) found[el.dataset.setting] = value;
+        });
+        Object.keys(found).sort().forEach(function (name) { out[name] = found[name]; });
+        return out;
     }
 
     function update() {
@@ -70,6 +89,7 @@
         var kind = kindOf(tile), next = tile.nextElementSibling || tile.previousElementSibling, name = labelOf(tile);
         // Own links and entries that are gone can't be picked again.
         var again = kind === 'boxes' || !('link' in Object(entryOf(tile)));
+        if (tile.querySelector('[data-setting]')) again = false;   // always on offer
         if (again && !tile.querySelector('.tag.gone')) {
             var option = document.createElement('option');
             option.textContent = option.dataset.label = name;
@@ -90,7 +110,8 @@
     }
 
     function add(kind, data, name) {
-        var tpl  = document.getElementById(kind === 'boxes' ? 'dash-box-tpl' : 'dash-action-tpl');
+        var own  = kind === 'boxes' ? document.querySelector('template[data-box-tpl="' + data.box + '"]') : null;
+        var tpl  = own || document.getElementById(kind === 'boxes' ? 'dash-box-tpl' : 'dash-action-tpl');
         var tile = tpl.content.firstElementChild.cloneNode(true);
         tile.querySelector('.dash-tile-label').textContent = name;
         tile.querySelector('.dash-tile-sub').textContent = data.sub || '';
@@ -120,7 +141,7 @@
     function pick(row) {
         var option = row.querySelector('select').selectedOptions[0];
         if (!option) return;
-        option.remove();
+        if (!('many' in option.dataset)) option.remove();
         add(row.dataset.add, option.dataset, option.dataset.label || option.textContent.trim());
     }
 
@@ -149,11 +170,16 @@
     });
 
     form.addEventListener('change', function (e) {
+        if (e.target instanceof Element && e.target.hasAttribute('data-setting')) update();
         if (!(e.target instanceof Element) || !e.target.hasAttribute('data-size')) return;
         var tile = e.target.closest('.dash-tile');
         setSize(tile, e.target.value);
         update();
         say('width', { name: labelOf(tile), width: e.target.selectedOptions[0].textContent });
+    });
+
+    form.addEventListener('input', function (e) {
+        if (e.target instanceof Element && e.target.hasAttribute('data-setting')) update();
     });
 
     if (window.Sortable) {

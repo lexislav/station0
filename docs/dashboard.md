@@ -92,6 +92,7 @@ the page's address (`/articles`). After a move by hand, change it yourself.
 | `core:recent` | *Continue where you left off*: the last 10 pages and items the signed-in user saved | half |
 | `core:upcoming` | *Coming up*: what goes live or expires by itself in the next 14 days | half |
 | `<plugin>:<widget>` | a plugin's widget: `analytics:traffic`, `redirects:404-trend` | the plugin's |
+| `analytics:most-read` | *Most read*, for one section or the whole site *(≥ 0.68)*; only where you add it | half |
 
 Without any setting they show in this order, plugin widgets last. *Continue where
 you left off* and *Coming up* stay away while they have nothing to list.
@@ -122,6 +123,30 @@ plugin that is off is skipped without a note.
   translation is listed only when its date differs from the default language's.
 - The boxes of the bundled plugins load after the page, so a slow statistics
   database does not hold up the dashboard. A box that fails offers *Try again*.
+
+### Settings of a box *(≥ 0.68)*
+
+A box with settings can be there more than once, for example *Most read* for the
+articles and again for the products:
+
+```yaml
+boxes:
+  - box: analytics:most-read
+    settings: { stream: /articles }
+  - box: analytics:most-read
+    size: third
+    settings: { stream: /products, period: 7d, count: 10 }
+```
+
+In the admin, *Adjust* shows the settings on the tile, and *Add box* keeps offering
+the box after it was added. Only what differs from the defaults is stored. The
+settings of *Most read* are in [analytics.md](analytics.md#the-admin).
+
+- The same box with the same settings counts once.
+- A section is a page with `AllowedChildTemplates`. Its box carries its title and
+  follows the page when it is renamed or moved in the admin.
+- A box set to a section that is gone, or that the user may not open, does not show.
+- A value the box does not allow counts as not set.
 
 ## Adjusting in the admin *(≥ 0.67)*
 

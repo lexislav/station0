@@ -98,6 +98,13 @@ final class PageMoves
         return $moved ? $path : null;
     }
 
+    /** Addresses pages moved away from, as far back as resolve() goes. @return list<string> */
+    public function sources(): array
+    {
+        $since = $this->now() - self::MAX_AGE;
+        return array_values(array_unique(array_column(array_filter($this->entries(), static fn (array $e): bool => $e['at'] > $since), 'f')));
+    }
+
     /** @return list<array{f: string, t: string, at: int}> */
     private function entries(): array
     {

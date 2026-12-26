@@ -27,6 +27,9 @@ final class Registrar
     /** Setting field types (scalar options; uploads and lists are not supported yet). */
     public const SETTING_TYPES = ['text', 'textarea', 'number', 'boolean', 'color', 'select'];
 
+    /** Those a dashboard widget's box can have (0.68). */
+    public const WIDGET_SETTING_TYPES = ['text', 'number', 'boolean', 'select'];
+
     /** An option key or a dot path to a nested one. */
     public const SETTING_PATTERN = '/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/';
 
@@ -58,7 +61,7 @@ final class Registrar
     private array $panels = [];
     /** @var list<array> */
     private array $badges = [];
-    /** @var list<array{id: string, label: string, template: string, data: callable, role: ?string, size: string}> */
+    /** @var list<array{id: string, label: string, template: string, data: callable, role: ?string, size: string, lazy: bool, settings: list<array<string, mixed>>, optional: bool}> */
     private array $widgets = [];
     /** @var array<string, array{handler: callable, help: string}> */
     private array $commands = [];
@@ -257,8 +260,14 @@ final class Registrar
      * $size: third | half (default) | full; below 761 px every widget is full.
      * $lazy: the box loads in a request of its own after the page — for data
      * that takes time; its template can't run scripts.
+     * $settings (0.68): dict-form fields (WIDGET_SETTING_TYPES; a select may have
+     * `options_from: streams`, its value is the page path) set per box in the
+     * dashboard's edit mode. $data then gets the typed values as its second
+     * argument, the template widget.settings, and the box can be placed more
+     * than once.
+     * $optional: only where somebody adds it, not on a dashboard nobody arranged.
      */
-    public function dashboardWidget(string $id, string $label, string $template, callable $data, ?string $role = null, string $size = 'half', bool $lazy = false): self
+    public function dashboardWidget(string $id, string $label, string $template, callable $data, ?string $role = null, string $size = 'half', bool $lazy = false, array $settings = [], bool $optional = false): self
     {
         if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/', $id)) {
             throw new \InvalidArgumentException("Invalid widget id '{$id}'.");
@@ -279,6 +288,8 @@ final class Registrar
             'role'     => $role,
             'size'     => $size,
             'lazy'     => $lazy,
+            'settings' => self::settingFields($settings, true),
+            'optional' => $optional,
         ];
         return $this;
     }
@@ -421,15 +432,28 @@ final class Registrar
         if ($this->settings !== null) {
             throw new \InvalidArgumentException('settings() may be declared only once.');
         }
-        $fields = \Station0\Support\FieldSchema::normalize($schema);
+        $fields = self::settingFields($schema);
         if ($fields === []) {
             throw new \InvalidArgumentException('settings() has no fields.');
         }
-        $seen = [];
+        $this->settings = ['fields' => $fields, 'role' => $role, 'label' => $label];
+        return $this;
+    }
+
+    /**
+     * A settings schema as a list of checked fields.
+     *
+     * @param bool $widget of a dashboard widget: flat names, selects also from the site's streams
+     * @return list<array<string, mixed>>
+     */
+    private static function settingFields(array $schema, bool $widget = false): array
+    {
+        $fields = \Station0\Support\FieldSchema::normalize($schema);
+        $seen   = [];
         foreach ($fields as $i => $field) {
             $name = (string) $field['name'];
-            if (!preg_match(self::SETTING_PATTERN, $name)) {
-                throw new \InvalidArgumentException("Invalid setting name '{$name}' (an option key or a dot path: ai.training).");
+            if (!preg_match(self::SETTING_PATTERN, $name) || ($widget && str_contains($name, '.'))) {
+                throw new \InvalidArgumentException("Invalid setting name '{$name}' (" . ($widget ? 'letters, digits, _' : 'an option key or a dot path: ai.training') . ').');
             }
             foreach ($seen as $other => $_) {
                 if ($other === $name || str_starts_with($other, $name . '.') || str_starts_with($name, $other . '.')) {
@@ -437,20 +461,26 @@ final class Registrar
                 }
             }
             $seen[$name] = true;
-            $type = (string) ($field['type'] ?? 'text');
-            if (!in_array($type, self::SETTING_TYPES, true)) {
-                throw new \InvalidArgumentException("Setting '{$name}': type '{$type}' is not supported (" . implode(', ', self::SETTING_TYPES) . ').');
+            $type  = (string) ($field['type'] ?? 'text');
+            $types = $widget ? self::WIDGET_SETTING_TYPES : self::SETTING_TYPES;
+            if (!in_array($type, $types, true)) {
+                throw new \InvalidArgumentException("Setting '{$name}': type '{$type}' is not supported (" . implode(', ', $types) . ').');
             }
             if ($type === 'select') {
-                if (isset($field['options_from'])) {
+                if (!isset($field['options_from'])) {
+                    $fields[$i]['options'] = self::selectOptions($field['options'] ?? null, $name);
+                } elseif (!$widget) {
                     throw new \InvalidArgumentException("Setting '{$name}': options_from is not supported, list the options.");
+                } elseif ($field['options_from'] !== 'streams') {
+                    throw new \InvalidArgumentException("Setting '{$name}': options_from can only be 'streams'.");
+                } else {
+                    $fields[$i]['options'] = [];   // the user's streams, DashboardBoxes
                 }
-                $fields[$i]['options'] = self::selectOptions($field['options'] ?? null, $name);
             }
-            $fields[$i]['type'] = $type;
+            $fields[$i]['type']  = $type;
+            $fields[$i]['label'] = (string) ($field['label'] ?? $name);
         }
-        $this->settings = ['fields' => $fields, 'role' => $role, 'label' => $label];
-        return $this;
+        return $fields;
     }
 
     /**

@@ -165,6 +165,13 @@ final class Plugin extends BasePlugin
                     . "remove it and set the core 'proxy' config (docs/routing.md, \"Behind a proxy\").",
             ),
         ));
+        $r->service(MostRead::class, fn (ContainerInterface $c) => new MostRead(
+            $c->get(Report::class),
+            $c->get(ContentRepository::class),
+            $c->get(\Station0\Service\NavGroups::class),
+            $c->get(\Station0\Service\PageMoves::class),
+            $c->get('config')['adminPath'],
+        ));
         $r->service(AdminController::class, fn (ContainerInterface $c) => new AdminController(
             $c->get(Report::class),
             $c->get(Twig::class),
@@ -210,6 +217,17 @@ final class Plugin extends BasePlugin
         $scope = self::scopeOf($options['collect']);
         $r->dashboardWidget('traffic', 'analytics_widget_title', '@analytics/widget.twig',
             fn (array $user): array => self::widget($r->get(Report::class)->scoped($scope)), 'editor', lazy: true);
+
+        // Only where somebody adds it (once per stream they care about): the
+        // Traffic widget already lists the pages of the whole site.
+        $r->dashboardWidget('most-read', 'analytics_most_read', '@analytics/most-read.twig',
+            fn (array $user, array $set): array => ['pages' => $r->get(MostRead::class)->pages($set['stream'], $set['period'], (int) $set['count'], $scope)],
+            'editor', lazy: true, optional: true, settings: [
+                'stream' => ['type' => 'select', 'label' => 'analytics_most_read_stream', 'options_from' => 'streams', 'placeholder' => 'analytics_most_read_all'],
+                'period' => ['type' => 'select', 'label' => 'analytics_most_read_period', 'default' => '30d',
+                    'options' => array_map(static fn (string $p): array => ['value' => $p, 'label' => 'analytics_period_' . $p], MostRead::PERIODS)],
+                'count'  => ['type' => 'number', 'label' => 'analytics_most_read_count', 'default' => 5, 'min' => 1, 'max' => 20, 'step' => 1],
+            ]);
 
         $r->contentPanel('page', 'traffic', 'analytics_panel', '@analytics/panel.twig',
             function (?Page $page) use ($r, $scope): ?array {

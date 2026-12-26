@@ -2037,8 +2037,7 @@ language → first text. Rights per card, never stored:
 file ⇒ `app.log` warning, default cards. `page.saved` + `previous_path` /
 `page.moved` listener in Bootstrap ⇒ `UserDashboard::pageMoved()` ⇒
 `DashboardLayout::pageMoved()` (subtree;
-replaced in the text, comments kept, else dumped anew). Next phase:
-`TODO/admin-adjustable-dashboard.md`. Tests: `tests/Admin/QuickActionsAppTest.php`.
+replaced in the text, comments kept, else dumped anew). Tests: `tests/Admin/QuickActionsAppTest.php`.
 
 ## Dashboard boxes (0.66)
 
@@ -2080,6 +2079,27 @@ what is followed ⇒ not stored; `hidden` = available boxes left out ⇒ others 
 `scope()` = the only rights check (admin | may adjust), 422 / 409 / 500 re-render.
 UI `@admin/dashboard-edit.twig` + `admin/assets/dashboard-edit.js` (hidden input
 `layout` always current, `Station0Unsaved`). Tests: `tests/Admin/DashboardEditAppTest.php`.
+
+## Dashboard box settings (0.68)
+
+`Registrar::dashboardWidget(…, settings:, optional:)`: fields via `settingFields($schema,
+true)` (`WIDGET_SETTING_TYPES`; select `options` or `options_from: streams`).
+`Plugin\WidgetSettings` (static): `values()` (typed, not allowed ⇒ default), `changed()`
+(= the stored form), `usable()` (streams among the options). Layout entry
+`{box, size, settings}` (`DashboardLayout::readSettings()`: names ⇒ scalars, sorted;
+identity = box + settings, no instance id). `DashboardBoxes::widget($meta, $settings)` ⇒
+`settings` / `values` / `about` or null (stream gone / closed ⇒ no box, 404 from the
+lazy route, which takes `settings[…]` in the query and checks them again); streams =
+pages with `allowedChildTemplates` the user may open. `data($user, $values)` only for
+widgets with settings. Renames: `DashboardLayout::moved()` (cards + setting values that
+are the path). Edit mode: inputs `[data-setting]` (`data-unset` = default JSON),
+`template[data-box-tpl]` per box with settings, `option[data-many]` stays on offer.
+Analytics `MostRead` (`analytics:most-read`, optional): `Report::pages($from, $to, $under,
+$also)` (range `/x/` … `/x0` on the `(dim, value, day)` index) + `PageMoves::sources()` /
+`resolve()` for old addresses. `Store::keptPages()`: day rows of `page` = top
+`ROLLUP_LIMIT` + `PAGES_PER_FOLDER` 50 per folder, ≤ `PAGES_EXTRA` 500 (measured:
+as right as a limit of 2,000 at a quarter of the size). Tests:
+`tests/Admin/DashboardBoxSettingsAppTest.php`, `tests/Plugin/Analytics/MostReadAppTest.php`.
 
 ## Members-only access (`access`)
 

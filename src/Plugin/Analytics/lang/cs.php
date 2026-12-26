@@ -92,6 +92,13 @@ return [
     'analytics_widget_week'  => 'za 7 dní',
     'analytics_widget_none'  => 'Zatím žádné započítané návštěvy.',
     'analytics_widget_link'  => 'Návštěvnost →',
+    'analytics_most_read' => 'Nejčtenější',
+    'analytics_most_read_stream' => 'Sekce',
+    'analytics_most_read_all' => 'Celý web',
+    'analytics_most_read_period' => 'Období',
+    'analytics_most_read_count' => 'Počet stránek',
+    'analytics_most_read_none' => 'V tomto období nejsou žádné návštěvy.',
+    'analytics_most_read_unit' => 'Návštěvníci, {period}',
 
     'analytics_panel'          => 'Návštěvnost (30 dní)',
     'analytics_panel_views'    => 'zobrazení',

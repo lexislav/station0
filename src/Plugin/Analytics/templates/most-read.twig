@@ -1,0 +1,12 @@
+{# Dashboard box "Most read" (Plugin::register → dashboardWidget 'most-read'); data = {pages}, settings {stream, period, count}. #}
+{% if data.pages is empty %}
+<p class="muted">{{ t.analytics_most_read_none }}</p>
+{% else %}
+<ol class="box-list">
+    {% for p in data.pages %}<li><span class="box-entry"><a href="{{ p.url }}" title="{{ p.path }}">{{ p.title }}</a></span> <span class="box-when">{{ p.visitors|admin_number }}</span></li>{% endfor %}
+</ol>
+{% endif %}
+<p class="muted an-most-read-foot"><span>{{ t.analytics_most_read_unit|replace({'{period}': attribute(t, 'analytics_period_' ~ widget.settings.period)}) }}</span> <a href="{{ pluginUrl }}?period={{ widget.settings.period }}">{{ t.analytics_widget_link }}</a></p>
+<style>
+.an-most-read-foot { display: flex; justify-content: space-between; gap: var(--s-3); margin: var(--s-2) 0 0; font-size: var(--text-sm); }
+</style>
