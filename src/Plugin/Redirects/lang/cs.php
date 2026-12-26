@@ -90,7 +90,7 @@ return [
     'redirects_log_kind_engines' => 'Vyhledávače',
     'redirects_log_kind_bots'    => 'Roboti',
     'redirects_log_kind_all'     => 'Všichni',
-    'redirects_log_kind_people_hint'  => 'Robot, který se vydává za prohlížeč, se počítá mezi lidi. Starší záznamy z doby, kdy log roboty nerozlišoval, jsou mezi lidmi také, pokud je nic neprozradilo.',
+    'redirects_log_kind_people_hint'  => 'Robot, který se vydává za prohlížeč, se počítá mezi lidi. Stejně tak většina toho, co se zaznamenalo dřív, než log začal roboty rozlišovat.',
     'redirects_log_kind_engines_hint' => 'Návštěvníci, kteří se hlásí jako vyhledávač (Google, Bing, Seznam, vyhledávání AI); jméno se dá zfalšovat. Stará adresa, na kterou se vyhledávač dál ptá, si zaslouží přesměrování.',
     'redirects_log_kind_bots_hint'    => 'Skenery, roboti a další nástroje, které zkoušejí různé adresy. O stavu webu nic neříkají, obvykle tu není co opravovat.',
     'redirects_log_kind_all_hint'     => 'Přístupy lidí, vyhledávačů i robotů dohromady.',
