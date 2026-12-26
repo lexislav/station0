@@ -293,6 +293,28 @@ final class RedirectsAppTest extends TestCase
         self::assertStringNotContainsString('/index-of', (string) $this->get($this->reboot(), '/admin/redirects/404/export')->getBody());
     }
 
+    /** Misses 0.64 stored with the address as its own referrer: the widget, seen first, already counts them as bots. */
+    public function testOldSelfReferredMissesAreBotsInTheWidgetAndTheLog(): void
+    {
+        $app = $this->app(null);
+        foreach (['/guess', '/guess', '/lost'] as $path) {
+            $this->get($app, $path);
+        }
+        $pdo = new \PDO('sqlite:' . $this->site->dir . '/writable/redirects.sqlite');
+        $pdo->exec("INSERT INTO station0_404_refs VALUES ('/guess', 'http://localhost/guess', 1, 2, '" . date('c') . "')");
+        $widget = (string) $this->get($this->reboot(), '/admin')->getBody();
+        self::assertMatchesRegularExpression('~>1</span> misses by people in 14 days~', $widget);
+        self::assertStringContainsString('Not counted: bots 2', $widget);
+        $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
+        self::assertStringContainsString('people, still open: 1', $html);
+        self::assertStringNotContainsString('<code>/guess</code>', $html);
+
+        // A file that can't be written keeps the widget.
+        $pdo->exec("INSERT INTO station0_404_refs VALUES ('/lost', 'http://localhost/lost', 1, 1, '" . date('c') . "');
+            CREATE TRIGGER t BEFORE DELETE ON station0_404_refs BEGIN SELECT RAISE(ABORT, 'no'); END");
+        self::assertMatchesRegularExpression('~>1</span> misses by people in 14 days~', (string) $this->get($this->reboot(), '/admin')->getBody());
+    }
+
     /** Only bots came: the empty log and the widget say so. */
     public function testAnEmptyPeopleViewPointsToTheRest(): void
     {

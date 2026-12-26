@@ -111,6 +111,7 @@ final class Console
                 fwrite(STDERR, 'Neznámý --kind. Možnosti: ' . implode(', ', MissKind::FILTERS) . "\n");
                 return 1;
             }
+            $log->sortSelfReferrers();
             foreach ($log->entries((int) ($options['limit'] ?? 50), kind: $kind) as $e) {
                 printf("%6d  %s  %s\n", $e['hits'], substr($e['last_seen'], 0, 16), $e['path']);
             }

@@ -267,12 +267,81 @@ final class LogTest extends TestCase
             INSERT INTO station0_404_refs VALUES ('/a', 'http://www.site.test/a/', 1, 4, '{$now}'),
                 ('/b', 'http://www.site.test/b/', 1, 1, '{$now}'), ('/b', 'https://site.test/about', 1, 2, '2026-01-01T00:00:00+00:00'),
                 ('/d', 'https://site.test/', 1, 1, '{$now}')");
-        self::assertSame(2, $log->dropSelfReferrers());
-        self::assertSame(0, $log->dropSelfReferrers());
+        self::assertSame(2, $log->sortSelfReferrers());
+        self::assertSame(0, $log->sortSelfReferrers());
         self::assertSame(['/b', '/d'], array_column($log->search(['ref' => '@site', 'sort' => 'path', 'dir' => 'asc'])['entries'], 'path'));
         self::assertSame(['/a' => null, '/b' => 'https://site.test/about', '/c' => 'https://old.example/c', '/d' => 'https://site.test/'],
             array_column($log->search(['sort' => 'path', 'dir' => 'asc'])['entries'], 'referrer', 'path'));
         self::assertSame(1, $log->entries()[0]['hits'], 'the misses themselves stay');
+    }
+
+    /** A path as 0.64.1 stored it: total hits, referrers with their hits, history. */
+    private function old(string $path, int $hits, array $refs = [], array $days = [], int $ignored = 0): void
+    {
+        $since = date('Y-m-d', strtotime('-5 days')) . 'T10:00:00+00:00';
+        $this->pdo->prepare('INSERT INTO station0_404 (path, hits, first_seen, last_seen, referrer, ignored) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$path, $hits, $since, date('c'), array_key_first($refs), $ignored]);
+        foreach ($refs as $ref => $n) {
+            $this->pdo->prepare('INSERT INTO station0_404_refs VALUES (?, ?, 1, ?, ?)')->execute([$path, $ref, $n, date('c')]);
+        }
+        foreach ($days as $ago => $n) {
+            $this->pdo->prepare('INSERT INTO station0_404_daily (day, path, hits) VALUES (?, ?, ?)')->execute([date('Y-m-d', strtotime("-{$ago} days")), $path, $n]);
+        }
+    }
+
+    /** @return array<string, list<int>> path ⇒ people, bots, people in the history, bots in the history */
+    private function split(): array
+    {
+        $out = [];
+        foreach ($this->pdo->query('SELECT path, hits - bots - engines, bots,
+            (SELECT SUM(hits - bots - engines) FROM station0_404_daily d WHERE d.path = l.path),
+            (SELECT SUM(bots) FROM station0_404_daily d WHERE d.path = l.path) FROM station0_404 l ORDER BY path')->fetchAll(PDO::FETCH_NUM) as $r) {
+            $out[array_shift($r)] = array_map('intval', $r);
+        }
+        return $out;
+    }
+
+    /** The misses behind an old self-referrer were a scanner's: they become bots, once, and never more than there are. */
+    public function testMissesWithAStoredSelfReferrerBecomeBots(): void
+    {
+        $log  = $this->log();
+        $self = fn (string $path): string => 'https://site.test' . $path;
+        $this->old('/1-scan', 4, [$self('/1-scan') => 4], [2 => 3, 0 => 1]);
+        $this->old('/2-two-spellings', 5, [$self('/2-two-spellings') => 2, 'http://www.site.test/2-Two-Spellings/' => 3], [0 => 5]);
+        $this->old('/3-mixed', 10, [$self('/3-mixed') => 6, $self('/about') => 2], [1 => 10]);
+        $this->old('/4-ignored', 2, [$self('/4-ignored') => 2], [0 => 2], 1);
+        $this->old('/5-too-many', 3, [$self('/5-too-many') => 9], [0 => 3]);
+        $this->old('/6-came-back', 2, [$self('/6-came-back') => 2], [20 => 7, 0 => 2]);     // 20 days ago: an earlier life
+        $this->old('/7-same-day', 2, [$self('/7-same-day') => 2], [5 => 6]);                // more that day than the row knows
+        $this->old('/8-last-only', 3, [], [0 => 3]);
+        $this->old('/9-person', 3, [$self('/') => 3], [0 => 3]);
+        $this->pdo->exec("UPDATE station0_404 SET referrer = 'https://site.test/8-last-only' WHERE path = '/8-last-only'");
+        // Counted by this version since: a bot and a search engine.
+        $log->record404('/1-scan', $self('/1-scan'), 'site.test', 'bots');
+        $log->record404('/1-scan', null, 'site.test', 'engines');
+
+        self::assertSame(8, $log->sortSelfReferrers());
+        $expected = [
+            '/1-scan'          => [0, 5, 0, 5],
+            '/2-two-spellings' => [0, 5, 0, 5],
+            '/3-mixed'         => [4, 6, 10, 0],
+            '/4-ignored'       => [0, 2, 0, 2],
+            '/5-too-many'      => [0, 3, 0, 3],
+            '/6-came-back'     => [0, 2, 7, 2],
+            '/7-same-day'      => [0, 2, 6, 0],
+            '/8-last-only'     => [3, 0, 3, 0],
+            '/9-person'        => [3, 0, 3, 0],
+        ];
+        self::assertSame($expected, $this->split());
+        self::assertSame(0, $log->sortSelfReferrers());
+        self::assertSame($expected, $this->split());
+        self::assertSame(['/3-mixed', '/8-last-only', '/9-person'], array_column($log->search(['kind' => 'people', 'sort' => 'path', 'dir' => 'asc'])['entries'], 'path'));
+        self::assertNull($log->search(['q' => '/8-last-only'])['entries'][0]['referrer']);
+        self::assertSame(1, (int) $this->pdo->query("SELECT engines FROM station0_404 WHERE path = '/1-scan'")->fetchColumn());
+
+        $log->record404('/1-scan', null, 'site.test');   // a person, later
+        self::assertSame(0, $log->sortSelfReferrers());
+        self::assertSame([1, 5, 1, 5], $this->split()['/1-scan']);
     }
 
     private static function misses(Log $log, string $path, int $people = 0, int $engines = 0, int $bots = 0, ?string $referrer = null): void

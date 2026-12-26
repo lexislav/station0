@@ -411,8 +411,15 @@ Every miss is counted as one of three kinds, and the log opens on **People**:
 
 What it can't tell: a bot that sends a browser's headers counts as a person,
 and a bot may call itself Googlebot (the address is not verified). Only the kind
-is stored, never the user agent or the IP address, so what was recorded before
-the update can't be sorted afterwards and counts as people.
+is stored, never the user agent or the IP address, so most of what was recorded
+before the update can't be sorted afterwards and counts as people.
+
+One sort of old miss can: a stored referrer that is the missing address itself.
+Its hits move from people to bots, once; a path real visitors asked for too
+keeps their hits under **People**. The daily counts don't know the referrer:
+a path's days become bots' only when all its misses were of this sort, otherwise
+they stay as they are. Such a referrer known only as the path's last one (its
+own count was not kept) is removed, and the hits stay with people.
 
 The columns are added to `writable/redirects.sqlite` in one short transaction,
 with the first miss, hit or log view after the update; when the file is busy, the next one
@@ -430,7 +437,8 @@ tries again.
   (`www.` ignored) is flagged **internal**: a broken link on your site.
   The missing address itself as referrer is not one: scanners send it, no
   page links there. It is not stored *(≥ 0.65)*; older ones are removed when
-  the log is opened.
+  the dashboard, the log or `redirects:404` shows the log's numbers, and their
+  misses count as bots (see above).
 - The admin log shows:
   - **Misses per day** for 7 / 30 / 90 / 365 days (capped at `logDays`).
     Each bar splits into people's misses *still open* (in the log, not

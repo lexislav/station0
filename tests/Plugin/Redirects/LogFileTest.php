@@ -432,6 +432,73 @@ final class LogFileTest extends TestCase
         self::assertSame(['station0_migrations', 'users'], self::tables(self::open($this->main)));
     }
 
+    /** @return array{int, int, int, int} people and bots in the log, in the history */
+    private static function kinds(string $file): array
+    {
+        $pdo = self::open($file);
+        return array_map('intval', [
+            ...$pdo->query('SELECT SUM(hits - bots - engines), SUM(bots) FROM station0_404')->fetch(PDO::FETCH_NUM),
+            ...$pdo->query('SELECT SUM(hits - bots - engines), SUM(bots) FROM station0_404_daily')->fetch(PDO::FETCH_NUM),
+        ]);
+    }
+
+    /** Rows moved over from the main database are sorted too, the ignored one included. */
+    public function testSelfReferredMissesFromTheMainDatabaseBecomeBots(): void
+    {
+        $main = $this->mainDatabase(4);   // 5 hits each, /p1 ignored
+        $main->exec("UPDATE station0_404_refs SET referrer = 'https://site.test' || path, hits = 5 WHERE path IN ('/p1', '/p2');
+            UPDATE station0_404_refs SET referrer = 'https://site.test' || path, hits = 2 WHERE path = '/p3'");
+        $main = null;
+        self::assertSame(3, $this->log()->sortSelfReferrers());
+        self::assertSame([8, 12, 10, 10], self::kinds($this->file));
+        self::assertSame(0, $this->log()->sortSelfReferrers());
+        self::assertSame([8, 12, 10, 10], self::kinds($this->file));
+        self::assertSame(['/p3' => 3, '/p4' => 5], array_column($this->log()->search(['kind' => 'people', 'sort' => 'path', 'dir' => 'asc'])['entries'], 'hits', 'path'));
+        self::assertSame([['/p1', 5]], array_map(fn (array $e) => [$e['path'], $e['bots']], $this->log()->search(['ignored' => true])['entries']));
+    }
+
+    /** Opened by several people at once, on a file nobody has updated yet: each miss is moved once. */
+    public function testParallelViewsMoveTheMissesOnce(): void
+    {
+        $old = $this->oldFile(400);
+        $old->exec("UPDATE station0_404_refs SET referrer = 'https://site.test' || path, internal = 1, hits = 2");
+        $old = null;
+        $code = 'require $argv[1]; $log = (new Station0\Plugin\Redirects\Log($argv[2], sqlite: ["busyMs" => 10000, "journal" => "delete"]));'
+            . ' while (microtime(true) < (float) $argv[3]) { usleep(500); } echo $log->sortSelfReferrers();';
+        $start = (string) (microtime(true) + 0.5);
+        $procs = $pipes = [];
+        for ($i = 0; $i < 6; $i++) {
+            $procs[$i] = proc_open([PHP_BINARY, '-r', $code, '--', dirname(__DIR__, 3) . '/vendor/autoload.php', $this->file, $start], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$i]);
+        }
+        $moved = 0;
+        foreach ($procs as $i => $proc) {
+            $moved += (int) stream_get_contents($pipes[$i][1]);
+            self::assertSame('', stream_get_contents($pipes[$i][2]));
+            self::assertSame(0, proc_close($proc));
+        }
+        self::assertSame(400, $moved);
+        self::assertSame([1200, 800, 2000, 0], self::kinds($this->file));
+    }
+
+    /** A step that fails moves nothing and keeps the proof for the next time. */
+    public function testAFailedMoveChangesNothing(): void
+    {
+        $old = $this->oldFile();
+        $old->exec("UPDATE station0_404_refs SET referrer = 'https://site.test' || path, internal = 1");
+        $this->log()->kindCounts();   // the columns are there
+        $old->exec("CREATE TRIGGER t BEFORE UPDATE ON station0_404_daily BEGIN SELECT RAISE(ABORT, 'no'); END");
+        try {
+            $this->log()->sortSelfReferrers();
+            self::fail('moved half of it');
+        } catch (\PDOException $e) {
+            self::assertStringContainsString('no', $e->getMessage());
+        }
+        self::assertSame([15, 0, 15, 0], self::kinds($this->file));
+        $old->exec('DROP TRIGGER t');
+        self::assertSame(3, $this->log()->sortSelfReferrers());
+        self::assertSame([0, 15, 0, 15], self::kinds($this->file));
+    }
+
     public function testParallelFirstRequestsAfterTheUpdate(): void
     {
         $this->oldFile(1500);

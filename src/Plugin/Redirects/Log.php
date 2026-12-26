@@ -497,14 +497,16 @@ final class Log
     }
 
     /**
-     * Remove the self-referrers stored before record404() left them out
-     * (≤ 0.64.1). Called where the log is shown, so no visitor's request pays
-     * for it; it also covers rows that a repair or the move from the main
-     * database brings back.
+     * Self-referrers stored before record404() left them out (≤ 0.64.1): the
+     * only proof that those misses came from a scanner. Each is removed and
+     * its hits become the path's bot hits, in one transaction and only for a
+     * row this transaction deletes, so nothing is counted twice. Called where
+     * the log is shown, so no visitor's request pays for it; it also covers
+     * rows that a repair or the move from the main database brings back.
      *
      * @return int referrers removed
      */
-    public function dropSelfReferrers(): int
+    public function sortSelfReferrers(): int
     {
         $refs = $own = [];
         foreach ($this->rows('SELECT path, referrer FROM station0_404_refs WHERE internal = 1') as $r) {
@@ -518,10 +520,23 @@ final class Log
             static fn (array $r): bool => isset($own[(string) parse_url($r['referrer'], PHP_URL_HOST)]) && self::sameAddress($r['path'], $r['referrer']),
         );
         if ($refs !== [] || $last !== []) {
-            $this->write(function () use ($refs, $last): void {
+            return $this->write(function () use ($refs, $last): int {
+                $read   = $this->pdo()->prepare('SELECT hits FROM station0_404_refs WHERE path = ? AND referrer = ?');
                 $delete = $this->pdo()->prepare('DELETE FROM station0_404_refs WHERE path = ? AND referrer = ?');
+                $scans  = [];
+                $n      = 0;
                 foreach ($refs as $ref) {
-                    $delete->execute($ref);
+                    $read->execute($ref);
+                    $hits = $read->fetchColumn();
+                    $read->closeCursor();
+                    if ($hits !== false) {   // else another request was faster
+                        $delete->execute($ref);
+                        $scans[$ref[0]] = ($scans[$ref[0]] ?? 0) + (int) $hits;
+                        $n++;
+                    }
+                }
+                foreach ($scans as $path => $hits) {
+                    $this->peopleToBots((string) $path, $hits);
                 }
                 // The last referrer: the most recent real one, if there is any.
                 $update = $this->pdo()->prepare('UPDATE station0_404 SET referrer = (SELECT r.referrer FROM station0_404_refs r
@@ -529,9 +544,35 @@ final class Log
                 foreach ($last as $r) {
                     $update->execute([$r['path'], $r['referrer']]);
                 }
+                return $n;
             });
         }
-        return count($refs);
+        return 0;
+    }
+
+    /**
+     * Count $hits of a path's misses by people as bots'. The daily history
+     * doesn't say which misses had which referrer, so its days follow only
+     * when no miss by people is left — from the day the path was first seen
+     * (older days are from before it last left the log), and only while they
+     * don't hold more than was moved.
+     */
+    private function peopleToBots(string $path, int $hits): void
+    {
+        $stmt = $this->pdo()->prepare('SELECT hits - bots - engines AS people, substr(first_seen, 1, 10) AS since FROM station0_404 WHERE path = ?');
+        $stmt->execute([$path]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+        $moved = $row === false ? 0 : min($hits, (int) $row['people']);
+        if ($moved <= 0) {
+            return;
+        }
+        $this->pdo()->prepare('UPDATE station0_404 SET bots = bots + ? WHERE path = ?')->execute([$moved, $path]);
+        if ($moved === (int) $row['people']) {
+            $this->pdo()->prepare('UPDATE station0_404_daily SET bots = hits - engines WHERE path = :p AND day >= :d
+                AND (SELECT SUM(hits - bots - engines) FROM station0_404_daily WHERE path = :p AND day >= :d) <= CAST(:n AS INTEGER)')
+                ->execute([':p' => $path, ':d' => $row['since'], ':n' => $moved]);
+        }
     }
 
     /** Above the cap, drop the paths only bots asked for, then the oldest rows; also history older than the kept days and referrers of gone paths. */

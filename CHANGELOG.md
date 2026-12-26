@@ -9,7 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 The 404 log of the redirects plugin tells people from search engines and bots.
 Nothing to do on update: `writable/redirects.sqlite` gets its new columns by
-itself. Misses recorded before the update can't be sorted and count as people.
+itself. Of the misses recorded before the update, those that named the missing
+address as their own referrer count as bots; the rest can't be sorted and count
+as people.
 
 ### Added
 - **404 log: People · Search engines · Bots · All.** The log opens on the misses
@@ -35,7 +37,8 @@ itself. Misses recorded before the update can't be sorted and count as people.
   scanners send the address they try as its own `Referer`, which looked like a
   broken link on the site. Such a referrer is not stored any more, however it is
   spelled (`www.`, `http`, trailing slash, letter case, percent-encoding). The
-  ones already stored are removed when the log is opened. A link from another
+  ones already stored are removed when the dashboard, the log or
+  `redirects:404` shows the log's numbers, and their misses count as bots. A link from another
   page, the home page included, counts as before.
 
 ## [0.64.1] - 2026-12-25

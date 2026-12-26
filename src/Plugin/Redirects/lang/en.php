@@ -91,7 +91,7 @@ return [
     'redirects_log_kind_engines' => 'Search engines',
     'redirects_log_kind_bots'    => 'Bots',
     'redirects_log_kind_all'     => 'All',
-    'redirects_log_kind_people_hint'  => 'A bot that poses as a browser counts as a person. So does everything recorded before the log told bots apart.',
+    'redirects_log_kind_people_hint'  => 'A bot that poses as a browser counts as a person. So do older misses from before the log told bots apart, unless something gave them away.',
     'redirects_log_kind_engines_hint' => 'Visitors that say they are a search engine (Google, Bing, Seznam, AI search); the name can be faked. An old address a search engine keeps asking for is worth a redirect.',
     'redirects_log_kind_bots_hint'    => 'Scanners, crawlers and other tools trying addresses. They say nothing about the state of your site; usually there is nothing to fix.',
     'redirects_log_kind_all_hint'     => 'Hits of people, search engines and bots together.',

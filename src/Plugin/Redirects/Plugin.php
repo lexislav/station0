@@ -235,7 +235,13 @@ final class Plugin extends BasePlugin
         if ($options['log404']) {
             $r->dashboardWidget('404-trend', 'redirects_widget_title', '@redirects/widget.twig',
                 function () use ($r): array {
-                    $trend = $r->get(Log::class)->trend(14);
+                    $log = $r->get(Log::class);
+                    try {
+                        $log->sortSelfReferrers();
+                    } catch (\Throwable) {
+                        // Busy or not writable: next time. The numbers can still be read.
+                    }
+                    $trend = $log->trend(14);
                     $daily = array_map(fn (array $d) => $d['open'] + $d['closed'], $trend);
                     return [
                         'total' => array_sum($daily),

@@ -2452,12 +2452,14 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   `Redirector::notFound()` ⇒ people | engines | bots: own address as referrer
   (`Log::isSelfReferrer()`) ⇒ bots, engine UA (`SEARCH` + `AiBots::SEARCH`) ⇒
   engines, `BotCheck::isAutomated()` ⇒ bots. `hits` = total, people = the
-  rest (`hitsOf()`), rows from before = people. Only the kind is stored, no
+  rest (`hitsOf()`), other rows from before = people. Only the kind is stored, no
   IP / UA; referrers and `last_seen` have none. `search()` / `series()` /
   `clusters()` / `internalCount()` take a kind (default `all`),
   `kindCounts()` (+ `others` = no person asked); URL `?kind=` (none = people,
   ignored view = all). `prune()` drops bots-only paths first, bots start at
-  most `cap` / 2 rows a day. `dropSelfReferrers()` on every log view. Tests:
+  most `cap` / 2 rows a day. `sortSelfReferrers()` (log view, CSV,
+  widget, console): stored self-referrers (≤ 0.64.1) deleted, their hits ⇒
+  `bots` (`peopleToBots()`; days only when no people hit is left). Tests:
   `MissKindTest`, `LogTest`, `LogFileTest`, `RedirectsAppTest`.
 - **Events:** `page.saved` with `previous_path` and `page.moved` →
   `recordMove()` (note "Renamed/Moved in admin by {email}") when `auto`;
