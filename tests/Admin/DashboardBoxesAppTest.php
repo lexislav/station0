@@ -166,6 +166,18 @@ final class DashboardBoxesAppTest extends TestCase
         self::assertCount(3, $this->rows($this->as(1), 'recent-entries'));
     }
 
+    public function testDeletingTheHomepageLeavesTheOtherPages(): void
+    {
+        $this->app(Role::EDITOR);
+        $this->save($this->as(1), 'about', 'About');
+        $this->save($this->as(1), '~', 'Start', ['slug' => '']);
+        self::assertSame(['Start → /admin/pages/~/edit', 'About → /admin/pages/about/edit'], $this->rows($this->as(1), 'recent-entries'));
+
+        // Only the homepage's own file goes, not the pages in the folders next to it.
+        self::assertSame(302, $this->post($this->as(2), '/admin/pages/~/delete', [], '/admin/pages')->getStatusCode());
+        self::assertSame(['About → /admin/pages/about/edit'], $this->rows($this->as(1), 'recent-entries'));
+    }
+
     public function testEntriesTheUserMayNoLongerOpenAreLeftOut(): void
     {
         $this->app(Role::EDITOR);
