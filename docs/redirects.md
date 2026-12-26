@@ -381,12 +381,46 @@ next miss or hit tries again.
   path is a few typos away (edit distance up to about a fifth of the path);
   else the nearest live ancestor. The homepage is never suggested, since
   sending misses there is a soft 404.
-- The table keeps the `logLimit` most recently seen paths; older rows are
-  pruned.
+- The table keeps `logLimit` paths. When it is full, paths only bots asked for
+  go first, then the ones not seen for longest.
+
+### People, search engines and bots
+
+*(≥ 0.65)* Most misses on a public site come from scanners guessing addresses.
+Every miss is counted as one of three kinds, and the log opens on **People**:
+
+| Kind | Which requests |
+|---|---|
+| **People** | everything else: a browser that says which language it wants |
+| **Search engines** | Googlebot, Bing, Seznam, DuckDuckGo, Yandex, Apple, Baidu, Qwant and the search crawlers of AI assistants, by their user agent. They try old addresses other sites still link to, so a rule often pays off |
+| **Bots** | other bots and tools by their user agent, requests without `Accept-Language`, prefetches (the rule analytics and the search log use), and requests naming the missing address as their own referrer |
+
+- Nothing is deleted or ignored for you: bots' misses are in the log under
+  **Bots** and **All**. Above the list, *Not shown: n paths … Show all* says how
+  many paths no person asked for.
+- A path all three asked for is listed under each of them, with the hits of that
+  kind. Hits, sparkline, tags, sorting, *Min. hits*, folders and *Linked from your site* follow
+  the filter; **All** shows the split under the total. Last / first seen, the
+  "seen in" filter and the referrers of a path are those of any kind.
+- The filter is part of the URL (`?kind=engines|bots|all`), of the CSV export
+  and of the way back from the rule form. *Ignored paths* shows every kind.
+- The daily chart always shows all three. The dashboard widget counts people;
+  bots and search engines are one line below.
+- A day keeps at most `logLimit` / 2 paths first asked for by bots, so a scan
+  can't push people's misses out of the daily history.
+
+What it can't tell: a bot that sends a browser's headers counts as a person,
+and a bot may call itself Googlebot (the address is not verified). Only the kind
+is stored, never the user agent or the IP address, so what was recorded before
+the update can't be sorted afterwards and counts as people.
+
+The columns are added to `writable/redirects.sqlite` in one short transaction,
+with the first miss, hit or log view after the update; when the file is busy, the next one
+tries again.
 
 ### History, referrers and tools
 
-- **Daily counts** (`station0_404_daily`, day + path + hits) are kept for
+- **Daily counts** (`station0_404_daily`, day + path + hits, split by kind) are kept for
   `logDays` days. They stay when a path leaves the log, so the trend
   still shows misses you have fixed. A day keeps at most `logLimit` paths;
   further misses that day are counted in one row `*` (shown as still open),
@@ -399,9 +433,9 @@ next miss or hit tries again.
   the log is opened.
 - The admin log shows:
   - **Misses per day** for 7 / 30 / 90 / 365 days (capped at `logDays`).
-    Each bar splits into *still open* (in the log, not ignored) and
-    *answered or ignored since*. Hover a bar for that day's counts,
-    including new paths.
+    Each bar splits into people's misses *still open* (in the log, not
+    ignored) and *answered or ignored since*, search engines and bots. Hover
+    a bar for that day's counts, including new paths.
   - **Linked from your site: n** opens the filter `ref=@site`. In the
     referrer column an internal referrer links to the edit form of the
     page it came from, so you can fix the link there.
@@ -417,7 +451,8 @@ next miss or hit tries again.
     typed target. Editors may use it. Paths that can't become an exact
     rule are skipped and counted.
   - **Export CSV** of the filtered log: path, hits, hits in the last 7 days,
-    first / last seen, linked from the site, referrers. Cells that start
+    first / last seen, linked from the site, referrers, and the total by
+    people, search engines and bots. Cells that start
     like a spreadsheet formula get a leading `'`.
 
 ## Console
@@ -428,7 +463,7 @@ php vendor/bin/console redirects:test '/old/url?x=1'
 php vendor/bin/console redirects:add /old /new [--status=302] [--force] [--regex]
 php vendor/bin/console redirects:import rules.csv     # from,to,status per line (header optional)
 php vendor/bin/console redirects:compile
-php vendor/bin/console redirects:404 [--limit=50] [--clear]
+php vendor/bin/console redirects:404 [--kind=people|engines|bots|all] [--limit=50] [--clear]
 ```
 
 `redirects:import` is meant for migrating an existing site. Rows whose source

@@ -27,10 +27,13 @@ final class RedirectsAppTest extends TestCase
         get as private respond;
     }
 
-    /** A request with what runs after its response (the 404 log, hit counts). */
+    private const BROWSER = ['User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+        'Accept-Language' => 'cs-CZ,cs;q=0.9'];
+
+    /** A person's request (unless $headers say otherwise) with what runs after its response (the 404 log, hit counts). */
     private function get(App $app, string $path, array $headers = []): ResponseInterface
     {
-        $response = $this->respond($app, $path, $headers);
+        $response = $this->respond($app, $path, $headers + self::BROWSER);
         $app->getContainer()->get(AfterResponse::class)->run();
         return $response;
     }
@@ -224,13 +227,91 @@ final class RedirectsAppTest extends TestCase
         $this->get($app, '/missing');
         $this->get($app, '/gone');
         $html = (string) $this->get($this->reboot(), '/admin')->getBody();
-        self::assertStringContainsString('<span class="r404-widget-big">3</span> misses in 14 days', $html);
+        self::assertStringContainsString('<span class="r404-widget-big">3</span> misses by people in 14 days', $html);
         self::assertStringContainsString('still open: 3', $html);
         self::assertStringContainsString('href="/admin/redirects/404"', $html);
 
         // Editors see it; with log404 off there is no widget.
         self::assertStringContainsString('widget-redirects-404-trend', (string) $this->get($this->app(null, [], Role::EDITOR), '/admin')->getBody());
         self::assertStringNotContainsString('widget-redirects', (string) $this->get($this->app(null, ['log404' => false]), '/admin')->getBody());
+    }
+
+    private const GOOGLE  = ['User-Agent' => 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'Accept-Language' => ''];
+    private const SCANNER = ['User-Agent' => 'python-requests/2.32.3', 'Accept-Language' => ''];
+
+    /** The log opens on the misses of people and says what it leaves out. */
+    public function testTheLogTellsBotsFromPeople(): void
+    {
+        $app = $this->app(null);
+        foreach ([['/old-offer', self::BROWSER], ['/old-offer', self::GOOGLE], ['/old-offer', self::GOOGLE], ['/old-offer', self::SCANNER],
+            ['/index-of/a', self::SCANNER], ['/index-of/b', self::SCANNER], ['/index-of/c', self::SCANNER], ['/archive', self::GOOGLE]] as [$path, $headers]) {
+            $this->get($app, $path, $headers);
+        }
+        $page = fn (string $query = ''): string => (string) $this->get($this->reboot(), '/admin/redirects/404' . $query)->getBody();
+        $rows = function (string $html): array {
+            preg_match_all('~<td class="r404-path"><code>([^<]+)</code>.*?</td>\s*<td>(\d+)~s', $html, $m);
+            ksort($m[1]);
+            return array_combine($m[1], array_map('intval', $m[2]));
+        };
+
+        $people = $page();
+        self::assertSame(['/old-offer' => 1], $rows($people));
+        self::assertMatchesRegularExpression('~aria-current="true" class="active">People <span class="r404-kind-n">1</span>~', $people);
+        foreach (['Search engines' => 2, 'Bots' => 4, 'All' => 5] as $label => $n) {
+            self::assertMatchesRegularExpression("~{$label} <span class=\"r404-kind-n\">{$n}</span>~", $people);
+        }
+        self::assertMatchesRegularExpression('~id="log-others">Not shown: 4 paths only bots or search engines asked for\. <a href="[^"]*kind=all">Show all~', $people);
+        self::assertStringNotContainsString('<code>/index-of/…</code>', $people, 'folders follow the filter');
+        self::assertStringContainsString('people, still open: 1', $people);
+        self::assertStringContainsString('</i>search engines: 3</span>', $people);
+        self::assertStringContainsString('</i>bots: 4</span>', $people);
+        self::assertStringContainsString('class="ch-bar r404-bots"', $people);
+
+        self::assertSame(['/old-offer' => 2, '/archive' => 1], $rows($page('?kind=engines')));
+        $bots = $page('?kind=bots&sort=path&dir=asc');
+        self::assertSame(['/index-of/a' => 1, '/index-of/b' => 1, '/index-of/c' => 1, '/old-offer' => 1], $rows($bots));
+        self::assertStringContainsString('<code>/index-of/…</code>', $bots);
+        self::assertStringNotContainsString('id="log-others"', $bots);
+        self::assertStringContainsString('people 1 · search engines 2 · bots 1', $page('?kind=all'));
+        self::assertSame(['/old-offer' => 1], $rows($page('?kind=nonsense')));
+
+        // The filter stays: other links, the form, the rule form's way back, bulk actions, the CSV.
+        self::assertStringContainsString('q=%2Findex-of%2F&amp;kind=bots', $bots);
+        self::assertStringContainsString('<input type="hidden" name="kind" value="bots">', $bots);
+        self::assertStringContainsString('name="back" value="sort=path&amp;dir=asc&amp;kind=bots"', $bots);
+        $res = $this->post($this->reboot(), '/admin/redirects/rules', ['from' => '/archive', 'to' => '/about', 'status' => '301', 'back' => 'kind=engines'], '/admin/redirects');
+        self::assertSame('/admin/redirects/404?kind=engines', $res->getHeaderLine('Location'));
+        $res = $this->post($this->reboot(), '/admin/redirects/404/ignore', ['paths' => ['/index-of/a'], 'back' => 'kind=bots'], '/admin/redirects');
+        self::assertSame('/admin/redirects/404?kind=bots', $res->getHeaderLine('Location'));
+        self::assertSame(['/index-of/a' => 1], $rows($page('?ignored=1')), 'the ignored view shows every kind');
+
+        $export = $this->get($this->reboot(), '/admin/redirects/404/export?kind=bots&sort=path&dir=asc');
+        self::assertStringContainsString('404-bots-' . date('Y-m-d') . '.csv', $export->getHeaderLine('Content-Disposition'));
+        $lines = array_map(fn (string $l) => str_getcsv($l, escape: ''), array_filter(explode("\n", trim((string) $export->getBody()))));
+        self::assertSame([['path', 'hits', 'people', 'engines', 'bots'], ['/index-of/b', '1', '0', '0', '1'], ['/index-of/c', '1', '0', '0', '1'], ['/old-offer', '1', '1', '2', '1']],
+            array_map(fn (array $l) => [$l[0], $l[1], $l[7], $l[8], $l[9]], $lines));
+        self::assertStringNotContainsString('/index-of', (string) $this->get($this->reboot(), '/admin/redirects/404/export')->getBody());
+    }
+
+    /** Only bots came: the empty log and the widget say so. */
+    public function testAnEmptyPeopleViewPointsToTheRest(): void
+    {
+        $app = $this->app(null);
+        $this->get($app, '/backup', self::SCANNER);
+        $this->get($app, '/old', self::BROWSER + []);
+        $app->getContainer()->get(Log::class)->forget('/old');
+        $html = (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody();
+        self::assertStringContainsString('No person was looking for a missing page.', $html);
+        self::assertStringContainsString('Not shown: 1 paths', $html);
+        self::assertStringNotContainsString('No misses recorded.', $html);
+        self::assertStringContainsString('No misses here with this filter.', (string) $this->get($this->reboot(), '/admin/redirects/404?q=back')->getBody());
+
+        $app = $this->app(null);
+        $this->get($app, '/backup', self::SCANNER);
+        $this->get($app, '/offer', self::GOOGLE);
+        $widget = (string) $this->get($this->reboot(), '/admin')->getBody();
+        self::assertStringContainsString('No misses by people in the last 14 days.', $widget);
+        self::assertStringContainsString('Not counted: bots 1 · search engines 1', $widget);
     }
 
     public function testNotFoundLogFiltersSuggestsAndResolves(): void
@@ -298,7 +379,7 @@ final class RedirectsAppTest extends TestCase
         $csv = $this->get($this->reboot(), '/admin/redirects/404/export?q=legacy');
         self::assertSame('text/csv; charset=utf-8', $csv->getHeaderLine('Content-Type'));
         $lines = array_map('str_getcsv', array_filter(explode("\n", (string) $csv->getBody())));
-        self::assertSame(['path', 'hits', 'hits_7d', 'first_seen', 'last_seen', 'linked_from_site', 'referrers'], $lines[0]);
+        self::assertSame(['path', 'hits', 'hits_7d', 'first_seen', 'last_seen', 'linked_from_site', 'referrers', 'people', 'engines', 'bots'], $lines[0]);
         self::assertCount(4, $lines);
         $all = (string) $this->get($this->reboot(), '/admin/redirects/404/export')->getBody();
         // A referrer that is no URL is not kept at all (other sites: origin only).
@@ -555,6 +636,11 @@ final class RedirectsAppTest extends TestCase
         [$code, $out] = $run('redirects:list', []);
         self::assertSame(0, $code);
         self::assertStringContainsString('308  /from-cli → /about', $out);
+
+        $this->get($app, '/person');
+        $this->get($app, '/scan', self::SCANNER);
+        self::assertMatchesRegularExpression('~^ {5}1  [\d T:-]+  /scan\n$~', $run('redirects:404', ['--kind=bots'])[1]);
+        self::assertSame(2, substr_count($run('redirects:404', ['--kind=all'])[1], "\n"));
     }
 
     // ── Store::forConfig() (site tasks) ──────────────────────────────────

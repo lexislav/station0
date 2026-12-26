@@ -766,7 +766,14 @@ final class SqliteRepair
         $rows = 0;
         $partly = [];
         foreach ($old === null ? [] : $tables as $table) {
-            $columns = $new->query("PRAGMA table_info({$table})")->fetchAll(PDO::FETCH_ASSOC);
+            // Of both files: the damaged one may be from before a column was added, which then keeps its default.
+            $have    = self::columnsOf($old, $table);
+            $columns = array_values(array_filter($new->query("PRAGMA table_info({$table})")->fetchAll(PDO::FETCH_ASSOC),
+                static fn (array $column): bool => in_array($column['name'], $have, true)));
+            if ($columns === []) {
+                $partly[] = $table;   // the table itself is not there
+                continue;
+            }
             $names   = implode(', ', array_column($columns, 'name'));
             $insert  = $new->prepare("INSERT OR IGNORE INTO {$table} ({$names}) VALUES (" . implode(', ', array_fill(0, count($columns), '?')) . ')');
             $low = null;
@@ -795,7 +802,7 @@ final class SqliteRepair
                     if (!Sqlite::isCorrupt($e) && Sqlite::code($e) !== 1) {
                         throw $e;
                     }
-                    $whole = false;   // 1 = the table itself is not there
+                    $whole = false;
                 }
             }
             if (!$whole) {
@@ -803,6 +810,19 @@ final class SqliteRepair
             }
         }
         return $rows . ' rows' . ($partly === [] ? '' : ' (' . implode(', ', $partly) . ' only in part)');
+    }
+
+    /** @return list<string> column names of a table; none = not there, or its definition can't be read */
+    private static function columnsOf(PDO $pdo, string $table): array
+    {
+        try {
+            return $pdo->query("PRAGMA table_info({$table})")->fetchAll(PDO::FETCH_COLUMN, 1);
+        } catch (PDOException $e) {
+            if (!Sqlite::isCorrupt($e)) {
+                throw $e;
+            }
+            return [];
+        }
     }
 
     private static function fits(array $row, array $columns): bool

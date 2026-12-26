@@ -329,6 +329,172 @@ final class LogFileTest extends TestCase
         self::assertSame($before, hash_file('sha256', $this->dir . '/' . self::kept($this->file, 'damaged')[0]));
     }
 
+    /** The log's file as 0.64 wrote it ($version 1: the main database could not be cleared yet). */
+    private function oldFile(int $paths = 3, int $version = 2): PDO
+    {
+        $pdo = self::open($this->file);
+        $pdo->exec("CREATE TABLE station0_404 (path TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 1, first_seen TEXT NOT NULL,
+                last_seen TEXT NOT NULL, referrer TEXT, ignored INTEGER NOT NULL DEFAULT 0);
+            CREATE INDEX station0_404_last_seen ON station0_404 (last_seen);
+            CREATE TABLE station0_redirect_hits (rule TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 0, last_hit TEXT);
+            CREATE TABLE station0_404_daily (day TEXT NOT NULL, path TEXT NOT NULL, hits INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (day, path));
+            CREATE INDEX station0_404_daily_path ON station0_404_daily (path, day);
+            CREATE TABLE station0_404_refs (path TEXT NOT NULL, referrer TEXT NOT NULL, internal INTEGER NOT NULL DEFAULT 0,
+                hits INTEGER NOT NULL DEFAULT 1, last_seen TEXT NOT NULL, PRIMARY KEY (path, referrer));
+            PRAGMA user_version = {$version}; BEGIN");
+        $now = date('c');
+        $day = date('Y-m-d');
+        for ($i = 1; $i <= $paths; $i++) {
+            $pdo->exec("INSERT INTO station0_404 VALUES ('/some/long/path/{$i}', 5, '{$now}', '{$now}', 'https://a.example/', " . ($i === 1 ? 1 : 0) . ");
+                INSERT INTO station0_404_daily VALUES ('{$day}', '/some/long/path/{$i}', 5);
+                INSERT INTO station0_404_refs VALUES ('/some/long/path/{$i}', 'https://a.example/', 0, 5, '{$now}')");
+        }
+        $pdo->exec("INSERT INTO station0_redirect_hits VALUES ('rule', 7, '{$now}'); COMMIT");
+        return $pdo;
+    }
+
+    /** @return array{int, list<string>} user_version, columns of the log and its history */
+    private static function shape(string $file): array
+    {
+        $pdo = self::open($file);
+        return [(int) $pdo->query('PRAGMA user_version')->fetchColumn(), [
+            ...$pdo->query('PRAGMA table_info(station0_404)')->fetchAll(PDO::FETCH_COLUMN, 1),
+            ...$pdo->query('PRAGMA table_info(station0_404_daily)')->fetchAll(PDO::FETCH_COLUMN, 1),
+        ]];
+    }
+
+    private const OLD_COLUMNS = ['path', 'hits', 'first_seen', 'last_seen', 'referrer', 'ignored', 'day', 'path', 'hits'];
+    private const NEW_COLUMNS = ['path', 'hits', 'first_seen', 'last_seen', 'referrer', 'ignored', 'bots', 'engines', 'day', 'path', 'hits', 'bots', 'engines'];
+
+    public function testAFileOf064GetsTheNewColumnsAndItsMissesCountAsPeople(): void
+    {
+        $this->oldFile(300);
+        $this->log()->record404('/some/long/path/2', kind: 'bots');
+        self::assertSame([3, self::NEW_COLUMNS], self::shape($this->file));
+
+        $log = $this->log();
+        self::assertSame(['people' => 299, 'engines' => 0, 'bots' => 1, 'all' => 299, 'others' => 0], $log->kindCounts());
+        self::assertSame(['hits' => 5, 'people' => 5, 'bots' => 1],
+            array_intersect_key($log->search(['kind' => 'people', 'q' => '/path/2', 'sort' => 'path', 'dir' => 'asc'])['entries'][0], ['hits' => 1, 'people' => 1, 'bots' => 1]));
+        self::assertSame(1500, $log->trend(7)[6]['open'] + $log->trend(7)[6]['closed']);
+        self::assertSame(7, $log->hits()['rule']['hits']);
+        self::assertSame(['ok'], self::integrity($this->file));
+
+        // An older version of the code goes on with the file: its misses count as people.
+        self::open($this->file)->exec("INSERT INTO station0_404 (path, hits, first_seen, last_seen, referrer) VALUES ('/x', 1, 'a', 'b', NULL)");
+        self::assertSame(300, $this->log()->kindCounts()['people']);
+        self::assertSame([], $this->handler->getRecords());
+    }
+
+    /** The step fails half way (its second table is missing) or finds the file locked: nothing changed, done next time. */
+    public function testAFailedStepLeavesTheOldFileAndIsRetried(): void
+    {
+        $old = $this->oldFile();
+        $old->exec('ALTER TABLE station0_404_daily RENAME TO away');
+        try {
+            $this->log()->record404('/x');
+            self::fail('counted in half a schema');
+        } catch (\PDOException $e) {
+            self::assertStringContainsString('station0_404_daily', $e->getMessage());
+        }
+        self::assertSame([2, array_slice(self::OLD_COLUMNS, 0, 6)], self::shape($this->file), 'the first table was rolled back');
+        $old->exec('ALTER TABLE away RENAME TO station0_404_daily');
+
+        $old->exec('BEGIN IMMEDIATE');
+        try {
+            $this->log(['busyMs' => 30])->record404('/x');
+            self::fail('no lock met');
+        } catch (\PDOException $e) {
+            self::assertSame(5, Sqlite::code($e));
+        }
+        $old->exec('ROLLBACK');
+        self::assertSame([2, self::OLD_COLUMNS], self::shape($this->file));
+
+        $this->log()->record404('/x');
+        self::assertSame([3, self::NEW_COLUMNS], self::shape($this->file));
+        self::assertSame(4, $this->log()->kindCounts()['all'] + 1, 'one of the four is ignored');
+    }
+
+    /** The columns don't wait for the main database to let its old tables go. */
+    public function testTheStepWorksWhileTheOldTablesCannotBeDropped(): void
+    {
+        $this->oldFile(version: 1);
+        $main = $this->mainDatabase();
+        $main->exec('BEGIN IMMEDIATE');
+        $this->log(['busyMs' => 30])->record404('/x', kind: 'bots');
+        self::assertSame([1, self::NEW_COLUMNS], self::shape($this->file));
+        $main->exec('ROLLBACK');
+        $main = null;
+        $this->log()->record404('/x', kind: 'bots');
+        self::assertSame([3, self::NEW_COLUMNS], self::shape($this->file));
+        self::assertSame(2, $this->log()->entries(1, kind: 'bots')[0]['hits']);
+        self::assertSame(3, $this->log()->kindCounts()['all'], 'the main database was not imported a second time');
+        self::assertSame(['station0_migrations', 'users'], self::tables(self::open($this->main)));
+    }
+
+    public function testParallelFirstRequestsAfterTheUpdate(): void
+    {
+        $this->oldFile(1500);
+        $code = 'require $argv[1]; $log = new Station0\Plugin\Redirects\Log($argv[2], sqlite: ["busyMs" => 10000, "journal" => "delete"]);'
+            . ' while (microtime(true) < (float) $argv[3]) { usleep(500); }'
+            . ' for ($i = 0; $i < 5; $i++) { $log->record404("/new", kind: "bots"); }';
+        $start = (string) (microtime(true) + 0.5);
+        $procs = $pipes = [];
+        for ($i = 0; $i < 6; $i++) {
+            $procs[$i] = proc_open([PHP_BINARY, '-r', $code, '--', dirname(__DIR__, 3) . '/vendor/autoload.php', $this->file, $start], [2 => ['pipe', 'w']], $pipes[$i]);
+        }
+        foreach ($procs as $i => $proc) {
+            self::assertSame('', stream_get_contents($pipes[$i][2]));
+            self::assertSame(0, proc_close($proc));
+        }
+        self::assertSame([3, self::NEW_COLUMNS], self::shape($this->file));
+        self::assertSame([1501, 7530], self::sum(self::open($this->file), 'station0_404'));
+        self::assertSame(30, $this->log()->entries(1, kind: 'bots')[0]['hits']);
+    }
+
+    /** Damaged before the step: the new file has columns the old one never had, and every readable row. */
+    public function testReadableRowsOfADamagedFileOf064Survive(): void
+    {
+        foreach (['station0_404_daily' => 'station0_404', 'station0_404' => 'station0_404_daily'] as $damaged => $sound) {
+            $this->oldFile(300);
+            self::damageTable($this->file, $damaged);
+            $log = $this->log(['journal' => 'delete']);
+            self::assertSame(SqliteRepair::REPLACED, $log->checkDaily(), $damaged);
+
+            $pdo = self::open($this->file);
+            self::assertSame([300, 1500], self::sum($pdo, $sound), $damaged);
+            [$rows, $hits] = self::sum($pdo, $damaged);
+            self::assertTrue($rows > 100 && $rows < 300, "{$damaged}: {$rows}");
+            self::assertSame(5 * $rows, $hits);
+            self::assertSame([300, 1500], self::sum($pdo, 'station0_404_refs'));
+
+            $log->record404('/new', kind: 'bots');
+            self::assertSame([3, self::NEW_COLUMNS], self::shape($this->file));
+            self::assertSame(1, $log->kindCounts()['bots']);
+            self::assertSame(7, $log->hits()['rule']['hits']);
+            self::assertSame(['ok'], self::integrity($this->file));
+            self::assertTrue($this->handler->hasWarningThatContains($damaged . ' only in part'));
+
+            unset($pdo, $log);
+            $this->handler->clear();
+            Fs::removeTree($this->dir);
+            mkdir($this->dir);
+        }
+    }
+
+    /** Only its indexes damaged: all rows move with the old columns, then the step adds the new ones. */
+    public function testAFileOf064WithDamagedIndexPagesIsMovedAndUpdated(): void
+    {
+        $this->oldFile(300);
+        self::shareIndexPage($this->file, 'station0_404_daily_path', 'station0_404_daily');
+        $log = $this->log(['journal' => 'delete']);
+        self::assertSame(SqliteRepair::MOVED, $log->checkDaily());
+        self::assertSame([2, self::OLD_COLUMNS], self::shape($this->file));
+        $log->record404('/new', kind: 'engines');
+        self::assertSame([3, self::NEW_COLUMNS], self::shape($this->file));
+        self::assertSame([301, 1501], self::sum(self::open($this->file), 'station0_404'));
+    }
+
     /** Damaged index pages: all rows move, and the log says "all", not "readable". */
     public function testDamagedIndexPagesLoseNothing(): void
     {

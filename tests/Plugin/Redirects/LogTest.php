@@ -275,6 +275,104 @@ final class LogTest extends TestCase
         self::assertSame(1, $log->entries()[0]['hits'], 'the misses themselves stay');
     }
 
+    private static function misses(Log $log, string $path, int $people = 0, int $engines = 0, int $bots = 0, ?string $referrer = null): void
+    {
+        foreach (['people' => $people, 'engines' => $engines, 'bots' => $bots] as $kind => $n) {
+            for ($i = 0; $i < $n; $i++) {
+                $log->record404($path, $referrer, 'site.test', $kind);
+            }
+        }
+    }
+
+    /** One path asked for by all three shows under each, with that kind's hits. */
+    public function testKindsAreCountedFilteredAndSortedApart(): void
+    {
+        $log = $this->log();
+        self::misses($log, '/all', people: 2, engines: 3, bots: 9);
+        self::misses($log, '/person', people: 4);
+        self::misses($log, '/engine', engines: 5);
+        self::misses($log, '/scan', bots: 7, referrer: 'https://site.test/');
+        self::misses($log, '/ignored', people: 1, bots: 1);
+        $log->ignore('/ignored');
+
+        $hits = fn (array $filter): array => array_column($log->search($filter)['entries'], 'hits', 'path');
+        self::assertSame(['/person' => 4, '/all' => 2], $hits(['kind' => 'people']));
+        self::assertSame(['/engine' => 5, '/all' => 3], $hits(['kind' => 'engines']));
+        self::assertSame(['/all' => 9, '/scan' => 7], $hits(['kind' => 'bots']));
+        self::assertSame(['/all' => 14, '/scan' => 7, '/engine' => 5, '/person' => 4], $hits(['kind' => 'all']));
+        self::assertSame($hits(['kind' => 'all']), $hits([]));
+        self::assertSame(['/ignored' => 2], $hits(['ignored' => true]));
+        self::assertSame(['people' => 2, 'engines' => 3, 'bots' => 9],
+            array_intersect_key($log->search(['q' => '/all', 'kind' => 'engines'])['entries'][0], ['people' => 1, 'engines' => 1, 'bots' => 1]));
+
+        self::assertSame(['/person' => 4], $hits(['kind' => 'people', 'min' => 3]));
+        self::assertSame(1, $log->search(['kind' => 'people', 'min' => 3])['total']);
+        self::assertSame(['/person' => 4, '/all' => 2], $hits(['kind' => 'people', 'sort' => 'recent']));
+        self::assertSame(['/scan' => 7, '/all' => 9], $hits(['kind' => 'bots', 'sort' => 'recent', 'dir' => 'asc']));
+        self::assertSame(['/all'], array_column($log->entries(1, kind: 'bots'), 'path'));
+
+        self::assertSame(['people' => 2, 'engines' => 2, 'bots' => 2, 'all' => 4, 'others' => 2], $log->kindCounts());
+        self::assertSame(['people' => 1, 'engines' => 1, 'bots' => 1, 'all' => 1, 'others' => 0], $log->kindCounts(['q' => '/all', 'kind' => 'bots']));
+        self::assertSame(['people' => 1, 'engines' => 2, 'bots' => 2, 'all' => 4, 'others' => 2], $log->kindCounts(['min' => 3]));
+        self::assertSame(['people' => 0, 'engines' => 0, 'bots' => 0, 'all' => 0, 'others' => 0], $log->kindCounts(['q' => 'none']));
+
+        self::assertSame([2, 3, 9, 14], array_map(fn (string $k) => $log->series(['/all'], 7, $k)['/all'][6], ['people', 'engines', 'bots', 'all']));
+        self::assertSame([0, 1, 1], array_map($log->internalCount(...), ['people', 'bots', 'all']));
+        self::assertSame(['/scan' => 7], $hits(['kind' => 'bots', 'ref' => '@site']));
+        self::assertSame([], $hits(['kind' => 'people', 'ref' => '@site']));
+    }
+
+    public function testClustersFollowTheKind(): void
+    {
+        $log = $this->log();
+        foreach (['a', 'b', 'c'] as $i => $name) {
+            self::misses($log, '/scan/' . $name, bots: 2);
+            self::misses($log, '/shop/' . $name, people: 1, bots: $i);
+        }
+        self::assertSame([['/shop', 3, 3]], array_map(fn ($c) => [$c['prefix'], $c['paths'], $c['hits']], $log->clusters(kind: 'people')));
+        self::assertSame([['/scan', 3, 6]], array_map(fn ($c) => [$c['prefix'], $c['paths'], $c['hits']], $log->clusters(kind: 'bots')));
+        self::assertEqualsCanonicalizing(['/scan', '/shop'], array_column($log->clusters(), 'prefix'));
+    }
+
+    public function testTheTrendIsAboutPeopleWithTheOthersBeside(): void
+    {
+        $log = $this->log();
+        self::misses($log, '/a', people: 2, engines: 1, bots: 5);
+        self::misses($log, '/fixed', people: 3, bots: 1);
+        self::misses($log, '/scan', bots: 10);
+        $log->forgetResolved(fn (string $p) => $p === '/fixed');
+        self::assertSame(['day' => date('Y-m-d'), 'open' => 2, 'closed' => 3, 'new' => 1, 'engines' => 1, 'bots' => 16], $log->trend(7)[6]);
+    }
+
+    public function testAFullLogDropsThePathsOnlyBotsAskedForFirst(): void
+    {
+        $log = $this->log(cap: 4);
+        self::misses($log, '/person', people: 1);
+        self::misses($log, '/both', people: 1, bots: 3);
+        self::misses($log, '/engine', engines: 1);
+        $this->pdo->exec("UPDATE station0_404 SET last_seen = '2026-01-01T00:00:00+00:00'");
+        self::misses($log, '/scan-old', bots: 5);
+        $this->pdo->exec("UPDATE station0_404 SET last_seen = '2026-01-02T00:00:00+00:00' WHERE path = '/scan-old'");
+        self::misses($log, '/scan-new', bots: 1);
+        $log->prune();
+        self::assertEqualsCanonicalizing(['/person', '/both', '/engine', '/scan-new'], array_column($log->entries(), 'path'));
+    }
+
+    /** A scan can't use up the day's rows: the second half is for people and search engines. */
+    public function testBotsLeaveRoomInTheDailyHistory(): void
+    {
+        $log = $this->log(cap: 5);   // the overflow row is one of them
+        foreach (['/1', '/2', '/3', '/4', '/1'] as $path) {
+            self::misses($log, $path, bots: 1);
+        }
+        self::misses($log, '/person', people: 1);
+        self::misses($log, '/engine', engines: 1);
+        self::misses($log, '/late', people: 1);
+        self::misses($log, '/person', bots: 1);
+        $rows = array_map(array_values(...), $this->pdo->query('SELECT path, hits, bots, engines FROM station0_404_daily ORDER BY path')->fetchAll(PDO::FETCH_ASSOC));
+        self::assertSame([['*', 3, 2, 0], ['/1', 2, 2, 0], ['/2', 1, 1, 0], ['/engine', 1, 0, 1], ['/person', 2, 1, 0]], $rows);
+    }
+
     public function testRecentSortUsesTheLastSevenDays(): void
     {
         $log = $this->log();

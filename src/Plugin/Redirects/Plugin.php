@@ -231,7 +231,7 @@ final class Plugin extends BasePlugin
             return $n > 0 ? ['label' => '↪ ' . $n, 'title' => $n . ' redirect(s) lead here'] : null;
         }, 'editor');
 
-        // 404 trend on the dashboard (only while misses are logged).
+        // 404 trend on the dashboard (only while misses are logged): people's, the others as a note.
         if ($options['log404']) {
             $r->dashboardWidget('404-trend', 'redirects_widget_title', '@redirects/widget.twig',
                 function () use ($r): array {
@@ -241,6 +241,8 @@ final class Plugin extends BasePlugin
                         'total' => array_sum($daily),
                         'open'  => array_sum(array_column($trend, 'open')),
                         'new'   => array_sum(array_column($trend, 'new')),
+                        'engines' => array_sum(array_column($trend, 'engines')),
+                        'bots'  => array_sum(array_column($trend, 'bots')),
                         'days'  => count($trend),
                         'spark' => Charts::spark($daily, '', 280, 44),
                     ];

@@ -294,6 +294,7 @@ final class AdminController
     {
         $query  = $request->getQueryParams();
         $filter = self::logFilter($query);
+        $kind   = self::kindOf($filter);
         $page   = max(1, (int) ($query['page'] ?? 1));
         $log    = ($this->log)();
 
@@ -312,9 +313,9 @@ final class AdminController
             return isset($isLive[$lang][$path]) || $matcher->test($path, '', $lang) !== null;
         });
 
-        $result     = $log->search($filter, self::LOG_PER_PAGE, ($page - 1) * self::LOG_PER_PAGE);
+        $result     = $log->search(['kind' => $kind] + $filter, self::LOG_PER_PAGE, ($page - 1) * self::LOG_PER_PAGE);
         $paths      = array_column($result['entries'], 'path');
-        $series     = $log->series($paths, self::SPARK_DAYS);
+        $series     = $log->series($paths, self::SPARK_DAYS, $kind);
         $referrers  = $log->referrers($paths);
         $suggesters = [];
         $weekAgo    = date('c', time() - 7 * 86400);
@@ -346,6 +347,10 @@ final class AdminController
             'page'        => $page,
             'pages'       => max(1, (int) ceil($result['total'] / self::LOG_PER_PAGE)),
             'filter'      => $filter,
+            // Whose misses are listed; the ignored view shows everybody's.
+            'kind'        => $kind,
+            'kinds'       => MissKind::FILTERS,
+            'kindCounts'  => $filter['ignored'] ? [] : $log->kindCounts($filter),
             'params'      => array_filter($filter, fn ($v) => $v !== '' && $v !== false),
             'resolved'    => $resolved,
             'showIgnored' => $filter['ignored'],
@@ -357,6 +362,8 @@ final class AdminController
                 'open'   => $this->t('redirects_log_trend_open'),
                 'closed' => $this->t('redirects_log_trend_closed'),
                 'new'    => $this->t('redirects_log_trend_new'),
+                'engines' => $this->t('redirects_log_trend_engines'),
+                'bots'   => $this->t('redirects_log_trend_bots'),
                 'aria'   => $this->t('redirects_log_trend_title'),
                 'day'    => $this->t('chart_day'),
             ], format: $this->format),
@@ -364,29 +371,32 @@ final class AdminController
                 'open'   => array_sum(array_column($trend, 'open')),
                 'closed' => array_sum(array_column($trend, 'closed')),
                 'new'    => array_sum(array_column($trend, 'new')),
+                'engines' => array_sum(array_column($trend, 'engines')),
+                'bots'   => array_sum(array_column($trend, 'bots')),
             ],
             'range'       => $range,
             'ranges'      => array_values(array_filter(self::RANGES, fn ($d) => $d <= $log->keptDays())),
-            'internal'    => $filter['ignored'] ? 0 : $log->internalCount(),
-            'clusters'    => $filter['ignored'] ? [] : $this->clusters($log, $live),
+            'internal'    => $filter['ignored'] ? 0 : $log->internalCount($kind),
+            'clusters'    => $filter['ignored'] ? [] : $this->clusters($log, $live, $kind),
             'bulk'        => isset($query['created']) ? ['created' => (int) $query['created'], 'failed' => (int) ($query['failed'] ?? 0)] : null,
             'activeNav'   => 'plugin-redirects',
         ]);
     }
 
-    /** CSV of the filtered log (all pages), with 7-day hits and top referrers. */
+    /** CSV of the filtered log (all pages), with 7-day hits, top referrers and the hits of each kind. */
     public function export(Request $request, Response $response): Response
     {
         $filter = self::logFilter($request->getQueryParams());
+        $kind   = self::kindOf($filter);
         $log    = ($this->log)();
         $log->dropSelfReferrers();
-        $result = $log->search($filter, 100000);
+        $result = $log->search(['kind' => $kind] + $filter, 100000);
         $paths  = array_column($result['entries'], 'path');
         $byPath = array_column($result['entries'], null, 'path');
-        $rows   = function () use ($log, $paths, $byPath): iterable {
-            yield ['path', 'hits', 'hits_7d', 'first_seen', 'last_seen', 'linked_from_site', 'referrers'];
+        $rows   = function () use ($log, $paths, $byPath, $kind): iterable {
+            yield ['path', 'hits', 'hits_7d', 'first_seen', 'last_seen', 'linked_from_site', 'referrers', 'people', 'engines', 'bots'];
             foreach (array_chunk($paths, 500) as $chunk) {
-                $series = $log->series($chunk, 7);
+                $series = $log->series($chunk, 7, $kind);
                 $refs   = $log->referrers($chunk);
                 foreach ($chunk as $path) {
                     $e = $byPath[$path];
@@ -395,11 +405,12 @@ final class AdminController
                         $path, $e['hits'], array_sum($series[$path] ?? []), $e['first_seen'], $e['last_seen'],
                         in_array(true, array_column($r, 'internal'), true) ? 1 : 0,
                         implode(' ', array_column($r, 'referrer') ?: array_filter([(string) $e['referrer']])),
+                        $e['people'], $e['engines'], $e['bots'],
                     ];
                 }
             }
         };
-        return Csv::response($response, '404-' . date('Y-m-d') . '.csv', $rows());
+        return Csv::response($response, '404-' . $kind . '-' . date('Y-m-d') . '.csv', $rows());
     }
 
     /**
@@ -524,10 +535,10 @@ final class AdminController
      *
      * @param array<string, list<string>> $live
      */
-    private function clusters(Log $log, array $live): array
+    private function clusters(Log $log, array $live, string $kind): array
     {
         $out = [];
-        foreach ($log->clusters() as $c) {
+        foreach ($log->clusters(kind: $kind) as $c) {
             [$lang, $folder] = $this->splitLang($c['prefix']);
             if ($lang !== '' && $folder === '/') {
                 continue;
@@ -540,10 +551,16 @@ final class AdminController
         return $out;
     }
 
-    /** @return array{q: string, ref: string, min: string, days: string, sort: string, dir: string, ignored: bool} */
+    /**
+     * `kind` = '' for people, the default view, and in the ignored view, which shows every kind.
+     *
+     * @return array{q: string, ref: string, min: string, days: string, sort: string, dir: string, kind: string, ignored: bool}
+     */
     private static function logFilter(array $query): array
     {
-        $sort = (string) ($query['sort'] ?? '');
+        $sort    = (string) ($query['sort'] ?? '');
+        $ignored = isset($query['ignored']) && $query['ignored'] !== '0';
+        $kind    = MissKind::filter($query['kind'] ?? null);
         return [
             'q'       => trim((string) ($query['q'] ?? '')),
             'ref'     => trim((string) ($query['ref'] ?? '')),
@@ -551,8 +568,15 @@ final class AdminController
             'days'    => (int) ($query['days'] ?? 0) > 0 ? (string) (int) $query['days'] : '',
             'sort'    => isset(Log::SORTS[$sort]) && $sort !== 'hits' ? $sort : '',
             'dir'     => in_array($query['dir'] ?? '', ['asc', 'desc'], true) ? (string) $query['dir'] : '',
-            'ignored' => isset($query['ignored']) && $query['ignored'] !== '0',
+            'kind'    => $ignored || $kind === MissKind::PEOPLE ? '' : $kind,
+            'ignored' => $ignored,
         ];
+    }
+
+    /** The kind a logFilter() stands for. */
+    private static function kindOf(array $filter): string
+    {
+        return $filter['ignored'] ? MissKind::ALL : MissKind::filter($filter['kind']);
     }
 
     /** A posted / linked log query string, reduced to the known filters. */

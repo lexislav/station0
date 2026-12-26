@@ -22,6 +22,10 @@ use Throwable;
  * another site as its origin only, so no form data, tokens or personal
  * paths end up in the log. No IP addresses or user agents.
  *
+ * Each miss is of one kind (MissKind). `hits` counts all of them, `bots` and
+ * `engines` their share of it, people are the rest: rows from before the
+ * split (≤ 0.64) therefore count as people.
+ *
  * Its own file, `writable/redirects.sqlite`: bots write here all the time,
  * so it must never hold the write lock of (or damage) the database with the
  * accounts. Opened on first use. A write waits at most BUSY_MS for the lock
@@ -48,10 +52,16 @@ final class Log
 
     /** `user_version`: the tables exist and the main database's rows are in. */
     private const IMPORTED = 1;
-    /** `user_version`: … and the old tables are gone from the main database. */
+    /** `user_version`: … and the old tables are gone from the main database (0.60.19 – 0.64: no KIND_COLUMNS yet). */
     private const SETTLED = 2;
+    /** `user_version`: … and the tables have KIND_COLUMNS. Older versions of the code work with such a file too. */
+    private const CURRENT = 3;
 
-    /** Tables and their columns, as created in the main database up to 0.60.18. */
+    /** The misses of a kind among `hits` (0.65). */
+    private const KIND_COLUMNS = [MissKind::BOTS, MissKind::ENGINES];
+    private const KIND_TABLES  = ['station0_404', 'station0_404_daily'];
+
+    /** Tables and the columns they had in the main database up to 0.60.18 (for the import; SCHEMA has more). */
     private const TABLES = [
         'station0_404'           => ['path', 'hits', 'first_seen', 'last_seen', 'referrer', 'ignored'],
         'station0_404_daily'     => ['day', 'path', 'hits'],
@@ -65,12 +75,14 @@ final class Log
         CREATE TABLE IF NOT EXISTS station0_404 (
             path TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 1,
             first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
-            referrer TEXT, ignored INTEGER NOT NULL DEFAULT 0);
+            referrer TEXT, ignored INTEGER NOT NULL DEFAULT 0,
+            bots INTEGER NOT NULL DEFAULT 0, engines INTEGER NOT NULL DEFAULT 0);
         CREATE INDEX IF NOT EXISTS station0_404_last_seen ON station0_404 (last_seen);
         CREATE TABLE IF NOT EXISTS station0_redirect_hits (
             rule TEXT PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 0, last_hit TEXT);
         CREATE TABLE IF NOT EXISTS station0_404_daily (
             day TEXT NOT NULL, path TEXT NOT NULL, hits INTEGER NOT NULL DEFAULT 1,
+            bots INTEGER NOT NULL DEFAULT 0, engines INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (day, path));
         CREATE INDEX IF NOT EXISTS station0_404_daily_path ON station0_404_daily (path, day);
         CREATE TABLE IF NOT EXISTS station0_404_refs (
@@ -133,7 +145,7 @@ final class Log
         $file = (string) $this->db;
         $this->seen = Sqlite::identity($file);
         $pdo = Sqlite::open($file, ['busyMs' => $this->busyMs()] + $this->sqlite);
-        if (self::version($pdo) < self::SETTLED) {
+        if (self::version($pdo) < self::CURRENT) {
             $this->settle($pdo);
         }
         return $this->pdo = $pdo;
@@ -145,23 +157,33 @@ final class Log
     }
 
     /**
-     * Set up a new file. Tables, rows of the main database and the version
-     * are one transaction: parallel first requests wait or go uncounted,
-     * never write beside a half-done import, and a failure (the main
-     * database is busy) leaves a file without a version — the next open
-     * starts again. Only then are the old tables dropped, and that is
-     * retried on the next open until it works.
+     * Set up a new file, or bring an older one up to date. Tables, rows of
+     * the main database, new columns and the version are one transaction:
+     * parallel first requests wait or go uncounted, never write beside a
+     * half-done import, and a failure (the main database is busy) leaves the
+     * version as it was — the next open starts again. Only then are the old
+     * tables dropped, and that is retried on the next open until it works.
      */
     private function settle(PDO $pdo): void
     {
-        Sqlite::transaction($pdo, function (PDO $pdo): void {
-            if (self::version($pdo) >= self::IMPORTED) {
-                return;   // another request did it meanwhile
+        $done = Sqlite::transaction($pdo, function (PDO $pdo): bool {
+            $version = self::version($pdo);   // another request may have done it meanwhile
+            if ($version < self::IMPORTED) {
+                $pdo->exec(self::SCHEMA);
+                $this->import($pdo);
+                $pdo->exec('PRAGMA user_version = ' . self::IMPORTED);
             }
-            $pdo->exec(self::SCHEMA);
-            $this->import($pdo);
-            $pdo->exec('PRAGMA user_version = ' . self::IMPORTED);
+            if ($version < self::CURRENT) {
+                self::addKindColumns($pdo);
+            }
+            if ($version === self::SETTLED) {
+                $pdo->exec('PRAGMA user_version = ' . self::CURRENT);
+            }
+            return $version >= self::SETTLED;
         });
+        if ($done) {
+            return;
+        }
         try {
             $this->dropLegacy();
         } catch (Throwable $e) {
@@ -171,9 +193,20 @@ final class Log
             }
         }
         try {
-            $pdo->exec('PRAGMA user_version = ' . self::SETTLED);
+            $pdo->exec('PRAGMA user_version = ' . self::CURRENT);
         } catch (Throwable) {
             // Busy: the next open looks once more and finds nothing to drop.
+        }
+    }
+
+    /** The columns a file of 0.60.19 – 0.64 lacks; only its schema is written, no row. */
+    private static function addKindColumns(PDO $pdo): void
+    {
+        foreach (self::KIND_TABLES as $table) {
+            $has = $pdo->query("PRAGMA table_info({$table})")->fetchAll(PDO::FETCH_COLUMN, 1);
+            foreach (array_diff(self::KIND_COLUMNS, $has) as $column) {
+                $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$column} INTEGER NOT NULL DEFAULT 0");
+            }
         }
     }
 
@@ -278,7 +311,7 @@ final class Log
                 $saved = SqliteRepair::salvage($old, $new, array_keys(self::TABLES));
                 // How far the move from the main database got; unknown = 0: whatever is still there is moved.
                 $version = $old === null ? 0 : (int) $old->query('PRAGMA user_version')->fetchColumn();
-                $new->exec('PRAGMA user_version = ' . (in_array($version, [self::IMPORTED, self::SETTLED], true) ? $version : 0));
+                $new->exec('PRAGMA user_version = ' . (in_array($version, [self::IMPORTED, self::SETTLED, self::CURRENT], true) ? $version : 0));
                 return $saved;
             });
     }
@@ -350,8 +383,9 @@ final class Log
      *
      * @param ?string $host  the request's host: a referrer from it is internal (a broken link on the
      *                       site), unless it is the missing address itself (isSelfReferrer())
+     * @param string  $kind  who asked: MissKind::PEOPLE | ENGINES | BOTS
      */
-    public function record404(string $path, ?string $referrer = null, ?string $host = null): bool
+    public function record404(string $path, ?string $referrer = null, ?string $host = null, string $kind = MissKind::PEOPLE): bool
     {
         if ($referrer !== null && self::isSelfReferrer($path, $referrer, $host)) {
             $referrer = null;   // compared before anything is cut to MAX_PATH
@@ -368,11 +402,13 @@ final class Log
             $referrer = self::origin($referrer) ?: null;
         }
         $now = date('c');
-        $this->write(function () use ($path, $referrer, $internal, $now): void {
-            $this->pdo()->prepare('INSERT INTO station0_404 (path, hits, first_seen, last_seen, referrer) VALUES (:p, 1, :n, :n, :r)
-                ON CONFLICT(path) DO UPDATE SET hits = hits + 1, last_seen = :n, referrer = COALESCE(:r, referrer)')
-                ->execute([':p' => $path, ':n' => $now, ':r' => $referrer]);
-            $this->recordDaily(date('Y-m-d'), $path);
+        $this->write(function () use ($path, $referrer, $internal, $now, $kind): void {
+            $this->pdo()->prepare('INSERT INTO station0_404 (path, hits, first_seen, last_seen, referrer, bots, engines) VALUES (:p, 1, :n, :n, :r, :b, :e)
+                ON CONFLICT(path) DO UPDATE SET hits = hits + 1, last_seen = :n, referrer = COALESCE(:r, referrer),
+                    bots = bots + :b, engines = engines + :e')
+                ->execute([':p' => $path, ':n' => $now, ':r' => $referrer,
+                    ':b' => (int) ($kind === MissKind::BOTS), ':e' => (int) ($kind === MissKind::ENGINES)]);
+            $this->recordDaily(date('Y-m-d'), $path, $kind);
             if ($referrer !== null) {
                 $this->recordReferrer($path, $referrer, $internal, $now);
             }
@@ -389,22 +425,23 @@ final class Log
      * Count the miss in the day's history. A day keeps at most `cap` paths
      * (like the log); misses of further paths go to one overflow row
      * (OVERFLOW), so a scanner asking for random URLs cannot grow the table
-     * without bound.
+     * without bound. A bot's new path is taken only into the first half, so
+     * that a scan leaves room for the misses of people.
      */
-    private function recordDaily(string $day, string $path): void
+    private function recordDaily(string $day, string $path, string $kind): void
     {
         $known = $this->pdo()->prepare('SELECT 1 FROM station0_404_daily WHERE day = ? AND path = ?');
         $known->execute([$day, $path]);
         if ($known->fetchColumn() === false) {
             $count = $this->pdo()->prepare('SELECT COUNT(*) FROM station0_404_daily WHERE day = ?');
             $count->execute([$day]);
-            if ((int) $count->fetchColumn() >= max(1, $this->cap)) {
+            if ((int) $count->fetchColumn() >= max(1, $kind === MissKind::BOTS ? intdiv($this->cap, 2) : $this->cap)) {
                 $path = self::OVERFLOW;
             }
         }
-        $this->pdo()->prepare('INSERT INTO station0_404_daily (day, path, hits) VALUES (?, ?, 1)
-            ON CONFLICT(day, path) DO UPDATE SET hits = hits + 1')
-            ->execute([$day, $path]);
+        $this->pdo()->prepare('INSERT INTO station0_404_daily (day, path, hits, bots, engines) VALUES (?, ?, 1, ?, ?)
+            ON CONFLICT(day, path) DO UPDATE SET hits = hits + 1, bots = bots + excluded.bots, engines = engines + excluded.engines')
+            ->execute([$day, $path, (int) ($kind === MissKind::BOTS), (int) ($kind === MissKind::ENGINES)]);
     }
 
     /** `https://example.com/` of a URL (`''` path), or the value cut to its host part. */
@@ -497,12 +534,12 @@ final class Log
         return count($refs);
     }
 
-    /** Drop the oldest rows above the cap, history older than the kept days and referrers of gone paths. */
+    /** Above the cap, drop the paths only bots asked for, then the oldest rows; also history older than the kept days and referrers of gone paths. */
     public function prune(): int
     {
         return $this->write(function (): int {
             $n = (int) $this->pdo()->exec('DELETE FROM station0_404 WHERE path NOT IN (
-                SELECT path FROM station0_404 ORDER BY last_seen DESC LIMIT ' . max(1, $this->cap) . ')');
+                SELECT path FROM station0_404 ORDER BY (hits > bots) DESC, last_seen DESC LIMIT ' . max(1, $this->cap) . ')');
             $this->pdo()->prepare('DELETE FROM station0_404_daily WHERE day < ?')->execute([self::day(-max(1, $this->days) + 1)]);
             $this->dropOrphanRefs();
             return $n;
@@ -527,10 +564,21 @@ final class Log
 
     public const SORTS = ['hits' => 'hits', 'path' => 'path', 'first' => 'first_seen', 'last' => 'last_seen', 'recent' => 'recent'];
 
-    /** @return list<array{path: string, hits: int, first_seen: string, last_seen: string, referrer: ?string}> */
-    public function entries(int $limit = 200, bool $ignored = false): array
+    /** SQL: the hits of a kind in a row of KIND_TABLES ($row = the table's name or alias). */
+    private static function hitsOf(string $kind, string $row): string
     {
-        return $this->search(['ignored' => $ignored], $limit)['entries'];
+        return match ($kind) {
+            MissKind::PEOPLE  => "({$row}.hits - {$row}.bots - {$row}.engines)",
+            MissKind::ENGINES => "{$row}.engines",
+            MissKind::BOTS    => "{$row}.bots",
+            default           => "{$row}.hits",
+        };
+    }
+
+    /** @return list<array{path: string, hits: int, first_seen: string, last_seen: string, referrer: ?string}> */
+    public function entries(int $limit = 200, bool $ignored = false, string $kind = MissKind::ALL): array
+    {
+        return $this->search(['ignored' => $ignored, 'kind' => $kind], $limit)['entries'];
     }
 
     /**
@@ -539,11 +587,70 @@ final class Log
      * Filters: `q` (path contains), `ref` (referrer contains; `-` = none,
      * `@site` = linked from the site itself),
      * `min` (hits at least), `days` (seen within the last n days),
-     * `ignored`. `sort` = a key of SORTS, `dir` = asc|desc.
+     * `ignored`, `kind` (MissKind::FILTERS, default all: the paths that kind
+     * asked for; `hits`, `min` and the sorting then mean its hits only).
+     * `sort` = a key of SORTS, `dir` = asc|desc.
+     *
+     * An entry's `hits` are the kind's; `people`, `engines` and `bots` are
+     * always there, `first_seen` / `last_seen` / `referrer` are of any kind.
      *
      * @return array{entries: list<array>, total: int}
      */
     public function search(array $filter = [], int $limit = 100, int $offset = 0): array
+    {
+        [$where, $params] = self::conditions($filter);
+        $kind    = (string) ($filter['kind'] ?? MissKind::ALL);
+        $hits    = self::hitsOf($kind, 'station0_404');
+        $where  .= " AND {$hits} >= :m";
+        $params += [':m' => max(1, (int) ($filter['min'] ?? 0))];
+
+        $sort = self::SORTS[$filter['sort'] ?? ''] ?? 'hits';
+        if ($sort === 'hits') {
+            $sort = $hits;
+        } elseif ($sort === 'recent') {
+            // Hits in the last 7 days, from the daily counts.
+            $sort = '(SELECT COALESCE(SUM(' . self::hitsOf($kind, 'd') . '), 0) FROM station0_404_daily d WHERE d.path = station0_404.path AND d.day >= :since)';
+            $params[':since'] = self::day(-6);
+        }
+        $dir  = strtolower((string) ($filter['dir'] ?? '')) === 'asc' ? 'ASC' : 'DESC';
+        $then = $sort === 'last_seen' ? 'path ASC' : 'last_seen DESC';
+
+        $total = $this->rows("SELECT COUNT(*) FROM station0_404 WHERE {$where}", array_diff_key($params, [':since' => true]), PDO::FETCH_COLUMN);
+        $rows  = $this->rows("SELECT path, {$hits} AS n, first_seen, last_seen, referrer, hits - bots - engines AS people, engines, bots
+            FROM station0_404 WHERE {$where} ORDER BY {$sort} {$dir}, {$then} LIMIT :l OFFSET :o",
+            $params + [':l' => max(1, $limit), ':o' => max(0, $offset)]);
+
+        return [
+            'entries' => array_map(static fn (array $r): array => ['hits' => (int) $r['n'], 'people' => (int) $r['people'],
+                'engines' => (int) $r['engines'], 'bots' => (int) $r['bots']] + array_diff_key($r, ['n' => true]), $rows),
+            'total'   => (int) $total[0],
+        ];
+    }
+
+    /**
+     * How many paths each kind has under the other filters of search(), and
+     * `others`: the paths no person asked for.
+     *
+     * @return array{people: int, engines: int, bots: int, all: int, others: int}
+     */
+    public function kindCounts(array $filter = []): array
+    {
+        [$where, $params] = self::conditions($filter);
+        $min  = max(1, (int) ($filter['min'] ?? 0));
+        $sums = [];
+        foreach (MissKind::FILTERS as $kind) {
+            $sums[] = 'SUM(' . self::hitsOf($kind, 'station0_404') . " >= {$min}) AS \"{$kind}\"";
+        }
+        $sums[] = 'SUM(' . self::hitsOf(MissKind::PEOPLE, 'station0_404') . " <= 0 AND hits >= {$min}) AS others";
+        return array_map('intval', $this->rows('SELECT ' . implode(', ', $sums) . " FROM station0_404 WHERE {$where}", $params)[0]);
+    }
+
+    /**
+     * The WHERE of a filter, without `kind` and `min`.
+     *
+     * @return array{string, array<string, mixed>}
+     */
+    private static function conditions(array $filter): array
     {
         $where  = ['ignored = :i'];
         $params = [':i' => !empty($filter['ignored']) ? 1 : 0];
@@ -560,34 +667,11 @@ final class Log
             $where[] = "referrer LIKE :r ESCAPE '\\'";
             $params[':r'] = '%' . self::like($ref) . '%';
         }
-        if (($min = (int) ($filter['min'] ?? 0)) > 1) {
-            $where[] = 'hits >= :m';
-            $params[':m'] = $min;
-        }
         if (($days = (int) ($filter['days'] ?? 0)) > 0) {
             $where[] = 'last_seen >= :d';
             $params[':d'] = date('c', time() - $days * 86400);
         }
-        $where = implode(' AND ', $where);
-
-        $sort = self::SORTS[$filter['sort'] ?? ''] ?? 'hits';
-        if ($sort === 'recent') {
-            // Hits in the last 7 days, from the daily counts.
-            $sort = '(SELECT COALESCE(SUM(d.hits), 0) FROM station0_404_daily d WHERE d.path = station0_404.path AND d.day >= :since)';
-            $params[':since'] = self::day(-6);
-        }
-        $dir  = strtolower((string) ($filter['dir'] ?? '')) === 'asc' ? 'ASC' : 'DESC';
-        $then = $sort === 'last_seen' ? 'path ASC' : 'last_seen DESC';
-
-        $total = $this->rows("SELECT COUNT(*) FROM station0_404 WHERE {$where}", array_diff_key($params, [':since' => true]), PDO::FETCH_COLUMN);
-        $rows  = $this->rows("SELECT path, hits, first_seen, last_seen, referrer FROM station0_404
-            WHERE {$where} ORDER BY {$sort} {$dir}, {$then} LIMIT :l OFFSET :o",
-            $params + [':l' => max(1, $limit), ':o' => max(0, $offset)]);
-
-        return [
-            'entries' => array_map(fn (array $r) => ['hits' => (int) $r['hits']] + $r, $rows),
-            'total'   => (int) $total[0],
-        ];
+        return [implode(' AND ', $where), $params];
     }
 
     /**
@@ -661,9 +745,10 @@ final class Log
      * Misses per day over the last $days days (oldest first, gaps filled):
      * `open` = paths still in the log and not ignored, `closed` = paths
      * since answered by a rule / page, ignored or cleared; `new` = paths
-     * first seen that day.
+     * first seen that day. All three are about people; `engines` and `bots`
+     * are the misses of the others, open or not.
      *
-     * @return list<array{day: string, open: int, closed: int, new: int}>
+     * @return list<array{day: string, open: int, closed: int, new: int, engines: int, bots: int}>
      */
     public function trend(int $days = 30): array
     {
@@ -671,21 +756,24 @@ final class Log
         $since = self::day(-$days + 1);
         $out   = [];
         for ($i = $days - 1; $i >= 0; $i--) {
-            $out[$d = self::day(-$i)] = ['day' => $d, 'open' => 0, 'closed' => 0, 'new' => 0];
+            $out[$d = self::day(-$i)] = ['day' => $d, 'open' => 0, 'closed' => 0, 'new' => 0, 'engines' => 0, 'bots' => 0];
         }
-        $rows = $this->rows('SELECT d.day, SUM(CASE WHEN l.ignored = 0 OR d.path = \'' . self::OVERFLOW . '\' THEN d.hits ELSE 0 END) AS open,
-                SUM(CASE WHEN l.ignored = 0 OR d.path = \'' . self::OVERFLOW . '\' THEN 0 ELSE d.hits END) AS closed
+        $people = self::hitsOf(MissKind::PEOPLE, 'd');
+        $rows = $this->rows('SELECT d.day, SUM(CASE WHEN l.ignored = 0 OR d.path = \'' . self::OVERFLOW . "' THEN {$people} ELSE 0 END) AS open,
+                SUM(CASE WHEN l.ignored = 0 OR d.path = '" . self::OVERFLOW . "' THEN 0 ELSE {$people} END) AS closed,
+                SUM(d.engines) AS engines, SUM(d.bots) AS bots
             FROM station0_404_daily d LEFT JOIN station0_404 l ON l.path = d.path
-            WHERE d.day >= ? GROUP BY d.day', [$since]);
+            WHERE d.day >= ? GROUP BY d.day", [$since]);
         // A gone path has l.ignored NULL ⇒ the ELSE branch: closed.
         foreach ($rows as $r) {
             if (isset($out[$r['day']])) {
-                $out[$r['day']]['open']   = (int) $r['open'];
-                $out[$r['day']]['closed'] = (int) $r['closed'];
+                foreach (['open', 'closed', 'engines', 'bots'] as $part) {
+                    $out[$r['day']][$part] = (int) $r[$part];
+                }
             }
         }
         $rows = $this->rows('SELECT substr(first_seen, 1, 10) AS day, COUNT(*) AS n FROM station0_404
-            WHERE ignored = 0 AND first_seen >= ? GROUP BY day', [$since]);
+            WHERE ignored = 0 AND hits > bots + engines AND first_seen >= ? GROUP BY day', [$since]);
         foreach ($rows as $r) {
             if (isset($out[$r['day']])) {
                 $out[$r['day']]['new'] = (int) $r['n'];
@@ -700,7 +788,7 @@ final class Log
      * @param list<string> $paths
      * @return array<string, list<int>> path ⇒ counts
      */
-    public function series(array $paths, int $days = 30): array
+    public function series(array $paths, int $days = 30, string $kind = MissKind::ALL): array
     {
         if ($paths === []) {
             return [];
@@ -712,7 +800,7 @@ final class Log
         }
         $out = array_fill_keys($paths, array_fill(0, $days, 0));
         $marks = implode(',', array_fill(0, count($paths), '?'));
-        $rows = $this->rows("SELECT path, day, hits FROM station0_404_daily WHERE day >= ? AND path IN ({$marks})",
+        $rows = $this->rows('SELECT path, day, ' . self::hitsOf($kind, 'station0_404_daily') . " AS hits FROM station0_404_daily WHERE day >= ? AND path IN ({$marks})",
             [array_key_first($index), ...array_values($paths)]);
         foreach ($rows as $r) {
             if (isset($index[$r['day']], $out[$r['path']])) {
@@ -744,11 +832,14 @@ final class Log
         return $out;
     }
 
-    /** Paths in the log (not ignored) linked from the site itself. */
-    public function internalCount(): int
+    /**
+     * Paths in the log (not ignored) linked from the site itself, of those
+     * the kind asked for. Referrers are stored without a kind.
+     */
+    public function internalCount(string $kind = MissKind::ALL): int
     {
         return (int) $this->rows('SELECT COUNT(DISTINCT r.path) FROM station0_404_refs r
-            JOIN station0_404 l ON l.path = r.path WHERE r.internal = 1 AND l.ignored = 0', [], PDO::FETCH_COLUMN)[0];
+            JOIN station0_404 l ON l.path = r.path WHERE r.internal = 1 AND l.ignored = 0 AND ' . self::hitsOf($kind, 'l') . ' > 0', [], PDO::FETCH_COLUMN)[0];
     }
 
     /**
@@ -758,10 +849,11 @@ final class Log
      *
      * @return list<array{prefix: string, paths: int, hits: int, examples: list<string>}>
      */
-    public function clusters(int $minPaths = 3, int $limit = 5): array
+    public function clusters(int $minPaths = 3, int $limit = 5, string $kind = MissKind::ALL): array
     {
         $groups = [];
-        $rows = $this->rows('SELECT path, hits FROM station0_404 WHERE ignored = 0 ORDER BY hits DESC');
+        $hits = self::hitsOf($kind, 'station0_404');
+        $rows = $this->rows("SELECT path, {$hits} AS hits FROM station0_404 WHERE ignored = 0 AND {$hits} > 0 ORDER BY {$hits} DESC");
         foreach ($rows as $r) {
             $segments = explode('/', trim((string) $r['path'], '/'));
             $prefix = '';

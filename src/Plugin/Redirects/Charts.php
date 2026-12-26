@@ -13,12 +13,13 @@ use Station0\Support\LocalFormat;
 final class Charts
 {
     /**
-     * Stacked bars (`Support\Charts::bars()`): `open` (still unanswered)
-     * over `closed` (answered since, ignored or cleared), one per day, with
-     * a `<title>` tooltip each.
+     * Stacked bars (`Support\Charts::bars()`), one per day, with a `<title>`
+     * tooltip each. The misses of people are at the bottom: `closed`
+     * (answered since, ignored or cleared), over it `open` (still
+     * unanswered); then, lighter, those of search engines and bots.
      *
-     * @param list<array{day: string, open: int, closed: int, new: int}> $trend
-     * @param array{open: string, closed: string, new: string, aria?: string, day?: string} $labels  `{n}` placeholders; `day` = date format
+     * @param list<array{day: string, open: int, closed: int, new: int, engines?: int, bots?: int}> $trend
+     * @param array{open: string, closed: string, new: string, engines?: string, bots?: string, aria?: string, day?: string} $labels  `{n}` placeholders; `day` = date format
      * @param ?LocalFormat $format  tooltip dates and numbers in the admin's language
      * @return string '' when no day has a count
      */
@@ -27,14 +28,22 @@ final class Charts
         $format ??= new LocalFormat();
         $points = [];
         foreach ($trend as $d) {
+            $others = '';
+            foreach (['engines', 'bots'] as $kind) {
+                if (isset($labels[$kind]) && ($d[$kind] ?? 0) > 0) {
+                    $others .= ', ' . strtr($labels[$kind], ['{n}' => $format->number($d[$kind])]);
+                }
+            }
             $points[] = [
                 'label' => \Station0\Support\Charts::dayLabel($d['day'], $labels['day'] ?? 'M j'),
                 'tip'   => $format->date($d['day']) . ' — ' . strtr($labels['open'], ['{n}' => $format->number($d['open'])])
                     . ', ' . strtr($labels['closed'], ['{n}' => $format->number($d['closed'])])
-                    . ', ' . strtr($labels['new'], ['{n}' => $format->number($d['new'])]),
+                    . ', ' . strtr($labels['new'], ['{n}' => $format->number($d['new'])]) . $others,
                 'parts' => [
                     ['value' => $d['closed'], 'class' => 'r404-closed'],
                     ['value' => $d['open'], 'class' => 'r404-open'],
+                    ['value' => $d['engines'] ?? 0, 'class' => 'r404-engines'],
+                    ['value' => $d['bots'] ?? 0, 'class' => 'r404-bots'],
                 ],
             ];
         }

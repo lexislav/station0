@@ -16,6 +16,9 @@
 {% include '@redirects/_tabs.twig' with {tab: 'log'} %}
 {% set base = app.adminPath ~ '/redirects/404' %}
 {% set back = params|url_encode %}
+{# Links that drop the other filters keep whose misses are shown. #}
+{% set kindParam = filter.kind ? {kind: filter.kind} : {} %}
+{% set rangeParam = range != 30 ? {range: range} : {} %}
 
 {% if resolved > 0 %}
     <p class="tag ok" style="margin-bottom:1rem">{{ t.redirects_log_resolved|replace({'{n}': resolved|admin_number}) }}</p>
@@ -57,10 +60,13 @@
         {% if trend %}
         <span><i class="r404-key r404-open"></i>{{ t.redirects_log_trend_open|replace({'{n}': trendTotals.open|admin_number}) }}</span>
         <span><i class="r404-key r404-closed"></i>{{ t.redirects_log_trend_closed|replace({'{n}': trendTotals.closed|admin_number}) }}</span>
+        {% for part in ['engines', 'bots']|filter(p => trendTotals[p] > 0) %}
+        <span><i class="r404-key r404-{{ part }}"></i>{{ attribute(t, 'redirects_log_trend_' ~ part)|replace({'{n}': trendTotals[part]|admin_number}) }}</span>
+        {% endfor %}
         {% endif %}
         <span>{{ t.redirects_log_trend_new|replace({'{n}': trendTotals.new|admin_number}) }}</span>
         {% if internal > 0 %}
-            <a href="{{ base }}?ref=@site" class="tag warn">{{ t.redirects_log_internal|replace({'{n}': internal|admin_number}) }}</a>
+            <a href="{{ base }}?{{ {ref: '@site'}|merge(kindParam)|url_encode }}" class="tag warn">{{ t.redirects_log_internal|replace({'{n}': internal|admin_number}) }}</a>
         {% endif %}
     </p>
 </section>
@@ -77,7 +83,7 @@
                     <div class="muted note">{{ c.examples|join(', ') }}</div></td>
                 <td style="white-space:nowrap">{{ t.redirects_log_clusters_count|replace({'{paths}': c.paths|admin_number, '{hits}': c.hits|admin_number}) }}</td>
                 <td class="text-right" style="white-space:nowrap">
-                    <a href="{{ base }}?{{ {q: c.prefix ~ '/'}|url_encode }}">{{ t.search_log_show }}</a>
+                    <a href="{{ base }}?{{ {q: c.prefix ~ '/'}|merge(kindParam)|url_encode }}">{{ t.search_log_show }}</a>
                     {% if isAdmin %}
                         &nbsp;<a href="{{ app.adminPath }}/redirects?{{ {from: c.from, to: c.suggest.to ?? '', back: back}|url_encode }}#rule-form">{{ t.redirects_log_clusters_rule }}</a>
                     {% endif %}
@@ -90,7 +96,22 @@
 {% endif %}
 {% endif %}
 
+{% if not showIgnored %}
+<nav class="filter-pills r404-kinds" id="log-kinds" aria-label="{{ t.redirects_log_kind }}">
+    {% for k in kinds %}
+        <a href="{{ base }}?{{ params|merge({kind: k})|merge(rangeParam)|url_encode }}" {{ k == kind ? 'aria-current="true" class="active"' }}>{{ attribute(t, 'redirects_log_kind_' ~ k) }} <span class="r404-kind-n">{{ kindCounts[k]|admin_number }}</span></a>
+    {% endfor %}
+</nav>
+<p class="muted r404-kind-hint">
+    {% if kind == 'people' and kindCounts.others > 0 %}
+        <strong id="log-others">{{ t.redirects_log_others|replace({'{n}': kindCounts.others|admin_number}) }} <a href="{{ base }}?{{ params|merge({kind: 'all'})|merge(rangeParam)|url_encode }}">{{ t.redirects_log_others_show }}</a></strong>
+    {% endif %}
+    {{ attribute(t, 'redirects_log_kind_' ~ kind ~ '_hint') }}
+</p>
+{% endif %}
+
 <form method="get" action="{{ base }}" class="redirects-filter">
+    {% if filter.kind %}<input type="hidden" name="kind" value="{{ filter.kind }}">{% endif %}
     {% if showIgnored %}<input type="hidden" name="ignored" value="1">{% endif %}
     {% if filter.sort %}<input type="hidden" name="sort" value="{{ filter.sort }}">{% endif %}
     {% if filter.dir %}<input type="hidden" name="dir" value="{{ filter.dir }}">{% endif %}
@@ -107,7 +128,7 @@
     </select>
     <button type="submit" class="btn">{{ t.records_filter_apply }}</button>
     {% if filter.q or filter.ref or filter.min or filter.days %}
-        <a href="{{ base }}{{ showIgnored ? '?ignored=1' : '' }}">{{ t.redirects_log_filter_reset }}</a>
+        <a href="{{ base }}{{ showIgnored ? '?ignored=1' : (filter.kind ? '?' ~ kindParam|url_encode : '') }}">{{ t.redirects_log_filter_reset }}</a>
     {% endif %}
 </form>
 
@@ -142,7 +163,9 @@
 </div>
 
 {% if entries is empty %}
-    <p class="muted">{{ t.redirects_log_empty }}</p>
+    <p class="list-empty">{% if showIgnored or kindCounts.all == 0 %}{{ filter.q or filter.ref or filter.min or filter.days ? t.redirects_log_empty_kind : t.redirects_log_empty }}
+        {%- elseif kind == 'people' and not (filter.q or filter.ref or filter.min or filter.days) %}{{ t.redirects_log_empty_people }}
+        {%- else %}{{ t.redirects_log_empty_kind }}{% endif %}</p>
 {% else %}
 <div class="r404-scroll">
 <table class="data-table redirects-table r404-table">
@@ -164,7 +187,8 @@
             <td><input type="checkbox" name="paths[]" value="{{ e.path }}" form="log-bulk" class="log-select" aria-label="{{ e.path }}"></td>
             <td class="r404-path"><code>{{ e.path }}</code>
                 {% if e.new %}<span class="tag">{{ t.redirects_log_new }}</span>{% elseif e.rising %}<span class="tag warn">{{ t.redirects_log_rising }}</span>{% endif %}</td>
-            <td>{{ e.hits|admin_number }}</td>
+            <td>{{ e.hits|admin_number }}
+                {%- if kind == 'all' and e.hits > e.people %}<div class="muted note r404-split">{{ t.redirects_log_split|replace({'{people}': e.people|admin_number, '{engines}': e.engines|admin_number, '{bots}': e.bots|admin_number}) }}</div>{% endif %}</td>
             <td class="r404-recent">{{ e.spark|raw }}{% if e.spark %}<span>{{ e.last7|admin_number }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
             <td class="muted" style="white-space:nowrap"><span title="{{ e.last_seen|admin_datetime }}">{{ e.last_seen|admin_date }}</span>
                 <div class="note" title="{{ e.first_seen|admin_datetime }}">{{ t.redirects_log_since|replace({'{date}': e.first_seen|admin_date}) }}</div></td>
@@ -258,6 +282,15 @@
 .r404-open { background: var(--accent); }
 .r404-closed { background: color-mix(in srgb, var(--muted) 45%, transparent); }
 .r404-chart .ch-bar.r404-closed { fill: color-mix(in srgb, var(--muted) 45%, transparent); }
+.r404-engines { background: color-mix(in srgb, var(--info) 45%, transparent); }
+.r404-chart .ch-bar.r404-engines { fill: color-mix(in srgb, var(--info) 45%, transparent); }
+.r404-bots { background: color-mix(in srgb, var(--muted) 20%, transparent); }
+.r404-chart .ch-bar.r404-bots { fill: color-mix(in srgb, var(--muted) 20%, transparent); }
+.r404-kinds { margin-bottom: var(--s-2); }
+.r404-kind-n { font-weight: 400; font-variant-numeric: tabular-nums; margin-left: .15rem; }
+.r404-kind-hint { max-width: var(--measure); margin: 0 0 var(--s-4); font-size: var(--text-sm); }
+.r404-kind-hint strong { display: block; font-weight: 500; color: var(--text); }
+.r404-split { min-width: 8rem; }
 .r404-empty { display: flex; align-items: center; justify-content: center; min-height: 6rem; margin: 0; border: 1px dashed var(--border); border-radius: var(--radius); font-size: .9rem; }
 .r404-legend { display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center; margin: .5rem 0 0; font-size: .85rem; }
 .r404-key { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .35rem; vertical-align: -1px; }

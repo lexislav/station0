@@ -68,7 +68,8 @@ final class Redirector
             $logged = rtrim($logged, '/') ?: '/';
             $referrer = $request->getHeaderLine('Referer');
             $host     = $request->getUri()->getHost();
-            $this->count('404 log', static fn (Log $log) => $log->record404($logged, $referrer, $host));
+            $kind     = MissKind::of($request, $logged);   // only this is passed on, no header it is judged by
+            $this->count('404 log', static fn (Log $log) => $log->record404($logged, $referrer, $host, $kind));
         }
         return null;
     }

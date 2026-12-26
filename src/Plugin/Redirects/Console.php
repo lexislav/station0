@@ -106,11 +106,21 @@ final class Console
                 echo 'Smazáno ' . $log->clear() . " záznamů.\n";
                 return 0;
             }
-            foreach ($log->entries((int) ($options['limit'] ?? 50)) as $e) {
+            $kind = $options['kind'] ?? MissKind::PEOPLE;
+            if (!in_array($kind, MissKind::FILTERS, true)) {
+                fwrite(STDERR, 'Neznámý --kind. Možnosti: ' . implode(', ', MissKind::FILTERS) . "\n");
+                return 1;
+            }
+            foreach ($log->entries((int) ($options['limit'] ?? 50), kind: $kind) as $e) {
                 printf("%6d  %s  %s\n", $e['hits'], substr($e['last_seen'], 0, 16), $e['path']);
             }
+            // As in the admin: say what the default leaves out (on stderr, the list stays clean).
+            $others = $kind === MissKind::PEOPLE ? $log->kindCounts()['others'] : 0;
+            if ($others > 0) {
+                fwrite(STDERR, "Adresy, které zkoušeli jen roboti nebo vyhledávače, tu nejsou: {$others} (--kind=all vypíše vše).\n");
+            }
             return 0;
-        }, 'Vypíše log 404 [--limit=50] [--clear]');
+        }, 'Vypíše log 404 [--kind=people|engines|bots|all] [--limit=50] [--clear]');
     }
 
     private static function line(array $rule): string
