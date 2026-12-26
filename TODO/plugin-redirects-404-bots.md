@@ -4,7 +4,7 @@ status: open
 priority: medium
 area: plugin
 created: 2026-12-26
-related: [plugin-redirects-self-referrer.md, plugin-redirects-log-clock.md, plugin-analytics-sqlite-network-storage.md, src/Support/BotCheck.php]
+related: [plugin-redirects-log-clock.md, plugin-analytics-sqlite-network-storage.md, src/Support/BotCheck.php]
 ---
 
 ## Problem
@@ -29,7 +29,7 @@ Sort, never hide for good: nothing is deleted or ignored automatically.
     bots. An old address Google still asks for is a reason for a redirect. The
     name can be faked, so the label says "says it is a search engine".
   - `bot`: `BotCheck::isAutomated()`, or the missing path as its own referrer
-    (see plugin-redirects-self-referrer.md).
+    (`Log::isSelfReferrer()`).
   - everything else: people. Missing `Sec-Fetch-*` headers alone prove nothing
     (older browsers, plain http), so leave them out of the first version. A
     bot that sends a browser's headers still passes as a person; say so in the

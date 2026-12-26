@@ -394,6 +394,9 @@ next miss or hit tries again.
 - **Referrers** (`station0_404_refs`): up to 10 per path, the first ones
   seen, each with its own hit count. A referrer from the request's own host
   (`www.` ignored) is flagged **internal**: a broken link on your site.
+  The missing address itself as referrer is not one: scanners send it, no
+  page links there. It is not stored *(≥ 0.65)*; older ones are removed when
+  the log is opened.
 - The admin log shows:
   - **Misses per day** for 7 / 30 / 90 / 365 days (capped at `logDays`).
     Each bar splits into *still open* (in the log, not ignored) and

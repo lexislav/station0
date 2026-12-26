@@ -318,6 +318,22 @@ final class RedirectsAppTest extends TestCase
         self::assertStringContainsString('created=0&failed=1', $res->getHeaderLine('Location'));
     }
 
+    /** The path is logged without its trailing slash, the referrer has it. */
+    public function testAScannersOwnAddressIsNoLinkFromTheSite(): void
+    {
+        $app = $this->app(null);
+        $this->get($app, 'http://site.test/shop/', ['Referer' => 'http://www.site.test/shop/']);
+        $this->get($app, 'http://site.test/swagger.json', ['Referer' => 'http://site.test/']);
+        $log = $app->getContainer()->get(Log::class);
+        self::assertSame(['/swagger.json'], array_column($log->search(['ref' => '@site'])['entries'], 'path'));
+
+        // Stored by an older version: gone once the log is opened.
+        (new \PDO('sqlite:' . $this->site->dir . '/writable/redirects.sqlite'))->exec(
+            "INSERT INTO station0_404_refs VALUES ('/shop', 'http://www.site.test/shop/', 1, 3, '2026-12-26T00:00:00+00:00')");
+        self::assertSame(2, $log->internalCount());
+        self::assertStringContainsString('Linked from your site: 1', (string) $this->get($this->reboot(), '/admin/redirects/404')->getBody());
+    }
+
     public function testIgnoredViewListsTheIgnoreGlobs(): void
     {
         $app = $this->app(null);

@@ -306,6 +306,7 @@ final class AdminController
         }
         $isLive  = array_map('array_flip', $live);
         $matcher = $this->store->matcher();
+        $log->dropSelfReferrers();
         $resolved = $log->forgetResolved(function (string $logged) use ($isLive, $matcher): bool {
             [$lang, $path] = $this->splitLang($logged);
             return isset($isLive[$lang][$path]) || $matcher->test($path, '', $lang) !== null;
@@ -378,6 +379,7 @@ final class AdminController
     {
         $filter = self::logFilter($request->getQueryParams());
         $log    = ($this->log)();
+        $log->dropSelfReferrers();
         $result = $log->search($filter, 100000);
         $paths  = array_column($result['entries'], 'path');
         $byPath = array_column($result['entries'], null, 'path');

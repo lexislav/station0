@@ -5,6 +5,16 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **404 log: "Linked from your site" no longer lists scanners' guesses.** Many
+  scanners send the address they try as its own `Referer`, which looked like a
+  broken link on the site. Such a referrer is not stored any more, however it is
+  spelled (`www.`, `http`, trailing slash, letter case, percent-encoding). The
+  ones already stored are removed when the log is opened. A link from another
+  page, the home page included, counts as before.
+
 ## [0.64.1] - 2026-12-25
 
 The Parent list of a new page is short again on sites with a blog. Nothing to

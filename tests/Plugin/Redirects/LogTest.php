@@ -221,6 +221,60 @@ final class LogTest extends TestCase
         self::assertSame(0, array_sum(array_column($log->trend(7), 'closed')), 'clear empties the history too');
     }
 
+    /** A scanner gives the address it tries as its own referrer: that is no link on the site. */
+    public function testTheMissingAddressItselfIsNoReferrer(): void
+    {
+        $long = '/' . str_repeat('x', 2000);
+        $self = [
+            ['/shop', 'http://www.site.test/shop/'], ['/shop', 'https://site.test/shop'], ['/shop', 'https://SITE.test//Shop/?a=1#b'],
+            ['/Shop', 'https://site.test/shop'], ['/shop', 'https://site.test/%73hop'],
+            ['/žluť', 'https://site.test/%C5%BElu%C5%A5'], ['/%C5%BElu%C5%A5', 'https://site.test/Žluť/'],
+            ['/en/shop', 'https://site.test/en/shop/'], [$long, 'https://site.test' . $long],
+        ];
+        foreach ($self as [$path, $referrer]) {
+            $log = $this->log();
+            $log->record404($path, $referrer, 'www.site.test');
+            self::assertSame(0, $log->internalCount(), $referrer);
+            self::assertSame([], $log->search(['ref' => '@site'])['entries'], $referrer);
+            $entry = $log->entries()[0];
+            self::assertNull($entry['referrer'], $referrer);
+            self::assertSame([], $log->referrers([$entry['path']]), $referrer);
+        }
+
+        $real = [['/shop', 'https://site.test/shop/chairs'], ['/shop', 'https://site.test/en/shop'], ['/en/shop', 'https://site.test/shop'],
+            ['/swagger.json', 'https://site.test/'], ['/swagger.json', 'https://site.test'], ['/shop', 'https://site.test/shop2']];
+        foreach ($real as [$path, $referrer]) {
+            $log = $this->log();
+            $log->record404($path, $referrer, 'site.test');
+            self::assertSame(1, $log->internalCount(), $referrer);
+        }
+
+        $log = $this->log();
+        $log->record404('/shop', 'https://other.example/shop', 'site.test');
+        self::assertSame('https://other.example/', $log->entries()[0]['referrer'], 'another site may link its own /shop here');
+    }
+
+    public function testStoredSelfReferrersAreRemovedOnce(): void
+    {
+        $log = $this->log();
+        foreach (['/a', '/b', '/c', '/d'] as $path) {
+            $log->record404($path);
+        }
+        $now = date('c');
+        $this->pdo->exec("UPDATE station0_404 SET referrer = 'http://www.site.test' || path || '/' WHERE path IN ('/a', '/b');
+            UPDATE station0_404 SET referrer = 'https://old.example/c' WHERE path = '/c';
+            UPDATE station0_404 SET referrer = 'https://site.test/' WHERE path = '/d';
+            INSERT INTO station0_404_refs VALUES ('/a', 'http://www.site.test/a/', 1, 4, '{$now}'),
+                ('/b', 'http://www.site.test/b/', 1, 1, '{$now}'), ('/b', 'https://site.test/about', 1, 2, '2026-01-01T00:00:00+00:00'),
+                ('/d', 'https://site.test/', 1, 1, '{$now}')");
+        self::assertSame(2, $log->dropSelfReferrers());
+        self::assertSame(0, $log->dropSelfReferrers());
+        self::assertSame(['/b', '/d'], array_column($log->search(['ref' => '@site', 'sort' => 'path', 'dir' => 'asc'])['entries'], 'path'));
+        self::assertSame(['/a' => null, '/b' => 'https://site.test/about', '/c' => 'https://old.example/c', '/d' => 'https://site.test/'],
+            array_column($log->search(['sort' => 'path', 'dir' => 'asc'])['entries'], 'referrer', 'path'));
+        self::assertSame(1, $log->entries()[0]['hits'], 'the misses themselves stay');
+    }
+
     public function testRecentSortUsesTheLastSevenDays(): void
     {
         $log = $this->log();

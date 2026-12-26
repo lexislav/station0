@@ -348,10 +348,14 @@ final class Log
     /**
      * Count a miss; returns false when the path is ignored.
      *
-     * @param ?string $host  the request's host: a referrer from it is internal (a broken link on the site)
+     * @param ?string $host  the request's host: a referrer from it is internal (a broken link on the
+     *                       site), unless it is the missing address itself (isSelfReferrer())
      */
     public function record404(string $path, ?string $referrer = null, ?string $host = null): bool
     {
+        if ($referrer !== null && self::isSelfReferrer($path, $referrer, $host)) {
+            $referrer = null;   // compared before anything is cut to MAX_PATH
+        }
         $path = mb_strcut(Rules::normalizePath($path), 0, self::MAX_PATH);
         if ($this->ignores($path)) {
             return false;
@@ -434,6 +438,63 @@ final class Log
         }
         $norm = fn (string $h) => preg_replace('/^www\./', '', strtolower($h));
         return $norm($from) === $norm($host);
+    }
+
+    /**
+     * The missing address given as its own referrer, as scanners do: no page
+     * links there. Scheme, `www.`, letter case, percent-encoding, slashes at
+     * the end, query and fragment make no difference.
+     *
+     * @param string $path as logged (language prefix included)
+     */
+    public static function isSelfReferrer(string $path, string $referrer, ?string $host): bool
+    {
+        return self::isInternal($referrer, $host) && self::sameAddress($path, $referrer);
+    }
+
+    /** Whether $url (its host left out) is the address $path. */
+    private static function sameAddress(string $path, string $url): bool
+    {
+        $norm = static fn (string $p): string => Rules::normalizePath(mb_strtolower(rawurldecode($p)));
+        return $norm((string) parse_url($url, PHP_URL_PATH)) === $norm($path);
+    }
+
+    /**
+     * Remove the self-referrers stored before record404() left them out
+     * (≤ 0.64.1). Called where the log is shown, so no visitor's request pays
+     * for it; it also covers rows that a repair or the move from the main
+     * database brings back.
+     *
+     * @return int referrers removed
+     */
+    public function dropSelfReferrers(): int
+    {
+        $refs = $own = [];
+        foreach ($this->rows('SELECT path, referrer FROM station0_404_refs WHERE internal = 1') as $r) {
+            $own[(string) parse_url($r['referrer'], PHP_URL_HOST)] = true;   // the names this site was asked by
+            if (self::sameAddress($r['path'], $r['referrer'])) {
+                $refs[] = [$r['path'], $r['referrer']];
+            }
+        }
+        $last = array_filter(
+            $own === [] ? [] : $this->rows('SELECT path, referrer FROM station0_404 WHERE referrer IS NOT NULL'),
+            static fn (array $r): bool => isset($own[(string) parse_url($r['referrer'], PHP_URL_HOST)]) && self::sameAddress($r['path'], $r['referrer']),
+        );
+        if ($refs !== [] || $last !== []) {
+            $this->write(function () use ($refs, $last): void {
+                $delete = $this->pdo()->prepare('DELETE FROM station0_404_refs WHERE path = ? AND referrer = ?');
+                foreach ($refs as $ref) {
+                    $delete->execute($ref);
+                }
+                // The last referrer: the most recent real one, if there is any.
+                $update = $this->pdo()->prepare('UPDATE station0_404 SET referrer = (SELECT r.referrer FROM station0_404_refs r
+                    WHERE r.path = station0_404.path ORDER BY r.last_seen DESC LIMIT 1) WHERE path = ? AND referrer = ?');
+                foreach ($last as $r) {
+                    $update->execute([$r['path'], $r['referrer']]);
+                }
+            });
+        }
+        return count($refs);
     }
 
     /** Drop the oldest rows above the cap, history older than the kept days and referrers of gone paths. */
