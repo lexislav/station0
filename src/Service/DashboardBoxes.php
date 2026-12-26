@@ -6,7 +6,7 @@ namespace Station0\Service;
 
 /**
  * The boxes of the admin dashboard, core and plugin ones alike (0.66), in the
- * order of `boxes:` in _dashboard.yaml (DashboardLayout) — exactly those — or,
+ * order of the user's layout (UserDashboard) — exactly those — or,
  * without it, the core boxes and then every plugin widget.
  *
  * A box's id is `core:<name>` or `<plugin>:<widget>`. Core boxes come with their
@@ -23,8 +23,16 @@ final class DashboardBoxes
         'core:upcoming' => 'half',
     ];
 
+    /** Core box ⇒ lang key of its title. */
+    private const TITLES = [
+        'core:review'   => 'review_queue_title',
+        'core:drafts'   => 'review_mine_title',
+        'core:recent'   => 'dashboard_recent',
+        'core:upcoming' => 'dashboard_upcoming',
+    ];
+
     public function __construct(
-        private readonly DashboardLayout $layout,
+        private readonly UserDashboard $layout,
         private readonly ReviewQueue $reviews,
         private readonly ContentRights $rights,
         private readonly RecentEntries $recent,
@@ -56,6 +64,32 @@ final class DashboardBoxes
                 $size ??= $byId[$id]['size'];
                 $out[] = ['box' => $id, 'size' => $size, 'widget' => ['size' => $size] + $byId[$id]];
             }
+        }
+        return $out;
+    }
+
+    /**
+     * Boxes to choose from in the edit mode, in the default order.
+     *
+     * @param list<array{plugin: string, id: string, label: string, size: string, lazy: bool}> $widgets
+     * @param bool $everyRole also core boxes the signed-in user never gets (an admin arranges for others)
+     * @return array<string, array{label: string, size: string, plugin: ?string}> label = lang key or text
+     */
+    public function choices(array $widgets, bool $everyRole): array
+    {
+        $out = [];
+        foreach (self::CORE as $id => $size) {
+            $mine = match ($id) {
+                'core:review' => $this->rights->mayPublish(),
+                'core:drafts' => $this->rights->restricted(),
+                default       => true,
+            };
+            if ($mine || $everyRole) {
+                $out[$id] = ['label' => self::TITLES[$id], 'size' => $size, 'plugin' => null];
+            }
+        }
+        foreach ($widgets as $widget) {
+            $out[$widget['plugin'] . ':' . $widget['id']] = ['label' => $widget['label'], 'size' => $widget['size'], 'plugin' => $widget['plugin']];
         }
         return $out;
     }

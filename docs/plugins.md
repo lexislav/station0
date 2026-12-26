@@ -492,7 +492,9 @@ $r->dashboardWidget('visits', 'hello_widget_title', '@hello/widget.twig',
 
 Widgets sit below the dashboard's own boxes, in plugin order (config order,
 then declaration order), unless the site orders, resizes or hides them as
-`{plugin}:{id}` in `_dashboard.yaml` *(≥ 0.66, [dashboard.md](dashboard.md))*, on a grid of thirds and halves; `full` takes the
+`{plugin}:{id}` in `_dashboard.yaml` or with *Adjust* *(≥ 0.66 / 0.67,
+[dashboard.md](dashboard.md))*; where boxes are set, a new widget waits in *Add box*
+marked *new*. The grid is made of thirds and halves; `full` takes the
 whole row. Below 761 px every widget is one column. The core draws the box
 and its title (`label`, a translation key or plain text); the template only
 fills the body. Use the admin's design tokens (`var(--surface)`,

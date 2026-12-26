@@ -1,5 +1,5 @@
 ---
-title: Adjustable admin dashboard — edit mode, layouts per role and per person, box settings
+title: Adjustable admin dashboard — box settings, most read per stream
 status: open
 priority: high
 area: admin
@@ -7,59 +7,20 @@ created: 2026-12-26
 related: [src/Controller/Admin/DashboardController.php, admin/templates/dashboard.twig, src/Plugin/Registrar.php, src/Plugin/TwigExtension.php, src/Service/UserPrefs.php, docs/plugins.md, docs/analytics.md, TODO/plugin-admin-layer.md]
 ---
 
-Plan approved by the user on 2026-12-26. Phase 1 (quick actions) and phase 2 (boxes:
-`boxes:` in `_dashboard.yaml`, recent and coming-up boxes, lazy plugin widgets) are
-built, see `docs/dashboard.md`. Phases 3 and 4 have not started.
+Plan approved by the user on 2026-12-26. Phases 1–3 (quick actions, boxes, the edit
+mode with layouts per role and per person) are built, see `docs/dashboard.md`.
+Phase 4 has not started.
 
 ## Problem
-The dashboard's cards and boxes are ordered and hidden in
-`site/content/_dashboard.yaml`, one layout for the whole site.
-
-- Only someone who can edit that file can arrange it, and nothing can be set for a
-  role or for a person.
 - A plugin widget has no settings and can't be placed twice (most read articles
   *and* most read products).
 
 ## Why it matters / why deferred
-It is the first screen of every editor. Most people never rearrange a dashboard,
-so the parts that help without arranging come first and the edit mode is built
-on a layout format that has already been used.
+It is the first screen of every editor, and "what do people read in my section" is
+the question the boxes don't answer yet. It needs settings per box, which came
+after the layout format and the edit mode.
 
 ## Proposed fix
-
-### Model
-- **Layout** = an ordered list of actions and an ordered list of boxes, each box
-  with a width (`third | half | full`) and, from phase 4, settings.
-- **Which layout a user gets:** own copy (only when their role may adjust) →
-  layout of their highest role (`Roles::top()`) → layout for everyone → built-in
-  (today's dashboard).
-- **Rights are checked when shown, never stored.** An action or box the user may
-  not use is left out, whatever a layout says.
-- **Who designs:** admins. A list of roles says who may adjust their own copy;
-  empty at the start. Unticking a role keeps the stored copies unused.
-- **When the admin changes a layout,** a personal copy stays as it is; its owner
-  sees a short note (hash of the layout it was copied from) and can always go
-  *Back to default* (= delete the copy). A new plugin's box shows by itself only
-  where no layout lists boxes; elsewhere it waits, marked new, in *Add box*.
-
-### Storage
-- Site layouts: `site/content/_dashboard.yaml`, next to `_groups.yaml` and
-  `_redirects.yaml`: versioned and deployed with the site, writable by the admin
-  (`AtomicFile::locked()`). Not `site/config.php`: the edit mode could not write
-  it.
-- Personal copies: `UserPrefs` key `dashboard` (JSON). Account ids differ between
-  environments, so they don't belong in content. `forget()` already covers a
-  deleted account.
-- A broken file ⇒ built-in dashboard + one line in `app.log`, never an error page.
-
-### Phase 3 — edit mode
-- *Adjust* on the dashboard; one editor for everyone, a role, or oneself.
-- Drag with the vendored SortableJS plus ↑ / ↓ / × buttons (keyboard, touch), an
-  `aria-live` note, three widths, *Add box* / *Add action*. One column below
-  761 px, same order.
-- Explicit *Save* / *Cancel*, `Station0Unsaved` for leaving, a version of the
-  layout posted back ⇒ 409 when someone else changed it.
-- Saved boxes or sections that no longer exist show as *not found* here only.
 
 ### Phase 4 — box settings, most read per stream
 - `Registrar::dashboardWidget(…, array $settings = [])`: dict-form fields like
@@ -82,18 +43,11 @@ on a layout format that has already been used.
   small stream and 26 ms for a 4,000-page one over 30 days, 152 ms over a year.
   Measure again with 2,000 rows before choosing.
 
-## Decisions
-| Decision | Why |
-|---|---|
-| Nobody may adjust until the admin ticks a role | A site handed over looks the same for everyone |
-| One layout for everyone + exceptions per role | Four layouts are four things to maintain; rights already filter |
-| Fixed widths, no free placement | Works by keyboard, by touch and on a phone |
-
 ## Done when
-- **Phases 3–4:** each its own PR with tests (conflict,
-  unticked role, two copies of one box, an old plugin's widget unchanged) and
-  `docs/plugins.md`. This file shrinks with each one and goes with the last.
+- **Phase 4:** its own PR with tests (two copies of one box, an old plugin's widget
+  unchanged, settings in the edit mode) and `docs/plugins.md`. This file goes with it.
 - **Skeleton `get-station0`** (separate PR after each release): for phase 1
   `NewLabel` on `/blog` and `/catalog`, `new_label` on `banners`, a `/guide/admin`
   paragraph, `AGENTS.md`, dashboard screenshots, the wipe-demo manifest. For phase 2 an example `boxes:` in the same
   paragraph and `AGENTS.md`, and the dashboard screenshots again.
+  For phase 3 *Adjust* in `/guide/admin` and `AGENTS.md`.

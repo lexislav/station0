@@ -1,6 +1,8 @@
 # Dashboard: quick actions and boxes
 
 The dashboard has cards on top (shortcuts) and [boxes](#boxes--066) below them.
+Admins arrange both with [*Adjust*](#adjusting-in-the-admin--067); everything can
+also be written in files.
 
 The cards on top of the admin dashboard are shortcuts: *New article*, *New
 banner*, a link to the office manual. Without any setting they are the page
@@ -120,6 +122,62 @@ plugin that is off is skipped without a note.
   translation is listed only when its date differs from the default language's.
 - The boxes of the bundled plugins load after the page, so a slow statistics
   database does not hold up the dashboard. A box that fails offers *Try again*.
+
+## Adjusting in the admin *(≥ 0.67)*
+
+Admins have an *Adjust* button on the dashboard. It opens the cards and boxes as
+tiles: drag them or use ↑ / ↓, × removes one, a box has one of three widths,
+*Add action* / *Add box* bring them back, *Own link…* adds a link. *Add action*
+offers streams, labelled pages and all collections; any other page can be written in
+the file. Nothing changes until *Save*.
+
+The pills on top say whose dashboard it is:
+
+| | Who sees it |
+|---|---|
+| **Everyone** | everybody whose role has no dashboard of its own |
+| a role | people whose **highest** role is this one |
+| **Mine** | only you, when your role may adjust its own |
+
+A person gets their own version, else that of their role, else the one for
+everyone, else the dashboard Station0 comes with. Cards and boxes are decided
+apart: a role with its own boxes still follows the cards for everyone.
+
+**Who may adjust their own.** Nobody at first. Under *Everyone* tick the roles
+that may; exactly those, so ticking *Editor* does not include chief editors. They
+get the *Adjust* button for themselves and see there only what they may use.
+Unticking a role brings back the dashboard set for it; the own versions stay
+stored and return when the role is ticked again.
+
+**When you change a dashboard** that somebody made their own version of, theirs
+stays. They get a short note with *Back to default* and *Keep mine*.
+
+- A box that appears later, with a new plugin or a new Station0, is in *Add box*
+  marked *new*. It shows by itself only where no boxes are set.
+- A section or a plugin that is gone shows as *not found* in the editor, and
+  nowhere else.
+- Two people changing the same dashboard: the second one is asked before
+  overwriting.
+- A file with a YAML mistake is never overwritten; the editor names the mistake.
+
+### In the file
+
+```yaml
+# site/content/_dashboard.yaml
+actions: [new-page]
+boxes: ['core:review', 'core:recent']
+hidden: ['core:upcoming']     # left out on purpose; a box in neither list is "new"
+roles:
+  contributor:                # admin | chief-editor | editor | contributor
+    boxes: ['core:drafts']
+may_adjust: [editor]
+```
+
+The admin writes only the parts that changed and keeps the comments outside them.
+Own versions are in `writable/db.sqlite`, per account, and go with it.
+
+The site is often deployed from Git: a dashboard adjusted on the live site changes
+`_dashboard.yaml` there, like editing a page does.
 
 ## Who sees which card
 
