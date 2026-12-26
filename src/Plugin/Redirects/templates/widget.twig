@@ -1,11 +1,15 @@
 {# Dashboard widget: 404 misses of the last days (Plugin::register → dashboardWidget). #}
+{% set others = data.bots + data.engines > 0 %}
 <div class="r404-widget">
 {% if data.total > 0 %}
     <p class="r404-widget-figure"><span class="r404-widget-big">{{ data.total|admin_number }}</span> {{ t.redirects_widget_misses|replace({'{n}': data.days}) }}</p>
     {% if data.spark %}<div class="r404-widget-spark">{{ data.spark|raw }}</div>{% endif %}
     <p class="muted r404-widget-meta">{{ t.redirects_widget_open|replace({'{n}': data.open|admin_number}) }} · {{ t.redirects_widget_new|replace({'{n}': data.new|admin_number}) }}</p>
 {% else %}
-    <p class="muted">{{ t.redirects_widget_none|replace({'{n}': data.days}) }}</p>
+    <p class="muted">{{ (others ? t.redirects_widget_none_people : t.redirects_widget_none)|replace({'{n}': data.days}) }}</p>
+{% endif %}
+{% if others %}
+    <p class="muted r404-widget-meta">{{ t.redirects_widget_others|replace({'{bots}': data.bots|admin_number, '{engines}': data.engines|admin_number}) }}</p>
 {% endif %}
     <p class="r404-widget-link"><a href="{{ pluginUrl }}/404">{{ t.redirects_widget_link }}</a></p>
 </div>

@@ -547,7 +547,8 @@ WITHOUT ROWID ⇒ not proven), all rows via `ATTACH` into a new file (counts,
 `integrity_check`, `sqlite_sequence`, `user_version`; DETACH before the check,
 it covers attached files), old one `.damaged-<stamp>`, `secrets:` (today's
 salts, kept in the new file) wiped from it by bytes. Not proven ⇒ with
-`rebuild:` = `salvage()` into a new file, old one `.damaged-<stamp>` ⇒ REPLACED
+`rebuild:` = `salvage()` into a new file (columns both files have, so an
+older schema's rows survive), old one `.damaged-<stamp>` ⇒ REPLACED
 (redirects, search log); without (analytics) ⇒ KEPT, pages damaged ⇒
 `hold/stopped.json` (signature of the file; another file ⇒ lifted). `scrub:`
 empties analytics salts in copies. State in `<dir>/.sqlite-health/<file>/`.
@@ -2444,7 +2445,22 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   IMMEDIATE transaction, then `dropLegacy()` (tables + their
   `station0_migrations` rows) ⇒ `SETTLED`, retried on the next open.
   `guard()`: corrupt ⇒ `SqliteRepair` + once more; `write()` = one
-  transaction per call. Tests: `LogFileTest`.
+  transaction per call. `CURRENT` 3 (0.65): `addKindColumns()` (`bots`,
+  `engines` in `station0_404` + `_daily`) in the same transaction as the
+  version; a file still `IMPORTED` gets the columns too. Tests: `LogFileTest`.
+- **Kinds of a miss (0.65):** `MissKind::of($request, $path)` in
+  `Redirector::notFound()` ⇒ people | engines | bots: own address as referrer
+  (`Log::isSelfReferrer()`) ⇒ bots, engine UA (`SEARCH` + `AiBots::SEARCH`) ⇒
+  engines, `BotCheck::isAutomated()` ⇒ bots. `hits` = total, people = the
+  rest (`hitsOf()`), other rows from before = people. Only the kind is stored, no
+  IP / UA; referrers and `last_seen` have none. `search()` / `series()` /
+  `clusters()` / `internalCount()` take a kind (default `all`),
+  `kindCounts()` (+ `others` = no person asked); URL `?kind=` (none = people,
+  ignored view = all). `prune()` drops bots-only paths first, bots start at
+  most `cap` / 2 rows a day. `sortSelfReferrers()` (log view, CSV,
+  widget, console): stored self-referrers (≤ 0.64.1) deleted, their hits ⇒
+  `bots` (`peopleToBots()`; days only when no people hit is left). Tests:
+  `MissKindTest`, `LogTest`, `LogFileTest`, `RedirectsAppTest`.
 - **Events:** `page.saved` with `previous_path` and `page.moved` →
   `recordMove()` (note "Renamed/Moved in admin by {email}") when `auto`;
   `page.moved` with `redirect: false` is skipped. `askOnMove` (default true,
@@ -2489,7 +2505,7 @@ casefold, `*` crosses `/`; a config list replaces it), never stored;
   responses for `Accept: application/json` (panel). Panel `@redirects/panel.twig`
   (incoming / blocking force / shadowed, "Add old URL"), badge `↪ n` / `↪ ✕`.
   404 insights: `Log` keeps `station0_404_daily` (`logDays`, kept for paths
-  that left the log — `trend()` open vs closed) and `station0_404_refs`
+  that left the log — `trend()` people open vs closed, engines, bots) and `station0_404_refs`
   (`REFS_PER_PATH`, `internal` = same host as the request, `www.` ignored;
   `ref=@site` filter); `series()`, `referrers()`, `clusters()`, sort
   `recent`. `Charts` renders the inline SVG (trend bars, sparklines).

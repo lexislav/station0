@@ -5,6 +5,42 @@ All notable changes to `lexislav/station0` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+The 404 log of the redirects plugin tells people from search engines and bots.
+Nothing to do on update: `writable/redirects.sqlite` gets its new columns by
+itself. Of the misses recorded before the update, those that named the missing
+address as their own referrer count as bots; the rest can't be sorted and count
+as people.
+
+### Added
+- **404 log: People · Search engines · Bots · All.** The log opens on the misses
+  of people and says how many paths it leaves out. Bots are recognized by the
+  rule analytics and the search log use, plus requests that name the missing
+  address as their own referrer; search engines have a filter of their own,
+  because the old addresses they try are often worth a redirect. The filter is
+  kept in the URL, the CSV export (new columns `people`, `engines`, `bots` at the
+  end) and through the rule form. No IP address or user agent is stored.
+- The daily chart shows bots and search engines as separate parts.
+- `redirects:404 --kind=people|engines|bots|all`.
+
+### Changed
+- The **Not found (404)** dashboard widget and `redirects:404` count the misses
+  of people. The widget names the others in a line below.
+- A full 404 log drops paths only bots asked for first, and bots can take at
+  most half of a day's rows in the history.
+- Repairing a damaged `redirects.sqlite` or `search-log.sqlite` also works when
+  the file is from an older version with fewer columns.
+
+### Fixed
+- **404 log: "Linked from your site" no longer lists scanners' guesses.** Many
+  scanners send the address they try as its own `Referer`, which looked like a
+  broken link on the site. Such a referrer is not stored any more, however it is
+  spelled (`www.`, `http`, trailing slash, letter case, percent-encoding). The
+  ones already stored are removed when the dashboard, the log or
+  `redirects:404` shows the log's numbers, and their misses count as bots. A link from another
+  page, the home page included, counts as before.
+
 ## [0.64.1] - 2026-12-25
 
 The Parent list of a new page is short again on sites with a blog. Nothing to
