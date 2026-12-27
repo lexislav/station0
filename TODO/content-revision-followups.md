@@ -23,8 +23,6 @@ live page / item; an editor publishes, returns or discards it). Left out:
 4. **Preview of the proposal** on the public site (a "preview this change"
    link rendering the revision over the live page) does not exist; the
    reviewer sees only the field diff.
-5. **The block diff is per index**: moving a block shows every block after
-   it as changed.
 
 ## Why it matters / why deferred
 None of these makes live content wrong; they are comfort for editors.
@@ -39,8 +37,6 @@ Deferred to keep 0.57 to the storage, rights, review and invisibility.
 3. Pass the proposal as the panel entity when `revising`.
 4. `PageController` preview route rendering `withRevision()` with the
    preview bar, for the author and reviewers.
-5. Match blocks by type + content similarity before diffing (LCS over
-   blocks, like `ContentDiff::words()` over words).
 
 ## Done when
 Each point has its test in `tests/Admin/RevisionAppTest.php` and a line in

@@ -1,7 +1,14 @@
-{# ContentDiff rows as a definition list. Usage: {% include '@admin/_diff.twig' with {rows: rows} only %} #}
-<dl class="revision-diff">
+{# What differs between two versions (Service\EntryDiff rows) as a definition list; a block or a list field
+   nests its changed parts. Usage: {% include '@admin/_diff.twig' with {rows: rows, t: t} only %} #}
+<dl class="{{ class ?? 'revision-diff' }}">
     {% for r in rows %}
-        <dt data-diff="{{ r.key }}">{{ r.label }}</dt>
-        <dd class="diff diff-{{ r.kind }}">{{ r.html|raw }}</dd>
+        <dt data-diff="{{ r.key }}">{{ r.label }}
+            {%- if r.tag %} <span class="tag {{ {added: 'ok', removed: 'gone', moved: 'hidden'}[r.kind] }}">{{ attribute(t, 'diff_' ~ r.kind) }}</span>{% endif %}
+            {%- if r.was %} <span class="diff-was">{{ t.diff_was|format(r.was) }}</span>{% endif -%}
+        </dt>
+        <dd class="diff diff-{{ r.kind }}">
+            {%- if r.rows is not null %}{% include '@admin/_diff.twig' with {rows: r.rows, t: t, class: r.list ? 'diff-rows' : 'diff-parts'} only %}
+            {%- else %}<div class="diff-text">{{ r.html|raw }}</div>{% endif -%}
+        </dd>
     {% endfor %}
 </dl>

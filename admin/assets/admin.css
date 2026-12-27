@@ -1992,9 +1992,18 @@ html.show-original .orig-ref {
 .revision-card h2 { margin: 0; font-size: var(--text-lg); display: flex; gap: var(--s-2); align-items: baseline; flex-wrap: wrap; }
 .revision-card p { margin: 0; }
 .revision-diff-box summary { cursor: pointer; font-weight: 600; }
-.revision-diff { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: var(--s-2) var(--s-3); margin: var(--s-3) 0 0; }
+.revision-diff { display: grid; grid-template-columns: fit-content(18rem) minmax(0, 1fr); gap: var(--s-2) var(--s-3); margin: var(--s-3) 0 0; }
 .revision-diff dt { color: var(--text-muted); font-size: var(--text-sm); }
-.revision-diff dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); }
+.revision-diff dd { margin: 0; min-width: 0; font-size: var(--text-sm); }
+.diff-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-moved > .diff-text, .diff-was { color: var(--text-muted); }
+.diff-was { font-size: var(--text-xs); }
+.diff del + ins { margin-left: .25em; }
+/* A block / list row nests its changed parts (_diff.twig): fields side by side, list rows under each other */
+.revision-diff > dt { color: var(--text); font-weight: 600; }
+.diff-parts { display: grid; grid-template-columns: fit-content(14rem) minmax(0, 1fr); gap: var(--s-1) var(--s-3); margin: 0; }
+.diff-rows { display: grid; gap: var(--s-1); margin: 0; }
+.diff-rows > dd { padding-left: var(--s-3); border-left: 2px solid var(--border); margin-bottom: var(--s-2); }
 .diff del { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
 .diff ins { background: var(--ok-soft); color: var(--ok); text-decoration: none; }
 .conflict-diff { color: var(--text); margin-bottom: var(--s-3); }
@@ -2013,10 +2022,10 @@ html.show-original .orig-ref {
 .history-version { padding: var(--s-4); display: grid; gap: var(--s-3); }
 .history-version h2, .history-version p { margin: 0; }
 .history-version .revision-diff { margin: 0; grid-template-columns: minmax(0, 1fr); gap: var(--s-1); }
-.history-version .revision-diff dd { margin-bottom: var(--s-3); max-width: var(--measure); }
+.history-version .revision-diff > dd { margin-bottom: var(--s-3); max-width: var(--measure); }
 .history-files ul { margin: var(--s-2) 0 0; }
 @media (max-width: 900px) { .history { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) { .revision-diff { grid-template-columns: 1fr; } .revision-diff dd { margin-bottom: var(--s-2); } }
+@media (max-width: 760px) { .revision-diff, .diff-parts { grid-template-columns: minmax(0, 1fr); } .diff > .diff-parts { padding-left: var(--s-3); } .diff-rows .diff-parts { padding-left: 0; } .revision-diff dd { margin-bottom: var(--s-2); } }
 .review-queue { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s-2); }
 .review-queue li { display: flex; gap: var(--s-2); align-items: baseline; flex-wrap: wrap; }
 .review-queue .cell-sub { color: var(--text-muted); font-size: var(--text-sm, .875rem); }

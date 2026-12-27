@@ -13,6 +13,7 @@ use Station0\Service\ContentHistory;
 use Station0\Service\ContentRights;
 use Station0\Service\ContentRepository;
 use Station0\Plugin\PluginFields;
+use Station0\Service\EntryDiff;
 use Station0\Service\FieldOptions;
 use Station0\Service\FileCache;
 use Station0\Service\Languages;
@@ -34,7 +35,6 @@ use Station0\Support\RequiredFields;
 use Station0\Support\PageOrder;
 use Station0\Support\PageTemplates;
 use Station0\Support\ContentVersion;
-use Station0\Support\ContentDiff;
 use Station0\Support\Revision;
 use Station0\Service\PageMoves;
 use Station0\Support\Slug;
@@ -57,6 +57,7 @@ final class PageController
         private readonly TemplateBlocks $templateBlocks,
         private readonly PageFields $pageFields,
         private readonly string $adminPath,
+        private readonly EntryDiff $diff,
         private readonly string $templatesPath = '',
         private readonly FieldOptions $fieldOptions = new FieldOptions(),
         private readonly ?Events $events = null,
@@ -1815,71 +1816,31 @@ final class PageController
                 'stale'   => $revision['base'] !== ''
                     && !hash_equals(ContentVersion::of($this->versionedFile($live, $lang)), $revision['base']),
                 'missing' => $this->requiredMissing($proposed, $lang),
-                'diff'    => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($proposed, $lang)),
+                'diff'    => $this->diffRows($live, $proposed, $lang),
             ];
         }
         return $data;
     }
 
     /**
-     * A page flattened for ContentDiff: title, metatitle, the fields the
-     * form edits (template + plugin fields, labelled), other stored keys,
-     * then the body block by block.
+     * What differs between two versions of a page (EntryDiff rows): title,
+     * metatitle, the fields the form edits (template + plugin fields), other
+     * stored keys, then the body block by block.
      *
-     * @return array<string, array{0: string, 1: mixed}>
+     * @return list<array<string, mixed>>
      */
-    private function diffRows(Page $page, ?string $lang): array
+    private function diffRows(Page $before, Page $after, ?string $lang): array
     {
-        $t    = (array) ($this->twig->getEnvironment()->getGlobals()['t'] ?? []);
-        $rows = [
-            'title'     => [(string) ($t['page_field_title'] ?? 'Title'), $page->title],
-            'metatitle' => [(string) ($t['page_field_metatitle'] ?? 'Meta title'), $page->metatitle],
-        ];
         $fields = [
-            ...($lang === null ? $this->pageFields->definitions($page->template) : $this->translatableFields($page->template)),
-            ...($this->pluginFields?->definitionsFor($page, $lang !== null) ?? []),
+            ...($lang === null ? $this->pageFields->definitions($after->template) : $this->translatableFields($after->template)),
+            ...($this->pluginFields?->definitionsFor($after, $lang !== null) ?? []),
         ];
-        foreach ($fields as $field) {
-            if (FieldSchema::isDisplay($field)) {
-                continue;
-            }
-            $key = strtolower((string) ($field['name'] ?? ''));
-            $rows['f:' . $key] = [
-                (string) ($field['label'] ?? $key) ?: $key,
-                $page->extra[$key] ?? null,
-                ($field['type'] ?? '') === 'markdown' ? 'markdown' : 'text',
-            ];
-        }
-        foreach ($page->extra as $key => $value) {
-            $rows['f:' . strtolower((string) $key)] ??= [(string) $key, $value];
-        }
-        $types = $this->blockTypeData($page->template)[1];
-        $label = fn (string $type): string => $type === BodyBlocks::COLUMNS
-            ? (string) ($t['block_columns'] ?? 'Layout')
-            : (string) ($types[$type]['label'] ?? $this->blocks->schema($type)['label'] ?? $type);
-        $blockRow = function (array $block, string $title): array {
-            $type  = (string) ($block['type'] ?? 'text');
-            $value = ContentDiff::filled(array_diff_key($block, ['type' => true]));
-            return [$title, count($value) === 1 ? reset($value) : $value, $type === 'text' ? 'markdown' : 'block'];
-        };
-        foreach ($this->renderer->parseBlocks($page->body) as $i => $block) {
-            $type  = (string) ($block['type'] ?? 'text');
-            $title = sprintf((string) ($t['revision_block'] ?? 'Block %d · %s'), $i + 1, $label($type));
-            if (!BodyBlocks::isContainer($block)) {
-                $rows['b:' . $i] = $blockRow((array) $block, $title);
-                continue;
-            }
-            // A Layout block (0.60): its layout, then one row per nested block
-            // ("Block 3 · Layout · column 2 · Text").
-            $rows['b:' . $i] = [$title, array_intersect_key($block, ['layout' => true, 'stack' => true]), 'block'];
-            foreach (BodyBlocks::nested($block) as $c => $list) {
-                foreach ($list as $j => $nested) {
-                    $rows['b:' . $i . '.' . $c . '.' . $j] = $blockRow($nested, $title . ' · '
-                        . sprintf((string) ($t['block_column_n'] ?? 'column %d'), $c + 1) . ' · ' . $label((string) $nested['type']));
-                }
-            }
-        }
-        return $rows;
+        return [
+            ...$this->diff->heading('title', 'page_field_title', $before->title, $after->title),
+            ...$this->diff->heading('metatitle', 'page_field_metatitle', $before->metatitle, $after->metatitle),
+            ...$this->diff->entryFields($fields, $before->extra, $after->extra),
+            ...$this->diff->body($before->body, $after->body),
+        ];
     }
 
     // ─── History (0.61, ContentHistory) ───
@@ -1938,8 +1899,8 @@ final class PageController
         }
         $version = $this->content->history()?->versionByHash($live->filePath, $lang ?? '', $base);
         return $version !== null
-            ? ['kind' => 'theirs', 'rows' => ContentDiff::rows($this->diffRows($this->atVersion($live, $version), $lang), $this->diffRows($live, $lang))]
-            : ['kind' => 'yours', 'rows' => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($posted, $lang))];
+            ? ['kind' => 'theirs', 'rows' => $this->diffRows($this->atVersion($live, $version), $live, $lang)]
+            : ['kind' => 'yours', 'rows' => $this->diffRows($live, $posted, $lang)];
     }
 
     /**
@@ -1973,7 +1934,7 @@ final class PageController
             function (array $version) use ($live, $lang): array {
                 $page = $this->atVersion($live, $version);
                 return [
-                    'diff'    => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($page, $lang)),
+                    'diff'    => $this->diffRows($live, $page, $lang),
                     'missing' => $this->requiredMissing($page, $lang),
                     'files'   => array_values(array_diff(
                         self::goneFiles(dirname($live->filePath), $page->extra, $page->body),

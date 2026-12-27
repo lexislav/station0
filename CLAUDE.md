@@ -424,9 +424,8 @@ Only state `pending` with no required gaps is
 published (`requiredMissing()` of `withRevision()`; also force-publish) ⇒ else
 `?revision=unsubmitted` / `incomplete` (`revision.missing` listed on the card).
 `deleteTranslation()` (both repositories) deletes that language's revision.
-`Support\ContentDiff::rows($before, $after)` (key ⇒ [label, value], word
-diff `words()`, `text()`), `diffRows()` in both controllers (fields by
-schema label, other extra keys, blocks `revision_block` / item body).
+`diffRows($before, $after, $lang)` in both controllers = `Service\EntryDiff`
+(see "Comparisons").
 Template `@admin/_revision.twig` (`#revision`, `#revision-publish`,
 `#revision-return`, `#revision-discard`, `#revision-force`,
 `.revision-diff`) + hidden `#revision-form`; `revising` hides the address
@@ -466,11 +465,28 @@ conflict | gone | same | incomplete, else an ordinary save + event with
 those of the form's save (revisers get 403); plugin fields the user can't edit
 stay live (`PluginFields::hiddenKeys()`); off ⇒ 404. 409 conflicts show
 `conflictDiff()` (`theirs` when `versionByHash(base_version)` is known, else
-`yours`). `ContentDiff::filled()` drops empty block values from every diff.
+`yours`).
 Templates `@admin/history.twig`, `_history_link.twig`, `_history_notices.twig`,
 `_diff.twig`, `_conflict_diff.twig`. Reference: `docs/content-history.md`. Tests:
 `tests/Service/ContentHistoryTest.php`, `tests/Support/TextStateTest.php`,
 `tests/Admin/HistoryAppTest.php`.
+
+**Comparisons (0.66):** `Service\EntryDiff` (container; BlockRegistry,
+FieldOptions, admin strings; required ctor arg of both controllers) — the one
+source of rows for the revision card, history, loaded version, 409:
+`heading()`, `entryFields($defs, …)`, `body()` / `itemBody()`. Row = `{key, label,
+kind changed|added|removed|moved, html, rows, list, tag, was}`, nested; drawn by the
+recursive `@admin/_diff.twig` (`rows`, `t`; `.diff-parts` fields, `.diff-rows`
+list rows). Display only: what counts as a change stays `TextState::same()`; two
+texts it calls different must give a row (random-change test). Nothing hidden:
+undeclared keys, unknown types, unfitting values ⇒ stored form (`stored()`); two
+values that read the same ⇒ stored form too. `align()` pairs blocks / rows of a type
+by content (identical first, then shared words; above `MAX_PAIRS` by position),
+`withMoves()` finds a block gone here and new there (into / out of a column).
+`Support\ContentDiff` = the text half: `words()`, `items()`, `mark()`, `text()`,
+`sameMarkdown()` (strict when the HTML has `<pre`). Reference:
+`docs/content-history.md` "Reading a comparison". Tests:
+`tests/Service/EntryDiffTest.php`, `tests/Support/ContentDiffTest.php`.
 
 **Mail (0.36):** `Service\MailerService` — SMTP when `mail.host` ≠
 `localhost` or `mail.username` set, else PHP `mail()` (no fallback from a
@@ -737,7 +753,8 @@ Route middleware:
 | `Revision` | `src/Support/Revision.php` | Pending revisions (0.57): `*.pending[.lang].txt` next to the live file — name, read, write, mark, delete |
 | `Csv` | `src/Support/Csv.php` | Admin CSV downloads: `response($response, $filename, $rows)`, `write()`, `cell()` defuses formulas (visitor-supplied text) |
 | `Text` | `src/Support/Text.php` | HTML / Markdown → one-line plain text, cut at a word (`plain()`, `fromMarkdown()` with its own converter: raw HTML dropped, not escaped); old name `Plugin\Seo\Text` = deprecated subclass |
-| `ContentDiff` | `src/Support/ContentDiff.php` | Field-by-field comparison of two versions (rows, word diff) — revision review, history, edit conflicts |
+| `ContentDiff` | `src/Support/ContentDiff.php` | Word diff of two texts / lists, escaped HTML — used by `EntryDiff` |
+| `EntryDiff` | `src/Service/EntryDiff.php` | Comparison of two versions of an entry in the form's words: fields, list rows, blocks (added / removed / moved) — revision review, history, edit conflicts |
 | `ContentHistory` | `src/Service/ContentHistory.php` | Previous versions of pages / items per language in `writable/history/`: record, prune, move, delete, read |
 | `TextState` | `src/Support/TextState.php` | "Did this save change the text?" — semantic comparison of two content files |
 | `Roles` | `src/Support/Roles.php` | Role ladder `admin` ⊃ `chief-editor` ⊃ `editor` ⊃ `contributor` (`INCLUDES`); `mayPublish()` = editor or above, or no contributor role: `granting()` / `grantingMasks()` for every role check (`RoleMiddleware`, `admin.can` → plugins, `NavGroups`, `TaskRegistry`), `expand()` for `admin.roles`, `assignable()` (UserController: chief editor = every role but admin), `top()` (sidebar / profile label). Chief editor adds: `/users` (route role `chief-editor`), `search-log/clear`, all redirect rules (`isChief` in `admin.user`). Tests: `tests/Support/RolesTest.php`, `tests/Admin/ChiefEditorAppTest.php` |

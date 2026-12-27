@@ -125,6 +125,25 @@ final class HistoryAppTest extends TestCase
         self::assertStringContainsString('restored an earlier version', (string) $this->get($this->as(), '/admin/pages/about/history')->getBody());
     }
 
+    public function testBlocksAndItemFieldsInTheAdminsLanguage(): void
+    {
+        $this->site(['admin_locale' => 'cs'], function (TestSite $s): void {
+            $s->write('site/templates/blocks/quote/schema.yaml', "label: Citát\nfields:\n  text: { type: textarea, label: Slova }\n  big: { type: boolean, label: Velký }\n");
+            $s->write('site/content/collections/products/_collection.yaml', "label: Products\nfields:\n  kind: { type: select, label: Druh, options: { c: Židle, t: Stůl } }\n");
+            $s->write(self::ITEM, "Title: Chair\nStatus: published\nKind: c\n---\nOld\n");
+        });
+        $this->save("- type: quote\n  text: 'a: b'\n");
+        $this->save("- type: columns\n  layout: 1-2\n  columns:\n    - blocks: [{ type: quote, text: 'a: b' }]\n- type: gone\n  note: 1\n");
+        $html = (string) $this->get($this->as(), '/admin/pages/about/history')->getBody();
+        foreach (['Blok 1 · Citát <span class="tag hidden">přesunuto</span> <span class="diff-was">dříve: Blok 1 · Rozvržení · sloupec 1 · Citát</span>',
+            '<del>Užší + širší</del>', 'Blok 2 · Neznámý blok: gone <span class="tag gone">odebráno</span>', '<dt data-diff="b:1-.note">note</dt>'] as $part) {
+            self::assertStringContainsString($part, $html);
+        }
+
+        $this->post($this->as(), '/admin/collections/products/chair/update', ['title' => 'Chair', 'slug' => 'chair', 'visibility_status' => 'published', 'kind' => 't', 'body' => 'Old']);
+        self::assertStringContainsString('<del>Stůl</del> → <ins>Židle</ins>', (string) $this->get($this->as(), '/admin/collections/products/chair/history')->getBody());
+    }
+
     public function testStatusDatesSlugAndStructureStay(): void
     {
         $this->site();
@@ -215,7 +234,7 @@ final class HistoryAppTest extends TestCase
 
         self::assertStringContainsString('/admin/collections/products/chair/history"', (string) $this->get($this->as(), '/admin/collections/products/chair/edit')->getBody());
         $html = (string) $this->get($this->as(), '/admin/collections/products/chair/history')->getBody();
-        self::assertStringContainsString('<del>20</del><ins>10</ins>', $html);
+        self::assertStringContainsString('<del>20</del> → <ins>10</ins>', $html);
         self::assertStringContainsString('How your form differs', (string) $post('Mine', ['base_version' => $base])->getBody());
 
         $id = $this->versions(self::ITEM)[0]['id'];
