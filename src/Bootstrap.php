@@ -1333,6 +1333,7 @@ final class Bootstrap
             $c->get(TemplateBlocks::class),
             $c->get(PageFields::class),
             $config['adminPath'],
+            $c->get(\Station0\Service\EntryDiff::class),
             $config['paths']['templates'],
             $c->get(FieldOptions::class),
             $c->get(Events::class),
@@ -1390,6 +1391,12 @@ final class Bootstrap
             $c->get(CollectionRepository::class),
             $c->get(ContentRepository::class),
             self::adminContentLanguage($config, $c->get(Languages::class)),
+        ));
+
+        $container->set(\Station0\Service\EntryDiff::class, fn ($c) => new \Station0\Service\EntryDiff(
+            $c->get(BlockRegistry::class),
+            $c->get(FieldOptions::class),
+            $c->get('lang'),
         ));
 
         $container->set(\Station0\Service\UploadRules::class, fn ($c) => \Station0\Service\UploadRules::fromConfig(
@@ -1467,6 +1474,7 @@ final class Bootstrap
             $c->get(Guard::class),
             $c->get(FileCache::class),
             $config['adminPath'],
+            $c->get(\Station0\Service\EntryDiff::class),
             $c->get(FieldOptions::class),
             $c->get(NavGroups::class),
             $c->get(Events::class),

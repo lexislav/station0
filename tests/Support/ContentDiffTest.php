@@ -10,19 +10,6 @@ use Station0\Support\Revision;
 
 final class ContentDiffTest extends TestCase
 {
-    public function testRowsKeepOnlyChangedKeysWithAWordDiff(): void
-    {
-        $rows = ContentDiff::rows(
-            ['title' => ['Title', 'Old title'], 'same' => ['Same', 'x'], 'gone' => ['Gone', 'bye']],
-            ['title' => ['Title', 'New title'], 'same' => ['Same', 'x'], 'tags' => ['Tags', ['a', 'b']]],
-        );
-        self::assertSame(['title', 'tags', 'gone'], array_column($rows, 'key'));
-        self::assertSame('<del>Old</del><ins>New</ins> title', $rows[0]['html']);
-        self::assertSame('added', $rows[1]['kind']);
-        self::assertSame('a, b', $rows[1]['after']);
-        self::assertSame('removed', $rows[2]['kind']);
-    }
-
     public function testWordsEscapeAndKeepWhitespace(): void
     {
         self::assertSame('a <del>&lt;b&gt;</del><ins>&lt;i&gt;</ins>' . "\n" . 'c', ContentDiff::words("a <b>\nc", "a <i>\nc"));
@@ -36,15 +23,18 @@ final class ContentDiffTest extends TestCase
         self::assertSame('', ContentDiff::text([]));
     }
 
-    public function testMarkdownRowsThatRenderTheSameAreNoChange(): void
+    public function testListsAreComparedEntryByEntry(): void
     {
-        $before = ['b:0' => ['Text', "- a\n- b\n\n|x|y|\n|-|-|\n|1|2|", 'markdown']];
-        $same   = ['b:0' => ['Text', "* a\n* b\n\n| x | y |\n| --- | --- |\n| 1 | 2 |", 'markdown']];
-        $this->assertSame([], ContentDiff::rows($before, $same));
-        $changed = ['b:0' => ['Text', "* a\n* c", 'markdown']];
-        $this->assertCount(1, ContentDiff::rows($before, $changed));
-        // Without the flag the text is compared as it is.
-        $this->assertCount(1, ContentDiff::rows(['k' => ['T', '- a']], ['k' => ['T', '* a']]));
+        self::assertSame('<del>a b</del>, c, <ins>&lt;d&gt;</ins>', ContentDiff::items(['a b', 'c'], ['c', '<d>']));
+        self::assertSame('<ins>x</ins>', ContentDiff::items([], ['x']));
+    }
+
+    public function testMarkdownThatRendersTheSame(): void
+    {
+        self::assertTrue(ContentDiff::sameMarkdown("- a\n- b\n\n|x|y|\n|-|-|\n|1|2|", "* a\n* b\n\n| x | y |\n| --- | --- |\n| 1 | 2 |"));
+        self::assertFalse(ContentDiff::sameMarkdown("- a\n- b", "* a\n* c"));
+        // The indentation of code is part of it.
+        self::assertFalse(ContentDiff::sameMarkdown("```\nif a:\n  b\n```", "```\nif a:\n b\n```"));
     }
 
     public function testRevisionFileNames(): void
@@ -55,13 +45,5 @@ final class ContentDiffTest extends TestCase
         self::assertTrue(Revision::isRevisionFile('ITEM.PENDING.EN.TXT'));
         self::assertFalse(Revision::isRevisionFile('page.en.txt'));
         self::assertFalse(Revision::isRevisionFile('pending.txt'));
-    }
-
-    public function testFilledDropsWhatSaysNothing(): void
-    {
-        self::assertSame(
-            ['text' => 'Hi', 'n' => 0, 'rows' => [['a' => 'x'], []]],
-            ContentDiff::filled(['text' => "Hi\n", 'author' => '', 'on' => false, 'n' => 0, 'none' => [], 'rows' => [['a' => 'x', 'b' => ''], ['a' => '']]]),
-        );
     }
 }

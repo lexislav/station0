@@ -74,6 +74,23 @@ final class EditConflictAppTest extends TestCase
         self::assertStringContainsString('name="base_version" value="' . $base . '"', $html, 'a plain re-save conflicts again');
     }
 
+    public function testTheConflictNamesTheChangedFieldOfABlock(): void
+    {
+        $app = $this->app(function (TestSite $site) {
+            $site->write('site/templates/blocks/quote/schema.yaml', "label: Quotation\nfields:\n  text: { type: text, label: Words }\n  author: { type: text, label: Author }\n");
+            $site->write('site/content/pages/about/page.txt', "Title: About\nStatus: published\n---\n- type: quote\n  text: 'a: b'\n  author: Tom\n");
+        });
+        $base = $this->baseVersion($app, '/admin/pages/about/edit');
+        $this->editBehind('pages/about/page.txt', 'author: Tom', 'author: Eve');
+        // The next request reads the file again.
+        $html = (string) $this->post($this->reboot(), '/admin/pages/about/update', ['title' => 'About', 'slug' => 'about', 'template' => 'page', 'base_version' => $base,
+            'body' => "- type: quote\n  author: Tom\n  text: 'a: b'\n"], '/admin/pages/about/edit')->getBody();
+        self::assertStringContainsString('<del>Eve</del><ins>Tom</ins>', $html);
+        self::assertSame(1, preg_match('~<dl class="revision-diff">.*?</details>~s', $html, $m));
+        self::assertStringContainsString('Block 1 · Quotation', $m[0]);
+        self::assertStringNotContainsString('Words', $m[0], 'unchanged fields are left out');
+    }
+
     public function testForcedOverwriteSaves(): void
     {
         $app  = $this->app();

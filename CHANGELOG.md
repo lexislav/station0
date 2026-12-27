@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Comparisons read like the form.** Where the admin shows what changed (a proposed
+  change to review, the history, an edit conflict), a changed block lists only its
+  changed fields under their labels, instead of the whole block as YAML.
+  A select shows its option's label, a checkbox *yes* / *no*, a Layout block its
+  columns in words. Page and collection fields read the same way.
+- **Added, removed and moved blocks and list rows are named as such.** Before, one
+  block inserted at the top showed every block below it as changed.
+  See `docs/content-history.md`, "Reading a comparison".
+
+### Fixed
+- A different order of keys in a block or list row no longer shows as a change.
+- A comparison now shows a change of indentation inside a code block; before, it was
+  left out.
+
 ## [0.65.0] - 2026-12-27
 
 A dashboard you can arrange: cards for what editors add most, such as *New article*,

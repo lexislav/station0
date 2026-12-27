@@ -137,6 +137,24 @@ final class RevisionAppTest extends TestCase
         self::assertStringContainsString('Change waiting for review: My better article', $this->mails[0]['subject']);
     }
 
+    public function testTheReviewerSeesTheChangedFieldsOfABlock(): void
+    {
+        $this->site(function ($s): void {
+            $s->write('site/templates/blocks/quote/schema.yaml', "label: Quotation\nfields:\n  text: { type: textarea, label: Words }\n  author: { type: text, label: Author }\n  big: { type: boolean, label: Large }\n");
+            $s->write('site/templates/page.blocks.yaml', "fields:\n  size: { type: select, label: Size, options: { s: Small, l: Large one } }\n");
+            $s->write('site/content/pages/blog/mine/page.txt', "Title: My article\nStatus: published\nCreatedBy: 1\nSize: s\n---\n- type: quote\n  text: 'Good coffee: no sugar.'\n  author: Tom\n");
+        });
+        $this->post($this->writer(), '/admin/pages/blog/mine/update', [
+            'title' => 'My article', 'review' => 'submit', 'fields' => '{"size":"l"}',
+            'body'  => "- type: text\n  body: Intro\n- type: quote\n  text: 'Good coffee: no milk.'\n  author: Tom\n  big: true\n",
+        ]);
+        $html = (string) $this->get($this->editor(), '/admin/pages/blog/mine/edit')->getBody();
+        $card = preg_replace('/\s+/', ' ', strip_tags((string) preg_replace('~^.*?<dl class="revision-diff">(.*?)</details>.*$~s', '$1', $html), '<del><ins>'));
+        self::assertSame('Size <del>Small</del> → <ins>Large one</ins> Block 1 · Text added <ins>Intro</ins> '
+            . 'Block 2 · Quotation Words Good coffee: no <del>sugar.</del><ins>milk.</ins> Large <del>no</del> → <ins>yes</ins>', trim((string) $card));
+        self::assertStringContainsString('<span class="tag subtle">3</span></summary>', $html);
+    }
+
     public function testTheAuthorsFormOpensTheRevision(): void
     {
         $this->site();

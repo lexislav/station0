@@ -239,7 +239,8 @@ an editor publishes the change.
   are allowed: files go next to the entry and stay unlinked until the
   change is published. Image defaults (`_media.yaml`) stay the editors'.
 - **Reviewer:** the edit form shows the live version and above it the
-  card with a **field-by-field diff** (words removed / added) and
+  card with a **field-by-field diff** (words removed / added, blocks by
+  their fields *(≥ 0.66)*; [how to read it](content-history.md#reading-a-comparison)) and
   *Publish changes*, *Return to author* (optional note; the proposal is
   kept as a draft with the note, the author gets an e-mail) and *Discard
   proposal*. Publishing lays the proposal over the current live entry and
@@ -621,7 +622,7 @@ files with fresh downloads.
 `tests/Admin/GroupRolesAppTest.php`, `tests/Admin/ContributorAppTest.php`
 (contributor limits on every route, review, queue, e-mails, events),
 `tests/Admin/RevisionAppTest.php` + `tests/Support/ContentDiffTest.php`
-(pending revisions, diff), `tests/Admin/ChiefEditorAppTest.php`,
++ `tests/Service/EntryDiffTest.php` (pending revisions, diff), `tests/Admin/ChiefEditorAppTest.php`,
 `tests/Support/RolesTest.php`,
 `tests/Admin/AccountEnumerationAppTest.php`,
 `tests/Admin/AccountLinksAppTest.php` (reset / sign-in / invitation links),

@@ -64,7 +64,7 @@ option, and that is stored as a change, once.
 ## Restoring
 
 The version is shown as a comparison with the current one, field by field and
-block by block. **Restore this version** brings back the title, meta title,
+block by block ([how to read it](#reading-a-comparison)). **Restore this version** brings back the title, meta title,
 fields and body. It never touches status, dates, listing, address, template,
 order, access, author, fields shared by all languages (on a translation) and
 plugin fields your role can't edit.
@@ -84,6 +84,27 @@ plugin fields your role can't edit.
 The notice *Someone else has changed this page* (an edit conflict) uses the
 history too: it shows what the other person changed, or, when the version you
 opened is not in the history, how your form differs from the saved text.
+
+### Reading a comparison
+
+*(blocks field by field: ≥ 0.66)* The history, the review of a
+[proposed change](admin-access.md#pending-revisions--057) and the edit conflict show
+the same comparison, in the words of the form:
+
+- **Only what differs**, under the labels from the page's fields and the block's
+  `schema.yaml`. Struck out = goes, highlighted = comes.
+- **Values as the form shows them:** the label of a select's option, *yes* / *no*,
+  the file name of an image. Text and Markdown are compared word by word.
+- **Rows of a list** and **blocks** are paired by their content, not by their
+  number: one that was *added*, *removed* or *moved* says so, and the ones after it
+  stay out of the comparison. A moved one names its old place. A block that was
+  both moved and rewritten beyond recognition shows as removed and added.
+- **Layout blocks** say the column widths and what comes first on phones in words;
+  the blocks in the columns are listed one by one.
+- **Nothing is hidden.** A key the schema doesn't declare, a block of an unknown
+  type or with an unreadable schema, and a value its field can't show appear as
+  they are stored. Left out is only what means nothing: the order of keys, an empty
+  value against a missing one, Markdown that renders the same.
 
 ## Languages, renames, deletes
 

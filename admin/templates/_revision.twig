@@ -53,7 +53,7 @@
             {% if revision.diff is empty %}
                 <p class="muted">{{ t.revision_diff_none }}</p>
             {% else %}
-                {% include '@admin/_diff.twig' with {rows: revision.diff} only %}
+                {% include '@admin/_diff.twig' with {rows: revision.diff, t: t} only %}
             {% endif %}
         </details>
 

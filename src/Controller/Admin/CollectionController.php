@@ -11,6 +11,7 @@ use Slim\Views\Twig;
 use Station0\Service\NavGroups;
 use Station0\Service\CollectionItem;
 use Station0\Service\CollectionRepository;
+use Station0\Service\EntryDiff;
 use Station0\Service\FieldOptions;
 use Station0\Service\FileCache;
 use Station0\Service\ItemList;
@@ -18,7 +19,6 @@ use Station0\Service\ListFilters;
 use Station0\Service\Languages;
 use Station0\Support\Events;
 use Station0\Support\ContentVersion;
-use Station0\Support\ContentDiff;
 use Station0\Support\Revision;
 use Station0\Service\PageFields;
 use Station0\Service\PageMoves;
@@ -42,6 +42,7 @@ final class CollectionController
         private readonly Guard $csrf,
         private readonly FileCache $cache,
         private readonly string $adminPath,
+        private readonly EntryDiff $diff,
         private readonly FieldOptions $fieldOptions = new FieldOptions(),
         private readonly ?NavGroups $groups = null,
         private readonly ?Events $events = null,
@@ -742,34 +743,25 @@ final class CollectionController
                 'stale'   => $revision['base'] !== ''
                     && !hash_equals(ContentVersion::of($this->versionedFile($live, $lang)), $revision['base']),
                 'missing' => $this->requiredMissing($proposed, $lang !== null),
-                'diff'    => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($proposed, $lang)),
+                'diff'    => $this->diffRows($live, $proposed, $lang),
             ];
         }
         return $data;
     }
 
-    /** @return array<string, array{0: string, 1: mixed}> */
-    private function diffRows(CollectionItem $item, ?string $lang): array
+    /** @return list<array<string, mixed>> see PageController::diffRows() */
+    private function diffRows(CollectionItem $before, CollectionItem $after, ?string $lang): array
     {
-        $t      = (array) ($this->twig->getEnvironment()->getGlobals()['t'] ?? []);
-        $shared = $lang !== null ? array_flip($this->collections->sharedFields($item->collection)) : [];
-        $rows   = ['title' => [(string) ($t['page_field_title'] ?? 'Title'), $item->title]];
-        foreach (FieldSchema::normalize($this->collections->schema($item->collection)['fields'] ?? []) as $field) {
-            $key = strtolower((string) ($field['name'] ?? ''));
-            if (FieldSchema::isDisplay($field) || isset($shared[$key])) {
-                continue;
-            }
-            $rows['f:' . $key] = [
-                (string) ($field['label'] ?? $key) ?: $key,
-                $item->extra[$key] ?? null,
-                ($field['type'] ?? '') === 'markdown' ? 'markdown' : 'text',
-            ];
-        }
-        foreach ($item->extra as $key => $value) {
-            $rows['f:' . strtolower((string) $key)] ??= [(string) $key, $value];
-        }
-        $rows['body'] = [(string) ($t['revision_body'] ?? 'Text'), $item->body, 'markdown'];
-        return $rows;
+        $shared = $lang !== null ? array_flip($this->collections->sharedFields($after->collection)) : [];
+        $fields = array_filter(
+            FieldSchema::normalize($this->collections->schema($after->collection)['fields'] ?? []),
+            static fn (array $field): bool => !isset($shared[strtolower((string) $field['name'])]),
+        );
+        return [
+            ...$this->diff->heading('title', 'page_field_title', $before->title, $after->title),
+            ...$this->diff->entryFields(array_values($fields), $before->extra, $after->extra),
+            ...$this->diff->itemBody($before->body, $after->body),
+        ];
     }
 
     // ─── History (0.61, ContentHistory; see PageController) ───
@@ -803,8 +795,8 @@ final class CollectionController
         }
         $version = $base !== '' ? $repo->history()?->versionByHash($live->filePath, $lang ?? '', $base) : null;
         return $version !== null
-            ? ['kind' => 'theirs', 'rows' => ContentDiff::rows($this->diffRows($repo->withVersion($live, $version), $lang), $this->diffRows($live, $lang))]
-            : ['kind' => 'yours', 'rows' => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($posted, $lang))];
+            ? ['kind' => 'theirs', 'rows' => $this->diffRows($repo->withVersion($live, $version), $live, $lang)]
+            : ['kind' => 'yours', 'rows' => $this->diffRows($live, $posted, $lang)];
     }
 
     /** The item a history request is about, when the user may save it; else the refusal. */
@@ -839,7 +831,7 @@ final class CollectionController
             function (array $version) use ($live, $lang): array {
                 $item = $this->repoFor($lang)->withVersion($live, $version);
                 return [
-                    'diff'    => ContentDiff::rows($this->diffRows($live, $lang), $this->diffRows($item, $lang)),
+                    'diff'    => $this->diffRows($live, $item, $lang),
                     'missing' => $this->requiredMissing($item, $lang !== null),
                     'files'   => array_values(array_diff(
                         self::goneFiles(dirname($live->filePath), $item->extra, $item->body),

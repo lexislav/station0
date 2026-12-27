@@ -49,7 +49,7 @@
             <p class="muted" id="history-diff-none">{{ t.history_diff_none }}</p>
         {% else %}
             <p class="muted">{{ t.history_diff_hint }}</p>
-            {% include '@admin/_diff.twig' with {rows: described.diff} only %}
+            {% include '@admin/_diff.twig' with {rows: described.diff, t: t} only %}
         {% endif %}
         {% if described.files is not empty %}
         <div class="notice notice-warn history-files" role="status" id="history-files">
