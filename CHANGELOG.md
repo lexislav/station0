@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-27
+
+Comparisons that read like the form: what changed in a block, field by field.
+
+Nothing to do on update.
+
 ### Changed
 - **Comparisons read like the form.** Where the admin shows what changed (a proposed
   change to review, the history, an edit conflict), a changed block lists only its
@@ -3427,6 +3433,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.66.0]: https://github.com/lexislav/station0/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/lexislav/station0/compare/v0.64.1...v0.65.0
 [0.64.1]: https://github.com/lexislav/station0/compare/v0.64.0...v0.64.1
 [0.64.0]: https://github.com/lexislav/station0/compare/v0.63.1...v0.64.0
