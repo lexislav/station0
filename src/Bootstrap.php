@@ -263,7 +263,10 @@ final class Bootstrap
         $container->set(Auth::class, function ($c) {
             // Auth starts the session itself; ours first, with the app's settings.
             $c->get(Session::class)->start();
-            return new Auth($c->get(PDO::class), $c->get(ClientIp::class)->fromServer($_SERVER) ?: null);
+            // Resync interval 0: the account is read on every request with a
+            // session, so a suspended, demoted or deleted one is out at once
+            // (Delight's default would let it work for 5 more minutes).
+            return new Auth($c->get(PDO::class), $c->get(ClientIp::class)->fromServer($_SERVER) ?: null, null, null, 0);
         });
 
         $container->set(Twig::class, function ($c) use ($config, $station0Root, $plugins) {
@@ -320,6 +323,7 @@ final class Bootstrap
                 'linkPath'     => $loginPath !== null ? $loginPath . '/link' : null,
                 'passwordPath' => $loginPath !== null ? $loginPath . '/password' : null,
                 'logoutPath'   => $loginPath !== null ? $loginPath . '/logout' : null,
+                'deletePath'   => $loginPath !== null ? $loginPath . '/delete' : null,
             ]);
             // ── Languages (see Languages) ─────────────────────────────────────
             // `lang` / `languages` are refreshed per request by LanguageMiddleware.
@@ -885,6 +889,10 @@ final class Bootstrap
             $roles,
             $c->get(UserPrefs::class),
             $c->get(\Station0\Service\TrustedDevices::class),
+            $c->get(PassStore::class),
+            $c->get(LoginLinks::class),
+            $c->get(RateLimiter::class),
+            fn (array $payload) => $c->get(Events::class)->dispatch('user.deleted', $payload),
         ));
         $container->set(UserPrefs::class, fn ($c) => new UserPrefs($c->get(PDO::class)));
         // "Trust this device" after the 2FA code (`admin.trustDays`, 0 = off).
@@ -981,6 +989,8 @@ final class Bootstrap
             $_SESSION,
             $c->get(\Station0\Support\AfterResponse::class),
             fn (int $id): bool => $c->get(\Station0\Service\TwoFactor::class)->enabled($id),
+            $adminRoles,
+            fn (int $id): bool => $c->get(UserRepository::class)->delete($id, 'self'),
         ));
         $container->set(ActionRegistry::class, fn ($c) => new ActionRegistry(
             $config['paths']['actions'] ?? dirname($config['paths']['templates']) . '/actions',
@@ -997,6 +1007,7 @@ final class Bootstrap
             $config['baseUrl'],
             $config['adminPath'],
             $c->get('lang'),
+            fn (string $email): bool => $c->get(UserRepository::class)->findByEmail($email)['suspended'] ?? false,
         ));
         $container->set(\Station0\Service\AccountLinks::class, fn ($c) => new \Station0\Service\AccountLinks(
             $c->get(PDO::class),
@@ -1028,6 +1039,7 @@ final class Bootstrap
             array_map(fn (string $r) => $roles[$r], $adminRoles),
             $c->get(PassStore::class),
             $c->get(\Station0\Service\TwoFactor::class),
+            fn (int $id): bool => $c->get(UserRepository::class)->isSuspended($id),
         ));
 
         // Two-factor sign-in (TOTP on Delight's 2FA tables, seeds encrypted), `admin.require2fa` policy.
@@ -1367,6 +1379,7 @@ final class Bootstrap
             $c->get(\Station0\Service\AccountLinks::class),
             $c->get(RateLimiter::class),
             $c->get(\Station0\Service\TwoFactor::class),
+            $c->get(Logger::class),
         ));
 
         $container->set(CollectionRepository::class, fn ($c) => new CollectionRepository(
@@ -1759,6 +1772,10 @@ final class Bootstrap
                     $admin->get('', [UserController::class, 'index'])->setName('admin.users.index');
                     $admin->get('/new', [UserController::class, 'createForm'])->setName('admin.users.new');
                     $admin->post('', [UserController::class, 'store'])->setName('admin.users.store');
+                    $admin->get('/{id}/edit', [UserController::class, 'edit'])->setName('admin.users.edit');
+                    $admin->post('/{id}/update', [UserController::class, 'update'])->setName('admin.users.update');
+                    $admin->post('/{id}/suspend', [UserController::class, 'suspend'])->setName('admin.users.suspend');
+                    $admin->post('/{id}/restore', [UserController::class, 'restore'])->setName('admin.users.restore');
                     $admin->post('/{id}/delete', [UserController::class, 'delete'])->setName('admin.users.delete');
                     $admin->post('/{id}/reset-link', [UserController::class, 'sendLink'])->setName('admin.users.reset-link');
                     $admin->post('/{id}/2fa-reset', [UserController::class, 'resetTwoFactor'])->setName('admin.users.2fa-reset');
@@ -1842,6 +1859,7 @@ final class Bootstrap
             $app->post($loginPath . '/link', [MemberAuthController::class, 'requestLink'])->setName('member.link');
             $app->get($loginPath . '/link', [MemberAuthController::class, 'followLink']);
             $app->post($loginPath . '/password', [MemberAuthController::class, 'setPassword'])->setName('member.password');
+            $app->post($loginPath . '/delete', [MemberAuthController::class, 'deleteAccount'])->setName('member.delete');
             $app->post($loginPath . '/logout', [MemberAuthController::class, 'logout'])->setName('member.logout');
         }
 

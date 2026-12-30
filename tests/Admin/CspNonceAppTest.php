@@ -37,6 +37,7 @@ final class CspNonceAppTest extends TestCase
         '/admin/settings',
         '/admin/search-log',
         '/admin/users',
+        '/admin/users/new',
         '/admin/redirects',
         '/admin/redirects/404',
         '/admin/analytics',

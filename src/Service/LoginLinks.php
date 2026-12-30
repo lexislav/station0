@@ -47,6 +47,12 @@ final class LoginLinks
         return ['selector' => $selector, 'token' => $token, 'expires' => $expires];
     }
 
+    /** Unused links of the account stop working (suspended, deleted, new e-mail). */
+    public function deleteForUser(int $userId): void
+    {
+        $this->pdo->prepare('DELETE FROM station0_login_links WHERE user_id = :u')->execute([':u' => $userId]);
+    }
+
     /** The user id the link was issued for, or null (unknown, expired or already used). */
     public function consume(string $selector, string $token): ?int
     {

@@ -64,11 +64,15 @@ final class Visitor
         }
         $pass = $this->passes->findByToken($token);
         if ($pass !== null && $pass['userId'] !== null && $this->members !== null) {
-            // The account was deleted or deactivated since.
+            // The account was deleted or suspended since.
             $member = $this->members->findById($pass['userId']);
             if ($member === null || !$member['active']) {
                 $this->passes->delete($pass['id']);
                 $pass = null;
+            } elseif ($pass['kind'] === PassStore::KIND_MEMBER) {
+                // The pass was made with the address of that day.
+                $pass['meta']['email'] = $member['email'];
+                $pass['label'] = $member['username'] ?? (string) strstr($member['email'], '@', true);
             }
         }
         if ($pass === null) {
@@ -180,6 +184,12 @@ final class Visitor
     {
         $own = $this->pass !== null && $this->pass['userId'] === $userId ? $this->pass['id'] : null;
         return $this->passes->deleteForUser($userId, $own);
+    }
+
+    /** When this browser signed in with a member account (unix time); null = not with a pass. */
+    public function signedInAt(): ?int
+    {
+        return ($this->pass['kind'] ?? null) === PassStore::KIND_MEMBER ? $this->pass['created'] : null;
     }
 
     /** End the public sign-in (the admin session, if any, is left alone). */

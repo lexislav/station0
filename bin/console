@@ -63,6 +63,13 @@ $container = \Station0\Bootstrap::container($config, $roles, $station0Root, $plu
 $command = $argv[1] ?? 'help';
 $args = array_slice($argv, 2);
 
+/** Accounts matching a user name, e-mail or id. */
+$findUsers = static function (string $who) use ($container): array {
+    $stmt = $container->get(\PDO::class)->prepare('SELECT id, email FROM users WHERE username = :w OR email = :w OR id = :id');
+    $stmt->execute([':w' => $who, ':id' => ctype_digit($who) ? (int) $who : -1]);
+    return $stmt->fetchAll(\PDO::FETCH_ASSOC);
+};
+
 switch ($command) {
     case 'user:create':
         [$username, $email, $role] = [$args[0] ?? null, $args[1] ?? null, $args[2] ?? 'editor'];
@@ -119,9 +126,7 @@ switch ($command) {
             fwrite(STDERR, "Usage: bin/console user:2fa-reset <username|email|id>\n");
             exit(1);
         }
-        $stmt = $container->get(\PDO::class)->prepare('SELECT id, email FROM users WHERE username = :w OR email = :w OR id = :id');
-        $stmt->execute([':w' => $who, ':id' => ctype_digit($who) ? (int) $who : -1]);
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        $rows = $findUsers($who);
         if (count($rows) !== 1) {
             fwrite(STDERR, $rows === [] ? "Uživatel {$who} neexistuje.\n" : "Víc účtů odpovídá {$who} — použijte e-mail nebo id.\n");
             exit(1);
@@ -132,6 +137,26 @@ switch ($command) {
         echo $was
             ? "Dvoufázové přihlášení vypnuto pro {$rows[0]['email']} (id={$rows[0]['id']}).\n"
             : "Účet {$rows[0]['email']} dvoufázové přihlášení neměl zapnuté.\n";
+        break;
+
+    case 'user:suspend':
+    case 'user:restore':
+        // Suspend an account (no sign-in, open sessions end), or let it in again.
+        $who = $args[0] ?? null;
+        if (!$who) {
+            fwrite(STDERR, "Usage: bin/console {$command} <username|email|id>\n");
+            exit(1);
+        }
+        $rows = $findUsers($who);
+        if (count($rows) !== 1) {
+            fwrite(STDERR, $rows === [] ? "Uživatel {$who} neexistuje.\n" : "Víc účtů odpovídá {$who} — použijte e-mail nebo id.\n");
+            exit(1);
+        }
+        $container->get(UserRepository::class)->setSuspended((int) $rows[0]['id'], $command === 'user:suspend');
+        $logger->info($command === 'user:suspend' ? 'Account suspended' : 'Account restored', ['user' => (int) $rows[0]['id'], 'email' => $rows[0]['email'], 'by' => 'console']);
+        echo $command === 'user:suspend'
+            ? "Účet {$rows[0]['email']} (id={$rows[0]['id']}) je pozastavený.\n"
+            : "Účet {$rows[0]['email']} (id={$rows[0]['id']}) se může znovu přihlásit.\n";
         break;
 
     case 'cache:clear':
@@ -741,6 +766,8 @@ switch ($command) {
         echo "  user:create <username> <email> [role]    Vytvoří uživatele (role: admin|chief-editor|editor|contributor|member)\n";
         echo "  user:reset-password <email>   Resetuje heslo\n";
         echo "  user:2fa-reset <user|email|id>   Vypne účtu dvoufázové přihlášení (ztracený telefon)\n";
+        echo "  user:suspend <user|email|id>  Pozastaví účet: nepřihlásí se a všude se odhlásí, nic se nemaže\n";
+        echo "  user:restore <user|email|id>  Pozastavený účet se může znovu přihlásit\n";
         echo "  cache:clear                   Vyčistí cache obsahu (index obsahu se při dalším požadavku zkontroluje)\n";
         echo "  index:rebuild                 Znovu sestaví index obsahu (writable/cache/content-index.php)\n";
         echo "  search:rebuild                Znovu sestaví index hledání (writable/cache/search.sqlite)\n";

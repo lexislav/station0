@@ -37,15 +37,16 @@ final class ChiefEditorAppTest extends TestCase
         self::assertSame(403, $this->get($app, '/admin/settings')->getStatusCode());
     }
 
-    public function testUserListHidesDeleteForAdminsAndTheFormOffersNoAdminRole(): void
+    public function testUserListHasNoWayToAdminsAndTheFormOffersNoAdminRole(): void
     {
         $app = $this->app();
         $res = $this->get($app, '/admin/users');
         self::assertSame(200, $res->getStatusCode());
         $html = (string) $res->getBody();
         self::assertStringContainsString('<span class="tag subtle">Administrator</span>', $html);
-        self::assertStringNotContainsString('/admin/users/2/delete', $html);
-        self::assertStringContainsString('/admin/users/3/delete', $html);
+        self::assertStringNotContainsString('/admin/users/2/edit', $html);
+        self::assertStringContainsString('/admin/users/3/edit', $html);
+        self::assertStringContainsString('/admin/users/3/delete', (string) $this->get($app, '/admin/users/3/edit')->getBody());
 
         $form = (string) $this->get($app, '/admin/users/new')->getBody();
         self::assertStringNotContainsString('<option value="admin"', $form);

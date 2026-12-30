@@ -47,6 +47,8 @@ final class AuthController
         private readonly ?PassStore $passes = null,
         /** Two-factor sign-in (second step after the password); null = not wired (tests). */
         private readonly ?TwoFactor $twoFactor = null,
+        /** @var ?\Closure(int): bool  Whether the account is suspended. */
+        private readonly ?\Closure $isSuspended = null,
     ) {}
 
     /** Forgot-password limits: per client IP, and per address (any address, known or not). */
@@ -108,8 +110,16 @@ final class AuthController
         $error = null;
 
         // Refuse accounts without an admin role (members) before the sign-in
-        // completes — no session and no remember cookie for them.
-        $gate = fn ($userId) => $this->userMayEnterAdmin((int) $userId);
+        // completes — no session and no remember cookie for them. A suspended
+        // account gets the answer of a wrong password: nothing to learn here.
+        $refused = 'err_no_admin_access';
+        $gate = function ($userId) use (&$refused): bool {
+            if ($this->isSuspended !== null && ($this->isSuspended)((int) $userId)) {
+                $refused = 'err_invalid_credentials';
+                return false;
+            }
+            return $this->userMayEnterAdmin((int) $userId);
+        };
 
         try {
             $this->auth->loginWithUsername($username, $password, 60 * 60 * 24 * 14, $gate);
@@ -119,14 +129,14 @@ final class AuthController
             } catch (SecondFactorRequiredException) {
                 return $this->toSecondStep($request, $response);
             } catch (AttemptCancelledException) {
-                $error = $this->t('err_no_admin_access');
+                $error = $this->t($refused);
             } catch (\Throwable) {
                 $error = $this->t('err_invalid_credentials');
             }
         } catch (SecondFactorRequiredException) {
             return $this->toSecondStep($request, $response);
         } catch (AttemptCancelledException) {
-            $error = $this->t('err_no_admin_access');
+            $error = $this->t($refused);
         } catch (AmbiguousUsernameException | InvalidPasswordException) {
             $error = $this->t('err_invalid_credentials');
         } catch (TooManyRequestsException) {

@@ -325,7 +325,8 @@ final class TwoFactor
         $stmt = $this->pdo->prepare('SELECT email, username, status, roles_mask, force_logout FROM users WHERE id = ?');
         $stmt->execute([$userId]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$user) {
+        // Deleted or suspended since the password step.
+        if (!$user || (int) $user['status'] !== \Delight\Auth\Status::NORMAL) {
             self::abandonPending();
             throw new NotLoggedInException();
         }
