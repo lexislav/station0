@@ -136,7 +136,8 @@ final class SqliteRepairPauseTest extends TestCase
 
         usleep(1_100_000);
         self::assertSame(SqliteRepair::HOLD_DUE, SqliteRepair::onHold($this->file));
-        self::assertFalse($this->write(), 'the writer has still not stopped');
+        // Two seconds of rest, not one: file times are whole seconds.
+        self::assertFalse($this->write($this->repair(pause: 2)), 'the writer has still not stopped');
         self::assertSame([], self::kept($this->file, 'damaged'));
 
         $rows = $this->stopWriter();
@@ -310,6 +311,65 @@ final class SqliteRepairPauseTest extends TestCase
         self::assertTrue($this->write());
         self::assertFalse($this->repair()->check());
         self::assertDirectoryDoesNotExist(dirname($this->notePath()));
+    }
+
+    /** Given up, then overwritten in place (FTP keeps the inode): written to again at once. */
+    public function testAGivenUpFileOverwrittenInPlace(): void
+    {
+        $good = $this->dir . '/good.sqlite';
+        copy($this->file, $good);
+        self::assertSame(SqliteRepair::MOVED, SqliteRepair::copyOf($good));
+        $this->repair()->run();
+        $this->attempts([time() - 30, time() - 20, time() - 10]);
+        $this->note(['paused' => null, 'next' => time() - 1]);
+        self::assertFalse($this->write());
+        self::assertSame(SqliteRepair::HOLD_HALTED, SqliteRepair::onHold($this->file));
+
+        // Changed, but no better: still given up, without another attempt or line.
+        $lines = count($this->handler->getRecords());
+        touch($this->file, time() - 5);
+        self::assertFalse($this->write());
+        self::assertSame(SqliteRepair::HOLD_HALTED, SqliteRepair::onHold($this->file));
+        self::assertCount($lines, $this->handler->getRecords());
+
+        file_put_contents($this->file, file_get_contents($good));
+        self::assertTrue($this->write());
+        self::assertNull(SqliteRepair::onHold($this->file));
+        self::assertSame(['ok'], self::integrity($this->file));
+    }
+
+    /** Before writing stops for a day, what must not outlive the day goes. */
+    public function testGivingUpScrubsTheFile(): void
+    {
+        $scrub = static function (PDO $db): void { $db->exec('DELETE FROM w'); };
+        self::plain($this->file)->exec('INSERT INTO w VALUES (7)');
+        $repair = new SqliteRepair($this->file, ['journal' => 'delete', 'busyMs' => null], scrub: $scrub, graceMs: 0, network: true, pause: 1);
+        $repair->run();
+        $this->attempts([time() - 30, time() - 20, time() - 10]);
+        $this->note(['paused' => null, 'next' => time() - 1]);
+        $repair->run();
+        self::assertSame(SqliteRepair::HOLD_HALTED, SqliteRepair::onHold($this->file), 'its own change does not lift it');
+        self::assertSame(0, $this->countIn('w'));
+    }
+
+    /** `console sqlite:repair`: notes and older copies that were downloaded too are not its business. */
+    public function testACopyWithTheSitesNotesAndOlderCopies(): void
+    {
+        $home = $this->dir . '/' . SqliteRepair::HOME . '/t.sqlite';
+        @mkdir($home . '/hold/1', 0775, true);
+        file_put_contents($home . '/repairs.json', $notes = (string) json_encode(['attempts' => [time() - 30, time() - 20, time() - 10]]));
+        $old = [];
+        foreach (['before-repair-20200101-000000', 'damaged-20200101-000000', 'damaged-20200102-000000', 'damaged-20200103-000000'] as $name) {
+            touch($old[] = $this->file . '.' . $name);
+        }
+        self::assertSame(SqliteRepair::MOVED, SqliteRepair::copyOf($this->file));
+        self::assertSame(['ok'], self::integrity($this->file));
+        self::assertSame($notes, file_get_contents($home . '/repairs.json'));
+        self::assertDirectoryExists($home . '/hold/1');
+        self::assertSame(['t.sqlite'], array_values(array_diff(scandir(dirname($home)), ['.', '..'])));
+        foreach ($old as $file) {
+            self::assertFileExists($file);
+        }
     }
 
     public function testAnErrorOfTheWorkItselfIsPassedOn(): void

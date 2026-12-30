@@ -18,6 +18,7 @@ use Station0\Tests\Plugin\TestSite;
 final class SearchAppTest extends TestCase
 {
     use BootsApp;
+    use \Station0\Tests\Support\DamagesSqlite;
 
     /** What a visitor's browser sends. */
     private const BROWSER = [
@@ -164,7 +165,16 @@ final class SearchAppTest extends TestCase
         self::assertSame(403, $this->post($editor, '/admin/search-log/clear', [], '/admin/search-log')->getStatusCode());
 
         $admin = $this->reboot(Role::ADMIN);
-        $res   = $this->post($admin, '/admin/search-log/clear', [], '/admin/search-log');
+        $file  = $this->site->dir . '/writable/' . \Station0\Service\SearchLog::FILE;
+        self::putOff($file, ['next' => time() + 3600, 'halted' => true, 'failed' => true]);
+        $res = $this->post($admin, '/admin/search-log/clear', [], '/admin/search-log');
+        self::assertSame('/admin/search-log?onhold=1', $res->getHeaderLine('Location'));
+        $html = (string) $this->get($admin, '/admin/search-log?onhold=1')->getBody();
+        self::assertStringContainsString('id="log-on-hold"', $html);
+        self::assertStringContainsString('search-log-query', $html);
+        unlink(dirname($file) . '/.sqlite-health/' . basename($file) . '/hold/postponed.json');
+
+        $res = $this->post($admin, '/admin/search-log/clear', [], '/admin/search-log');
         self::assertSame(303, $res->getStatusCode());
         self::assertSame('/admin/search-log?cleared=1', $res->getHeaderLine('Location'));
         self::assertStringNotContainsString('search-log-query', (string) $this->get($admin, '/admin/search-log')->getBody());

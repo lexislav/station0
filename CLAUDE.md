@@ -573,7 +573,8 @@ damage is found, `settle()` removes it). Network storage (`network:` null ⇒
 after `PAUSE` 60 s ⇒ `assertWritable()` throws, `guard()` ⇒ `resume()` ⇒ `run()`
 (same attempt) once `quiet()` (10 s), given up after `MAX_PAUSE` 300, expired after
 `STALE`. BUSY with damage ⇒ `RETRY` 300 / 1800 s, after `ATTEMPTS` `halt()`
-(HOLD_HALTED, ERROR, < 24 h). So `assertWritable()` must run inside `guard()`.
+(HOLD_HALTED, ERROR, < 24 h; `$scrub` first; `signature` changed ⇒ DUE, a sound
+file is released at once). So `assertWritable()` must run inside `guard()`.
 `settledSignature()` null = never at rest ⇒ CHANGED. `copyOf()` = `console
 sqlite:repair`. Never verified on real NFS. `scrub:`
 empties analytics salts in copies. State in `<dir>/.sqlite-health/<file>/`.

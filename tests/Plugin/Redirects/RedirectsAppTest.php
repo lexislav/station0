@@ -26,6 +26,7 @@ final class RedirectsAppTest extends TestCase
     use BootsApp {
         get as private respond;
     }
+    use \Station0\Tests\Support\DamagesSqlite;
 
     private const BROWSER = ['User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
         'Accept-Language' => 'cs-CZ,cs;q=0.9'];
@@ -375,6 +376,31 @@ final class RedirectsAppTest extends TestCase
         self::assertStringNotContainsString('<code>/noise-1</code>', $html);
         self::assertSame(['/abuot', '/blog/gone/very/deep'], array_column($this->reboot()->getContainer()->get(Log::class)->search(['sort' => 'path', 'dir' => 'asc'])['entries'], 'path'));
         self::assertSame(2, $log->search(['ignored' => true])['total']);
+    }
+
+    /** The file waits for its repair: the log can still be read, and what would write says so. */
+    public function testTheLogWhileItsFileIsNotWrittenTo(): void
+    {
+        $app = $this->app();
+        foreach (['/gone-1', '/nothing-like-it'] as $path) {
+            $this->get($app, $path);
+        }
+        $this->site->write('site/content/pages/nothing-like-it/page.txt', "Title: Now it exists\nStatus: published\n---\n");
+        self::putOff($this->site->dir . '/writable/' . Log::FILE, ['next' => time() + 3600, 'halted' => true, 'failed' => true]);
+
+        $res = $this->get($this->reboot(), '/admin/redirects/404');
+        self::assertSame(200, $res->getStatusCode());
+        self::assertStringContainsString('/gone-1', (string) $res->getBody());
+        self::assertStringNotContainsString('id="log-on-hold"', (string) $res->getBody());
+        self::assertSame(200, $this->get($this->reboot(), '/admin/redirects/404/export')->getStatusCode());
+
+        $res = $this->post($this->reboot(), '/admin/redirects/404/ignore', ['path' => '/gone-1', 'back' => 'q=gone'], '/admin/redirects');
+        self::assertSame('/admin/redirects/404?q=gone&onhold=1', $res->getHeaderLine('Location'));
+        $res = $this->post($this->reboot(), '/admin/redirects/404/clear', [], '/admin/redirects');
+        self::assertSame('/admin/redirects/404?onhold=1', $res->getHeaderLine('Location'));
+        $html = (string) $this->get($this->reboot(), '/admin/redirects/404?onhold=1')->getBody();
+        self::assertStringContainsString('id="log-on-hold"', $html);
+        self::assertStringContainsString('/gone-1', $html);
     }
 
     public function testNotFoundInsightsExportAndBulkRedirect(): void

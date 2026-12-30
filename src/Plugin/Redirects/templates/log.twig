@@ -23,6 +23,9 @@
 {% if resolved > 0 %}
     <p class="tag ok" style="margin-bottom:1rem">{{ t.redirects_log_resolved|replace({'{n}': resolved|admin_number}) }}</p>
 {% endif %}
+{% if onHold %}
+    <p class="error" role="alert" id="log-on-hold">{{ t.search_log_on_hold }}</p>
+{% endif %}
 {% if bulk %}
     <p class="tag {{ bulk.failed ? 'warn' : 'ok' }}" style="margin-bottom:1rem">{{ t.redirects_log_bulk_done|replace({'{n}': bulk.created, '{failed}': bulk.failed}) }}</p>
 {% endif %}

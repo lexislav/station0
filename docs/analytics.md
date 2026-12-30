@@ -183,9 +183,11 @@ works over FTP:
    `sqlite3 analytics.sqlite ".recover" | sqlite3 new.sqlite` and compare the rows
    per table yourself: `.recover` saves what can be read.
 4. Upload the result as `analytics.sqlite.new`. Rename the old file to
-   `analytics.sqlite.damaged-<YYYYMMDD-HHMMSS>` (Station0 deletes such copies
-   after `rawDays`), then the new one to `analytics.sqlite`.
+   `analytics.sqlite.damaged-<YYYYMMDD-HHMMSS>`, then the new one to
+   `analytics.sqlite`.
 5. Remove the folder `hold` with everything in it. Counting goes on.
+6. When the Traffic page shows the right numbers, delete the renamed file from the
+   server the same day. Unlike a copy Station0 makes itself, it still holds that day's salt.
 
 A process that had the old file open during the exchange may log `attempt to write a
 readonly database` once and lose that view: SQLite protects the renamed file.

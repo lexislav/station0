@@ -213,6 +213,12 @@ final class SearchLogTest extends TestCase
         self::putOff($file, ['next' => time() + 60, 'paused' => time()]);
         self::assertFalse($log->record('while paused', '', 1));
         self::assertSame([], $jobs);
+        try {
+            $log->clear();
+            self::fail('cleared while paused');
+        } catch (\Station0\Support\SqliteOnHold) {
+            self::assertSame(40, $log->report(30, false, 100)['total']);
+        }
     }
 
     public function testDamagedPagesKeepTheFileAndTheReadableRows(): void

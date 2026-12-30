@@ -300,9 +300,15 @@ final class SearchLog
         ];
     }
 
+    /** @throws SqliteOnHold the file is being repaired, nothing was deleted */
     public function clear(): void
     {
-        $this->guard(fn () => $this->pdo()->exec('DELETE FROM station0_search_log'));
+        $this->guard(function (): void {
+            if (is_string($this->db)) {
+                SqliteRepair::assertWritable($this->db);
+            }
+            $this->pdo()->exec('DELETE FROM station0_search_log');
+        });
         $this->seen = [];
     }
 }

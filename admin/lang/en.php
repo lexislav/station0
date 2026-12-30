@@ -852,6 +852,7 @@ return [
     'search_log_pages' => 'Pages',
     'search_log_clear' => 'Clear log',
     'search_log_clear_confirm' => 'Delete the whole search log?',
+    'search_log_on_hold' => 'Nothing was changed: the file is damaged and waits for its repair. See Settings → Databases, and try again later.',
     'search_log_cleared' => 'The search log was cleared.',
     'used_by' => 'Used by',
     'used_by_hidden' => 'Content you cannot open',

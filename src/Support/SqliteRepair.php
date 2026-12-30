@@ -93,6 +93,8 @@ final class SqliteRepair
     /** repair(): other processes wrote to the file / the writes have to be paused first. */
     private const CHANGED = 'changed';
     private const WAIT    = 'wait';
+    /** Seconds the file is watched, at least, before a new one takes its place. */
+    private const WATCH = 0.2;
     /** Right after a finished repair the errors of parallel requests need no other run. */
     private const JUST_NOW = 10;
 
@@ -132,6 +134,8 @@ final class SqliteRepair
         ?Closure $clock = null,
         private readonly ?bool $network = null,
         private readonly int $pause = self::PAUSE,
+        /** Never delete older copies next to the file. */
+        private readonly bool $keepCopies = false,
     ) {
         $this->clock = $clock ?? static fn (): int => time();
     }
@@ -159,6 +163,7 @@ final class SqliteRepair
             $note === null            => null,
             self::ripe($note)         => self::HOLD_DUE,
             isset($note['paused'])    => self::HOLD_REPAIR,
+            self::changedSince($note, $file) => self::HOLD_DUE,   // repaired by hand, in place? run() looks
             !empty($note['halted'])   => self::HOLD_HALTED,
             default                   => null,
         };
@@ -338,7 +343,7 @@ final class SqliteRepair
             return self::SOUND;
         }
         $note = self::postponed($this->file);
-        if ($note !== null && !self::ripe($note)) {
+        if ($note !== null && !self::ripe($note) && !self::changedSince($note, $this->file)) {
             return self::BUSY;   // its time has not come, whatever errors the damage causes meanwhile
         }
         if ($note === null && $this->exhausted()) {
@@ -361,8 +366,17 @@ final class SqliteRepair
             $why = $why !== '' ? $why : (string) ($note['why'] ?? '');
             $paused = isset($note['paused']);   // the second half of an attempt that is already counted
             if (!$paused && $this->exhausted()) {
-                if ($note !== null) {           // the last attempt died
-                    $this->logger?->error($this->label . ': ' . basename($this->file) . ' is damaged, the last repair did not finish.' . $this->halt($note));
+                if ($note !== null && !empty($note['halted'])) {
+                    // Changed although nothing here writes to it: repaired by hand, or a late write.
+                    if (SqliteIntegrity::file($this->file, false)['state'] === SqliteIntegrity::OK) {
+                        $this->settle();
+                        $this->logger?->notice($this->label . ': ' . basename($this->file) . ' was repaired by hand, it is written to again.');
+                        return self::SOUND;
+                    }
+                    $this->halt($note);
+                } elseif ($note !== null) {     // the last attempt died
+                    $text = $this->halt($note);   // not inside the call: without a logger it would not run
+                    $this->logger?->error($this->label . ': ' . basename($this->file) . ' is damaged, the last repair did not finish.' . $text);
                 }
                 return self::LIMIT;
             }
@@ -427,19 +441,24 @@ final class SqliteRepair
 
     /**
      * Repair a downloaded copy (`console sqlite:repair`): nobody else writes
-     * to it, so there is no pause, and no notes are left behind.
+     * to it, so there is no pause. Notes of the site that came along with the
+     * copy don't count and stay as they are, and so do older copies next to it.
      */
     public static function copyOf(string $file, ?LoggerInterface $logger = null): string
     {
-        $home = self::home($file);
-        $had  = is_dir($home);
+        $home  = self::home($file);
+        $aside = is_dir($home) ? $home . '.aside-' . bin2hex(random_bytes(4)) : null;
+        if ($aside !== null && !@rename($home, $aside)) {
+            throw new \RuntimeException('the notes next to the copy could not be put aside: ' . $home);
+        }
         try {
-            return (new self($file, ['journal' => 'delete', 'busyMs' => null], $logger, 'SQLite', graceMs: 0, network: false))->run();
+            return (new self($file, ['journal' => 'delete', 'busyMs' => null], $logger, 'SQLite', graceMs: 0, network: false, keepCopies: true))->run();
         } finally {
-            if (!$had) {
-                Fs::removeTree($home);
-                @rmdir(dirname($home));
+            Fs::removeTree($home);
+            if ($aside !== null) {
+                @rename($aside, $home);
             }
+            @rmdir(dirname($home));   // stays when it holds something
         }
     }
 
@@ -600,18 +619,25 @@ final class SqliteRepair
             // Two rows with the same key: the pages are sound, so counting may go on.
             return [self::KEPT, $summary . '. The file is kept and still written to; it needs a repair by hand.'];
         }
-        if ($this->scrub !== null) {
-            try {
-                $pdo = Sqlite::open($this->file, ['busyMs' => 10000] + $this->options);
-                Sqlite::transaction($pdo, $this->scrub);
-            } catch (Throwable) {
-                // As damaged as that: nothing more to be done about it here.
-            }
-            $pdo = null;
-        }
+        $this->scrubFile();
         $this->stop($messages);
         return [self::KEPT, $summary . '. The file is kept as it is and nothing is written to it any more: '
             . 'repair it by hand, or rename it to start a new one.'];
+    }
+
+    /** $scrub on the file itself, before writing to it stops. */
+    private function scrubFile(): void
+    {
+        if ($this->scrub === null) {
+            return;
+        }
+        try {
+            $pdo = Sqlite::open($this->file, ['busyMs' => 10000] + $this->options);
+            Sqlite::transaction($pdo, $this->scrub);
+        } catch (Throwable) {
+            // As damaged (or busy) as that: nothing more to be done about it here.
+        }
+        $pdo = null;
     }
 
     private function stop(array $messages): void
@@ -653,6 +679,7 @@ final class SqliteRepair
             if ($before === null) {
                 return $changed;
             }
+            $settled = microtime(true);
             $this->duplicate($scratch);
             try {
                 $proven = self::onlyIndexesDamaged($scratch);
@@ -668,6 +695,9 @@ final class SqliteRepair
             }
             self::unlinkDatabase($scratch);   // its room is needed for the new file
 
+            // Who writes all the time shows within this; from the lock on such a write
+            // would only wait, and then go to the old file. A larger one took as long anyway.
+            usleep((int) max(0, 1e6 * ($settled + self::WATCH - microtime(true))));
             $to = Sqlite::open($new, ['busyMs' => 10000] + $this->options);
             $to->prepare('ATTACH ? AS old')->execute([$this->file]);
             $to->exec('BEGIN IMMEDIATE');     // locks both files
@@ -1091,8 +1121,16 @@ final class SqliteRepair
     private function halt(array $note): string
     {
         $next = time() + max(60, max([0, ...$this->attempts()]) + self::WINDOW + 1 - $this->now());
-        $this->write('hold/postponed', ['file' => Sqlite::identity($this->file), 'next' => $next, 'paused' => null, 'halted' => true, 'failed' => true] + $note);
+        $this->scrubFile();   // nothing else would delete it in time
+        $this->write('hold/postponed', ['file' => Sqlite::identity($this->file), 'next' => $next, 'paused' => null, 'halted' => true, 'failed' => true,
+            'signature' => self::signature($this->file)] + $note);
         return ' No automatic repair succeeded: nothing is written to it until ' . date('Y-m-d H:i', $next) . ', then it is tried again.';
+    }
+
+    /** Whether a halted file is not the one that was given up any more. */
+    private static function changedSince(array $note, string $file): bool
+    {
+        return !empty($note['halted']) && isset($note['signature']) && $note['signature'] !== self::signature($file);
     }
 
     /** Whether the time of a put-off repair has come. A time that can't be right (another clock) counts as come. */
@@ -1228,9 +1266,15 @@ final class SqliteRepair
      */
     private function settledSignature(): ?string
     {
+        // By the clock of the storage: another one could be ahead of this machine's for good.
+        $clock = $this->path('hold/clock');
         for ($i = 0; $i < 25; $i++) {
+            @unlink($clock);
+            $made = @touch($clock);   // new each time, so the storage sets its time
             clearstatcache();
-            if (max((int) @filemtime($this->file), (int) @filemtime($this->file . '-wal')) < time()) {
+            $now = $made ? (int) @filemtime($clock) : time();
+            @unlink($clock);
+            if (max((int) @filemtime($this->file), (int) @filemtime($this->file . '-wal')) < $now) {
                 return self::signature($this->file);
             }
             usleep(50_000);
@@ -1309,12 +1353,12 @@ final class SqliteRepair
     /** Copies beyond the limits, and the claim of a repairer that died. */
     private function tidy(): void
     {
-        foreach (self::copies($this->file, 'before-repair') as $i => $copy) {
+        foreach ($this->keepCopies ? [] : self::copies($this->file, 'before-repair') as $i => $copy) {
             if ($i >= self::KEEP_REPAIRED || self::copyTime($copy) < $this->now() - $this->copyDays * 86400) {
                 self::unlinkDatabase($copy);
             }
         }
-        foreach (self::copies($this->file, 'damaged') as $i => $copy) {
+        foreach ($this->keepCopies ? [] : self::copies($this->file, 'damaged') as $i => $copy) {
             // With $scrub it holds visitor data, which has a retention period.
             if ($i >= self::KEEP_DAMAGED || ($this->scrub !== null && self::copyTime($copy) < $this->now() - $this->copyDays * 86400)) {
                 self::unlinkDatabase($copy);

@@ -849,6 +849,7 @@ return [
     'search_log_pages' => 'Stránky',
     'search_log_clear' => 'Vymazat log',
     'search_log_clear_confirm' => 'Smazat celý log hledání?',
+    'search_log_on_hold' => 'Nic se nezměnilo: soubor je poškozený a čeká na opravu. Podívejte se do Nastavení → Databáze a zkuste to později.',
     'search_log_cleared' => 'Log hledání byl vymazán.',
     'used_by' => 'Používá se v',
     'used_by_hidden' => 'Obsah, ke kterému nemáte přístup',
