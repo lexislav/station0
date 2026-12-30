@@ -321,7 +321,7 @@ links, prefs, devices, limiter keys, event `user.deleted`; `TaskRuns` drops the 
 from finished records). Member self-delete `POST {loginPath}/delete`
 (`MemberAuthController::deleteAccount()`, `FRESH` 1200 s without password). Tests:
 `tests/Admin/AccountManagementAppTest.php`.
-**Member e-mail change (0.68.1):** `POST {loginPath}/email` (`requestEmail()`: `ownAccount()`,
+**Member e-mail change (0.68.2):** `POST {loginPath}/email` (`requestEmail()`: `ownAccount()`,
 password unless fresh, limits `member-email:<id>` 5 / h + `member-email:to:<sha1>` 3 / h;
 lookup, link and mail in `AfterResponse`; taken address ⇒ same answer, no mail) ⇒
 `Service\EmailChanges` (table `station0_email_changes`, one row per account, `TTL` 3600,

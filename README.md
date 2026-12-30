@@ -1403,7 +1403,7 @@ needed, so a member without one follows a new sign-in link first. In your own
 lets your tasks erase what they keep about the person
 (`'on' => ['user.deleted']`).
 
-**A member changes their own e-mail address** *(≥ 0.68.1)*: a form posting
+**A member changes their own e-mail address** *(≥ 0.68.2)*: a form posting
 `email` and `password` (with the `csrf` fields) to `access.emailPath`
 (`{loginPath}/email`); no password within 20 minutes of signing in, as above.
 Nothing changes yet: the new address gets a link, valid for an hour, to a page
