@@ -7,6 +7,7 @@ namespace Station0\Service;
 use Psr\Log\LoggerInterface;
 use Station0\Support\AfterResponse;
 use Station0\Support\AtomicFile;
+use Station0\Support\TimeLimit;
 
 /**
  * Optional shrinking of uploaded images (`media.shrink`, 0.51) — off unless
@@ -263,19 +264,11 @@ final class ImageShrink
             if (!AtomicFile::tryWrite($file, (string) json_encode($job, JSON_UNESCAPED_SLASHES))) {
                 return $done;
             }
-            // 120 s per image, then the process's own limit again: a limit left
-            // behind would cut short whatever runs after the drain (the rest
-            // of a console command, a test suite).
-            $limit = (int) ini_get('max_execution_time');
-            if (function_exists('set_time_limit')) {
-                @set_time_limit($limit === 0 ? 120 : max($limit, 120));
-            }
+            $limit = TimeLimit::start(max((int) ini_get('max_execution_time'), 120));   // per image
             try {
                 $this->process($this->contentDir . '/' . $job['path'], self::settings($job['settings']) ?? self::DEFAULTS);
             } finally {
-                if (function_exists('set_time_limit')) {
-                    @set_time_limit($limit);
-                }
+                TimeLimit::restore($limit);
             }
             @unlink($file);
             $done++;
