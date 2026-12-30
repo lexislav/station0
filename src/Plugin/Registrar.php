@@ -356,6 +356,8 @@ final class Registrar
      * false` = shared by all languages). Values live in front matter under the
      * plugin's prefix: field `description` of plugin `seo` ⇒ `Seo_description`
      * (PluginFields::prefix()); read them with PluginFields::values().
+     * A select's `options` may be a closure returning them (LazyOptions): run
+     * only for users who see the field, when a form or comparison needs them.
      * $target: `page`, `page:/path` (subtree), `page@template`; a new page
      * only matches `page` and `page@template`. $role: who sees and saves
      * the section (null = every admin user). $placement (FIELD_PLACEMENTS):
@@ -393,12 +395,24 @@ final class Registrar
                 throw new \InvalidArgumentException("Duplicate field name '{$name}' (field names are case-insensitive).");
             }
             $taken[strtolower($name)] = true;
+            self::assertOptions($field, $name);
         }
         if ($fields === []) {
             throw new \InvalidArgumentException("Field section '{$id}' has no fields.");
         }
         $this->pageFields[] = ['target' => $target, 'id' => $id, 'label' => $label, 'fields' => $fields, 'role' => $role, 'placement' => $placement];
         return $this;
+    }
+
+    /** A function supplying options belongs to a select without another source (sub-fields of a list too). */
+    private static function assertOptions(array $field, string $name): void
+    {
+        if (($field['options'] ?? null) instanceof \Closure && (($field['type'] ?? 'text') !== 'select' || isset($field['options_from']))) {
+            throw new \InvalidArgumentException("Field '{$name}': an options function needs the type 'select' and no options_from.");
+        }
+        foreach (is_array($field['item_fields'] ?? null) ? $field['item_fields'] : [] as $sub) {
+            self::assertOptions($sub, $name . '.' . $sub['name']);
+        }
     }
 
     /**

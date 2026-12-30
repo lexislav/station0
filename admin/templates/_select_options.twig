@@ -1,7 +1,7 @@
 {#
   <option> list for a select field resolved by Station0\Service\FieldOptions.
   Params:
-    field   — normalized field (options, option_groups, placeholder?)
+    field   — normalized field (options, option_groups, placeholder?, options_failed?)
     current — currently stored value (string)
 #}
 {% set current = current is null ? '' : current ~ '' %}
@@ -12,7 +12,7 @@
 {% endif %}
 {% if current != '' and current not in values %}
     {# Keep a value whose source item vanished instead of silently dropping it. #}
-    <option value="{{ current }}" selected>{{ current }} ({{ t.select_missing_option }})</option>
+    <option value="{{ current }}" selected>{{ current }}{% if not (field.options_failed ?? false) %} ({{ t.select_missing_option }}){% endif %}</option>
 {% endif %}
 {% for group in groups %}
     {% if group.label != '' %}<optgroup label="{{ group.label }}">{% endif %}

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Station0\Plugin;
 
+use Psr\Log\LoggerInterface;
 use Station0\Service\MediaService;
 use Station0\Service\Page;
 use Station0\Service\PageFields;
+use Station0\Support\LazyOptions;
 
 /**
  * Page fields declared by plugins (Registrar::pageFields()): sections inside
@@ -33,6 +35,7 @@ final class PluginFields
         private readonly MediaService $media,
         private readonly ?\Closure $can = null,
         private readonly ?\Closure $translate = null,
+        private readonly ?LoggerInterface $logger = null,
     ) {}
 
     /** Front-matter key prefix of a plugin's fields: `seo` ⇒ `seo_`, `my-plugin` ⇒ `my_plugin_`. */
@@ -187,7 +190,7 @@ final class PluginFields
         foreach ($this->plugins->all('pageFields') as [$plugin, $section]) {
             $prefix = self::prefix($plugin);
             $section['fields'] = array_map(
-                fn (array $f): array => ['name' => $prefix . $f['name']] + $this->translated($f),
+                fn (array $f): array => ['name' => $prefix . $f['name']] + $this->prepared($f, $plugin, (string) $f['name']),
                 $section['fields'],
             );
             $section['label'] = $this->label($section['label']);
@@ -196,14 +199,27 @@ final class PluginFields
         return $this->sections;
     }
 
-    /** A field's labels as admin strings when they are translation keys (also in list items). */
-    private function translated(array $field): array
+    /**
+     * A field (list items too) ready for the form: label and placeholder as
+     * admin strings when they are translation keys, a function supplying the
+     * options wrapped so that it runs only when they are needed.
+     */
+    private function prepared(array $field, string $plugin, string $path): array
     {
-        if (isset($field['label']) && is_string($field['label'])) {
-            $field['label'] = $this->label($field['label']);
+        foreach (['label', 'placeholder'] as $key) {
+            if (isset($field[$key]) && is_string($field[$key])) {
+                $field[$key] = $this->label($field[$key]);
+            }
+        }
+        if (($field['options'] ?? null) instanceof \Closure) {
+            $field['options'] = new LazyOptions(
+                "{$plugin}.{$path}",
+                $field['options'],
+                fn (string $error) => $this->logger?->error("Plugin '{$plugin}': options of the page field '{$path}' failed: {$error}"),
+            );
         }
         if (isset($field['item_fields']) && is_array($field['item_fields'])) {
-            $field['item_fields'] = array_map(fn (array $f): array => $this->translated($f), $field['item_fields']);
+            $field['item_fields'] = array_map(fn (array $f): array => $this->prepared($f, $plugin, $path . '.' . ($f['name'] ?? '')), $field['item_fields']);
         }
         return $field;
     }

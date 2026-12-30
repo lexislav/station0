@@ -991,6 +991,11 @@ const i18n = {{ {
         return html;
     }
 
+    // Many options: searched by typing (chips.js; same rule as _fields.twig).
+    function typeaheadAttrs(sf) {
+        return sf.typeahead ? ` data-typeahead data-count-label="${escHtml({{ t.chip_count|json_encode|raw }})}" data-none-label="${escHtml({{ t.chip_none|json_encode|raw }})}"` : '';
+    }
+
     // `width: 1/2` … on a list sub-field → .w-1-2 (same rule as _fields.twig)
     function widthClass(sf) {
         const w = String(sf.width ?? '').trim().replace('/', '-');
@@ -1045,7 +1050,7 @@ const i18n = {{ {
                       + `</div></div>`;
             } else if (sf.type === 'select') {
                 html += `<div class="field${widthClass(sf)}"><label>${escHtml(sf.label ?? sf.name)}${reqMark(sf)}</label>`
-                      + `<select data-subfield="${escHtml(sf.name)}"${reqAttr(sf)}>${selectOptionsHtml(sf)}</select></div>`;
+                      + `<select data-subfield="${escHtml(sf.name)}"${reqAttr(sf)}${typeaheadAttrs(sf)}>${selectOptionsHtml(sf)}</select></div>`;
             } else if (sf.type === 'markdown') {
                 // Lazy rich text (_fields.twig): Station0Markdown.init() after the row is inserted.
                 html += `<div class="field field--md${widthClass(sf)}"><label>${escHtml(sf.label ?? sf.name)}${reqMark(sf)}</label>`

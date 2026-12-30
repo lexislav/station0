@@ -637,9 +637,10 @@ final class EntryDiff
                 $this->labels[$id]['k' . $option['value']] ??= trim($option['label']);
             }
         }
-        $out = [];
+        $out     = [];
+        $missing = FieldOptions::failed($def) ? '' : ' (' . $this->t('select_missing_option', 'not found') . ')';
         foreach ($values as $value) {
-            $label = $this->labels[$id]['k' . $value] ?? $value . ' (' . $this->t('select_missing_option', 'not found') . ')';
+            $label = $this->labels[$id]['k' . $value] ?? $value . $missing;
             $out['k' . $value] = $label === '' ? $value : $label;
         }
         $uses = array_count_values($out);

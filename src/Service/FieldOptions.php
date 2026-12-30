@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Station0\Service;
 
+use Station0\Support\LazyOptions;
 use Station0\Support\Placeholders;
 use Station0\Support\SortKey;
 
@@ -40,12 +41,19 @@ use Station0\Support\SortKey;
  * and their own fields; pages have {title}, {slug}, {path}, {template},
  * {sort}, {date}, {parent}, {parent_title} and their page fields.
  *
+ * A plugin's page field may supply them by a function (LazyOptions); it then
+ * also gets `typeahead` (many options: the form lets the editor search them)
+ * and `options_failed` (the function failed: a stored value is not "not found").
+ *
  * Every resolved select field gets `options` (flat list of
  * {value, label, group}) and `option_groups` (list of {label, options}, in
  * first-appearance order; ungrouped options sit in a group with label '').
  */
 final class FieldOptions
 {
+    /** From this many function-supplied options on, a single select is searched by typing. */
+    public const TYPEAHEAD_MIN = 15;
+
     public function __construct(
         private readonly ?CollectionRepository $collections = null,
         private readonly ?ContentRepository $pages = null,
@@ -73,9 +81,15 @@ final class FieldOptions
             }
             if (($field['type'] ?? 'text') === 'select') {
                 $options                = $this->resolve($field);
+                $lazy                   = ($field['options'] ?? null) instanceof LazyOptions;
+                $failed                 = self::failed($field);
                 $field['options']       = $options;
                 $field['option_groups'] = self::group($options);
-                if (!array_key_exists('placeholder', $field) && isset($field['options_from'])) {
+                if ($lazy) {
+                    $field['options_failed'] = $failed;
+                    $field['typeahead']      = count($options) >= self::TYPEAHEAD_MIN;
+                }
+                if (!array_key_exists('placeholder', $field) && ($lazy || isset($field['options_from']))) {
                     // Referencing a data source: an empty choice must be possible,
                     // otherwise a fresh block silently points at the first item.
                     $field['placeholder'] = '—';
@@ -99,7 +113,14 @@ final class FieldOptions
         if (is_string($source) && $source !== '') {
             return $this->fromSource($source, $field);
         }
-        return self::normalizeStatic($field['options'] ?? []);
+        $options = $field['options'] ?? [];
+        return self::normalizeStatic($options instanceof LazyOptions ? $options->get() : $options);
+    }
+
+    /** Is the option list unknown, because the function supplying it failed? */
+    public static function failed(array $field): bool
+    {
+        return ($field['options'] ?? null) instanceof LazyOptions && $field['options']->get() === null;
     }
 
     /**
@@ -114,7 +135,7 @@ final class FieldOptions
         if (isset($field['default'])) {
             return (string) $field['default'];
         }
-        if (isset($field['options_from']) || array_key_exists('placeholder', $field)) {
+        if (isset($field['options_from']) || ($field['options'] ?? null) instanceof LazyOptions || array_key_exists('placeholder', $field)) {
             return '';
         }
         return self::normalizeStatic($field['options'] ?? [])[0]['value'] ?? '';

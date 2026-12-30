@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.6] - 2026-12-31
+
+A plugin can fill a select on the page form with its own data.
+
+Nothing to do on update.
+
+### Added
+- **Options of a plugin's select from a function** (`Registrar::pageFields()`):
+  `'options' => fn (): array => …` offers, for example, the site's user accounts,
+  also in groups. The function runs only when a form or a comparison needs it, and
+  never for people without the section's role. A stored value that is no longer
+  offered is marked and kept; when the function fails, the form opens and the value
+  stays. See `docs/plugins.md`, "Options from a function".
+- **Such a select is searched by typing** when it has 15 or more options, without
+  regard to case and diacritics.
+- **The `placeholder` of a plugin's select** may be a key of the plugin's
+  translations, like its label.
+
 ## [0.68.5] - 2026-12-30
 
 A time limit set for one long job no longer applies to what runs after it.
@@ -3590,6 +3608,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.68.6]: https://github.com/lexislav/station0/compare/v0.68.5...v0.68.6
 [0.68.5]: https://github.com/lexislav/station0/compare/v0.68.4...v0.68.5
 [0.68.4]: https://github.com/lexislav/station0/compare/v0.68.3...v0.68.4
 [0.68.3]: https://github.com/lexislav/station0/compare/v0.68.2...v0.68.3
