@@ -15,7 +15,7 @@ reads it). A document has four parts, weighted in this order when ranking:
 |---|---|
 | title | `Title:` |
 | path | the page's own slug (and translated slug); an item's collection, label and slug |
-| fields | `Metatitle:`, page fields, item fields, plugin fields (`Seo_description`), other front-matter text (`Summary:`) |
+| fields | `Metatitle:`, page fields, item fields, plugin fields an editor sees (`Seo_description`), other front-matter text (`Summary:`) |
 | body | Markdown as plain text (link text and image alt text included); block lists: the text of each block's fields (≥ 0.60 also blocks inside Layout columns) |
 
 Field types count by what they hold: `text`, `textarea`, `markdown` (as text,
@@ -35,6 +35,14 @@ fields:
     label: Internal note
     search: false
 ```
+
+**Fields of plugins** *(≥ 0.68.7)* follow the same rules: types, and
+`search: false` in the plugin's schema. Fields of a section for a role above
+`editor` (`chief-editor`, `admin`) are left out unless they say `search: true`,
+so an internal value such as an account name can't be found on the site.
+Before 0.68.7 every plugin value that read as words was indexed. While a plugin
+is off, nothing says what its stored values are: they count as front-matter keys
+no schema declares.
 
 While a manifest or a block's `schema.yaml` cannot be read (a typo in the
 YAML), none of the values it describes are indexed; `app.log` says which

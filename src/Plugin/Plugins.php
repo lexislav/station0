@@ -13,6 +13,7 @@ use Station0\Service\ActionRegistry;
 use Station0\Service\CollectionItem;
 use Station0\Service\Page;
 use Station0\Support\Events;
+use Station0\Support\Roles;
 use Station0\Support\VersionConstraint;
 
 /**
@@ -361,6 +362,41 @@ final class Plugins
     public function pageFieldKeys(): array
     {
         return self::fieldKeysOf($this->registrars);
+    }
+
+    /**
+     * Plugin page fields for the search index: stored key (lower-cased), type,
+     * `search`, list items. The index is public, so a field of a section an
+     * ordinary editor doesn't see is left out unless it says `search: true`.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function searchFields(): array
+    {
+        $out = [];
+        foreach ($this->registrars as $name => $registrar) {
+            foreach ($registrar->declarations()['pageFields'] ?? [] as $section) {
+                $role   = $section['role'];
+                $hidden = $role !== null && !in_array($role, [Roles::EDITOR, Roles::CONTRIBUTOR], true);
+                foreach ($section['fields'] as $field) {
+                    $out[] = self::searchField($field, strtolower(PluginFields::prefix($name) . $field['name']), !$hidden);
+                }
+            }
+        }
+        return $out;
+    }
+
+    /** @return array<string, mixed> plain data: no labels, no option closures */
+    private static function searchField(array $field, string $key, bool $default): array
+    {
+        $out = ['name' => $key, 'type' => $field['type'] ?? 'text', 'search' => (bool) ($field['search'] ?? $default)];
+        if (isset($field['item_fields'])) {
+            $out['item_fields'] = array_map(
+                static fn (array $f): array => self::searchField($f, (string) $f['name'], true),
+                $field['item_fields'],
+            );
+        }
+        return $out;
     }
 
     // ── Runtime helpers ──────────────────────────────────────────────────

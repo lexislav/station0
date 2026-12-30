@@ -19,7 +19,8 @@ use Station0\Support\TableBreaks;
  * path (URL path / collection + slug), fields (text values of page fields,
  * item fields, plugin fields) and body (Markdown as plain text; block lists:
  * the text of their fields). A field with `search: false` in its schema
- * (template manifest, block schema, `_collection.yaml`) is left out.
+ * (template manifest, block schema, `_collection.yaml`, plugin) is left out,
+ * and so is a plugin field only roles above editor see.
  * Tokenizer `unicode61 remove_diacritics 2`: "cesky" finds "česky"; no
  * stemming — every query word is a prefix (`"stran"*` finds "stránky").
  *
@@ -186,12 +187,16 @@ final class SearchIndex extends DocumentIndex
         };
     }
 
-    /** Block types known by their template alone: whether they exist decides about their text. */
+    /**
+     * Block types known by their template alone (whether they exist decides
+     * about their text) and the fields plugins declare.
+     */
     protected function dependencies(): array
     {
         $types = array_map(fn (string $f): string => basename(dirname($f)),
             $this->templatesDir === null ? [] : (glob($this->templatesDir . '/blocks/*/template.twig') ?: []));
-        return array_values(array_filter($types, fn (string $t): bool => !is_file($this->templatesDir . '/blocks/' . $t . '/schema.yaml')));
+        $types = array_values(array_filter($types, fn (string $t): bool => !is_file($this->templatesDir . '/blocks/' . $t . '/schema.yaml')));
+        return $this->pluginFields === [] ? $types : [...$types, 'plugin fields: ' . json_encode($this->pluginFields)];
     }
 
     // ─────────────────── Text extraction ───────────────────
@@ -273,13 +278,17 @@ final class SearchIndex extends DocumentIndex
     private function schemaText(string $kind, string $name, array $values): string
     {
         $fields = $this->schemaFields($kind, $name);
-        return $this->schemaBroken($kind, $name) ? '' : $this->fieldText($values, $fields, true);
+        if ($this->schemaBroken($kind, $name)) {
+            return '';
+        }
+        // A page stores the fields of plugins next to its template's own.
+        return $this->fieldText($values, $kind === 'template' ? [...($fields ?? []), ...$this->pluginFields] : $fields, true);
     }
 
     /**
      * Searchable text of stored field values. Declared fields count by type
      * (text / textarea / markdown / list; `search: false` skips one); undeclared keys
-     * (plugin fields, free-form front matter) by what the value looks like.
+     * (free-form front matter, fields of a plugin that is off) by what the value looks like.
      *
      * @param array<string, mixed> $values
      * @param list<array<string, mixed>>|null $fields null = no schema known

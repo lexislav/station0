@@ -295,6 +295,10 @@ $r->pageFields('page', 'meta', 'seo_section_label', [
   uses it says so in `extra.station0.requires`.
 - **Roles.** `role` hides the section from users without that role, and
   their saves leave its values alone. Admin always passes.
+- **Search** *(≥ 0.68.7)*. Texts of plugin fields can be found with the site's
+  public search, except in sections for a role above `editor`. `search: false`
+  on a field leaves it out, `search: true` puts it in ([search.md](search.md)).
+  Before 0.68.7 the values were indexed whatever the role.
 - **Labels.** The section label, field labels and a select's `placeholder`
   *(≥ 0.68.6)* (list item fields too) may be keys of your `translations()`;
   unknown keys are shown as written.

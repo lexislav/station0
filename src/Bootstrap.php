@@ -2181,6 +2181,7 @@ final class Bootstrap
             $c->get(Languages::class),
             $c->get(Logger::class),
             \Station0\Support\Sqlite::options($config),
+            $class === \Station0\Service\SearchIndex::class ? $c->get(\Station0\Plugin\Plugins::class)->searchFields() : [],
         );
     }
 

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.7] - 2026-12-31
+
+The public search no longer finds internal values of plugins, such as account names.
+
+Nothing to do on update: with a plugin that has page fields (`seo` too), the search
+index is made anew with the first search. On a large site run
+`php vendor/bin/console search:rebuild` after the update.
+
+### Security
+- **Values of plugin page fields for chief editors and admins** could be found with
+  the site's search by anybody who typed them, for example a login name. They are
+  no longer in the index, unless the plugin says `search: true` on the field.
+
+### Fixed
+- **`search: false` on a plugin's page field** was ignored. The values of a plugin's
+  selects are no longer indexed either, as in a template's own fields.
+
 ## [0.68.6] - 2026-12-31
 
 A plugin can fill a select on the page form with its own data.
@@ -3608,6 +3625,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.68.7]: https://github.com/lexislav/station0/compare/v0.68.6...v0.68.7
 [0.68.6]: https://github.com/lexislav/station0/compare/v0.68.5...v0.68.6
 [0.68.5]: https://github.com/lexislav/station0/compare/v0.68.4...v0.68.5
 [0.68.4]: https://github.com/lexislav/station0/compare/v0.68.3...v0.68.4
