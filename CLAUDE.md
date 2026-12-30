@@ -309,6 +309,31 @@ passes. `mail.transport: log` ⇒ `writable/logs/mail.log` (Bootstrap).
 Tests: `tests/Admin/AccountLinksAppTest.php` (real Delight `Auth` on the
 site DB).
 
+**Accounts (0.68):** list `@admin/users/list.twig` = overview only; every action on
+`GET {adminPath}/users/{id}/edit` (`UserController::renderAccount()`, POST `update` |
+`suspend` | `restore` | `delete` | `reset-link` | `2fa-reset` | `impersonate`, ⇒ 303
+`?done=<DONE>`; `refuse()` = reach, `isSelf()`, `isLastAdmin()` counts only admins
+who can sign in). Suspended = Delight `status` ≠ NORMAL (`setSuspended()` writes
+SUSPENDED + `force_logout`, remember rows, links, passes). `Bootstrap::auth()` = resync
+interval 0, so status / role / deletion hold from the next request.
+`UserRepository::delete($id, $by)` = the one delete (all `users_*` tables, passes,
+links, prefs, devices, limiter keys, event `user.deleted`; `TaskRuns` drops the address
+from finished records). Member self-delete `POST {loginPath}/delete`
+(`MemberAuthController::deleteAccount()`, `FRESH` 1200 s without password). Tests:
+`tests/Admin/AccountManagementAppTest.php`.
+**Sign in as (0.68):** `Service\Impersonation` (container) — `kindOf()` admin | site |
+null (role admin only; never self, suspended, admins), `start()`, `stop()`
+(`POST {adminPath}/impersonation/stop`, outside the authed group). admin: Delight
+`logInAsUserById()` + the account's real `force_logout`; `$_SESSION[SESSION]` = the
+admin {id, email, force, remembered, as}, checked by static `guard()` in
+`Bootstrap::auth()`. site: `Visitor::signInAs()`, pass `PASS_TTL` with meta
+`impersonated_by`, checked on load (`valid()`). Closed meanwhile: `/profile*`, `/users*`
+(`AuthMiddleware::isPersonal()` ⇒ 403), `login()`, member password / delete; 2FA policy
+skipped. `Visitor::isOffice()` (staff or impersonated) = not counted by analytics /
+search log; `canPreview` false for a site pass. Bars: `#as-bar` (`layout.twig`),
+`#station0-as-bar` (`ImpersonationBarMiddleware`, `Support\PageBar`, shared with the
+preview bar). Tests: `tests/Admin/ImpersonationAppTest.php`.
+
 **Two-factor sign-in (0.41, 0.42):** `Service\TwoFactor` (container) on
 Delight\Auth's 2FA tables (`users_2fa` seed / `expires_at` NULL = on, a time
 = setup pending; `users_otps` recovery codes + used-code denylist
@@ -646,6 +671,7 @@ Global, outermost first (Slim runs the last-added first):
    public routes included; starts the session for unsafe methods; safe methods without a session: no token)
 6. `VisitorMiddleware` — loads the public-site visitor (pass cookie), `visitor` Twig global, writes pass cookies
    (a response setting one → `private, no-store`)
+   (inside it `ImpersonationBarMiddleware`: bar on public HTML while signed in as someone else)
 7. `CsrfTwigGlobalMiddleware` — `csrf` Twig global, lazy (`Support\CsrfToken`: reading
    `csrf.name` / `csrf.value` calls `SessionGuard::tokenPair()`, which starts the session)
 8. Plugin middleware (`Registrar::middleware()`), first declared outermost;

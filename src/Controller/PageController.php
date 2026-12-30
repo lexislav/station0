@@ -193,15 +193,10 @@ final class PageController
         }
 
         $editKey = $page->urlPath === '/' ? '~' : ltrim($page->urlPath, '/');
-        $bar = '<div id="station0-preview-bar" role="status" style="position:sticky;top:0;z-index:2147483647;'
-            . 'display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:.5rem 1rem;'
-            . 'background:#7c2d12;color:#fff;font:14px/1.4 system-ui,sans-serif">'
-            . '<span>' . $esc(sprintf($t('preview_bar_text'), $label)) . '</span>'
+        $inner = '<span>' . $esc(sprintf($t('preview_bar_text'), $label)) . '</span>'
             . '<a href="' . $esc($this->adminPath . '/pages/' . $editKey . '/edit' . ($editLang ? '?lang=' . rawurlencode($editLang) : '')) . '" style="color:#fff;font-weight:600">'
-            . $esc($t('preview_bar_edit')) . '</a></div>';
+            . $esc($t('preview_bar_edit')) . '</a>';
 
-        $count = 0;
-        $html  = (string) preg_replace('/<body\b[^>]*>/i', '$0' . str_replace(['\\', '$'], ['\\\\', '\\$'], $bar), $html, 1, $count);
-        return $count > 0 ? $html : $bar . $html;
+        return \Station0\Support\PageBar::inject($html, 'station0-preview-bar', '#7c2d12', $inner);
     }
 }

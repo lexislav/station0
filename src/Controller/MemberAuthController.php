@@ -29,22 +29,28 @@ use Station0\Support\AfterResponse;
  *   GET  {loginPath}/link       follow that link (?selector=…&token=…)
  *   POST {loginPath}/password   signed-in member sets a new password
  *   POST {loginPath}/logout     sign out
+ *   POST {loginPath}/delete     signed-in member deletes their own account
  *
  * Outcomes are flashed as codes into the `login` state, which the page gets
  * as `login` (error, notice, email, retryAfter, next) — the template words them.
  *   errors:  invalid, throttled, link_invalid, password_short,
- *            password_mismatch, not_signed_in, two_factor
+ *            password_mismatch, not_signed_in, two_factor, delete_password,
+ *            delete_unconfirmed, delete_staff, impersonated (an admin signed in
+ *            as this member changes no password and deletes no account)
  *
  * Accounts with two-factor sign-in (staff) never sign in here — not with
  * the password (`two_factor`), not with a link (none is sent, an old one is
  * refused): a password alone must not open a session for them. Signed into
  * the admin, they count as signed in on the site anyway (`Visitor` staff).
- *   notices: link_sent, password_set, signed_out
+ *   notices: link_sent, password_set, signed_out, account_deleted
  */
 final class MemberAuthController
 {
     public const STATE = 'login';
     private const LINK_TTL = 1200;
+
+    /** After a sign-in this fresh (seconds) an account is deleted without its password. */
+    public const FRESH = 1200;
 
     /** @param array<string, mixed> $session the session array (by reference) */
     public function __construct(
@@ -64,6 +70,10 @@ final class MemberAuthController
         private readonly ?AfterResponse $afterResponse = null,
         /** @var ?\Closure(int): bool  Whether the account has two-factor sign-in on. */
         private readonly ?\Closure $hasTwoFactor = null,
+        /** @var list<string>  Role names that enter the admin: those accounts are not deleted here. */
+        private readonly array $adminRoles = [],
+        /** @var ?\Closure(int): bool  Deletes an account and everything about it (UserRepository::delete()). */
+        private readonly ?\Closure $delete = null,
     ) {}
 
     private function usesTwoFactor(int $userId): bool
@@ -85,6 +95,9 @@ final class MemberAuthController
                 'retryAfter' => $state['retryAfter'] ?? 0,
                 'next'       => $next,
                 'paths'      => $this->paths(),
+                // May delete the account here, and whether that takes the password.
+                'canDelete'           => $this->deletable() !== null,
+                'deleteNeedsPassword' => !$this->isFresh(),
             ],
         ])->withHeader('Cache-Control', 'no-store');
     }
@@ -178,6 +191,10 @@ final class MemberAuthController
         if ($current === null || $current['kind'] !== 'member' || $current['userId'] === null) {
             return $this->fail('not_signed_in');
         }
+        if ($this->visitor->isImpersonated()) {
+            $this->state()->flash('error', 'impersonated');
+            return $this->redirect($back);
+        }
         if (mb_strlen($password) < Members::MIN_PASSWORD) {
             $this->state()->flash('error', 'password_short');
             return $this->redirect($back);
@@ -193,6 +210,65 @@ final class MemberAuthController
         return $this->redirect($back);
     }
 
+    /**
+     * A member deletes their own account: `confirm=1` and the password, or
+     * no password within FRESH seconds of signing in (members who only use
+     * sign-in links have none they know: a new link makes the sign-in fresh).
+     * Accounts that enter the admin are deleted there, by someone else.
+     */
+    public function deleteAccount(Request $request, Response $response): Response
+    {
+        $data    = (array) $request->getParsedBody();
+        $current = $this->visitor->current();
+        if ($current === null || $current['kind'] !== 'member' || $current['userId'] === null) {
+            return $this->fail('not_signed_in');
+        }
+        if ($this->visitor->isImpersonated()) {
+            return $this->fail('impersonated');
+        }
+        $member = $this->deletable();
+        if ($member === null) {
+            return $this->fail('delete_staff');
+        }
+        if (($data['confirm'] ?? '') !== '1') {
+            return $this->fail('delete_unconfirmed');
+        }
+        if (!$this->isFresh()) {
+            $key = 'member-delete:' . $member['id'];
+            $hit = $this->limiter->hit($key, 5, 900);
+            if (!$hit['allowed']) {
+                return $this->fail('throttled', ['retryAfter' => $hit['retryAfter']]);
+            }
+            if ($this->members->verify($member['email'], (string) ($data['password'] ?? '')) === null) {
+                return $this->fail('delete_password');
+            }
+        }
+
+        ($this->delete)($member['id']);
+        $this->visitor->signOut();
+        // The id only: the address goes with the account.
+        $this->logger->info('Member deleted their own account', ['user' => $member['id']]);
+        $this->state()->flash('notice', 'account_deleted');
+        return $this->redirect($this->paths()['login']);
+    }
+
+    /** The signed-in member when they may delete their account here, else null. */
+    private function deletable(): ?array
+    {
+        $current = $this->visitor->current();
+        if ($this->delete === null || $current === null || $current['staff'] || $current['userId'] === null || $this->visitor->isImpersonated()) {
+            return null;
+        }
+        $member = $this->members->findById($current['userId']);
+        return $member !== null && array_intersect($member['roles'], $this->adminRoles) === [] ? $member : null;
+    }
+
+    private function isFresh(): bool
+    {
+        $at = $this->visitor->signedInAt();
+        return $at !== null && time() - $at <= self::FRESH;
+    }
+
     public function logout(Request $request, Response $response): Response
     {
         $this->visitor->signOut();
@@ -200,7 +276,7 @@ final class MemberAuthController
         return $this->redirect($this->policy->redirect());
     }
 
-    /** @return array{login: string, link: string, password: string, logout: string} */
+    /** @return array{login: string, link: string, password: string, logout: string, delete: string} */
     public function paths(): array
     {
         $base = (string) $this->policy->loginPath();
@@ -209,6 +285,7 @@ final class MemberAuthController
             'link'     => $base . '/link',
             'password' => $base . '/password',
             'logout'   => $base . '/logout',
+            'delete'   => $base . '/delete',
         ];
     }
 

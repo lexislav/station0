@@ -1,0 +1,96 @@
+{% extends '@admin/layout.twig' %}
+{# One account: details on top, then every action with what it does (UserController::renderAccount()). #}
+{% set name = account.username ?: account.email %}
+{% set base = app.adminPath ~ '/users/' ~ account.id %}
+{% macro csrf(csrf) %}<input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+<input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">{% endmacro %}
+{% block title %}{{ name }} · {{ t.users_title }} · {{ app.name }}{% endblock %}
+{% block body %}
+<nav class="breadcrumb" aria-label="{{ t.page_breadcrumb }}">
+    <a href="{{ app.adminPath }}/users">{{ t.users_title }}</a>
+    <span aria-hidden="true">›</span><span aria-current="page">{{ name }}</span>
+</nav>
+<div class="page-header">
+    <h1>{{ name }}
+        {% if self %}<span class="tag subtle">{{ t.users_you }}</span>{% endif %}
+        {% if account.suspended %}<span class="tag gone">{{ t.users_suspended }}</span>{% endif %}</h1>
+</div>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if notice %}<p class="notice-ok" role="status">{{ notice }}</p>{% endif %}
+
+<div class="account-page">
+    <section class="card">
+        <h2 class="card-title">{{ t.users_details }}</h2>
+        <form method="post" action="{{ base }}/update" id="account-form">
+            {{ _self.csrf(csrf) }}
+            <div class="field"><label for="account-username">{{ t.user_field_username }}</label><input type="text" id="account-username" name="username" value="{{ values.username }}" maxlength="100"{{ account.username ? ' required' }} autocomplete="off"></div>
+            <div class="field"><label for="account-email">{{ t.user_field_email }}</label><input type="email" id="account-email" name="email" value="{{ values.email }}" required autocomplete="off" aria-describedby="account-email-hint">
+                <p class="hint" id="account-email-hint">{{ t.users_email_hint }}</p></div>
+            {% set roleLocked = self or lastAdmin %}
+            <div class="field"><label for="account-role">{{ t.user_field_role }}</label>
+                <select id="account-role" name="role"{{ roleLocked ? ' disabled' }}>
+                    {% if values.role == '' %}<option value="" selected>—</option>{% endif %}
+                    {% for r in roles %}<option value="{{ r }}"{{ r == values.role ? ' selected' }}>{{ attribute(t, 'role_' ~ r) ?? r }}</option>{% endfor %}
+                </select>
+                {% if roleLocked %}<p class="hint">{{ self ? t.users_role_self : t.users_role_last }}</p>{% endif %}</div>
+            <dl class="profile-facts">
+                <dt>{{ t.users_th_created }}</dt><dd>{{ account.created_at|admin_date }}</dd>
+                <dt>{{ t.users_th_last_login }}</dt><dd>{{ account.last_login ? account.last_login|admin_datetime : '—' }}</dd>
+            </dl>
+            <div class="form-actions"><button type="submit" class="btn primary">{{ t.users_save }}</button></div>
+        </form>
+    </section>
+
+    <section class="card" id="access">
+        <h2 class="card-title">{{ t.users_access }}</h2>
+        {% if self %}
+        <p class="muted">{{ t.users_self_hint }}</p>
+        <a class="btn" href="{{ app.adminPath }}/profile">{{ t.users_self_profile }}</a>
+        {% else %}
+        <div class="action-row">
+            {% if account.suspended %}
+            <div><h3>{{ t.users_restore_title }}</h3><p>{{ t.users_restore_hint }}</p></div>
+            <form method="post" action="{{ base }}/restore">{{ _self.csrf(csrf) }}
+                <button type="submit" class="btn primary">{{ t.users_restore }}</button></form>
+            {% else %}
+            <div><h3>{{ t.users_suspend_title }}</h3><p>{{ lastAdmin ? t.users_role_last : t.users_suspend_hint }}</p></div>
+            {% if not lastAdmin %}
+            <form method="post" action="{{ base }}/suspend" data-confirm="{{ t.users_suspend_confirm|format(account.email) }}">{{ _self.csrf(csrf) }}
+                <button type="submit" class="btn">{{ t.users_suspend }}</button></form>
+            {% endif %}
+            {% endif %}
+        </div>
+        {% if asKind %}
+        <div class="action-row">
+            <div><h3>{{ t.as_title }}</h3><p>{{ asKind == 'site' ? t.as_hint_site : t.as_hint_admin }}</p></div>
+            <form method="post" action="{{ base }}/impersonate" id="impersonate">{{ _self.csrf(csrf) }}
+                <button type="submit" class="btn">{{ t.as_start }}</button></form>
+        </div>
+        {% endif %}
+        <div class="action-row">
+            <div><h3>{{ linkKind == 'admin' ? t.users_link_title : t.users_link_title_member }}</h3>
+                <p>{% if not linkKind %}{{ t.users_link_none }}{% elseif account.suspended %}{{ t.users_link_suspended }}{% else %}{{ linkKind == 'member' ? t.users_send_signin_title : t.users_send_reset_title }}{% endif %}</p></div>
+            {% if linkKind and not account.suspended %}
+            <form method="post" action="{{ base }}/reset-link" data-confirm="{{ (linkKind == 'member' ? t.users_send_signin_confirm : t.users_send_reset_confirm)|format(account.email) }}">{{ _self.csrf(csrf) }}
+                <button type="submit" class="btn">{{ t.users_send }}</button></form>
+            {% endif %}
+        </div>
+        <div class="action-row">
+            <div><h3>{{ t.users_2fa_title }} {% if twoFactor %}<span class="tag ok">{{ t.profile_2fa_on }}</span>{% endif %}</h3>
+                <p>{{ not twoFactor ? t.users_2fa_none : (linkKind != 'admin' ? t.users_2fa_member : t.users_2fa_reset_title) }}</p></div>
+            {% if twoFactor %}
+            <form method="post" action="{{ base }}/2fa-reset" data-confirm="{{ t.users_2fa_reset_confirm|format(account.email) }}">{{ _self.csrf(csrf) }}
+                <button type="submit" class="btn">{{ t.users_2fa_off }}</button></form>
+            {% endif %}
+        </div>
+        {% if not lastAdmin %}
+        <div class="action-row">
+            <div><h3>{{ t.users_delete_title }}</h3><p>{{ t.users_delete_hint }}</p></div>
+            <form method="post" action="{{ base }}/delete" data-confirm="{{ t.users_delete_confirm|format(account.email) }}">{{ _self.csrf(csrf) }}
+                <button type="submit" class="btn danger">{{ t.users_delete }}</button></form>
+        </div>
+        {% endif %}
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

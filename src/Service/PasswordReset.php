@@ -15,7 +15,7 @@ use Psr\Log\LoggerInterface;
  *
  * Runs after the response (`AuthController::forgotPassword()` defers it), so
  * nothing here may reach the visitor: whatever happens — unknown or
- * unverified address, reset disabled, Delight's own throttle, a mail failure
+ * unverified address, suspended account, reset disabled, Delight's own throttle, a mail failure
  * — is only logged (`app.log`, never the token). The e-mail goes out only
  * when Delight issued a token, i.e. for a real account.
  */
@@ -32,11 +32,17 @@ final class PasswordReset
         private readonly string $baseUrl,
         private readonly string $adminPath,
         private readonly array $lang = [],
+        /** @var ?\Closure(string): bool  Whether the address belongs to a suspended account. */
+        private readonly ?\Closure $isSuspended = null,
     ) {}
 
     public function send(string $email): void
     {
         try {
+            if ($this->isSuspended !== null && ($this->isSuspended)($email)) {
+                $this->logger->info('Password reset requested for a suspended account; nothing sent.', ['email' => $email]);
+                return;
+            }
             ($this->forgot)($email, function (string $selector, string $token) use ($email): void {
                 $link = rtrim($this->baseUrl, '/') . $this->adminPath . '/reset-password?selector='
                     . rawurlencode($selector) . '&token=' . rawurlencode($token);

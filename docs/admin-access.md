@@ -325,12 +325,54 @@ lockout for the rest of the window):
 Addresses are stored hashed (sha1 of the lower-cased address). Delight's own
 per-account reset throttle still applies on top, silently.
 
+## Managing accounts *(≥ 0.68)*
+
+**Users** (admins and chief editors) lists the accounts; a name or *Edit*
+opens the account (`{adminPath}/users/{id}/edit`) with everything that can be
+done to it. A chief editor reaches every account but admins.
+
+| Action | What it does |
+|---|---|
+| Name, e-mail, role | Saved together. The e-mail must be free, a new user name too. A changed e-mail ends the links sent to the old one. |
+| **Suspend** / **Restore access** | The account stays with its content, but cannot sign in to the admin or the site and is signed out everywhere with the next request. The sign-in answers as to a wrong password; no reset or sign-in link is sent. *Suspended (n)* above the list shows only these. Also `console user:suspend` / `user:restore <user\|email\|id>`. |
+| **Sign in as** | Admins only, see below. |
+| **Send link**, **Turn off 2FA** | See the next sections. |
+| **Delete** | For good: the account and every row about it (sign-ins, links, passes, preferences, 2FA, rate limits). Pages and items it wrote stay. Event `user.deleted` ([plugins.md](plugins.md)) lets tasks and plugins erase their own data. |
+
+Nobody changes their own role, suspends or deletes themself, and the last
+admin who can sign in keeps the role and the access.
+
+### Signing in as another user
+
+An **admin** can continue as another account, to check what it sees or to look
+into a problem, without knowing its password. Not possible for another admin, a
+suspended account or oneself.
+
+- **An account of the admin** (chief editor, editor, contributor): the
+  administration as they have it, with a bar *You are signed in as …* on every
+  screen. What is saved is saved under their name, history and review included.
+  Their profile (password, 2FA) and the *Users* screen are closed.
+- **A member** (only with `access.loginPath`): the public site as they see it,
+  for at most an hour and until the browser closes; drafts are not shown. The
+  admin stays signed in to the administration. The password cannot be changed
+  and the account cannot be deleted (`login.error` = `impersonated`), but the
+  site's own forms work and act for the member: a site action tells such a
+  visit by `$ctx->visitor()->isImpersonated()`, a template by
+  `visitor.impersonated`.
+
+*Back to my account* in the bar ends it; signing out signs the admin out too.
+It also ends by itself when the admin or the account is suspended, deleted or
+signed out everywhere, or the admin loses the role. The visits are not counted
+in the statistics or the search log, the account's *last sign-in* does not
+change, and `app.log` records who signed in as whom and when they came back.
+The account's owner is not told: if your rules require it, tell them.
+
 ## Sending a user a link *(≥ 0.28)*
 
 **Users** (admins and chief editors) can help someone who lost access, and
 create accounts without inventing a password:
 
-- **"send link"** on a row of the users list (`POST
+- **"Send link"** on the account's screen (`POST
   {adminPath}/users/{id}/reset-link`, CSRF) mails the account a link:
   - **admin accounts** (a role in `admin.roles`): a link to the admin's
     **reset-password** form, the same one the *Forgot password* mail opens.
@@ -344,8 +386,8 @@ create accounts without inventing a password:
   form creates the account with a random password nobody knows and mails
   the same link with invitation wording (`email_invite_*`,
   `member_invite_*`; the reset form then says "Choose your password"). If
-  the mail fails the account still exists — the list says so, and "send
-  link" tries again.
+  the mail fails the account still exists — its screen opens and says so,
+  and "Send link" tries again.
 
 | | Valid for | Works |
 |---|---|---|
@@ -362,7 +404,7 @@ create accounts without inventing a password:
   the office (the admin token is written to Delight's `users_resets`
   directly, not through `forgotPassword()`, whose per-IP throttle it would
   hit).
-- **Feedback:** the mail is sent in the request; the list shows "Link sent
+- **Feedback:** the mail is sent in the request; the screen shows "Link sent
   to …" or the mail error (502, the link is withdrawn). `app.log` records
   who sent which kind of link to whom — never the token.
 
@@ -452,7 +494,7 @@ failing mail setup is logged (`Two-factor notice not sent`) and changes
 nothing else.
 
 **Lost phone** — in this order: a recovery code; an admin (or a chief
-editor, for accounts below admin) clicks *reset 2FA* on the users list
+editor, for accounts below admin) clicks *Turn off* on the account's screen
 (not for their own account); on the server
 `php vendor/bin/console user:2fa-reset <user name | e-mail | id>`. The
 account then signs in with the password alone and sets 2FA up again.
@@ -648,6 +690,8 @@ files with fresh downloads.
 `tests/Support/RolesTest.php`,
 `tests/Admin/AccountEnumerationAppTest.php`,
 `tests/Admin/AccountLinksAppTest.php` (reset / sign-in / invitation links),
+`tests/Admin/AccountManagementAppTest.php` (edit, suspend, delete, member's own
+deletion), `tests/Admin/ImpersonationAppTest.php` (signing in as another user),
 `tests/Admin/TwoFactorAppTest.php` + `tests/Service/TwoFactorTest.php`
 (two-factor sign-in, RFC 6238 test vectors, trusted devices),
 `tests/Admin/VendorAssetsAppTest.php`, `tests/Admin/CspNonceAppTest.php`

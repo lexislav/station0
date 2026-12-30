@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="{{ t.html_lang }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ t.as_closed_title }} · {{ app.name }}</title>
+    <link rel="stylesheet" href="{{ app.adminPath }}/assets/admin.css?v={{ app.assetVersion }}">
+</head>
+<body class="admin login-page">
+<main class="login-card">
+    <h1>{{ t.as_closed_title }}</h1>
+    <p>{{ t.as_closed }}</p>
+    <form method="post" action="{{ app.adminPath }}/impersonation/stop">
+        <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+        <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+        <button type="submit" class="btn primary">{{ t.as_stop }}</button>
+    </form>
+</main>
+<p class="login-sig">station0</p>
+</body>
+</html>
