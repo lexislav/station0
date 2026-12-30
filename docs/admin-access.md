@@ -526,6 +526,28 @@ the file to `TWO_FACTOR_KEY` is a key change too — put the file's value in
 the variable. Without libsodium in PHP (rare builds) secrets stay plain
 text as before.
 
+**Sites made before get-station0 v0.43.0: keep the key out of Git.** Newer
+skeletons ignore the file, but `composer update` never changes a site's own
+`.gitignore`, so an older site has to add the line itself:
+
+```
+/writable/2fa.key
+```
+
+`git check-ignore -v writable/2fa.key` prints the rule when it works, nothing
+when it is missing or the key is already committed.
+`git log --all --oneline -- writable/2fa.key` shows whether the key was ever
+committed. If it was:
+
+1. Copy the key aside on every server deployed from Git: a pull of the next
+   commit deletes the file there, and app codes stop working without it.
+2. `git rm --cached writable/2fa.key`, add the line above, commit, deploy, put
+   the key back where it is missing.
+3. The key stays in the Git history, so treat it as known. Alone it opens
+   nothing (the secrets are in `writable/db.sqlite`), but whoever also gets
+   the database can read them. To replace it, delete the file (a new one is
+   generated) and have every account set 2FA up again, as after a lost key.
+
 ## Signed out while editing *(≥ 0.63)*
 
 A page or collection item form can stay open longer than the sign-in lasts.

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+- Sites made before get-station0 v0.43.0 should add `/writable/2fa.key` to their
+  `.gitignore`; how to check it, and what to do when the key was already committed,
+  is in `docs/admin-access.md`, "Two-factor sign-in".
+
 ## [0.67.0] - 2026-12-30
 
 Plugins can prefill a new page for the person who is signed in.
