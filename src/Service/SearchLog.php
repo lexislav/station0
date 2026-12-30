@@ -147,10 +147,12 @@ final class SearchLog
         $this->seen[$query . '|' . $lang] = true;
         try {
             $this->write($query, $lang, $results);
-        } catch (SqliteOnHold) {
-            return false;   // being repaired: has a log line of its own
         } catch (Throwable $e) {
-            if (!is_string($this->db) || !Sqlite::isCorrupt($e)) {
+            $due = $e instanceof SqliteOnHold && SqliteRepair::onHold((string) $this->db) === SqliteRepair::HOLD_DUE;
+            if ($e instanceof SqliteOnHold && !$due) {
+                return false;   // being repaired: has a log line of its own
+            }
+            if (!$due && (!is_string($this->db) || !Sqlite::isCorrupt($e))) {
                 $this->warn('write', $e);
                 return false;
             }

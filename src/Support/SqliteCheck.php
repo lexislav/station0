@@ -234,9 +234,15 @@ final class SqliteCheck
      */
     public function storage(): array
     {
+        return self::mountOf($this->dir, $this->mountsFile);
+    }
+
+    /** storage() of any directory. */
+    public static function mountOf(string $dir, string $mountsFile = '/proc/mounts'): array
+    {
         $none = ['fs' => null, 'mount' => null, 'network' => false];
-        $lines = @file($this->mountsFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        $path = realpath($this->dir) ?: $this->dir;
+        $lines = @file($mountsFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        $path = realpath($dir) ?: $dir;
         if (!is_array($lines)) {
             return $none;
         }
@@ -416,7 +422,8 @@ final class SqliteCheck
      * switch out of WAL is `pending`, its errors still belong to WAL and
      * suggest nothing. From the integrity check: `accounts-indexes` /
      * `accounts-damaged` (`db.sqlite`), `store-damaged`,
-     * `store-kept` (its automatic repair did not help), `index-damaged`,
+     * `store-kept` (its automatic repair did not help), `store-failed` (no
+     * attempt got through, there will be more), `index-damaged`,
      * `check-again` (a file could not be checked).
      *
      * @return list<string>
@@ -443,7 +450,11 @@ final class SqliteCheck
                 $out[] = match ($db['kind']) {
                     self::ACCOUNTS => $db['state'] === SqliteIntegrity::INDEXES ? 'accounts-indexes' : 'accounts-damaged',
                     self::INDEX    => 'index-damaged',
-                    default        => $db['repair']['result'] === SqliteRepair::KEPT ? 'store-kept' : 'store-damaged',
+                    default        => match (true) {
+                        $db['repair']['result'] === SqliteRepair::KEPT => 'store-kept',
+                        $db['repair']['failed'] ?? false               => 'store-failed',
+                        default                                        => 'store-damaged',
+                    },
                 };
             } elseif ($db['state'] !== SqliteIntegrity::OK) {
                 $out[] = 'check-again';

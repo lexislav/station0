@@ -194,6 +194,27 @@ final class SearchLogTest extends TestCase
         self::assertCount(1, self::kept($file, 'before-repair'));
     }
 
+    /** A put-off repair that is due: done after the response of the next search, which is counted. */
+    public function testADueRepairFollowsASearch(): void
+    {
+        [$dir, $file] = $this->filled(40);
+        self::damageIndexes($file, "DELETE FROM station0_search_log WHERE query = 'word 7'", 'station0_search_log');
+        self::putOff($file, ['next' => time() - 1]);
+        $jobs = [];
+        $log = new SearchLog($file, sqlite: ['journal' => 'delete'], defer: function (callable $job) use (&$jobs): void { $jobs[] = $job; });
+        self::assertFalse($log->record('another', '', 1));
+        self::assertNotSame(['ok'], self::integrity($file), 'nothing repaired while the visitor waits');
+        while ($jobs !== []) {
+            array_shift($jobs)();
+        }
+        self::assertSame(['ok'], self::integrity($file));
+        self::assertSame(40, $log->report(30, false, 100)['total']);
+
+        self::putOff($file, ['next' => time() + 60, 'paused' => time()]);
+        self::assertFalse($log->record('while paused', '', 1));
+        self::assertSame([], $jobs);
+    }
+
     public function testDamagedPagesKeepTheFileAndTheReadableRows(): void
     {
         [$dir, $file] = $this->filled(400);

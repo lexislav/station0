@@ -252,6 +252,11 @@ switch ($command) {
             } . ($db['messages'] !== [] ? ' — ' . implode('; ', array_slice($db['messages'], 0, 3)) : '') . "\n";
             if ($db['repair']['hold'] === \Station0\Support\SqliteRepair::HOLD_STOPPED) {
                 echo "      Automatická oprava nepomohla, do souboru se už nezapisuje.\n";
+            } elseif ($db['repair']['hold'] === \Station0\Support\SqliteRepair::HOLD_HALTED) {
+                echo "      Automatická oprava se nepodařila, do dalšího pokusu se do souboru nezapisuje.\n";
+            }
+            if ($db['repair']['retry'] !== null && $db['repair']['hold'] !== \Station0\Support\SqliteRepair::HOLD_REPAIR) {
+                echo '      Další pokus o opravu: s prvním zápisem po ' . $when($db['repair']['retry']) . "\n";
             }
             foreach ($db['repair']['copies'] as $copy) {
                 echo "      kopie: {$copy['name']}\n";
@@ -273,6 +278,7 @@ switch ($command) {
                 'accounts-indexes' => "  - db.sqlite (účty) má poškozené indexy. Sama se neopravuje: soubor nejdřív zkopírujte, pak spusťte\n      sqlite3 " . $config['paths']['db'] . " 'REINDEX; PRAGMA integrity_check;'\n",
                 'accounts-damaged' => "  - db.sqlite (účty) je poškozená. Soubor zkopírujte a obnovte ho ze zálohy; bez ní zkuste\n      sqlite3 " . $config['paths']['db'] . " .recover | sqlite3 nova.sqlite\n",
                 'store-damaged'  => "  - O opravu statistik a logů se Station0 pokusí samo při dalším zápisu nebo denní kontrole; analytics.sqlite hned: console analytics:rollup. Výsledek je v app.log.\n",
+                'store-failed'   => "  - Statistiky nebo log se zatím nepodařilo opravit, Station0 to zkusí znovu samo. Ruční oprava s pauzou zápisů: docs/analytics.md, „Repair by hand“ (console sqlite:repair na stažené kopii).\n",
                 'store-kept'     => "  - Automatická oprava statistik nebo logu nepomohla, soubor zůstal. Opravte jeho kopii (sqlite3 soubor .recover | sqlite3 novy) a vraťte ji, nebo soubor přejmenujte a začne nový.\n",
                 'index-damaged'  => "  - Index obsahu vytvořte znovu: console search:rebuild, console relations:rebuild.\n",
                 'check-again'    => "  - Některou databázi se nepodařilo zkontrolovat (zámek, čtení, práva). Spusťte příkaz znovu.\n",
@@ -280,6 +286,38 @@ switch ($command) {
             };
         }
         exit(1);
+
+    case 'sqlite:repair':
+        // A downloaded copy only: the site's own files are repaired by the stores,
+        // which know what else writes to them.
+        $file = $args[0] ?? '';
+        if ($file === '' || !is_file($file)) {
+            fwrite(STDERR, "Použití: php vendor/bin/console sqlite:repair <stažená-kopie.sqlite>\n");
+            exit(2);
+        }
+        $real = (string) realpath($file);
+        if (in_array($real, array_map(realpath(...), array_keys(\Station0\Bootstrap::sqliteCheck($config)->databases())), true)) {
+            fwrite(STDERR, "Tohle je databáze tohoto webu, ne kopie. Zkopírujte ji mimo writable/ a opravte kopii (docs/analytics.md, „Repair by hand“).\n");
+            exit(2);
+        }
+        if ((string) file_get_contents($real, false, null, 0, 15) !== 'SQLite format 3') {
+            fwrite(STDERR, "Soubor není databáze SQLite (nebo má poškozenou hlavičku).\n");
+            exit(2);
+        }
+        $log = new \Monolog\Logger('sqlite', [$handler = new \Monolog\Handler\StreamHandler('php://stdout')]);
+        $handler->setFormatter(new \Monolog\Formatter\LineFormatter("%message%\n"));
+        $result = \Station0\Support\SqliteRepair::copyOf($real, $log);
+        $check  = \Station0\Support\SqliteIntegrity::file($real);
+        if (!\Station0\Support\SqliteRepair::usable($result) || $check['state'] !== \Station0\Support\SqliteIntegrity::OK) {
+            echo "NEOPRAVENO ({$result}). Zkuste: sqlite3 " . basename($real) . " .recover | sqlite3 nova.sqlite\n";
+            exit(1);
+        }
+        $pdo = \Station0\Support\SqliteIntegrity::open($real);
+        foreach ($pdo->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name")->fetchAll(PDO::FETCH_COLUMN) as $table) {
+            echo '  ' . str_pad($table, 24) . ' ' . $pdo->query('SELECT COUNT(*) FROM "' . $table . '" NOT INDEXED')->fetchColumn() . " řádků\n";
+        }
+        echo $result === \Station0\Support\SqliteRepair::SOUND ? "Bez poškození, soubor se nezměnil.\n" : "OPRAVENO: {$real}\n";
+        break;
 
     case 'thumbs:clear':
         // public/thumb/ is only touched in static mode — never delete a web-root
@@ -745,6 +783,7 @@ switch ($command) {
         echo "  index:rebuild                 Znovu sestaví index obsahu (writable/cache/content-index.php)\n";
         echo "  search:rebuild                Znovu sestaví index hledání (writable/cache/search.sqlite)\n";
         echo "  relations:rebuild             Znovu sestaví index vazeb (writable/cache/relations.sqlite)\n";
+        echo "  sqlite:repair <kopie.sqlite>       Opraví staženou kopii poškozené databáze a vypíše počty řádků (ne databázi webu)\n";
         echo "  sqlite:check [--days=7] [--since=…] Ověří, zda na úložišti webu funguje WAL, a projde chyby SQLite v app.log\n";
         echo "  thumbs:clear                  Smaže vygenerované náhledy obrázků\n";
         echo "  thumbs:warm [baseUrl]         Předgeneruje náhledy všech publikovaných stránek (běžící server)\n";

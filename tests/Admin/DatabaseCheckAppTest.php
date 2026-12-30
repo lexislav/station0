@@ -86,6 +86,58 @@ final class DatabaseCheckAppTest extends TestCase
         self::assertStringNotContainsString('A repair is tried automatically', $html);
     }
 
+    public function testARepairThatWasPutOffOrGivenUp(): void
+    {
+        $app  = $this->app();
+        $file = $this->site->dir . '/writable/analytics.sqlite';
+        self::damageIndexes($file, 'DELETE FROM t WHERE id < 5');
+        self::putOff($file, ['next' => time() + 300]);
+        $html = (string) $this->get($app, '/admin/settings')->getBody();
+        self::assertStringContainsString('data-db-repair="put-off"', $html);
+        self::assertStringNotContainsString('{time}', $html);
+
+        self::putOff($file, ['next' => time() + 3600, 'halted' => true, 'failed' => true]);
+        $html = (string) $this->post($this->reboot(), '/admin/settings/check-databases', [], '/admin/settings')->getBody();
+        self::assertStringContainsString('data-db-repair="failed"', $html);
+        self::assertStringContainsString('Nothing is written to the file until', $html);
+        self::assertStringNotContainsString('It is repaired automatically', $html);
+        [$code, $out] = $this->console();
+        self::assertSame(1, $code);
+        self::assertStringContainsString('Další pokus o opravu: s prvním zápisem po', $out);
+        self::assertStringContainsString('Ruční oprava s pauzou zápisů', $out);
+    }
+
+    public function testConsoleRepairsACopyOnly(): void
+    {
+        $this->app();
+        $file = $this->site->dir . '/writable/analytics.sqlite';
+        self::shareIndexPage($file, 't_k', 't');
+        $before = hash_file('sha256', $file);
+        [$code, $out] = $this->console('sqlite:repair', $file);
+        self::assertSame(2, $code, $out);
+        self::assertSame($before, hash_file('sha256', $file));
+
+        mkdir($this->site->dir . '/download');
+        $copy = $this->site->dir . '/download/analytics.sqlite';
+        copy($file, $copy);
+        [$code, $out] = $this->console('sqlite:repair', $copy);
+        self::assertSame(0, $code, $out);
+        self::assertStringContainsString('OPRAVENO', $out);
+        self::assertMatchesRegularExpression('/^  t\s+2000 řádků$/m', $out);
+        self::assertSame(['ok'], self::integrity($copy));
+        self::assertSame(['analytics.sqlite', self::kept($copy, 'damaged')[0]], array_values(array_diff(scandir(dirname($copy)), ['.', '..'])));
+        [$code, $out] = $this->console('sqlite:repair', $copy);
+        self::assertSame(0, $code, $out);
+        self::assertStringContainsString('Bez poškození', $out);
+
+        self::damageTable($copy, 't');
+        [$code, $out] = $this->console('sqlite:repair', $copy);
+        self::assertSame(1, $code, $out);
+        self::assertStringContainsString('.recover', $out);
+        self::assertSame(2, $this->console('sqlite:repair')[0]);
+        self::assertSame(2, $this->console('sqlite:repair', __FILE__)[0]);
+    }
+
     public function testCzech(): void
     {
         $html = (string) $this->post($this->app(locale: 'cs'), '/admin/settings/check-databases', [], '/admin/settings')->getBody();
@@ -126,11 +178,11 @@ final class DatabaseCheckAppTest extends TestCase
     }
 
     /** @return array{int, string} */
-    private function console(): array
+    private function console(string ...$args): array
     {
         $root = dirname(__DIR__, 2);
         exec('cd ' . escapeshellarg($root) . ' && SITE_PATH=' . escapeshellarg($this->site->dir . '/site') . ' '
-            . escapeshellarg(PHP_BINARY) . ' bin/console sqlite:check 2>&1', $out, $code);
+            . escapeshellarg(PHP_BINARY) . ' bin/console ' . implode(' ', array_map(escapeshellarg(...), $args ?: ['sqlite:check'])) . ' 2>&1', $out, $code);
         return [$code, implode("\n", $out)];
     }
 }

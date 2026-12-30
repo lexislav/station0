@@ -144,11 +144,54 @@ replaces it by an empty or partial file.
   delete one, so the file is kept as it is. Counting goes on; the notice says
   that a repair by hand is needed.
 
-To repair by hand, download the file and run
-`sqlite3 analytics.sqlite ".recover" | sqlite3 new.sqlite`, then upload the new
-file under the old name. To start again without the old numbers, rename
-`analytics.sqlite` over FTP; the next page view creates a new one. Either way,
-counting goes on by itself.
+- **The repair could not be done**, for example because other processes kept
+  writing *(≥ 0.68)*: it is tried again by itself after 5 and then 30 minutes.
+  After the third failure the Traffic page shows a notice, `app.log` has an
+  ERROR line and page views are not counted for up to 24 hours. Then it
+  starts over.
+
+While other processes still write to the file, or on network storage, a repair
+begins with a pause of a minute or more in which page views are not counted
+(README → "Shared hosting / network storage").
+
+To start again without the old numbers, rename `analytics.sqlite` over FTP; the
+next page view creates a new one.
+
+### Repair by hand
+
+Without a pause, everything counted between the download and the upload is lost,
+and a write can hit the exchange of the files. So stop the writes first. All of it
+works over FTP:
+
+1. Make the folder `writable/.sqlite-health/analytics.sqlite/hold/1` (with the
+   folders above it that are missing). Station0 stops writing to the file. The
+   pause ends by itself 15 minutes after the folder was made; if you need longer,
+   start again.
+2. Wait at least a minute, until the time of `analytics.sqlite` stands still and there is
+   no `analytics.sqlite-journal` (or `-wal`) next to it. Other processes may see
+   the pause late.
+3. Download `analytics.sqlite` and repair the copy where Station0 is installed,
+   outside its `writable/`:
+
+   ```bash
+   php vendor/bin/console sqlite:repair ~/Downloads/analytics.sqlite
+   ```
+
+   *(≥ 0.68)* It works like the automatic repair: the file is replaced only when
+   every table is proven sound and every row arrived, the file as it was stays next to
+   it, and the rows per table are printed. When it says `NEOPRAVENO`, use
+   `sqlite3 analytics.sqlite ".recover" | sqlite3 new.sqlite` and compare the rows
+   per table yourself: `.recover` saves what can be read.
+4. Upload the result as `analytics.sqlite.new`. Rename the old file to
+   `analytics.sqlite.damaged-<YYYYMMDD-HHMMSS>` (Station0 deletes such copies
+   after `rawDays`), then the new one to `analytics.sqlite`.
+5. Remove the folder `hold` with everything in it. Counting goes on.
+
+A process that had the old file open during the exchange may log `attempt to write a
+readonly database` once and lose that view: SQLite protects the renamed file.
+Delete the copies on your computer afterwards; they hold visitor data and
+today's salt. `redirects.sqlite` and `search-log.sqlite` are repaired the same way,
+with their own name in step 1.
 
 Damage that no error has shown yet is looked for once a day, with the first
 page view (after the response; up to 128 MB, about 5 s at most), and by
