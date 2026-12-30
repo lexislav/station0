@@ -13,6 +13,7 @@ use Psr\Log\LoggerInterface;
 use Slim\Csrf\Guard;
 use Slim\Views\Twig;
 use Station0\Service\AccountLinks;
+use Station0\Service\Impersonation;
 use Station0\Service\RateLimiter;
 use Station0\Service\TwoFactor;
 use Station0\Service\UserRepository;
@@ -38,6 +39,8 @@ use Station0\Service\Members;
  *
  * "Reset 2FA" turns another account's two-factor sign-in off (lost phone),
  * same reach; never one's own (the profile asks for a code). Logged.
+ *
+ * "Sign in as" (admins only) continues as the account: `Impersonation`.
  */
 final class UserController
 {
@@ -55,6 +58,8 @@ final class UserController
         private readonly ?RateLimiter $limiter = null,
         private readonly ?TwoFactor $twoFactor = null,
         private readonly ?LoggerInterface $logger = null,
+        private readonly ?Impersonation $impersonation = null,
+        private readonly string $sitePath = '/',
     ) {}
 
     /** Links (reset or invitation) per target account and window. */
@@ -140,6 +145,7 @@ final class UserController
             'roles'     => $this->assignable(),
             'linkKind'  => $this->links?->kindOf($target),
             'twoFactor' => $this->twoFactor?->enabled($target['id']) ?? false,
+            'asKind'    => $this->impersonation?->kindOf($target),
             'csrf'      => $this->csrfFields($request),
             'error'     => $error,
             'notice'    => $notice !== null ? sprintf($this->t($notice), $target['email']) : null,
@@ -415,6 +421,33 @@ final class UserController
         }
         $this->twoFactor->disable($target['id'], $this->actor(), 'users-reset');
         return $this->toAccount($response, $target['id'], 'reset2fa');
+    }
+
+    /** POST /users/{id}/impersonate — an admin continues as this account. */
+    public function impersonate(Request $request, Response $response, array $args): Response
+    {
+        $target = $this->users->find((int) $args['id']);
+        $refused = $this->refuse($request, $response, $target);
+        if ($refused !== null) {
+            return $refused;
+        }
+        if ($this->impersonation?->kindOf($target) === null) {
+            return $this->renderAccount($request, $response->withStatus(422), $target, $this->t('err_as_unavailable'));
+        }
+        return $response->withStatus(303)
+            ->withHeader('Location', $this->impersonation->start($target) === 'site' ? $this->sitePath : $this->adminPath)
+            ->withHeader('Cache-Control', 'no-store');
+    }
+
+    /**
+     * POST /impersonation/stop — back to one's own account. Open to any role
+     * (the session may be a contributor's) and without an admin session: a
+     * member pass ends either way.
+     */
+    public function stopImpersonation(Request $request, Response $response): Response
+    {
+        $left = $this->impersonation?->stop();
+        return $this->seeOther($response, $left !== null ? '/users/' . $left . '/edit' : '');
     }
 
     private function seeOther(Response $response, string $path): Response

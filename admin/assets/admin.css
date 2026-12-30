@@ -649,6 +649,8 @@ td.row-links > * + * { margin-left: var(--s-3); }
 tr.is-suspended .avatar { opacity: .45; }
 
 /* One account (users/edit.twig): details, then one row per action */
+.as-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s-3) var(--s-5); margin-bottom: var(--s-5); padding: var(--s-3) var(--s-4); border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); font-size: var(--text-sm); }
+.as-bar form { margin: 0; }
 .account-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s-6); align-items: start; }
 .account-page .form-actions { margin-top: var(--s-5); }
 .action-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-5); padding: var(--s-4) 0; border-top: 1px solid var(--border-subtle); }

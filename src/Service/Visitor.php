@@ -50,6 +50,8 @@ final class Visitor
         ?\Closure $clock = null,
         private readonly ?string $ip = null,
         private readonly ?string $userAgent = null,
+        /** @var (\Closure(mixed): bool)|null  Whether the admin behind an impersonated pass still may (Impersonation::valid()). */
+        private readonly ?\Closure $impersonator = null,
     ) {
         $this->clock = $clock ?? static fn (): int => time();
     }
@@ -67,6 +69,9 @@ final class Visitor
             // The account was deleted or suspended since.
             $member = $this->members->findById($pass['userId']);
             if ($member === null || !$member['active']) {
+                $this->passes->delete($pass['id']);
+                $pass = null;
+            } elseif (isset($pass['meta'][Impersonation::META]) && !($this->impersonator !== null && ($this->impersonator)($pass['meta'][Impersonation::META]))) {
                 $this->passes->delete($pass['id']);
                 $pass = null;
             } elseif ($pass['kind'] === PassStore::KIND_MEMBER) {
@@ -177,6 +182,29 @@ final class Visitor
     }
 
     /**
+     * An admin continues as the member $userId for $ttl seconds, at most
+     * until the browser closes (Impersonation).
+     */
+    public function signInAs(int $userId, int $ttl, array $meta): void
+    {
+        $member = $this->members?->findById($userId) ?? throw new \InvalidArgumentException("No account #{$userId}.");
+        $label  = $member['username'] ?? (string) strstr($member['email'], '@', true);
+        $this->issue(PassStore::KIND_MEMBER, 'user:' . $userId, $ttl, $userId, $label, ['email' => $member['email']] + $meta, false);
+    }
+
+    /** An admin looking at the site as this member. */
+    public function isImpersonated(): bool
+    {
+        return isset($this->pass['meta'][Impersonation::META]);
+    }
+
+    /** Someone from the office, whoever they are looking as: not a visitor to count. */
+    public function isOffice(): bool
+    {
+        return $this->isImpersonated() || ($this->current()['staff'] ?? false);
+    }
+
+    /**
      * End every other public sign-in of the account $userId (after a password
      * change): a stolen or forgotten pass stops working, this one stays.
      */
@@ -222,6 +250,7 @@ final class Visitor
             'userId'        => $cur['userId'] ?? null,
             'email'         => $cur['email'] ?? null,
             'label'         => $cur['label'] ?? null,
+            'impersonated'  => $this->isImpersonated(),
             'expiresAt'     => $cur['expiresAt'] ?? null,
             'meta'          => $cur['meta'] ?? [],
         ];

@@ -49,6 +49,7 @@ final class AuthController
         private readonly ?TwoFactor $twoFactor = null,
         /** @var ?\Closure(int): bool  Whether the account is suspended. */
         private readonly ?\Closure $isSuspended = null,
+        private readonly ?\Station0\Service\Impersonation $impersonation = null,
     ) {}
 
     /** Forgot-password limits: per client IP, and per address (any address, known or not). */
@@ -108,6 +109,10 @@ final class AuthController
         $username = trim((string) ($data['username'] ?? ''));
         $password = (string) ($data['password'] ?? '');
         $error = null;
+        if ($this->impersonation?->inAdmin() !== null) {
+            // Signing in over it would leave the way back to the admin's account open.
+            return $response->withStatus(302)->withHeader('Location', $this->adminPath);
+        }
 
         // Refuse accounts without an admin role (members) before the sign-in
         // completes — no session and no remember cookie for them. A suspended
@@ -394,6 +399,8 @@ final class AuthController
     public function logout(Request $request, Response $response): Response
     {
         try {
+            // Signed in as someone else: out of the admin's own account too.
+            $this->impersonation?->stop();
             $this->auth->logOut();
         } catch (\Throwable) {
         }

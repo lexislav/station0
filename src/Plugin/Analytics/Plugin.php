@@ -149,7 +149,7 @@ final class Plugin extends BasePlugin
             self::skipPaths($c),
             function () use ($c): bool {
                 try {
-                    return (bool) ($c->get(Visitor::class)->current()['staff'] ?? false);
+                    return $c->get(Visitor::class)->isOffice();
                 } catch (\Throwable) {
                     return false;
                 }

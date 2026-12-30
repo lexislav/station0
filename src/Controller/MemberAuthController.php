@@ -35,7 +35,8 @@ use Station0\Support\AfterResponse;
  * as `login` (error, notice, email, retryAfter, next) — the template words them.
  *   errors:  invalid, throttled, link_invalid, password_short,
  *            password_mismatch, not_signed_in, two_factor, delete_password,
- *            delete_unconfirmed, delete_staff
+ *            delete_unconfirmed, delete_staff, impersonated (an admin signed in
+ *            as this member changes no password and deletes no account)
  *
  * Accounts with two-factor sign-in (staff) never sign in here — not with
  * the password (`two_factor`), not with a link (none is sent, an old one is
@@ -190,6 +191,10 @@ final class MemberAuthController
         if ($current === null || $current['kind'] !== 'member' || $current['userId'] === null) {
             return $this->fail('not_signed_in');
         }
+        if ($this->visitor->isImpersonated()) {
+            $this->state()->flash('error', 'impersonated');
+            return $this->redirect($back);
+        }
         if (mb_strlen($password) < Members::MIN_PASSWORD) {
             $this->state()->flash('error', 'password_short');
             return $this->redirect($back);
@@ -217,6 +222,9 @@ final class MemberAuthController
         $current = $this->visitor->current();
         if ($current === null || $current['kind'] !== 'member' || $current['userId'] === null) {
             return $this->fail('not_signed_in');
+        }
+        if ($this->visitor->isImpersonated()) {
+            return $this->fail('impersonated');
         }
         $member = $this->deletable();
         if ($member === null) {
@@ -248,7 +256,7 @@ final class MemberAuthController
     private function deletable(): ?array
     {
         $current = $this->visitor->current();
-        if ($this->delete === null || $current === null || $current['staff'] || $current['userId'] === null) {
+        if ($this->delete === null || $current === null || $current['staff'] || $current['userId'] === null || $this->visitor->isImpersonated()) {
             return null;
         }
         $member = $this->members->findById($current['userId']);

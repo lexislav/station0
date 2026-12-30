@@ -60,6 +60,13 @@
             {% endif %}
             {% endif %}
         </div>
+        {% if asKind %}
+        <div class="action-row">
+            <div><h3>{{ t.as_title }}</h3><p>{{ asKind == 'site' ? t.as_hint_site : t.as_hint_admin }}</p></div>
+            <form method="post" action="{{ base }}/impersonate" id="impersonate">{{ _self.csrf(csrf) }}
+                <button type="submit" class="btn">{{ t.as_start }}</button></form>
+        </div>
+        {% endif %}
         <div class="action-row">
             <div><h3>{{ linkKind == 'admin' ? t.users_link_title : t.users_link_title_member }}</h3>
                 <p>{% if not linkKind %}{{ t.users_link_none }}{% elseif account.suspended %}{{ t.users_link_suspended }}{% else %}{{ linkKind == 'member' ? t.users_send_signin_title : t.users_send_reset_title }}{% endif %}</p></div>

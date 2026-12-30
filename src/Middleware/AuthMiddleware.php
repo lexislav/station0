@@ -11,6 +11,7 @@ use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Views\Twig;
+use Station0\Service\Impersonation;
 use Station0\Service\TwoFactor;
 use Station0\Service\UserRepository;
 use Station0\Support\Roles;
@@ -30,6 +31,7 @@ final class AuthMiddleware implements MiddlewareInterface
         private readonly array $adminRoles = ['admin', 'chief-editor', 'editor', 'contributor'],
         /** `admin.require2fa`: accounts it applies to reach only their profile until 2FA is on. */
         private readonly ?TwoFactor $twoFactor = null,
+        private readonly ?Impersonation $impersonation = null,
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -40,6 +42,9 @@ final class AuthMiddleware implements MiddlewareInterface
         }
         if ($this->fromOtherAccount($request)) {
             return $this->twig->render((new ResponseFactory())->createResponse(409)->withHeader('Cache-Control', 'private, no-store'), '@admin/other-account.twig');
+        }
+        if ($this->impersonation?->inAdmin() !== null && $this->isPersonal($request)) {
+            return $this->twig->render((new ResponseFactory())->createResponse(403)->withHeader('Cache-Control', 'private, no-store'), '@admin/impersonation-closed.twig');
         }
         $this->twig->getEnvironment()->addGlobal('user', [
             'email'   => $this->auth->getEmail(),
@@ -99,10 +104,23 @@ final class AuthMiddleware implements MiddlewareInterface
         return is_string($user) && $user !== '' && $user !== (string) $this->auth->getUserId();
     }
 
+    /** What an admin signed in as someone else never opens: the account's secrets, other accounts. */
+    private function isPersonal(ServerRequestInterface $request): bool
+    {
+        $path = rawurldecode($request->getUri()->getPath());
+        $base = rtrim($this->adminPath, '/');
+        foreach ([$base . '/profile', $base . '/users'] as $closed) {
+            if ($path === $closed || str_starts_with($path, $closed . '/')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Policy applies, 2FA is off, and the request is not for the profile or sign-out. */
     private function mustSetUpTwoFactor(ServerRequestInterface $request): bool
     {
-        if ($this->twoFactor === null || !$this->twoFactor->hasPolicy()) {
+        if ($this->twoFactor === null || !$this->twoFactor->hasPolicy() || $this->impersonation?->inAdmin() !== null) {
             return false;
         }
         $path = $request->getUri()->getPath();
