@@ -64,4 +64,21 @@ final class ChartsTest extends TestCase
         self::assertSame('', Charts::bars([['label' => 'a', 'value' => 0]]));
         self::assertSame('', Charts::bars([]));
     }
+
+    /** Stacked bars scale by their sum and keep the comparison line (the Traffic chart has one). */
+    public function testStackedBarsWithAComparisonLine(): void
+    {
+        $html = \Station0\Support\Charts::bars([
+            ['label' => 'a', 'parts' => [['value' => 3, 'class' => 'one'], ['value' => 1, 'class' => 'two']], 'prev' => 8],
+            ['label' => 'b', 'parts' => [['value' => 0, 'class' => 'one'], ['value' => 2, 'class' => 'two']], 'prev' => 4],
+        ], 'Visitors', 100, 132, 'an-chart');
+
+        self::assertStringContainsString('<span class="ch-max">8</span>', $html);
+        self::assertStringContainsString('<title>a: 4</title>', $html);
+        // plot 100 px = 8: 3 ⇒ 37.5 from the base (114), 1 ⇒ 12.5 on top of it
+        self::assertStringContainsString('y="76.50" width="36.00" height="37.50" class="ch-bar one"', $html);
+        self::assertStringContainsString('y="64.00" width="36.00" height="12.50" class="ch-bar two"', $html);
+        self::assertSame(1, substr_count($html, 'class="ch-bar one"'), 'an empty part has no bar');
+        self::assertStringContainsString('<polyline class="ch-prev" points="25.0,14.0 75.0,64.0"/>', $html);
+    }
 }
