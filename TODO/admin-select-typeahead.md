@@ -8,6 +8,10 @@ related: [admin/assets/chips.js, admin/templates/pages/_fields.twig, admin/templ
 ---
 
 ## Problem
+Since 0.68.6 a single select whose options a plugin's function supplies has the
+picker (`select[data-typeahead]`, `chips.js` `enhanceSelect()`: the native select
+keeps the value). All others do not:
+
 Since 0.54 a `select` with `multiple: true` has a filtering type-ahead
 picker (`chips.js`). A single `select` is still a native `<select>`: with
 dozens of options (`options_from: pages`, a long collection) the editor
@@ -22,11 +26,11 @@ post the `<select name>`, `_required_fields.js.twig` uses the native
 stay selectable. The multiple picker keeps its state in chips instead.
 
 ## Proposed fix
-Reuse the pure part of `chips.js` (`fold`, `filter`, `move`, `Picker`):
-enhance a native `<select>` (opt-in by option count, e.g. ≥ 15, or a
-schema key `search: true`) with a combobox whose choice writes the
-native select's `value` and dispatches `input` + `change` on it, so every
-reader above keeps working; Esc restores the shown label.
+Set `typeahead` in `FieldOptions::resolveFields()` for every select with many
+options, and print `data-typeahead` in `collections/_fields.twig` too. Left to
+solve: native `required` on the hidden select (the browser can't focus it;
+plugin sections have no `required`), and the collection form's readers above.
+(The schema key `search` is taken: it means the search index.)
 
 ## Done when
 A single select with many options filters as you type, the native select

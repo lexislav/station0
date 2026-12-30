@@ -421,6 +421,7 @@ return [
     'block_list_item_remove'    => '✕ Remove',
     'block_list_item_add'       => '+ Add item',
     'select_missing_option'     => 'not found',
+    'select_options_failed'     => 'The options could not be loaded. The saved value stays as it is.',
     'chip_add'                  => '+ Add…',
     'chip_remove'               => 'Remove %s',
     'chip_added'                => 'Added %s',

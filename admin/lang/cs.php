@@ -534,6 +534,7 @@ return [
     'block_list_item_remove'    => '✕ Odebrat',
     'block_list_item_add'       => '+ Přidat položku',
     'select_missing_option'     => 'nenalezeno',
+    'select_options_failed'     => 'Možnosti se nepodařilo načíst. Uložená hodnota zůstává beze změny.',
     'chip_add'                  => '+ Přidat…',
     'chip_remove'               => 'Odebrat %s',
     'chip_added'                => 'Přidáno: %s',

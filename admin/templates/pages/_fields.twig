@@ -46,6 +46,13 @@
 {% macro mdAttrs(field) -%}
     {{- markdown_attrs(field) -}}
 {%- endmacro %}
+{#- A select whose many options are searched by typing (FieldOptions `typeahead`, chips.js). -#}
+{% macro typeaheadAttrs(field, t) -%}
+    {% if field.typeahead ?? false %} data-typeahead data-count-label="{{ t.chip_count }}" data-none-label="{{ t.chip_none }}"{% endif %}
+{%- endmacro %}
+{% macro optionsHint(field, t) -%}
+    {% if field.options_failed ?? false %}<p class="hint options-failed">{{ t.select_options_failed }}</p>{% endif %}
+{%- endmacro %}
 {% set _lock = lockShared ?? false %}
 {% set _noReq = ignoreRequired ?? false %}
 {% for field in fields %}
@@ -142,17 +149,19 @@
         <div class="field">
             <label>{{ field.label }}{{ _mark|raw }}</label>
             {% include '@admin/_multi_select.twig' with {field: field, values: _value, min: _min} %}
+            {{ _self.optionsHint(field, t) }}
         </div>
 
     {% elseif field.type == 'select' %}
         <div class="field">
             <label>{{ field.label }}{{ _mark|raw }}</label>
-            <select data-field="{{ field.name }}"{% if _req %} data-required{% endif %}>
+            <select data-field="{{ field.name }}"{% if _req %} data-required{% endif %}{{ _self.typeaheadAttrs(field, t) }}>
                 {% include '@admin/_select_options.twig' with {
                     field: field,
                     current: _value ?? ''
                 } %}
             </select>
+            {{ _self.optionsHint(field, t) }}
         </div>
 
     {% elseif field.type == 'boolean' %}
@@ -244,12 +253,13 @@
                                     </div>
                                 {% elseif subfield.type == 'select' %}
                                     <label>{{ subfield.label }}{{ _subMark|raw }}</label>
-                                    <select data-subfield="{{ subfield.name }}"{% if _subReq %} data-required{% endif %}>
+                                    <select data-subfield="{{ subfield.name }}"{% if _subReq %} data-required{% endif %}{{ _self.typeaheadAttrs(subfield, t) }}>
                                         {% include '@admin/_select_options.twig' with {
                                             field: subfield,
                                             current: attribute(item, subfield.name) ?? ''
                                         } %}
                                     </select>
+                                    {{ _self.optionsHint(subfield, t) }}
                                 {% elseif subfield.type == 'markdown' %}
                                     {# Rich text, built lazily: a preview until the first focus / click
                                        (data-lazy, admin/assets/markdown-field.js), so long lists stay light. #}

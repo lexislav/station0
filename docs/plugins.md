@@ -264,6 +264,8 @@ $r->pageFields('page', 'meta', 'seo_section_label', [
   all: a later version of the plugin may add that field. A `boolean` that is off (and has no true `default`)
   is not written, except in a translation, where `false` overrides the
   default language.
+- **Options from a function** *(≥ 0.68.6)*. A `select` can offer the plugin's
+  own data: see "Options from a function" below.
 - **Reading.** `$r->get(PluginFields::class)->values('seo', $page)` returns
   the typed values keyed by your own field names (`description`, …);
   `resolved()` also turns `image` / `file` references into `/media` URLs.
@@ -293,9 +295,49 @@ $r->pageFields('page', 'meta', 'seo_section_label', [
   uses it says so in `extra.station0.requires`.
 - **Roles.** `role` hides the section from users without that role, and
   their saves leave its values alone. Admin always passes.
-- **Labels.** The section label and field labels (list item fields too)
-  may be keys of your `translations()`; unknown keys are shown as written.
+- **Labels.** The section label, field labels and a select's `placeholder`
+  *(≥ 0.68.6)* (list item fields too) may be keys of your `translations()`;
+  unknown keys are shown as written.
 - Collection items are not supported yet.
+
+#### Options from a function
+
+*(≥ 0.68.6)* `options` of a `select` may be a closure that returns them, for
+example the site's user accounts:
+
+```php
+$r->pageFields('page@author', 'account', 'account_section', [
+    'login' => [
+        'type' => 'select', 'label' => 'account_login', 'translate' => false,
+        'placeholder' => 'account_none',
+        'options' => fn (): array => $r->get(AuthorAccounts::class)->options(),
+    ],
+], 'chief-editor', placement: 'meta');
+```
+
+- **What it returns.** The same as written options: a list (`['jana', 'petr']`),
+  a map (`['jana' => 'Jana Nováková']`) or `[['value' => 'jana', 'label' =>
+  'Jana Nováková', 'group' => 'Active'], …]`; groups come in the order of their
+  first option. Labels and groups are shown as returned, never translated.
+  Use the third form when values may be numbers: PHP turns numeric keys of a map
+  into integers, and keys 0, 1, 2… make it a list.
+- **When it runs.** When a page form opens and when versions of the page are
+  compared (history, review, edit conflict), at most once per request. Not on
+  the public site, not in `register()`, not on a plain save, and never for a
+  user without the section's role: the options are not in that user's page.
+- **What is stored** is the value alone. A save does not check it against the
+  options, so check it where you use it.
+- **Empty choice.** There always is one: `placeholder`, else `—`.
+- **A value no longer offered** is shown as "(not found)" and stays until the
+  editor picks something else.
+- **Errors.** When the function throws or returns something else than an array,
+  the form opens with the stored value and a note, and `app.log` says why.
+- **Many options.** From 15 on, the select is searched by typing (case and
+  diacritics ignored).
+- It also works with `multiple: true` and in the `item` fields of a `list`; not
+  together with `options_from`, and not in plugin or widget settings.
+- An older Station0 ignores the function and offers nothing, so say what you
+  need in `extra.station0.requires`.
 
 ### Field defaults
 

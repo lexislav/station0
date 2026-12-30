@@ -1006,6 +1006,21 @@ tr.is-suspended .avatar { opacity: .45; }
 .chip-option:hover { background: var(--surface-hover); }
 .chip-option.is-active { background: var(--accent-soft); color: var(--accent-strong); }
 .chip-none { padding: .3rem .5rem; color: var(--text-muted); }
+/* A single select searched by typing (`select[data-typeahead]`): looks like the select it stands for. */
+.field select.is-enhanced { display: none; }
+.chip-combo--single { flex: none; }
+.field .chip-combo--single .chip-input {
+    padding-right: 2rem; text-overflow: ellipsis; cursor: pointer;
+    background-image:
+        linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+        linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+    background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%;
+    background-size: 5px 5px; background-repeat: no-repeat;
+}
+.field .chip-combo--single .chip-input:focus { cursor: text; }
+.chip-combo--single .chip-listbox { left: 0; width: 100%; }
+.chip-combo--single .chip-option { overflow-wrap: anywhere; }
+.chip-combo--single .chip-option[aria-selected=true] { font-weight: 600; }
 [inert] .chip-remove, .field-shared .chip-remove, .field-shared .chip-add, .field-shared .chip-combo { display: none; }
 
 /* ── List field (repeater) ─────────────────────────────────────────────── */

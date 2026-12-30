@@ -16,6 +16,13 @@
  * (data-post-name); page and block forms read the chips with
  * Station0Chips.values().
  *
+ * A single select with many options (`select[data-typeahead]`, set by the
+ * server for options a plugin supplies) gets the same combobox: the native
+ * select is hidden, keeps the value and fires its own `input` + `change`,
+ * so everything that reads it goes on working. The input shows the chosen
+ * label; typing filters, Enter / click chooses, Esc or leaving puts the label
+ * back, emptying the text offers the empty choice.
+ *
  * Delegated on document, and boxes added later (blocks) are enhanced by a
  * MutationObserver. Each change fires bubbling `input` + `change` events on
  * the .chip-select, so the editors' dirty tracking (Save enabled) sees it;
@@ -167,10 +174,10 @@
         return Array.from(add.options).find(o => o.value === value) || null;
     }
 
-    function optionsOf(select) {
-        return Array.from(select.options).filter(o => o.value !== '').map(o => ({
+    function optionsOf(select, withEmpty = false) {
+        return Array.from(select.options).filter(o => withEmpty || o.value !== '').map(o => ({
             value: o.value,
-            label: o.textContent,
+            label: o.textContent.trim(),
             group: o.parentElement && o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '',
         }));
     }
@@ -248,6 +255,92 @@
 
     let seq = 0;
 
+    /** The ARIA combobox: `.chip-combo` > input + (hidden) listbox. */
+    function buildCombo(id, label) {
+        const combo = document.createElement('div');
+        combo.className = 'chip-combo';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'chip-input';
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-autocomplete', 'list');
+        input.setAttribute('aria-expanded', 'false');
+        input.setAttribute('aria-controls', id + '-list');
+        input.setAttribute('aria-label', label);
+        input.setAttribute('autocomplete', 'off');
+        input.setAttribute('spellcheck', 'false');
+        const list = document.createElement('div');
+        list.className = 'chip-listbox';
+        list.id = id + '-list';
+        list.setAttribute('role', 'listbox');
+        list.setAttribute('aria-label', label);
+        list.hidden = true;
+        combo.append(input, list);
+        return { combo, input, list };
+    }
+
+    function liveRegion() {
+        const live = document.createElement('div');
+        live.className = 'chip-live visually-hidden';
+        live.setAttribute('aria-live', 'polite');
+        live.setAttribute('role', 'status');
+        return live;
+    }
+
+    /**
+     * Draws the picker's options under group headings. `none()` = the text of
+     * an empty list; `selected` = the chosen value (single select; without it
+     * aria-selected follows the highlighted option).
+     */
+    function drawList(picker, input, list, id, { none, selected }) {
+        input.setAttribute('aria-expanded', picker.open ? 'true' : 'false');
+        list.hidden = !picker.open;
+        list.replaceChildren();
+        if (!picker.open) { input.removeAttribute('aria-activedescendant'); return; }
+        const items = picker.items();
+        let group = null, holder = list, active = null;
+        items.forEach((o, i) => {
+            if (o.group !== group) {
+                group = o.group;
+                holder = list;
+                if (group !== '') {
+                    holder = document.createElement('div');
+                    holder.setAttribute('role', 'group');
+                    const head = document.createElement('div');
+                    head.className = 'chip-group';
+                    head.id = id + '-g' + i;
+                    head.setAttribute('role', 'presentation');
+                    head.textContent = group;
+                    holder.setAttribute('aria-labelledby', head.id);
+                    holder.append(head);
+                    list.append(holder);
+                }
+            }
+            const el = document.createElement('div');
+            el.className = 'chip-option';
+            el.id = id + '-o' + i;
+            el.setAttribute('role', 'option');
+            el.dataset.value = o.value;
+            el.textContent = o.label;
+            const on = i === picker.active;
+            el.setAttribute('aria-selected', (selected === undefined ? on : o.value === selected) ? 'true' : 'false');
+            if (on) { el.classList.add('is-active'); active = el; }
+            holder.append(el);
+        });
+        if (!items.length) {
+            const el = document.createElement('div');
+            el.className = 'chip-none';
+            el.textContent = none();
+            list.append(el);
+        }
+        if (active) {
+            input.setAttribute('aria-activedescendant', active.id);
+            if (active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+        } else {
+            input.removeAttribute('aria-activedescendant');
+        }
+    }
+
     /** Puts the type-ahead combobox in place of the native picker (once per box). */
     function enhance(box) {
         if (box._chipPicker || !box.isConnected) return;
@@ -256,31 +349,10 @@
         const id = 'chip-' + (++seq);
         const picker = new Picker(optionsOf(select), () => values(box));
 
-        const combo = document.createElement('div');
-        combo.className = 'chip-combo';
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.className = 'chip-input';
+        const { combo, input, list } = buildCombo(id, select.getAttribute('aria-label') || '');
         if (select.id) { input.id = select.id; select.removeAttribute('id'); }
-        input.setAttribute('role', 'combobox');
-        input.setAttribute('aria-autocomplete', 'list');
-        input.setAttribute('aria-expanded', 'false');
-        input.setAttribute('aria-controls', id + '-list');
-        input.setAttribute('aria-label', select.getAttribute('aria-label') || '');
-        input.setAttribute('autocomplete', 'off');
-        input.setAttribute('spellcheck', 'false');
         input.placeholder = box.dataset.addLabel || '';
-        const list = document.createElement('div');
-        list.className = 'chip-listbox';
-        list.id = id + '-list';
-        list.setAttribute('role', 'listbox');
-        list.setAttribute('aria-label', select.getAttribute('aria-label') || '');
-        list.hidden = true;
-        const live = document.createElement('div');
-        live.className = 'chip-live visually-hidden';
-        live.setAttribute('aria-live', 'polite');
-        live.setAttribute('role', 'status');
-        combo.append(input, list);
+        const live = liveRegion();
         select.after(combo, live);
         select.hidden = true;
         select.tabIndex = -1;
@@ -289,52 +361,9 @@
         let countTimer = null;
 
         function render() {
-            input.setAttribute('aria-expanded', picker.open ? 'true' : 'false');
-            list.hidden = !picker.open;
-            list.replaceChildren();
-            if (!picker.open) { input.removeAttribute('aria-activedescendant'); return; }
-            const items = picker.items();
-            let group = null, holder = list, active = null;
-            items.forEach((o, i) => {
-                if (o.group !== group) {
-                    group = o.group;
-                    holder = list;
-                    if (group !== '') {
-                        holder = document.createElement('div');
-                        holder.setAttribute('role', 'group');
-                        const head = document.createElement('div');
-                        head.className = 'chip-group';
-                        head.id = id + '-g' + i;
-                        head.setAttribute('role', 'presentation');
-                        head.textContent = group;
-                        holder.setAttribute('aria-labelledby', head.id);
-                        holder.append(head);
-                        list.append(holder);
-                    }
-                }
-                const el = document.createElement('div');
-                el.className = 'chip-option';
-                el.id = id + '-o' + i;
-                el.setAttribute('role', 'option');
-                el.dataset.value = o.value;
-                el.textContent = o.label;
-                const on = i === picker.active;
-                el.setAttribute('aria-selected', on ? 'true' : 'false');
-                if (on) { el.classList.add('is-active'); active = el; }
-                holder.append(el);
+            drawList(picker, input, list, id, {
+                none: () => (picker.query.trim() === '' ? box.dataset.allLabel : box.dataset.noneLabel) || '',
             });
-            if (!items.length) {
-                const none = document.createElement('div');
-                none.className = 'chip-none';
-                none.textContent = picker.query.trim() === '' ? (box.dataset.allLabel || '') : (box.dataset.noneLabel || '');
-                list.append(none);
-            }
-            if (active) {
-                input.setAttribute('aria-activedescendant', active.id);
-                if (active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
-            } else {
-                input.removeAttribute('aria-activedescendant');
-            }
         }
 
         function announceCount() {
@@ -402,7 +431,92 @@
         box._chipPicker = { render, input, picker };
     }
 
+    /** Puts the combobox in place of a single native select, which keeps the value. */
+    function enhanceSelect(select) {
+        if (select._chipPicker || !select.isConnected) return;
+        const id = 'chip-' + (++seq);
+        const picker = new Picker(optionsOf(select, true), () => []);
+        const field = select.closest('.field');
+        const caption = field && field.querySelector('label');
+        const { combo, input, list } = buildCombo(id, select.getAttribute('aria-label') || (caption ? caption.textContent.trim() : ''));
+        combo.classList.add('chip-combo--single');
+        const live = liveRegion();
+        combo.append(live);
+        select.after(combo);
+        select.classList.add('is-enhanced');
+        select.tabIndex = -1;
+        input.disabled = select.disabled;
+        let countTimer = null;
+
+        const chosen = () => picker.options.findIndex(o => o.value === select.value);
+        const render = () => drawList(picker, input, list, id, { none: () => select.dataset.noneLabel || '', selected: select.value });
+        /** Closed: the text is the chosen option again. */
+        function settle() {
+            clearTimeout(countTimer);
+            picker.close();
+            picker.query = '';
+            const o = picker.options[chosen()];
+            input.value = o ? o.label : '';
+            render();
+            if (document.activeElement === input) input.select();   // typing starts a new search
+        }
+        function open() {
+            if (picker.open) return;
+            picker.query = '';
+            picker.show(chosen());
+            input.select();
+            render();
+        }
+        function choose(value) {
+            const changes = select.value !== value;
+            select.value = value;
+            settle();
+            if (changes) changed(select);
+        }
+
+        input.addEventListener('input', e => {
+            e.stopPropagation();        // filter text is not content
+            picker.type(input.value);
+            // Text deleted: Enter takes the empty choice.
+            if (input.value.trim() === '' && picker.options.length && picker.options[0].value === '') picker.active = 0;
+            render();
+            clearTimeout(countTimer);
+            countTimer = setTimeout(() => {
+                const n = picker.items().length;
+                live.textContent = n ? (select.dataset.countLabel || '').replace('%d', n) : select.dataset.noneLabel || '';
+            }, 400);
+        });
+        input.addEventListener('change', e => e.stopPropagation());
+        input.addEventListener('click', open);
+        input.addEventListener('keydown', e => {
+            if (e.isComposing) return;
+            if (!picker.open) {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); }
+                if (e.key === 'Enter') e.preventDefault();   // never submits the form
+                return;
+            }
+            const r = picker.key(e.key, { alt: e.altKey });
+            if (r.handled) e.preventDefault();
+            if (e.key === 'Escape') e.stopPropagation();     // a surrounding dialog stays open
+            if (r.add !== undefined) choose(r.add);
+            else if (picker.open) render();
+            else settle();
+        });
+        input.addEventListener('blur', settle);
+        list.addEventListener('mousedown', e => e.preventDefault());
+        list.addEventListener('click', e => {
+            const opt = e.target.closest('.chip-option');
+            if (opt) choose(opt.dataset.value);
+        });
+        select.addEventListener('change', () => { if (!picker.open) settle(); });
+
+        select._chipPicker = { render, input, picker };
+        settle();
+    }
+
     function enhanceAll(root) {
+        if (root.matches && root.matches('select[data-typeahead]')) enhanceSelect(root);
+        if (root.querySelectorAll) root.querySelectorAll('select[data-typeahead]').forEach(enhanceSelect);
         if (root.matches && root.matches('.chip-select')) enhance(root);
         if (root.querySelectorAll) root.querySelectorAll('.chip-select').forEach(enhance);
     }
