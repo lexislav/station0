@@ -1,7 +1,11 @@
 {# The database is damaged and could not be repaired (Support\SqliteRepair). #}
-{% if health and (health.hold == 'stopped' or health.result == 'kept') %}
+{% if health and (health.hold == 'stopped' or health.result == 'kept' or health.failed) %}
 <div class="error an-health" id="an-damaged" role="alert">
-    <p><strong>{{ t.analytics_damaged_title }}</strong> {{ health.hold == 'stopped' ? t.analytics_damaged_stopped : t.analytics_damaged_counting }}</p>
+    <p><strong>{{ t.analytics_damaged_title }}</strong> {{ health.hold in ['stopped', 'halted'] ? t.analytics_damaged_stopped : t.analytics_damaged_counting }}</p>
+    {% if health.failed and health.hold != 'stopped' and health.result != 'kept' %}
+    <p>{{ (health.hold == 'halted' ? t.analytics_damaged_retry : t.analytics_damaged_retrying)|replace({'{time}': health.retry|admin_datetime}) }}</p>
+    {% else %}
     <p>{{ t.analytics_damaged_help }}</p>
+    {% endif %}
 </div>
 {% endif %}

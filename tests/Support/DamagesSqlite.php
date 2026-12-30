@@ -107,6 +107,14 @@ trait DamagesSqlite
         self::age($file);
     }
 
+    /** The note of a repair that was put off (SqliteRepair::postponed()). */
+    private static function putOff(string $file, array $note): void
+    {
+        $hold = dirname($file) . '/' . \Station0\Support\SqliteRepair::HOME . '/' . basename($file) . '/hold';
+        @mkdir($hold, 0775, true);
+        file_put_contents($hold . '/postponed.json', json_encode($note + ['file' => \Station0\Support\Sqlite::identity($file)]));
+    }
+
     /** @return list<string> */
     private static function integrity(string $file): array
     {

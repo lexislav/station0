@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.1] - 2026-12-30
+
+The automatic repair of damaged statistics also works while visitors keep coming.
+
+Nothing to do on update.
+
+### Added
+- **`console sqlite:repair <copy.sqlite>`** repairs a downloaded copy of a damaged
+  database and prints the rows per table. It refuses the site's own files.
+- `docs/analytics.md`, "Repair by hand": how to pause the writes over FTP, so that
+  nothing is lost between download and upload.
+
+### Changed
+- **A failed repair of statistics or logs is no longer silent.** After the third failed
+  attempt `app.log` gets an ERROR and *Settings → Databases* and the Traffic page say
+  so. Nothing is written to the damaged file for up to 24 hours then, so that the damage
+  can't spread; after that the repair starts over.
+
+### Fixed
+- **A repair no longer gives up because others keep writing.** Where other processes
+  see the repair late, or on network storage, writing is now paused for at least a minute and
+  the first write after it does the repair. Nothing waits meanwhile, and the
+  views of that time are not counted. On a local disk the repair is as quick as before.
+- **A repair that was put off comes back by itself**, after 5 and then 30 minutes.
+  Before, it took another error or the daily check, and counting went on into the
+  damaged file.
+- A file that is written to without a break is no longer copied or replaced: a write
+  in the same second could have gone unnoticed.
+
 ## [0.68.0] - 2026-12-30
 
 Suspend an account instead of deleting it, change its details, and sign in as
@@ -3506,6 +3535,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.68.1]: https://github.com/lexislav/station0/compare/v0.68.0...v0.68.1
 [0.68.0]: https://github.com/lexislav/station0/compare/v0.67.1...v0.68.0
 [0.67.1]: https://github.com/lexislav/station0/compare/v0.67.0...v0.67.1
 [0.67.0]: https://github.com/lexislav/station0/compare/v0.66.1...v0.67.0

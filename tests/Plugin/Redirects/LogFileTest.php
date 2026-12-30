@@ -309,6 +309,17 @@ final class LogFileTest extends TestCase
         self::assertCount(1, self::kept($this->file, 'before-repair'));
     }
 
+    /** No error, only its time has come: the next counted miss repairs first. */
+    public function testADueRepairFollowsAMiss(): void
+    {
+        $this->fill(300);
+        self::damageIndexes($this->file, "DELETE FROM station0_404 WHERE path = '/some/long/path/7'", 'station0_404');
+        self::putOff($this->file, ['next' => time() - 1]);
+        $this->log(['journal' => 'delete'])->record404('/new');
+        self::assertSame(['ok'], self::integrity($this->file));
+        self::assertSame(300, (int) self::open($this->file)->query('SELECT COUNT(*) FROM station0_404')->fetchColumn());
+    }
+
     /** Beyond that: what can be read moves on, "ignored" included, and the damaged file stays. */
     public function testReadableRowsSurviveDamagedPages(): void
     {

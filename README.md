@@ -148,6 +148,23 @@ check that runs once a day after a response:
   `<file>.damaged-<date>` (the last 3; of `analytics.sqlite` at most 30 days). Notes about checks and repairs are in
   `writable/.sqlite-health/`; it can be deleted.
 - At most 3 repairs per file in 24 hours. Locks and I/O errors never start one.
+- *(≥ 0.68.1)* While a file is repaired, the other processes stop writing to it. When some
+  go on writing (on network storage they may see the repair late), or the storage
+  is known to be a network one, the repair waits: nothing is written for a minute, and
+  the first write after that repairs the file, once it has stood still for 10 seconds.
+  No process waits meanwhile. Views, misses and searches of that time are not
+  counted. It is usually one to two minutes; the attempt is given up when writes still go
+  on after 5 minutes, and a pause nobody ends is over after 15.
+- *(≥ 0.68.1)* A repair of a damaged file that could not be done is tried again after
+  5 and then 30 minutes, with the next write. After the third failure `app.log` gets
+  an ERROR, *Settings → Databases* (and the Traffic page for `analytics.sqlite`) say so, and
+  nothing is written to the file for up to 24 hours, so that the damage can't spread.
+  Then it starts over. By hand: `docs/analytics.md`, "Repair by hand".
+- What is not verified: the minute is a default, not a measured limit. On one hosting a
+  write came 18 s after the pause began; why other processes saw it that late is
+  not known, and the repair was tested with writers that ignore the pause, not on
+  real NFS. Storage that never shows a change of a file's time can still lose a
+  write made during the repair.
 - Files over 128 MB are not checked daily in a web request. Use
   `console sqlite:check`, *Settings → Databases*, or `analytics:rollup` in cron.
 - The two files in `writable/cache/` are still replaced by an empty one and

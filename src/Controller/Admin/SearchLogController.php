@@ -43,12 +43,17 @@ final class SearchLogController
             'pages'     => max(1, (int) ceil($report['total'] / self::PER_PAGE)),
             'report'    => $report,
             'cleared'   => isset($q['cleared']),
+            'onHold'    => isset($q['onhold']),
         ])->withHeader('Cache-Control', 'private, no-store');
     }
 
     public function clear(Request $request, Response $response): Response
     {
-        $this->log->clear();
+        try {
+            $this->log->clear();
+        } catch (\Station0\Support\SqliteOnHold) {
+            return $response->withStatus(303)->withHeader('Location', $this->adminPath . '/search-log?onhold=1');
+        }
         return $response->withStatus(303)->withHeader('Location', $this->adminPath . '/search-log?cleared=1');
     }
 }

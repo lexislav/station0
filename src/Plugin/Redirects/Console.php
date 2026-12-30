@@ -103,7 +103,12 @@ final class Console
             [, $options] = self::parse($args);
             $log = $r->get(Log::class)->patient();
             if (isset($options['clear'])) {
-                echo 'Smazáno ' . $log->clear() . " záznamů.\n";
+                try {
+                    echo 'Smazáno ' . $log->clear() . " záznamů.\n";
+                } catch (\Station0\Support\SqliteOnHold $e) {
+                    fwrite(STDERR, 'Nesmazáno: ' . $e->getMessage() . "\n");
+                    return 1;
+                }
                 return 0;
             }
             $kind = $options['kind'] ?? MissKind::PEOPLE;
@@ -111,7 +116,11 @@ final class Console
                 fwrite(STDERR, 'Neznámý --kind. Možnosti: ' . implode(', ', MissKind::FILTERS) . "\n");
                 return 1;
             }
-            $log->sortSelfReferrers();
+            try {
+                $log->sortSelfReferrers();
+            } catch (\Station0\Support\SqliteOnHold) {
+                // The file waits for its repair; it can still be read.
+            }
             foreach ($log->entries((int) ($options['limit'] ?? 50), kind: $kind) as $e) {
                 printf("%6d  %s  %s\n", $e['hits'], substr($e['last_seen'], 0, 16), $e['path']);
             }

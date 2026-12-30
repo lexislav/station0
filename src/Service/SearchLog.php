@@ -147,10 +147,12 @@ final class SearchLog
         $this->seen[$query . '|' . $lang] = true;
         try {
             $this->write($query, $lang, $results);
-        } catch (SqliteOnHold) {
-            return false;   // being repaired: has a log line of its own
         } catch (Throwable $e) {
-            if (!is_string($this->db) || !Sqlite::isCorrupt($e)) {
+            $due = $e instanceof SqliteOnHold && SqliteRepair::onHold((string) $this->db) === SqliteRepair::HOLD_DUE;
+            if ($e instanceof SqliteOnHold && !$due) {
+                return false;   // being repaired: has a log line of its own
+            }
+            if (!$due && (!is_string($this->db) || !Sqlite::isCorrupt($e))) {
                 $this->warn('write', $e);
                 return false;
             }
@@ -298,9 +300,15 @@ final class SearchLog
         ];
     }
 
+    /** @throws SqliteOnHold the file is being repaired, nothing was deleted */
     public function clear(): void
     {
-        $this->guard(fn () => $this->pdo()->exec('DELETE FROM station0_search_log'));
+        $this->guard(function (): void {
+            if (is_string($this->db)) {
+                SqliteRepair::assertWritable($this->db);
+            }
+            $this->pdo()->exec('DELETE FROM station0_search_log');
+        });
         $this->seen = [];
     }
 }

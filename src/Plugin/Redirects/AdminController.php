@@ -12,6 +12,7 @@ use Station0\Service\Languages;
 use Station0\Service\Page;
 use Station0\Support\Csv;
 use Station0\Support\LocalFormat;
+use Station0\Support\SqliteOnHold;
 
 /**
  * Admin: rule list + form + "Test a URL" ({adminPath}/redirects), the 404
@@ -307,11 +308,16 @@ final class AdminController
         }
         $isLive  = array_map('array_flip', $live);
         $matcher = $this->store->matcher();
-        $log->sortSelfReferrers();
-        $resolved = $log->forgetResolved(function (string $logged) use ($isLive, $matcher): bool {
-            [$lang, $path] = $this->splitLang($logged);
-            return isset($isLive[$lang][$path]) || $matcher->test($path, '', $lang) !== null;
-        });
+        $resolved = 0;
+        try {
+            $log->sortSelfReferrers();
+            $resolved = $log->forgetResolved(function (string $logged) use ($isLive, $matcher): bool {
+                [$lang, $path] = $this->splitLang($logged);
+                return isset($isLive[$lang][$path]) || $matcher->test($path, '', $lang) !== null;
+            });
+        } catch (SqliteOnHold) {
+            // The file waits for its repair: tidied up on a later view, it can still be read.
+        }
 
         $result     = $log->search(['kind' => $kind] + $filter, self::LOG_PER_PAGE, ($page - 1) * self::LOG_PER_PAGE);
         $paths      = array_column($result['entries'], 'path');
@@ -378,6 +384,7 @@ final class AdminController
             'ranges'      => array_values(array_filter(self::RANGES, fn ($d) => $d <= $log->keptDays())),
             'internal'    => $filter['ignored'] ? 0 : $log->internalCount($kind),
             'clusters'    => $filter['ignored'] ? [] : $this->clusters($log, $live, $kind),
+            'onHold'      => isset($query['onhold']),
             'bulk'        => isset($query['created']) ? ['created' => (int) $query['created'], 'failed' => (int) ($query['failed'] ?? 0)] : null,
             'activeNav'   => 'plugin-redirects',
         ]);
@@ -389,7 +396,11 @@ final class AdminController
         $filter = self::logFilter($request->getQueryParams());
         $kind   = self::kindOf($filter);
         $log    = ($this->log)();
-        $log->sortSelfReferrers();
+        try {
+            $log->sortSelfReferrers();
+        } catch (SqliteOnHold) {
+            // As in the log view.
+        }
         $result = $log->search(['kind' => $kind] + $filter, 100000);
         $paths  = array_column($result['entries'], 'path');
         $byPath = array_column($result['entries'], null, 'path');
@@ -450,8 +461,13 @@ final class AdminController
     {
         $data  = (array) $request->getParsedBody();
         $paths = array_map('strval', array_filter((array) ($data['paths'] ?? [$data['path'] ?? '']), 'is_scalar'));
-        ($this->log)()->ignore(array_values(array_filter($paths, fn ($p) => $p !== '')), empty($data['undo']));
-        return $this->redirect($response, self::logUrl(self::logQuery((string) ($data['back'] ?? ''))));
+        $query = self::logQuery((string) ($data['back'] ?? ''));
+        try {
+            ($this->log)()->ignore(array_values(array_filter($paths, fn ($p) => $p !== '')), empty($data['undo']));
+        } catch (SqliteOnHold) {
+            $query .= ($query !== '' ? '&' : '') . 'onhold=1';
+        }
+        return $this->redirect($response, self::logUrl($query));
     }
 
     public function clear(Request $request, Response $response): Response
@@ -459,7 +475,11 @@ final class AdminController
         if (!$this->isAdmin()) {
             return $response->withStatus(403);
         }
-        ($this->log)()->clear();
+        try {
+            ($this->log)()->clear();
+        } catch (SqliteOnHold) {
+            return $this->redirect($response, self::logUrl('onhold=1'));
+        }
         return $this->redirect($response, '/redirects/404');
     }
 

@@ -4,11 +4,11 @@
 <div class="toolbar">
     <h1>{{ t.analytics_title }}</h1>
 </div>
-{% if health.hold == 'stopped' or health.result == 'kept' %}
+{% if health.hold == 'stopped' or health.result == 'kept' or health.failed %}
 {% include '@analytics/_health.twig' %}
 {% else %}
 <div class="notice" id="an-repairing" role="status">
-    <p><strong>{{ t.analytics_repairing_title }}</strong> {{ t.analytics_repairing_text }}</p>
+    <p><strong>{{ t.analytics_repairing_title }}</strong> {{ health.retry and health.hold != 'repair' ? t.analytics_repair_later|replace({'{time}': health.retry|admin_datetime}) : t.analytics_repairing_text }}</p>
 </div>
 {% endif %}
 {% endblock %}

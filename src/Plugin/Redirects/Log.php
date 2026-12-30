@@ -341,12 +341,14 @@ final class Log
     /** guard() with $work in one write transaction: one lock, one commit. */
     private function write(Closure $work): mixed
     {
-        if (is_string($this->db)) {
-            SqliteRepair::assertWritable($this->db);
-        }
-        return $this->guard(fn (): mixed => $this->pdo()->inTransaction()
-            ? $work()
-            : Sqlite::transaction($this->pdo(), static fn (): mixed => $work()));
+        return $this->guard(function () use ($work): mixed {
+            if (is_string($this->db)) {
+                SqliteRepair::assertWritable($this->db);   // inside: guard() does a repair that is due
+            }
+            return $this->pdo()->inTransaction()
+                ? $work()
+                : Sqlite::transaction($this->pdo(), static fn (): mixed => $work());
+        });
     }
 
     /** All rows of a SELECT (integers bound as such). */

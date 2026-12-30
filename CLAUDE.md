@@ -591,7 +591,17 @@ salts, kept in the new file) wiped from it by bytes. Not proven ⇒ with
 `rebuild:` = `salvage()` into a new file (columns both files have, so an
 older schema's rows survive), old one `.damaged-<stamp>` ⇒ REPLACED
 (redirects, search log); without (analytics) ⇒ KEPT, pages damaged ⇒
-`hold/stopped.json` (signature of the file; another file ⇒ lifted). `scrub:`
+`hold/stopped.json` (signature of the file; another file ⇒ lifted). Put-off repairs (0.68.1): `hold/postponed.json` (`postponed()`: `file`
+identity, `next`, `paused`, `halted`, `failed`, `slow`, `why`; written as soon as
+damage is found, `settle()` removes it). Network storage (`network:` null ⇒
+`SqliteCheck::mountOf()`) or CHANGED three times ⇒ pause: the run ends, HOLD_DUE
+after `PAUSE` 60 s ⇒ `assertWritable()` throws, `guard()` ⇒ `resume()` ⇒ `run()`
+(same attempt) once `quiet()` (10 s), given up after `MAX_PAUSE` 300, expired after
+`STALE`. BUSY with damage ⇒ `RETRY` 300 / 1800 s, after `ATTEMPTS` `halt()`
+(HOLD_HALTED, ERROR, < 24 h; `$scrub` first; `signature` changed ⇒ DUE, a sound
+file is released at once). So `assertWritable()` must run inside `guard()`.
+`settledSignature()` null = never at rest ⇒ CHANGED. `copyOf()` = `console
+sqlite:repair`. Never verified on real NFS. `scrub:`
 empties analytics salts in copies. State in `<dir>/.sqlite-health/<file>/`.
 Never open, copy or read a database file with PHP functions while this process
 has it open through SQLite: closing it drops SQLite's POSIX locks (hence the
@@ -600,7 +610,7 @@ WeakReference check and stat-only signatures). `Support\SqliteIntegrity` =
 messages ⇒ unchecked). `SqliteCheck::integrity($budget)` over `databases()`
 (accounts `paths.db` read-only, never repaired) ⇒ `sqlite:check` and Settings
 `#databases` (`POST /settings/check-databases`, admin). Tests:
-`tests/Support/SqliteRepairTest.php`, trait `DamagesSqlite` (exact damage),
+`tests/Support/SqliteRepairTest.php`, `SqliteRepairPauseTest.php`, trait `DamagesSqlite` (exact damage),
 `tests/Plugin/Analytics/DamagedDatabaseAppTest.php`, `LogFileTest`,
 `SearchLogTest`, `tests/Admin/DatabaseCheckAppTest.php`. `Support\SqliteCheck` (0.41.2,
 `console sqlite:check [--days=N] [--since=…]`): `wal()` (test file in the

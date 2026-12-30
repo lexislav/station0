@@ -1,20 +1,26 @@
 ---
 title: Analytics on network storage — fewer writers at once (spool), retry, log less
 status: open
-priority: low
+priority: medium
 area: plugin
 created: 2026-12-20
-updated: 2026-12-25
+updated: 2026-12-30
 related: [CHANGELOG 0.60.1, src/Support/SqliteRepair.php, docs/analytics.md, docs/redirects.md, src/Plugin/Analytics/Collector.php, src/Plugin/Redirects/Redirector.php]
 ---
 
-## State (2026-12-25)
+## State (2026-12-30)
 Solved: a **damaged** file. Damaged indexes are rebuilt with every row kept, any
 other damaged file is kept, a daily check finds silent damage, and errors are
 logged with their extended code (`Support\SqliteRepair`, README "Shared hosting /
 network storage"). Found on a live NFS site: `analytics.sqlite` with surplus
 entries in `hits_pv`, `hits_visitor` and `sqlite_autoindex_visits_1`, probably
 from two processes that held the write lock at once.
+
+Priority raised from low on 2026-12-30: `analytics.sqlite` of one live site was
+damaged on 25, 27 and 30 December. Each time some views were overwritten, which no
+repair brings back. The first two were on NFS; the storage of the third (another
+hosting) was not checked. The repair now pauses the writes and comes back by itself,
+which does not make the damage any rarer.
 
 Open: the **cause** (many processes writing to one file on storage whose locks
 don't hold), see "Step 2" below, and the lost writes described next.
@@ -48,7 +54,7 @@ log noise (`verify-prod.sh` on that site lists them), and a Traffic report
 that is slightly low during spikes.
 
 ## Why it matters / why deferred
-Low: nothing breaks, and the numbers are off by a fraction of a percent.
+For the lost writes alone: nothing breaks, and the numbers are off by a fraction of a percent.
 Found while investigating the damaged search index of 20 Dec 2026 (fixed
 in 0.60.1), which was the real problem; these errors are the background
 noise of SQLite on network storage and were left for later.

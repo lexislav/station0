@@ -129,6 +129,37 @@ final class DamagedDatabaseAppTest extends TestCase
         self::assertSame(1, $this->countRows('hits'));
     }
 
+    /** Every attempt failed: said on the Traffic page, no writes until the next one, which a visit starts. */
+    public function testGivenUpUntilTheNextAttempt(): void
+    {
+        $this->site(300);
+        $this->damageLikeTheLiveSite();
+        $hits = $this->countRows('hits');
+        self::putOff($this->dbFile(), ['next' => time() + 3600, 'halted' => true, 'failed' => true]);
+        $app = $this->reboot();
+        $this->visit($app, '/');
+        self::assertSame(0, $this->flush());
+        self::assertSame([], $this->log->getRecords());
+        $html = (string) $this->visit($this->reboot(Role::EDITOR), '/admin/analytics')->getBody();
+        self::assertStringContainsString('id="an-damaged"', $html);
+        self::assertStringContainsString('New page views are not counted', $html);
+        self::assertStringContainsString('tried again by itself with the first page view after', $html);
+        self::assertStringNotContainsString('{time}', $html);
+
+        self::putOff($this->dbFile(), ['next' => time() + 60, 'failed' => true]);
+        $html = (string) $this->visit($this->reboot(Role::EDITOR), '/admin/analytics')->getBody();
+        self::assertStringContainsString('Page views are still counted', $html);
+
+        self::putOff($this->dbFile(), ['next' => time() - 1, 'halted' => true, 'failed' => true]);
+        $app = $this->reboot();
+        $this->visit($app, '/');
+        self::assertSame(1, $this->flush(), 'repaired, and the visit counted');
+        self::assertSame(['ok'], self::integrity($this->dbFile()));
+        self::assertSame($hits + 1, $this->countRows('hits'));
+        $html = (string) $this->visit($this->reboot(Role::EDITOR), '/admin/analytics')->getBody();
+        self::assertStringNotContainsString('id="an-damaged"', $html);
+    }
+
     /** The report itself meets the damage: a page that says so, the repair after it. */
     public function testTheTrafficPageAnswersAndTheRepairFollows(): void
     {

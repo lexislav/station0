@@ -14,6 +14,7 @@
     {% endif %}
 </div>
 <p class="muted search-log-intro">{{ t.search_log_intro }}</p>
+{% if onHold %}<p class="error" role="alert" id="log-on-hold">{{ t.search_log_on_hold }}</p>{% endif %}
 {% if cleared %}<p class="notice-ok">{{ t.search_log_cleared }}</p>{% endif %}
 
 <nav class="filter-pills" aria-label="{{ t.search_log_period }}">
