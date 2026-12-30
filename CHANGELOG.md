@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.68.6] - 2026-12-30
+## [0.68.6] - 2026-12-31
 
 A plugin can fill a select on the page form with its own data.
 
