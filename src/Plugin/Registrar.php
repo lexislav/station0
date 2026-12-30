@@ -73,6 +73,8 @@ final class Registrar
     private array $head = [];
     /** @var list<array{target: string, id: string, label: string, fields: list<array<string, mixed>>, role: ?string}> */
     private array $pageFields = [];
+    /** @var list<array{target: string, field: string, value: callable}> */
+    private array $fieldDefaults = [];
     /** @var list<string|\Closure> */
     private array $reservedPaths = [];
     /** @var array{fields: list<array<string, mixed>>, role: string, label: ?string}|null */
@@ -392,6 +394,29 @@ final class Registrar
     }
 
     /**
+     * What a template's own page field (`fields:` of its manifest) starts with
+     * on the new-page form, when that depends on who is signed in.
+     * $target: `page` or `page@template` (a new page has no path yet).
+     * $value(array $user) gets the signed-in user (`id`, `email`, `roles` …);
+     * null = no opinion: the next plugin, then the field's `default`. A value
+     * the field can't hold (an option it doesn't offer) and an exception are
+     * logged and count as null. It runs whenever the form opens — keep it cheap.
+     *
+     * @param callable(array<string, mixed> $user): mixed $value
+     */
+    public function fieldDefault(string $target, string $field, callable $value): self
+    {
+        if (!preg_match('/^page(?:@[A-Za-z0-9_-]+)?$/D', $target)) {
+            throw new \InvalidArgumentException("A field default targets 'page' or 'page@template' (got '{$target}').");
+        }
+        if (!preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/D', $field)) {
+            throw new \InvalidArgumentException("Invalid field name '{$field}'.");
+        }
+        $this->fieldDefaults[] = ['target' => $target, 'field' => $field, 'value' => $value];
+        return $this;
+    }
+
+    /**
      * Public paths the plugin answers (`/robots.txt`, `/sitemap.xml`): other
      * plugins must not take them over — the redirects plugin refuses rules
      * from them. A path also reserves everything below it; `*.md` reserves
@@ -562,6 +587,7 @@ final class Registrar
             'translations'  => $this->translations,
             'head'          => $this->head,
             'pageFields'    => $this->pageFields,
+            'fieldDefaults' => $this->fieldDefaults,
             'reservedPaths' => $this->reservedPaths,
             'settings'      => $this->settings === null ? [] : [$this->settings],
         ];

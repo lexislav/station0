@@ -41,6 +41,7 @@ use Station0\Middleware\RoleMiddleware;
 use Station0\Middleware\VisitorMiddleware;
 use Station0\Plugin\Migrations;
 use Station0\Plugin\Plugins;
+use Station0\Plugin\FieldDefaults;
 use Station0\Plugin\PluginFields;
 use Station0\Plugin\PluginSettings;
 use Station0\Plugin\TwigExtension as PluginTwigExtension;
@@ -833,6 +834,11 @@ final class Bootstrap
             fn (string $role): bool => ($c->get('admin.can'))($role),
             fn (string $key): ?string => is_string($c->get('lang')[$key] ?? null) ? $c->get('lang')[$key] : null,
         ));
+        $container->set(FieldDefaults::class, fn ($c) => new FieldDefaults(
+            $plugins,
+            fn (): array => ($c->get('admin.user'))(),
+            $c->get(Logger::class),
+        ));
         $container->set(\Station0\Service\RequiredCheck::class, fn ($c) => new \Station0\Service\RequiredCheck(
             $c->get(PageFields::class),
             $c->get(TemplateBlocks::class),
@@ -1347,6 +1353,7 @@ final class Bootstrap
             rights: $c->get(\Station0\Service\ContentRights::class),
             lang: $c->get('lang'),
             recent: $c->get(\Station0\Service\RecentEntries::class),
+            fieldDefaults: $plugins->all('fieldDefaults') === [] ? null : $c->get(FieldDefaults::class),
         ));
 
         $container->set(UserController::class, fn ($c) => new UserController(

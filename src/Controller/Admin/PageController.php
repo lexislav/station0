@@ -12,6 +12,7 @@ use Station0\Service\BlockRegistry;
 use Station0\Service\ContentHistory;
 use Station0\Service\ContentRights;
 use Station0\Service\ContentRepository;
+use Station0\Plugin\FieldDefaults;
 use Station0\Plugin\PluginFields;
 use Station0\Service\EntryDiff;
 use Station0\Service\FieldOptions;
@@ -80,6 +81,8 @@ final class PageController
         private readonly array $lang = [],
         /** "Continue where you left off": a revision save fires no `page.saved`. */
         private readonly ?\Station0\Service\RecentEntries $recent = null,
+        /** What a new page's fields start with (Registrar::fieldDefault()); null = no plugin says. */
+        private readonly ?FieldDefaults $fieldDefaults = null,
     ) {}
 
     private ?RequiredCheck $requiredCheck = null;
@@ -2329,6 +2332,13 @@ final class PageController
         // A translation edits only the fields that differ per language.
         $fields = $lang === null ? $this->pageFields->definitions($page->template) : $this->translatableFields($page->template);
 
+        $formFields = $this->fieldOptions->resolveFields($fields);
+        // On a page not saved yet a plugin's start value goes before the schema's default.
+        $values = array_replace(
+            $this->pageFields->values($page, $fields),
+            $this->fieldDefaults?->values($page, $formFields) ?? [],
+        );
+
         // Translation: blocks whose `translate: false` fields come from the
         // default body (same index and type, see BlockMerge) — locked in the form.
         // When any default block has shared fields, the block structure
@@ -2363,9 +2373,9 @@ final class PageController
             'builder'       => $this->templateBlocks->builderEnabled($page->template),
             'textImages'    => $this->templateBlocks->textImages($page->template),
             'textBlock'     => $this->templateBlocks->textBlock($page->template),
-            'pageFields'    => $this->fieldOptions->resolveFields($fields),
+            'pageFields'    => $formFields,
             'fieldLayout'   => $this->templateBlocks->layout($page->template),
-            'fieldValues'   => $this->pageFields->values($page, $fields),
+            'fieldValues'   => $values,
             'pluginFieldSections' => $this->pluginFieldSections($page, $lang !== null),
         ];
     }
