@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.1] - 2026-12-30
+
+How to keep the two-factor key out of Git on older sites.
+
+**On update:** a site made before get-station0 v0.43.0 should add
+`/writable/2fa.key` to its `.gitignore`. Nothing to do on newer ones.
+
 ### Documentation
 - Sites made before get-station0 v0.43.0 should add `/writable/2fa.key` to their
   `.gitignore`; how to check it, and what to do when the key was already committed,
@@ -3462,6 +3469,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.67.1]: https://github.com/lexislav/station0/compare/v0.67.0...v0.67.1
 [0.67.0]: https://github.com/lexislav/station0/compare/v0.66.1...v0.67.0
 [0.66.1]: https://github.com/lexislav/station0/compare/v0.66.0...v0.66.1
 [0.66.0]: https://github.com/lexislav/station0/compare/v0.65.0...v0.66.0
