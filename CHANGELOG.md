@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.4] - 2026-12-30
+
+A plugin chooses where the page form shows its fields.
+
+Nothing to do on update.
+
+### Added
+- **`placement` of a plugin's page fields** (`Registrar::pageFields()`, last argument):
+  `'meta'` = a card in the right column, `'content'` = the first content tab, above the
+  content blocks, `'seo'` = the *SEO & sharing* tab as before (default). Until now every
+  section was on that tab, where nobody looks for, say, an author's account. See
+  `docs/plugins.md`, "Page fields".
+
 ## [0.68.3] - 2026-12-30
 
 An empty `MAIL_HOST=` means PHP `mail()`, not a broken SMTP setup.
@@ -3560,6 +3573,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.68.4]: https://github.com/lexislav/station0/compare/v0.68.3...v0.68.4
 [0.68.3]: https://github.com/lexislav/station0/compare/v0.68.2...v0.68.3
 [0.68.2]: https://github.com/lexislav/station0/compare/v0.68.1...v0.68.2
 [0.68.1]: https://github.com/lexislav/station0/compare/v0.68.0...v0.68.1
