@@ -153,7 +153,9 @@ tokenizer `unicode61 remove_diacritics 2`, bm25 10/4/2/1. One document per
 content file (translations merged via `in($lang, true)`). Sync / storage:
 `DocumentIndex`. Text: Markdown → CommonMark → text; blocks / fields by schema
 type (text, textarea, list), `search: false` skips, unknown keys by
-`looseText()`; no values at all while their manifest / block schema is not
+`looseText()`; plugin page fields by `Plugins::searchFields()` (0.68.7: ctor
+`$pluginFields`, in the fingerprint; section role above editor ⇒ out unless
+`search: true`; tests `PluginFieldsSearchAppTest`); no values at all while their manifest / block schema is not
 readable (`schemaText()`, 0.60.15: `BlockRegistry::unreadable()`,
 `TemplateBlocks::unreadable()`; `schema()` never throws, such a block renders
 as the error comment, tests `tests/Routing/BrokenSchemaAppTest.php`).

@@ -83,6 +83,13 @@ abstract class DocumentIndex
         private readonly ?LoggerInterface $logger = null,
         /** Sqlite::options() of the site config (journal mode, lock wait). */
         private readonly array $sqlite = [],
+        /**
+         * Page fields of the enabled plugins under their stored keys, as far
+         * as the search needs them (Plugins::searchFields()).
+         *
+         * @var list<array<string, mixed>>
+         */
+        protected readonly array $pluginFields = [],
     ) {
     }
 
