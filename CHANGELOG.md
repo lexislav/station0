@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.66.1] - 2026-12-30
+
+Clearer colours in the 404 log's chart.
+
+Nothing to do on update.
+
+### Changed
+- The 404 log's daily chart draws people's misses that were resolved or ignored since in
+  a light grey-green instead of grey, so they stand apart from bots and read as the
+  settled half of the green *still open* ones.
+
 ## [0.66.0] - 2026-12-27
 
 Comparisons that read like the form: what changed in a block, field by field.
@@ -3433,6 +3444,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.66.1]: https://github.com/lexislav/station0/compare/v0.66.0...v0.66.1
 [0.66.0]: https://github.com/lexislav/station0/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/lexislav/station0/compare/v0.64.1...v0.65.0
 [0.64.1]: https://github.com/lexislav/station0/compare/v0.64.0...v0.64.1
