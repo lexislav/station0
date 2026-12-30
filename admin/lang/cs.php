@@ -57,7 +57,7 @@ return [
     'settings_mail'              => 'E-mail',
     'settings_mail_method'       => 'Odesílání',
     'settings_mail_smtp'         => 'SMTP server',
-    'settings_mail_php'          => 'PHP mail() — sendmail serveru (SMTP není nastavené: MAIL_HOST je localhost a MAIL_USERNAME prázdné)',
+    'settings_mail_php'          => 'PHP mail() — sendmail serveru (SMTP není nastavené: MAIL_HOST je localhost nebo prázdný a MAIL_USERNAME prázdné)',
     'settings_mail_log'          => 'Neodesílá se — zapisuje se do writable/logs/mail.log (MAIL_TRANSPORT=log)',
     'settings_mail_custom'       => 'Vlastní transport',
     'settings_mail_encryption'   => 'Šifrování',

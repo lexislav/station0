@@ -25,7 +25,7 @@
         <table>
             <tbody>
                 <tr><td>{{ t.settings_mail_method }}</td><td>
-                    {%- if mail.method == 'smtp' %}{{ t.settings_mail_smtp }} <code>{{ mail.host }}:{{ mail.port }}</code>
+                    {%- if mail.method == 'smtp' %}{{ t.settings_mail_smtp }} <code>{{ mail.host ?: '—' }}:{{ mail.port }}</code>
                     {%- elseif mail.method == 'mail' %}{{ t.settings_mail_php }}
                     {%- elseif mail.method == 'log' %}{{ t.settings_mail_log }}
                     {%- else %}{{ t.settings_mail_custom }}{% endif -%}

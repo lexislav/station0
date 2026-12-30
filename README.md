@@ -1523,9 +1523,10 @@ The site sends mail for password resets, sign-in links, invitations,
 two-factor changes *(≥ 0.42)* and review notices *(≥ 0.52)*
 (`mail` in `site/config.php`, `MAIL_*` in the skeleton's `.env`):
 
-- **SMTP** when `mail.host` is not `localhost` or `mail.username` is set.
+- **SMTP** when `mail.host` is set and not `localhost`, or `mail.username` is
+  set. A username without a host is an error (nothing is sent).
 - **PHP `mail()`** (the server's sendmail) otherwise — e.g. the skeleton's
-  defaults. There is no fallback: when a configured SMTP server fails, the
+  defaults or an empty `MAIL_HOST=`. There is no fallback: when a configured SMTP server fails, the
   mail fails (logged), it is not retried with `mail()`.
 - **`transport: log`** (development): nothing is sent, every message goes to
   `writable/logs/mail.log`.

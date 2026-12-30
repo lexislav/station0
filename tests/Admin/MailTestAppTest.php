@@ -52,6 +52,28 @@ final class MailTestAppTest extends TestCase
         self::assertStringContainsString('action="/admin/settings/test-mail#mail"', $html);
     }
 
+    public function testAnEmptyHostMeansPhpMail(): void
+    {
+        foreach (['', ' ', 'localhost', null] as $host) {
+            $mailer = new MailerService(self::smtp(['host' => $host, 'username' => '']));
+            self::assertSame('mail', $mailer->describe()['method'], var_export($host, true));
+        }
+
+        $html = (string) $this->get($this->app(self::smtp(['host' => '', 'username' => ''])), '/admin/settings')->getBody();
+        self::assertStringContainsString('PHP mail()', $html);
+    }
+
+    public function testAUsernameWithoutAHostSaysWhatIsMissing(): void
+    {
+        $res = $this->post($this->app(self::smtp(['host' => ''])), '/admin/settings/test-mail', ['to' => 'ed@example.com'], '/admin/settings');
+
+        self::assertSame(502, $res->getStatusCode());
+        self::assertStringContainsString('MAIL_HOST is empty', (string) $res->getBody());
+
+        $this->expectException(\RuntimeException::class);
+        (new MailerService(self::smtp(['host' => ''])))->send('ed@example.com', 'Subject', 'Body');
+    }
+
     public function testSettingsShowTheSmtpServerButNeverThePassword(): void
     {
         $html = (string) $this->get($this->app(self::smtp()), '/admin/settings')->getBody();
