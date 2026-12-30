@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-30
+
 Suspend an account instead of deleting it, change its details, and sign in as
 another user.
 
@@ -3504,6 +3506,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.68.0]: https://github.com/lexislav/station0/compare/v0.67.1...v0.68.0
 [0.67.1]: https://github.com/lexislav/station0/compare/v0.67.0...v0.67.1
 [0.67.0]: https://github.com/lexislav/station0/compare/v0.66.1...v0.67.0
 [0.66.1]: https://github.com/lexislav/station0/compare/v0.66.0...v0.66.1
