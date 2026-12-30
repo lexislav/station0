@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.3] - 2026-12-30
+
+An empty `MAIL_HOST=` means PHP `mail()`, not a broken SMTP setup.
+
+Nothing to do on update.
+
+### Fixed
+- **An empty `MAIL_HOST=` in `.env` counts as "no SMTP".** The site tried to reach an
+  SMTP server without a name, so no e-mail left (`Could not connect to SMTP host`);
+  now it sends with PHP `mail()`, as with `MAIL_HOST=localhost`. When `MAIL_USERNAME`
+  is set and the host is empty, the error says that `MAIL_HOST` is missing.
+
 ## [0.68.2] - 2026-12-30
 
 Members can change their own e-mail address on the site.
@@ -3548,6 +3560,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.68.3]: https://github.com/lexislav/station0/compare/v0.68.2...v0.68.3
 [0.68.2]: https://github.com/lexislav/station0/compare/v0.68.1...v0.68.2
 [0.68.1]: https://github.com/lexislav/station0/compare/v0.68.0...v0.68.1
 [0.68.0]: https://github.com/lexislav/station0/compare/v0.67.1...v0.68.0
