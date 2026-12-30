@@ -15,7 +15,17 @@
     {% if login.error %}<p class="error">{{ attribute(t, 'member_err_' ~ login.error) ?? login.error }}</p>{% endif %}
     {% if login.notice %}<p class="success">{{ attribute(t, 'member_notice_' ~ login.notice) ?? login.notice }}</p>{% endif %}
 
-    {% if visitor.member %}
+    {% if login.confirmEmail %}
+        <form method="post" action="{{ login.paths.emailConfirm }}">
+            <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+            <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+            <input type="hidden" name="selector" value="{{ login.confirmEmail.selector }}">
+            <input type="hidden" name="token" value="{{ login.confirmEmail.token }}">
+            <h2>{{ t.member_email_confirm_heading }}</h2>
+            <p>{{ t.member_email_confirm_help }} <strong>{{ login.confirmEmail.email }}</strong></p>
+            <button type="submit">{{ t.member_email_confirm_submit }}</button>
+        </form>
+    {% elseif visitor.member %}
         <p>{{ t.member_signed_in_as }} <strong>{{ visitor.label }}</strong></p>
         <form method="post" action="{{ login.paths.password }}">
             <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
@@ -25,6 +35,20 @@
             <label>{{ t.member_password_confirm }}<input type="password" name="password_confirm" minlength="8" required autocomplete="new-password"></label>
             <button type="submit">{{ t.member_password_submit }}</button>
         </form>
+        {% if login.canChangeEmail %}
+        <form method="post" action="{{ login.paths.email }}">
+            <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+            <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+            <h2>{{ t.member_email_heading }}</h2>
+            <p>{{ t.member_email_current }} <strong>{{ visitor.email }}</strong></p>
+            <label>{{ t.member_email_new }}<input type="email" name="email" maxlength="249" required autocomplete="email"></label>
+            {% if login.emailNeedsPassword %}
+            <label>{{ t.member_delete_password }}<input type="password" name="password" required autocomplete="current-password"></label>
+            <p>{{ t.member_delete_password_help }}</p>
+            {% endif %}
+            <button type="submit">{{ t.member_email_submit }}</button>
+        </form>
+        {% endif %}
         <form method="post" action="{{ login.paths.logout }}">
             <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
             <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">

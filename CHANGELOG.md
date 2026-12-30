@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.2] - 2026-12-30
+
+Members can change their own e-mail address on the site.
+
+**On update:** a site with its own `login.twig` has to add the form and the
+confirmation to it: see README, "Members-only access". Nothing else to do.
+
+### Added
+- **Members change their e-mail address themselves** (`access.emailPath`). The new
+  address gets a link and has to confirm the change; the old one is told about it.
+  Until now only an administrator could do it. A site can word both mails itself in
+  `emails/email-change.twig` and `emails/email-changed.twig`.
+
 ## [0.68.1] - 2026-12-30
 
 The automatic repair of damaged statistics also works while visitors keep coming.
@@ -3535,6 +3548,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.68.2]: https://github.com/lexislav/station0/compare/v0.68.1...v0.68.2
 [0.68.1]: https://github.com/lexislav/station0/compare/v0.68.0...v0.68.1
 [0.68.0]: https://github.com/lexislav/station0/compare/v0.67.1...v0.68.0
 [0.67.1]: https://github.com/lexislav/station0/compare/v0.67.0...v0.67.1

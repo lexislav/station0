@@ -39,6 +39,7 @@ final class UserRepository
         private readonly ?RateLimiter $limiter = null,
         /** @var ?\Closure(array): void  Called after an account was deleted (event `user.deleted`). */
         private readonly ?\Closure $onDeleted = null,
+        private readonly ?EmailChanges $emailChanges = null,
     ) {}
 
     private const COLUMNS = 'id, email, username, registered, last_login, roles_mask, status';
@@ -103,13 +104,14 @@ final class UserRepository
             }
             $this->passes?->deleteForUser($id);
             $this->links?->deleteForUser($id);
+            $this->emailChanges?->deleteForUser($id);
             $this->prefs?->forget($id);
         });
         $this->forgetDevices($id, 'account-deleted');
         $mail = mb_strtolower($user['email']);
         foreach ([
             'member-login:email:' . $mail, 'member-link:email:' . sha1($mail), 'admin-forgot:mail:' . sha1($mail),
-            'member-delete:' . $id, 'admin-reset:' . $id, 'admin-password:' . $id, 'admin-2fa:' . $id,
+            'member-delete:' . $id, 'member-email:' . $id, 'member-email:to:' . sha1($mail), 'admin-reset:' . $id, 'admin-password:' . $id, 'admin-2fa:' . $id,
             'admin-2fa-start:' . $id, 'admin-2fa-setup:' . $id, 'admin-2fa-off:' . $id, 'admin-2fa-codes:' . $id,
             'admin-mail-test:' . $id,
         ] as $key) {
@@ -209,16 +211,18 @@ final class UserRepository
         return $stmt->fetchColumn() !== false;
     }
 
-    /** Unused password-reset and sign-in links of the account stop working. */
+    /** Unused password-reset, sign-in and new-address links of the account stop working. */
     private function dropLinks(int $id): void
     {
         $this->pdo->prepare('DELETE FROM users_resets WHERE user = ?')->execute([$id]);
         $this->links?->deleteForUser($id);
+        $this->emailChanges?->deleteForUser($id);
     }
 
     public function setPassword(int $id, string $newPassword): void
     {
         $this->auth->admin()->changePasswordForUserById($id, $newPassword);
+        $this->emailChanges?->deleteForUser($id);
         $this->forgetDevices($id, 'password');
     }
 
@@ -275,6 +279,7 @@ final class UserRepository
     {
         $this->pdo->prepare('UPDATE users SET password = ? WHERE id = ?')
             ->execute([PasswordHash::from($newPassword), $id]);
+        $this->emailChanges?->deleteForUser($id);
         $this->forgetDevices($id, 'password');
     }
 
