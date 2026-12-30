@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-30
+
+Plugins can prefill a new page for the person who is signed in.
+
+Nothing to do on update.
+
 ### Added
 - **Plugins can fill in a page field for the signed-in user.** With
   `Registrar::fieldDefault('page@article', 'author', fn (array $user) => …)` a new
@@ -3451,6 +3457,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.67.0]: https://github.com/lexislav/station0/compare/v0.66.1...v0.67.0
 [0.66.1]: https://github.com/lexislav/station0/compare/v0.66.0...v0.66.1
 [0.66.0]: https://github.com/lexislav/station0/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/lexislav/station0/compare/v0.64.1...v0.65.0
