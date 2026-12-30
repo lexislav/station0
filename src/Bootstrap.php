@@ -1418,7 +1418,6 @@ final class Bootstrap
             $c->get(\Station0\Service\TwoFactor::class),
             $c->get(Logger::class),
             $c->get(Impersonation::class),
-            $c->get(AccessPolicy::class)->redirect(),
         ));
 
         $container->set(CollectionRepository::class, fn ($c) => new CollectionRepository(

@@ -23,7 +23,7 @@
         <h2 class="card-title">{{ t.users_details }}</h2>
         <form method="post" action="{{ base }}/update" id="account-form">
             {{ _self.csrf(csrf) }}
-            <div class="field"><label>{{ t.user_field_username }}<input type="text" name="username" value="{{ values.username }}" maxlength="100"{{ account.username ? ' required' }} autocomplete="off"></label></div>
+            <div class="field"><label for="account-username">{{ t.user_field_username }}</label><input type="text" id="account-username" name="username" value="{{ values.username }}" maxlength="100"{{ account.username ? ' required' }} autocomplete="off"></div>
             <div class="field"><label for="account-email">{{ t.user_field_email }}</label><input type="email" id="account-email" name="email" value="{{ values.email }}" required autocomplete="off" aria-describedby="account-email-hint">
                 <p class="hint" id="account-email-hint">{{ t.users_email_hint }}</p></div>
             {% set roleLocked = self or lastAdmin %}

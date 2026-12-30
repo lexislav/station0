@@ -59,7 +59,6 @@ final class UserController
         private readonly ?TwoFactor $twoFactor = null,
         private readonly ?LoggerInterface $logger = null,
         private readonly ?Impersonation $impersonation = null,
-        private readonly string $sitePath = '/',
     ) {}
 
     /** Links (reset or invitation) per target account and window. */
@@ -435,7 +434,7 @@ final class UserController
             return $this->renderAccount($request, $response->withStatus(422), $target, $this->t('err_as_unavailable'));
         }
         return $response->withStatus(303)
-            ->withHeader('Location', $this->impersonation->start($target) === 'site' ? $this->sitePath : $this->adminPath)
+            ->withHeader('Location', $this->impersonation->start($target) === 'site' ? '/' : $this->adminPath)
             ->withHeader('Cache-Control', 'no-store');
     }
 

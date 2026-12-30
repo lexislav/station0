@@ -1308,8 +1308,15 @@ relations, sitemap, `/media` skip them) — don't write them by hand or name a
 template `pending`. Details:
 [docs/admin-access.md → Pending revisions](docs/admin-access.md#pending-revisions--057).
 
+**Users** *(≥ 0.68)*: a name in the list opens the account, where its name,
+e-mail and role are changed and access is suspended and restored, or the
+account deleted for good. A suspended account keeps its content but cannot sign
+in anywhere. An admin can also sign in as another user, to see the
+administration or the site as they do. Details:
+[docs/admin-access.md → Managing accounts](docs/admin-access.md#managing-accounts--068).
+
 **Users** can also mail an account a one-time link instead of handing out a
-password *(≥ 0.28)*: "send link" in the list (admin accounts: set a new
+password *(≥ 0.28)*: "Send link" on the account's screen (admin accounts: set a new
 password, 6 h; members: sign in on the site), and "Send an invitation
 instead of setting a password" on the new-user form (72 h). A chief editor
 never sends one to an admin. Details:
@@ -1320,7 +1327,7 @@ an authenticator app (TOTP) in *Your profile* — QR code, six one-time
 recovery codes; the sign-in then asks for the code after the password.
 Turning it on asks for the current password and a code *(≥ 0.42.1)*.
 `'admin' => ['require2fa' => ['admin']]` (or `true`, or other roles) makes
-it compulsory. A lost phone: a recovery code, *reset 2FA* on the users list
+it compulsory. A lost phone: a recovery code, *Turn off* on the account's screen
 (admins; chief editors for accounts below admin) or
 `console user:2fa-reset <user>`. A password reset never turns 2FA off.
 *(≥ 0.42)* The secrets are stored encrypted (key: `TWO_FACTOR_KEY` in
@@ -1366,6 +1373,18 @@ Provide `site/templates/login.twig` for a sign-in page in the site's design.
 Accounts with two-factor sign-in can't sign in at `loginPath` *(≥ 0.41)*
 (`login.error` = `two_factor`, no sign-in link is mailed) — they sign in
 through the admin, which counts on the site as well.
+
+**A member deletes their own account** *(≥ 0.68)*: a form posting
+`confirm=1` and `password` (with the `csrf` fields) to `access.deletePath`
+(`{loginPath}/delete`); within 20 minutes of signing in the password is not
+needed, so a member without one follows a new sign-in link first. In your own
+`login.twig` show it when `login.canDelete`, with the password field when
+`login.deleteNeedsPassword`; copy it from the default
+`admin/templates/member-login.twig`. New `login.notice`: `account_deleted`; new
+`login.error`: `delete_password`, `delete_unconfirmed`, `delete_staff`,
+`impersonated`. Everything about the account goes and the event `user.deleted`
+lets your tasks erase what they keep about the person
+(`'on' => ['user.deleted']`).
 
 ## Site actions
 
@@ -1487,6 +1506,8 @@ per account. The same from the command line:
 php vendor/bin/console user:create <username> <email> [role]   # role: admin | chief-editor | editor | contributor | member
 php vendor/bin/console user:reset-password <email>
 php vendor/bin/console user:2fa-reset <user|email|id>   # turn two-factor sign-in off (lost phone)
+php vendor/bin/console user:suspend <user|email|id>     # no sign-in anywhere, nothing deleted
+php vendor/bin/console user:restore <user|email|id>     # the suspended account may sign in again
 php vendor/bin/console cache:clear              # also marks content as changed for the content index
 php vendor/bin/console index:rebuild              # re-read every content file into the content index
 php vendor/bin/console relations:rebuild          # re-read every content file into the relation store

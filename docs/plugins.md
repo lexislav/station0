@@ -628,6 +628,7 @@ everything. The event names and payloads are the ones task hooks use:
 | `page.submitted`, `page.approved`, `page.returned` (≥ 0.52) | the `page.saved` payload (`path`, `title`, `template`, `status`, a translation's `lang`) + `by` (acting user id), `created_by`, `note` (the return note); `revision: true` for a pending revision (≥ 0.57) |
 | `page.deleted` | `path`, `title`, `template`, `status`, `subpages` (folder paths of the sub-pages deleted with it, ≥ 0.56), `live`, `public_paths`, `on_delete` (≥ 0.53) |
 | `page.translation.deleted` | `path`, `title`, `template`, `status`, `lang` |
+| `user.deleted` (≥ 0.68) | `user_id`, `email`, `username`, `roles` (names), `by` (`admin`, or `self` for a member on the site) — after the account is gone, so a task or plugin can erase its own data about the person; the run record of a task does not keep the address and the name |
 | `visibility.changed` | `pages` (list of `path`, `lang`, `transition` = `publish` / `expire`, `at`), `items` (`collection`, `slug`, `lang`, `transition`, `at`) — scheduled `PublishAt` / `ExpireAt` that passed; fired by `VisibilityHorizon` in the first request after the moment, public requests included |
 | `collection.item.saved` | `collection`, `slug`, `title`, `created`, `previous_slug` (renamed); `revision: true` when a pending revision was published (≥ 0.57) |
 | `collection.item.deleted` | `collection`, `slug`, `title` |
