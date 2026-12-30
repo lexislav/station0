@@ -577,7 +577,7 @@ return [
     'settings_mail'              => 'E-mail',
     'settings_mail_method'       => 'Sent via',
     'settings_mail_smtp'         => 'SMTP server',
-    'settings_mail_php'          => 'PHP mail() — the server\'s sendmail (no SMTP set: MAIL_HOST is localhost and MAIL_USERNAME empty)',
+    'settings_mail_php'          => 'PHP mail() — the server\'s sendmail (no SMTP set: MAIL_HOST is localhost or empty and MAIL_USERNAME empty)',
     'settings_mail_log'          => 'Not sent — written to writable/logs/mail.log (MAIL_TRANSPORT=log)',
     'settings_mail_custom'       => 'Custom transport',
     'settings_mail_encryption'   => 'Encryption',

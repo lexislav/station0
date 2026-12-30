@@ -8,8 +8,10 @@ use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
 
 /**
- * Outgoing mail. SMTP when `mail.host` is not `localhost` or a
- * `mail.username` is set; otherwise PHP's mail() (the server's sendmail).
+ * Outgoing mail. SMTP when `mail.host` is set to something else than
+ * `localhost` or a `mail.username` is set; otherwise PHP's mail() (the
+ * server's sendmail). An empty host counts as not set; with a username it is
+ * an incomplete SMTP setup and sending throws.
  * There is no fallback from a failing SMTP server to mail(): the exception
  * reaches the caller. `mail.transport: log` (Bootstrap) passes a closure
  * that writes writable/logs/mail.log instead.
@@ -32,7 +34,13 @@ final class MailerService
 
     private function isSmtpConfigured(): bool
     {
-        return ($this->config['host'] ?? 'localhost') !== 'localhost' || ($this->config['username'] ?? '') !== '';
+        return !in_array($this->host(), ['', 'localhost'], true) || ($this->config['username'] ?? '') !== '';
+    }
+
+    /** `MAIL_HOST=` in .env arrives as an empty string, not as a missing key. */
+    private function host(): string
+    {
+        return trim((string) ($this->config['host'] ?? 'localhost'));
     }
 
     /**
@@ -53,7 +61,7 @@ final class MailerService
         $from = (string) ($this->config['from'] ?? '');
         return [
             'method'     => $method,
-            'host'       => $smtp ? (string) ($this->config['host'] ?? '') : null,
+            'host'       => $smtp ? $this->host() : null,
             'port'       => $smtp ? (int) ($this->config['port'] ?? 587) : null,
             'encryption' => $smtp ? ((string) ($this->config['encryption'] ?? '') ?: null) : null,
             'username'   => $smtp ? ((string) ($this->config['username'] ?? '') ?: null) : null,
@@ -121,8 +129,11 @@ final class MailerService
         $mail = new PHPMailer(true);
 
         if ($this->isSmtpConfigured()) {
+            if ($this->host() === '') {
+                throw new \RuntimeException('MAIL_USERNAME is set but MAIL_HOST is empty: set the SMTP server, or clear the username to use PHP mail().');
+            }
             $mail->isSMTP();
-            $mail->Host       = $this->config['host'];
+            $mail->Host       = $this->host();
             $mail->Port       = $this->config['port'];
             $mail->SMTPAuth   = $this->config['username'] !== '';
             $mail->Username   = $this->config['username'];

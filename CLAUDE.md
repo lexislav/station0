@@ -524,7 +524,8 @@ by content (identical first, then shared words; above `MAX_PAIRS` by position),
 `tests/Service/EntryDiffTest.php`, `tests/Support/ContentDiffTest.php`.
 
 **Mail (0.36):** `Service\MailerService` — SMTP when `mail.host` ≠
-`localhost` or `mail.username` set, else PHP `mail()` (no fallback from a
+`localhost` / empty or `mail.username` set (username without a host ⇒
+RuntimeException), else PHP `mail()` (no fallback from a
 failing SMTP to `mail()`); `mail.transport: log` = closure writing
 `writable/logs/mail.log` (Bootstrap). `describe()` (method smtp | mail | log
 | custom, host / port / encryption / username, `fromValid` =
