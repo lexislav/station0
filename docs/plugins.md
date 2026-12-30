@@ -172,6 +172,7 @@ Extend `Station0\Plugin\BasePlugin` for `defaults()`, `configure()` and
 | `translations(['en' => […], 'cs' => […]])` | merged into the admin's `t`. Core keys win, so prefix yours (`hello_…`) |
 | `head(fn (array $context): ?string)` | markup for the public `<head>`, printed by `{{ head_tags() }}` (see below) |
 | `pageFields(target, id, label, schema, role = null)` | a section of fields in the page edit form, saved with the page (see below) |
+| `fieldDefault(target, field, fn (array $user): mixed)` | what a template's own page field starts with on the new-page form (see [Field defaults](#field-defaults)) |
 | `settings(schema, role = 'admin', label = null)` | options an admin may change in the admin, at `{adminPath}/{name}/settings` (see [Settings](#settings)) |
 | `reservePaths('/robots.txt', '*.md', …)` | public paths (or `*.ext` suffixes) the plugin answers. The redirect manager refuses rules from them. A closure stands for paths known only at runtime (`fn () => '/' . $key . '.txt'`; it returns a path, a list or null) |
 
@@ -279,6 +280,41 @@ $r->pageFields('page', 'meta', 'seo_section_label', [
 - **Labels.** The section label and field labels (list item fields too)
   may be keys of your `translations()`; unknown keys are shown as written.
 - Collection items are not supported yet.
+
+### Field defaults
+
+*(≥ 0.67)* A `default` in a template's manifest is the same for everybody.
+`fieldDefault()` gives a template's own page field a start value that depends
+on who is signed in, for example the editor's author page:
+
+```php
+$r->fieldDefault('page@article', 'author',
+    fn (array $user): ?string => $r->get(AuthorAccounts::class)->profileOf($user['id']));
+```
+
+- **When.** Only on the form of a new page, wherever the manifest's `default`
+  would apply: when the form opens, and after a template switch for the fields
+  the previous template didn't have. A field the editor cleared stays empty
+  when the form comes back with an error. Stored pages, translations, the save
+  itself and content written by tasks or by hand are never touched.
+- **Target.** `page` or `page@template`. A new page has no path yet, so
+  `page:/blog` is refused. The field name is case-insensitive; templates
+  without the field are skipped.
+- **Callback.** It gets the signed-in user (`id`, `email`, `roles`, `role`,
+  `isAdmin`, `isChief`) and runs each time the form opens, so keep it cheap.
+  `null` means no opinion: the next plugin is asked, then the manifest's
+  `default` applies. `''` starts the field empty.
+- **Value.** Whatever the field stores: an option value for a `select` (the
+  item's slug for `options_from: collection:…`), a list for `multiple: true`.
+  A value the field can't hold (an option it doesn't offer, such as a draft
+  item, or a word in a `number`) is logged and counts as `null`; a multiple
+  select keeps the options it offers. Selects inside `list` rows are not
+  checked.
+- **Required fields.** A prefilled value satisfies `required: true`. Without
+  one a draft saves and publishing is refused, as usual.
+- **Errors.** A callback that throws is logged and skipped; the form opens.
+- Fields of `pageFields()` sections, block fields and collection items are not
+  covered.
 
 ### Settings
 

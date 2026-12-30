@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Plugins can fill in a page field for the signed-in user.** With
+  `Registrar::fieldDefault('page@article', 'author', fn (array $user) => …)` a new
+  page opens with, say, the editor's own author page selected. Only the form of a new
+  page is filled; the editor can change or clear the value, and existing pages are
+  never touched. See `docs/plugins.md`, "Field defaults".
+
 ## [0.66.1] - 2026-12-30
 
 Clearer colours in the 404 log's chart.

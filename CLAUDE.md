@@ -743,6 +743,7 @@ Route middleware:
 | `BasePlugin` | `src/Plugin/BasePlugin.php` | Options merged over `defaults()`, checked in `configure()`, `config()` |
 | `TwigExtension` (plugin) | `src/Plugin/TwigExtension.php` | Plugin Twig functions/filters/globals + `head_tags()`, `plugin_nav()`, `plugin_panels()`, `plugin_badges()` |
 | `PluginFields` | `src/Plugin/PluginFields.php` | Plugin page-field sections (`Registrar::pageFields()`): form sections, apply, prefixed storage, `values()` / `resolved()` |
+| `FieldDefaults` | `src/Plugin/FieldDefaults.php` | `Registrar::fieldDefault()`: start values of a template's page fields on the new-page form, per signed-in user |
 | `Migrations` | `src/Plugin/Migrations.php` | Plugin SQLite migrations, once each, tracked in `station0_migrations` |
 | `PluginSettings` / `SettingsStore` | `src/Plugin/PluginSettings.php`, `SettingsStore.php` | Admin-editable plugin options (`Registrar::settings()`): form, save + validation, merge into options; `site/content/_plugins/{name}.yaml` |
 | `Redirects\Store` / `Matcher` / `Redirector` | `src/Plugin/Redirects/` | Redirect manager: rules file + compile, lookup, 404/410 + force responses |
@@ -2215,7 +2216,11 @@ unlisted plugin is never loaded (no classes, routes, middleware, services).
   `{prefix}_{name}` in `Page::$extra`, `translate: false` keys added to
   `ContentRepository`'s shared fields; pages only; one owner per stored key:
   `Plugins::checkFieldKeys()` skips the later plugin, `TemplateBlocks` drops
-  a manifest field in `Plugins::pageFieldKeys()`, both logged), `settings` (see
+  a manifest field in `Plugins::pageFieldKeys()`, both logged), `fieldDefault`
+  (`FieldDefaults::values()`, laid over `PageFields::values()` in
+  `PageController::editorData()`: unsaved page ∧ key not in `Page::$extra`;
+  first value that `fit()`s the field wins, a misfit / throw is logged; null
+  service when nothing is declared; tests `FieldDefaultAppTest`), `settings` (see
   Settings below), `reservePaths`
   (`Plugins::reservedPaths()` → `Plugins::systemPaths($c)` = adminPath,
   `/thumb`, loginPath, action paths + those: the one list for redirects,
