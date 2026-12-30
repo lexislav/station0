@@ -145,6 +145,9 @@
             </fieldset>
             {% endif %}
 
+            {# Plugin sections with `placement: content`: on the first content tab, above the builder #}
+            {% if loop.first %}{% include '@admin/pages/_plugin_fields.twig' with {placement: 'content'} %}{% endif %}
+
             {# Page builder – ordered list of content blocks
                (off when the template's manifest says `blocks: false`).
                Reorder: drag the ⠿ handle (SortableJS), arrow keys on it, or ↑ ↓. #}
@@ -221,7 +224,7 @@
                 {% include '@admin/pages/_block_item.twig' with {block: {type: bt.type}, id: '__ID__'} %}
             </template>
             {% endfor %}
-            {% elseif tabFields is empty %}
+            {% elseif tabFields is empty and not (loop.first and pluginSections|filter(s => s.placement == 'content') is not empty) %}
                 <p class="empty">{{ t.page_no_content_fields }}</p>
             {% endif %}{# /builder #}
         </section>
@@ -248,14 +251,7 @@
             {% endif %}
 
             {# Plugin fields – sections declared by plugins (Registrar::pageFields) #}
-            {% for section in pluginSections %}
-            <fieldset class="page-fields plugin-fields" id="plugin-fields-{{ section.plugin }}-{{ section.id }}" data-plugin="{{ section.plugin }}">
-                <legend>{{ attribute(t, section.label) ?? section.label }}</legend>
-                <div class="block-fields">
-                    {% include '@admin/pages/_fields.twig' with {fields: section.fields, values: section.values, ignoreRequired: true, uploadScope: '', originals: original is not null ? original.plugins[section.plugin ~ '.' ~ section.id] ?? null : null} %}
-                </div>
-            </fieldset>
-            {% endfor %}
+            {% include '@admin/pages/_plugin_fields.twig' with {placement: 'seo'} %}
         </section>
 
         {% if pageFields is not empty or pluginSections is not empty %}
@@ -371,6 +367,9 @@
             </div>
         </fieldset>
         {% endif %}
+
+        {# Plugin sections with `placement: meta` #}
+        {% include '@admin/pages/_plugin_fields.twig' with {placement: 'meta'} %}
 
         {# Files stored next to the page (MediaService::filesForPage()) #}
         {% if mode == 'edit' and not editLang %}

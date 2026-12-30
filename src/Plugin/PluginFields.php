@@ -20,7 +20,7 @@ use Station0\Service\PageFields;
  */
 final class PluginFields
 {
-    /** @var list<array{plugin: string, target: string, id: string, label: string, fields: list<array<string, mixed>>, role: ?string}>|null */
+    /** @var list<array{plugin: string, target: string, id: string, label: string, fields: list<array<string, mixed>>, role: ?string, placement: string}>|null */
     private ?array $sections = null;
 
     /**
@@ -47,7 +47,7 @@ final class PluginFields
      * see; on a translation only the translatable fields (sections left
      * empty are dropped). Field names are the stored (prefixed) names.
      *
-     * @return list<array{plugin: string, id: string, label: string, fields: list<array<string, mixed>>}>
+     * @return list<array{plugin: string, id: string, label: string, placement: string, fields: list<array<string, mixed>>}>
      */
     public function sectionsFor(Page $page, bool $translation = false): array
     {
@@ -63,7 +63,7 @@ final class PluginFields
             if ($fields === []) {
                 continue;
             }
-            $out[] = ['plugin' => $section['plugin'], 'id' => $section['id'], 'label' => $section['label'], 'fields' => $fields];
+            $out[] = ['plugin' => $section['plugin'], 'id' => $section['id'], 'label' => $section['label'], 'placement' => $section['placement'], 'fields' => $fields];
         }
         return $out;
     }
@@ -177,7 +177,7 @@ final class PluginFields
 
     // ── Internals ────────────────────────────────────────────────────────
 
-    /** @return list<array{plugin: string, target: string, id: string, label: string, fields: list<array<string, mixed>>, role: ?string}> */
+    /** @return list<array{plugin: string, target: string, id: string, label: string, fields: list<array<string, mixed>>, role: ?string, placement: string}> */
     private function sections(): array
     {
         if ($this->sections !== null) {

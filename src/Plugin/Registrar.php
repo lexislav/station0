@@ -30,6 +30,9 @@ final class Registrar
     /** Those a dashboard widget's box can have (0.65). */
     public const WIDGET_SETTING_TYPES = ['text', 'number', 'boolean', 'select'];
 
+    /** Where the page form shows a pageFields() section (0.68.4): SEO tab, right column, first content tab. */
+    public const FIELD_PLACEMENTS = ['seo', 'meta', 'content'];
+
     /** An option key or a dot path to a nested one. */
     public const SETTING_PATTERN = '/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/';
 
@@ -71,7 +74,7 @@ final class Registrar
     private array $translations = [];
     /** @var list<callable> */
     private array $head = [];
-    /** @var list<array{target: string, id: string, label: string, fields: list<array<string, mixed>>, role: ?string}> */
+    /** @var list<array{target: string, id: string, label: string, fields: list<array<string, mixed>>, role: ?string, placement: string}> */
     private array $pageFields = [];
     /** @var list<array{target: string, field: string, value: callable}> */
     private array $fieldDefaults = [];
@@ -355,9 +358,11 @@ final class Registrar
      * (PluginFields::prefix()); read them with PluginFields::values().
      * $target: `page`, `page:/path` (subtree), `page@template`; a new page
      * only matches `page` and `page@template`. $role: who sees and saves
-     * the section (null = every admin user).
+     * the section (null = every admin user). $placement (FIELD_PLACEMENTS):
+     * `seo` = the "SEO & sharing" tab, `meta` = a card in the right column,
+     * `content` = the first content tab, under the template's own fields.
      */
-    public function pageFields(string $target, string $id, string $label, array $schema, ?string $role = null): self
+    public function pageFields(string $target, string $id, string $label, array $schema, ?string $role = null, string $placement = 'seo'): self
     {
         $this->assertTarget($target);
         if (!str_starts_with($target, 'page')) {
@@ -365,6 +370,9 @@ final class Registrar
         }
         if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/', $id)) {
             throw new \InvalidArgumentException("Invalid field section id '{$id}'.");
+        }
+        if (!in_array($placement, self::FIELD_PLACEMENTS, true)) {
+            throw new \InvalidArgumentException("Unknown placement '{$placement}' of field section '{$id}' (use " . implode(', ', self::FIELD_PLACEMENTS) . ').');
         }
         $fields = \Station0\Support\FieldSchema::normalize($schema);
         $taken  = [];
@@ -389,7 +397,7 @@ final class Registrar
         if ($fields === []) {
             throw new \InvalidArgumentException("Field section '{$id}' has no fields.");
         }
-        $this->pageFields[] = ['target' => $target, 'id' => $id, 'label' => $label, 'fields' => $fields, 'role' => $role];
+        $this->pageFields[] = ['target' => $target, 'id' => $id, 'label' => $label, 'fields' => $fields, 'role' => $role, 'placement' => $placement];
         return $this;
     }
 
