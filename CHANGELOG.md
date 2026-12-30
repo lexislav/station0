@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.5] - 2026-12-30
+
+A time limit set for one long job no longer applies to what runs after it.
+
+Nothing to do on update.
+
+### Fixed
+- **PHP's time limit is given back after a job.** The check and repair of the databases
+  and a site task with a `timeout` set a limit and left it on. The rest of the same
+  process (a long console command, for example) could then be stopped by it.
+- **Hosts that disable `set_time_limit()`**: site tasks and the check and repair of the
+  databases no longer fail there; they run with the limit the host gives.
+
+### Development
+- `composer test` runs to its end in one process: no limit left behind by the database
+  check, 512 MB of memory for the tests (`phpunit.xml`).
+
 ## [0.68.4] - 2026-12-30
 
 A plugin chooses where the page form shows its fields.
@@ -3573,6 +3590,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.68.5]: https://github.com/lexislav/station0/compare/v0.68.4...v0.68.5
 [0.68.4]: https://github.com/lexislav/station0/compare/v0.68.3...v0.68.4
 [0.68.3]: https://github.com/lexislav/station0/compare/v0.68.2...v0.68.3
 [0.68.2]: https://github.com/lexislav/station0/compare/v0.68.1...v0.68.2
