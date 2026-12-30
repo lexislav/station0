@@ -231,6 +231,10 @@ final class ImpersonationAppTest extends TestCase
         self::assertStringContainsString('Only they can change the password', $html);
         self::assertStringNotContainsString('action="/login/delete"', $html);
         $this->send($this->next(), 'POST', '/login/delete', ['confirm' => '1']);
+        self::assertStringNotContainsString('action="/login/email"', $html);
+        $this->send($this->next(), 'POST', '/login/email', ['email' => 'mine@example.com']);
+        self::assertStringContainsString('Only they can change the password or address', (string) $this->send($this->next(), 'GET', '/login')->getBody());
+        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM station0_email_changes')->fetchColumn());
         self::assertSame($hash, $this->pdo->query('SELECT password FROM users WHERE id = 4')->fetchColumn());
     }
 

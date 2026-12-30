@@ -1403,6 +1403,26 @@ needed, so a member without one follows a new sign-in link first. In your own
 lets your tasks erase what they keep about the person
 (`'on' => ['user.deleted']`).
 
+**A member changes their own e-mail address** *(≥ 0.68.1)*: a form posting
+`email` and `password` (with the `csrf` fields) to `access.emailPath`
+(`{loginPath}/email`); no password within 20 minutes of signing in, as above.
+Nothing changes yet: the new address gets a link, valid for an hour, to a page
+with a button that confirms the change (on any device, signed in or not). The
+old address is then told about it. An address that already has an account gets
+no link and the member the same answer, so nobody learns who has one. A new
+password, a suspension or an address set by an admin cancels the change.
+
+In your own `login.twig`, copy **both** parts from the default
+`admin/templates/member-login.twig`: the form, shown when
+`login.canChangeEmail` (password field when `login.emailNeedsPassword`), and the
+confirmation, shown when `login.confirmEmail` (`email`, `selector`, `token`,
+posted to `login.paths.emailConfirm`). New `login.notice`: `email_link_sent`,
+`email_changed`; new `login.error`: `email_invalid`, `email_same`,
+`email_password`, `email_staff`, `email_link_invalid`. The mails can be your own
+like the sign-in link's: `emails/email-change.twig` (`url`, `minutes`, `email`,
+`member`, `site`) and `emails/email-changed.twig` (`email` = the new one,
+`member`, `site`), each with blocks `subject` and `body`.
+
 ## Site actions
 
 `site/actions/<name>.php` adds a form handler or small endpoint to the site:

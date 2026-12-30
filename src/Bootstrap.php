@@ -57,6 +57,7 @@ use Station0\Service\FieldOptions;
 use Station0\Service\FileCache;
 use Station0\Service\Languages;
 use Station0\Service\SiteStrings;
+use Station0\Service\EmailChanges;
 use Station0\Service\LoginLinks;
 use Station0\Service\MediaService;
 use Station0\Service\Members;
@@ -337,6 +338,7 @@ final class Bootstrap
                 'passwordPath' => $loginPath !== null ? $loginPath . '/password' : null,
                 'logoutPath'   => $loginPath !== null ? $loginPath . '/logout' : null,
                 'deletePath'   => $loginPath !== null ? $loginPath . '/delete' : null,
+                'emailPath'    => $loginPath !== null ? $loginPath . '/email' : null,
             ]);
             // ── Languages (see Languages) ─────────────────────────────────────
             // `lang` / `languages` are refreshed per request by LanguageMiddleware.
@@ -911,6 +913,7 @@ final class Bootstrap
             $c->get(LoginLinks::class),
             $c->get(RateLimiter::class),
             fn (array $payload) => $c->get(Events::class)->dispatch('user.deleted', $payload),
+            $c->get(EmailChanges::class),
         ));
         $container->set(UserPrefs::class, fn ($c) => new UserPrefs($c->get(PDO::class)));
         // "Trust this device" after the 2FA code (`admin.trustDays`, 0 = off).
@@ -941,6 +944,7 @@ final class Bootstrap
         $container->set(AccessPolicy::class, fn ($c) => self::accessPolicy($config, $c->get(ContentRepository::class)));
         $container->set(PassStore::class, fn ($c) => new PassStore($c->get(PDO::class)));
         $container->set(RateLimiter::class, fn ($c) => new RateLimiter($c->get(PDO::class)));
+        $container->set(EmailChanges::class, fn ($c) => new EmailChanges($c->get(PDO::class)));
         $container->set(LoginLinks::class, fn ($c) => new LoginLinks($c->get(PDO::class)));
         $container->set(Members::class, fn ($c) => new Members($c->get(PDO::class), fn () => $c->get(Auth::class), $roles));
         // Roles that enter the admin; a role that includes a listed one is in
@@ -1024,6 +1028,8 @@ final class Bootstrap
             fn (int $id): bool => $c->get(\Station0\Service\TwoFactor::class)->enabled($id),
             $adminRoles,
             fn (int $id): bool => $c->get(UserRepository::class)->delete($id, 'self'),
+            $c->get(EmailChanges::class),
+            fn (): UserRepository => $c->get(UserRepository::class),
         ));
         $container->set(ActionRegistry::class, fn ($c) => new ActionRegistry(
             $config['paths']['actions'] ?? dirname($config['paths']['templates']) . '/actions',
@@ -1902,6 +1908,9 @@ final class Bootstrap
             $app->get($loginPath . '/link', [MemberAuthController::class, 'followLink']);
             $app->post($loginPath . '/password', [MemberAuthController::class, 'setPassword'])->setName('member.password');
             $app->post($loginPath . '/delete', [MemberAuthController::class, 'deleteAccount'])->setName('member.delete');
+            $app->post($loginPath . '/email', [MemberAuthController::class, 'requestEmail'])->setName('member.email');
+            $app->get($loginPath . '/email/confirm', [MemberAuthController::class, 'showEmailLink']);
+            $app->post($loginPath . '/email/confirm', [MemberAuthController::class, 'confirmEmail'])->setName('member.email.confirm');
             $app->post($loginPath . '/logout', [MemberAuthController::class, 'logout'])->setName('member.logout');
         }
 

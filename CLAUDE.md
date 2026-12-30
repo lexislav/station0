@@ -321,6 +321,16 @@ links, prefs, devices, limiter keys, event `user.deleted`; `TaskRuns` drops the 
 from finished records). Member self-delete `POST {loginPath}/delete`
 (`MemberAuthController::deleteAccount()`, `FRESH` 1200 s without password). Tests:
 `tests/Admin/AccountManagementAppTest.php`.
+**Member e-mail change (0.68.1):** `POST {loginPath}/email` (`requestEmail()`: `ownAccount()`,
+password unless fresh, limits `member-email:<id>` 5 / h + `member-email:to:<sha1>` 3 / h;
+lookup, link and mail in `AfterResponse`; taken address ⇒ same answer, no mail) ⇒
+`Service\EmailChanges` (table `station0_email_changes`, one row per account, `TTL` 3600,
+hashed token) ⇒ `GET …/email/confirm` only shows the button (`login.confirmEmail`;
+scanners open links), `POST` = `consume()` + `UserRepository::update()` + notice to the
+old address. Dropped by `dropLinks()` (suspension, new address), a new password, delete.
+Mails: `MemberLinkMail::sendEmailChange()` / `sendEmailChanged()`, site templates
+`emails/email-change.twig`, `emails/email-changed.twig`. Tests:
+`tests/Admin/MemberEmailChangeAppTest.php`.
 **Sign in as (0.68):** `Service\Impersonation` (container) — `kindOf()` admin | site |
 null (role admin only; never self, suspended, admins), `start()`, `stop()`
 (`POST {adminPath}/impersonation/stop`, outside the authed group). admin: Delight
