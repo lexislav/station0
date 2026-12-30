@@ -1,0 +1,13 @@
+{#
+  Plugin field sections (Registrar::pageFields()) of one `placement`: seo | content | meta.
+  Included by pages/edit.twig with its whole context (pluginSections, original, t …).
+  The posted values come from every `.page-fields` in the form, wherever it stands.
+#}
+{% for section in pluginSections|filter(s => s.placement == placement) %}
+<fieldset class="page-fields plugin-fields{{ placement == 'meta' ? ' edit-card' : '' }}" id="plugin-fields-{{ section.plugin }}-{{ section.id }}" data-plugin="{{ section.plugin }}">
+    <legend>{{ attribute(t, section.label) ?? section.label }}</legend>
+    <div class="block-fields">
+        {% include '@admin/pages/_fields.twig' with {fields: section.fields, values: section.values, ignoreRequired: true, uploadScope: '', originals: original is not null ? original.plugins[section.plugin ~ '.' ~ section.id] ?? null : null} %}
+    </div>
+</fieldset>
+{% endfor %}

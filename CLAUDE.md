@@ -789,7 +789,7 @@ Route middleware:
 | `Registrar` | `src/Plugin/Registrar.php` | What a plugin's `register()` declares; `get()` = container access at runtime |
 | `BasePlugin` | `src/Plugin/BasePlugin.php` | Options merged over `defaults()`, checked in `configure()`, `config()` |
 | `TwigExtension` (plugin) | `src/Plugin/TwigExtension.php` | Plugin Twig functions/filters/globals + `head_tags()`, `plugin_nav()`, `plugin_panels()`, `plugin_badges()` |
-| `PluginFields` | `src/Plugin/PluginFields.php` | Plugin page-field sections (`Registrar::pageFields()`): form sections, apply, prefixed storage, `values()` / `resolved()` |
+| `PluginFields` | `src/Plugin/PluginFields.php` | Plugin page-field sections (`Registrar::pageFields()`): form sections, `placement` seo \| meta \| content (0.68.4, `@admin/pages/_plugin_fields.twig`), apply, prefixed storage, `values()` / `resolved()` |
 | `FieldDefaults` | `src/Plugin/FieldDefaults.php` | `Registrar::fieldDefault()`: start values of a template's page fields on the new-page form, per signed-in user |
 | `Migrations` | `src/Plugin/Migrations.php` | Plugin SQLite migrations, once each, tracked in `station0_migrations` |
 | `PluginSettings` / `SettingsStore` | `src/Plugin/PluginSettings.php`, `SettingsStore.php` | Admin-editable plugin options (`Registrar::settings()`): form, save + validation, merge into options; `site/content/_plugins/{name}.yaml` |

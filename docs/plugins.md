@@ -171,7 +171,7 @@ Extend `Station0\Plugin\BasePlugin` for `defaults()`, `configure()` and
 | `migration(id, sql)` | SQLite schema change, applied once (see below) |
 | `translations(['en' => […], 'cs' => […]])` | merged into the admin's `t`. Core keys win, so prefix yours (`hello_…`) |
 | `head(fn (array $context): ?string)` | markup for the public `<head>`, printed by `{{ head_tags() }}` (see below) |
-| `pageFields(target, id, label, schema, role = null)` | a section of fields in the page edit form, saved with the page (see below) |
+| `pageFields(target, id, label, schema, role = null, placement = 'seo')` | a section of fields in the page edit form, saved with the page (see below) |
 | `fieldDefault(target, field, fn (array $user): mixed)` | what a template's own page field starts with on the new-page form (see [Field defaults](#field-defaults)) |
 | `settings(schema, role = 'admin', label = null)` | options an admin may change in the admin, at `{adminPath}/{name}/settings` (see [Settings](#settings)) |
 | `reservePaths('/robots.txt', '*.md', …)` | public paths (or `*.ext` suffixes) the plugin answers. The redirect manager refuses rules from them. A closure stands for paths known only at runtime (`fn () => '/' . $key . '.txt'`; it returns a path, a list or null) |
@@ -275,6 +275,22 @@ $r->pageFields('page', 'meta', 'seo_section_label', [
 - **Languages.** Fields are translatable unless they say `translate:
   false`; those are edited in the default language only and shared by every
   translation, like template page fields.
+- **Placement** *(≥ 0.68.4)*. Where the form shows the section, as the last
+  argument: `'seo'` (default) = the *SEO & sharing* tab, `'meta'` = a card of
+  its own in the right column, `'content'` = the first content tab, under the
+  template's own fields and above the content blocks. It holds for every
+  template, also one without `tabs:`, without fields of its own or with
+  `blocks: false`, and changes nothing about storage, roles or languages:
+
+  ```php
+  $r->pageFields('page@author', 'account', 'account_section', [
+      'login' => ['type' => 'text', 'label' => 'User name', 'translate' => false],
+  ], 'chief-editor', placement: 'meta');
+  ```
+
+  Another value is an error: the plugin is logged and skipped. Station0 before
+  0.68.4 doesn't know the argument and skips the plugin too, so a package that
+  uses it says so in `extra.station0.requires`.
 - **Roles.** `role` hides the section from users without that role, and
   their saves leave its values alone. Admin always passes.
 - **Labels.** The section label and field labels (list item fields too)
