@@ -72,6 +72,7 @@ use Station0\Service\TaskRegistry;
 use Station0\Service\TemplateBlocks;
 use Station0\Service\ThumbService;
 use Station0\Service\UserPrefs;
+use Station0\Service\Impersonation;
 use Station0\Service\UserRepository;
 use Station0\Service\VisibilityHorizon;
 use Station0\Service\Visitor;
@@ -129,6 +130,8 @@ final class Bootstrap
             $container->get(Guard::class),
             $container->get(Twig::class),
         ));
+        // Inside the visitor and the CSRF token, outside everything that renders.
+        $app->add(\Station0\Middleware\ImpersonationBarMiddleware::class);
         $app->add(VisitorMiddleware::class);
         $app->add($container->get(Guard::class));
 
@@ -165,6 +168,19 @@ final class Bootstrap
         self::registerRoutes($app);
 
         return $app;
+    }
+
+    /**
+     * The admin sign-in of this request. Resync interval 0: the account is
+     * read on every request with a session, so a suspended, demoted or
+     * deleted one is out at once (Delight's default would let it work for 5
+     * more minutes); so is an admin signed in as someone else.
+     */
+    public static function auth(PDO $pdo, ?string $ip): Auth
+    {
+        $auth = new Auth($pdo, $ip, null, null, 0);
+        Impersonation::guard($auth, $pdo);
+        return $auth;
     }
 
     /** The app log (writable/logs/app.log). Shared with bin/console. */
@@ -263,7 +279,7 @@ final class Bootstrap
         $container->set(Auth::class, function ($c) {
             // Auth starts the session itself; ours first, with the app's settings.
             $c->get(Session::class)->start();
-            return new Auth($c->get(PDO::class), $c->get(ClientIp::class)->fromServer($_SERVER) ?: null);
+            return self::auth($c->get(PDO::class), $c->get(ClientIp::class)->fromServer($_SERVER) ?: null);
         });
 
         $container->set(Twig::class, function ($c) use ($config, $station0Root, $plugins) {
@@ -320,6 +336,7 @@ final class Bootstrap
                 'linkPath'     => $loginPath !== null ? $loginPath . '/link' : null,
                 'passwordPath' => $loginPath !== null ? $loginPath . '/password' : null,
                 'logoutPath'   => $loginPath !== null ? $loginPath . '/logout' : null,
+                'deletePath'   => $loginPath !== null ? $loginPath . '/delete' : null,
             ]);
             // ── Languages (see Languages) ─────────────────────────────────────
             // `lang` / `languages` are refreshed per request by LanguageMiddleware.
@@ -478,6 +495,11 @@ final class Bootstrap
                 // links): id, email, roles, isAdmin; [] when nobody is signed in.
                 'admin_user',
                 fn (): array => ($c->get('admin.user'))()
+            ));
+            $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
+                // {id, email} of the admin signed in as this user; null = the user is themself.
+                'admin_impersonator',
+                fn (): ?array => $c->get(Impersonation::class)->inAdmin()
             ));
             $twig->getEnvironment()->addFunction(new \Twig\TwigFunction(
                 // User id ⇒ user name (else e-mail) for the history screen; null = the account is gone.
@@ -885,6 +907,10 @@ final class Bootstrap
             $roles,
             $c->get(UserPrefs::class),
             $c->get(\Station0\Service\TrustedDevices::class),
+            $c->get(PassStore::class),
+            $c->get(LoginLinks::class),
+            $c->get(RateLimiter::class),
+            fn (array $payload) => $c->get(Events::class)->dispatch('user.deleted', $payload),
         ));
         $container->set(UserPrefs::class, fn ($c) => new UserPrefs($c->get(PDO::class)));
         // "Trust this device" after the 2FA code (`admin.trustDays`, 0 = off).
@@ -960,10 +986,25 @@ final class Bootstrap
             null,
             $c->get(ClientIp::class)->fromServer($_SERVER) ?: null,
             $_SERVER['HTTP_USER_AGENT'] ?? null,
+            fn (mixed $by): bool => Impersonation::valid($c->get(PDO::class), $by),
         ));
         $container->set(VisitorMiddleware::class, fn ($c) => new VisitorMiddleware(
             $c->get(Visitor::class),
             $c->get(Twig::class),
+        ));
+        $container->set(Impersonation::class, fn ($c) => new Impersonation(
+            $c->get(PDO::class),
+            fn (): Auth => $c->get(Auth::class),
+            fn (): Visitor => $c->get(Visitor::class),
+            $adminRoles,
+            $c->get(AccessPolicy::class)->loginPath() !== null,
+            $c->get(Logger::class),
+        ));
+        $container->set(\Station0\Middleware\ImpersonationBarMiddleware::class, fn ($c) => new \Station0\Middleware\ImpersonationBarMiddleware(
+            $c->get(Impersonation::class),
+            fn () => new \Station0\Support\CsrfToken($c->get(Guard::class)),
+            $config['adminPath'],
+            $c->get('lang'),
         ));
         $container->set(MemberAuthController::class, fn ($c) => new MemberAuthController(
             $c->get(AccessPolicy::class),
@@ -981,6 +1022,8 @@ final class Bootstrap
             $_SESSION,
             $c->get(\Station0\Support\AfterResponse::class),
             fn (int $id): bool => $c->get(\Station0\Service\TwoFactor::class)->enabled($id),
+            $adminRoles,
+            fn (int $id): bool => $c->get(UserRepository::class)->delete($id, 'self'),
         ));
         $container->set(ActionRegistry::class, fn ($c) => new ActionRegistry(
             $config['paths']['actions'] ?? dirname($config['paths']['templates']) . '/actions',
@@ -997,6 +1040,7 @@ final class Bootstrap
             $config['baseUrl'],
             $config['adminPath'],
             $c->get('lang'),
+            fn (string $email): bool => $c->get(UserRepository::class)->findByEmail($email)['suspended'] ?? false,
         ));
         $container->set(\Station0\Service\AccountLinks::class, fn ($c) => new \Station0\Service\AccountLinks(
             $c->get(PDO::class),
@@ -1028,6 +1072,8 @@ final class Bootstrap
             array_map(fn (string $r) => $roles[$r], $adminRoles),
             $c->get(PassStore::class),
             $c->get(\Station0\Service\TwoFactor::class),
+            fn (int $id): bool => $c->get(UserRepository::class)->isSuspended($id),
+            $c->get(Impersonation::class),
         ));
 
         // Two-factor sign-in (TOTP on Delight's 2FA tables, seeds encrypted), `admin.require2fa` policy.
@@ -1072,6 +1118,7 @@ final class Bootstrap
             $roles,
             $adminRoles,
             $c->get(\Station0\Service\TwoFactor::class),
+            $c->get(Impersonation::class),
         ));
 
         $container->set(SetupController::class, fn ($c) => new SetupController(
@@ -1133,7 +1180,7 @@ final class Bootstrap
                 $request = $c->get(\Station0\Support\CurrentRequest::class)->get();
                 return $request !== null
                     && !\Station0\Support\BotCheck::isAutomated($request)
-                    && !($c->get(Visitor::class)->current()['staff'] ?? false);
+                    && !$c->get(Visitor::class)->isOffice();
             },
         ));
         // Content query (pages(), collection(name, {...}), referrers()) and
@@ -1305,7 +1352,9 @@ final class Bootstrap
                     return false;
                 }
                 $auth = $c->get(Auth::class);
-                return $auth->isLoggedIn()
+                // Looking at the site as a member: what the member sees.
+                return !$c->get(Visitor::class)->isImpersonated()
+                    && $auth->isLoggedIn()
                     && $auth->hasAnyRole(...array_map(fn (string $r) => $roles[$r], $adminRoles))
                     && ($urlPath === null || ($c->get(NavGroups::class)->canAccessPage($urlPath)
                         // A contributor previews their own pages only.
@@ -1367,6 +1416,8 @@ final class Bootstrap
             $c->get(\Station0\Service\AccountLinks::class),
             $c->get(RateLimiter::class),
             $c->get(\Station0\Service\TwoFactor::class),
+            $c->get(Logger::class),
+            $c->get(Impersonation::class),
         ));
 
         $container->set(CollectionRepository::class, fn ($c) => new CollectionRepository(
@@ -1680,6 +1731,7 @@ final class Bootstrap
             $group->post('/login', [AuthController::class, 'login']);
             $group->get('/login/2fa', [AuthController::class, 'showSecondFactor'])->setName('admin.login.2fa');
             $group->post('/login/2fa', [AuthController::class, 'secondFactor']);
+            $group->post('/impersonation/stop', [UserController::class, 'stopImpersonation'])->setName('admin.impersonation.stop');
             $group->get('/forgot-password', [AuthController::class, 'showForgotPassword'])->setName('admin.forgot-password');
             $group->post('/forgot-password', [AuthController::class, 'forgotPassword']);
             $group->get('/reset-password', [AuthController::class, 'showResetPassword'])->setName('admin.reset-password');
@@ -1759,10 +1811,17 @@ final class Bootstrap
                     $admin->get('', [UserController::class, 'index'])->setName('admin.users.index');
                     $admin->get('/new', [UserController::class, 'createForm'])->setName('admin.users.new');
                     $admin->post('', [UserController::class, 'store'])->setName('admin.users.store');
+                    $admin->get('/{id}/edit', [UserController::class, 'edit'])->setName('admin.users.edit');
+                    $admin->post('/{id}/update', [UserController::class, 'update'])->setName('admin.users.update');
+                    $admin->post('/{id}/suspend', [UserController::class, 'suspend'])->setName('admin.users.suspend');
+                    $admin->post('/{id}/restore', [UserController::class, 'restore'])->setName('admin.users.restore');
                     $admin->post('/{id}/delete', [UserController::class, 'delete'])->setName('admin.users.delete');
                     $admin->post('/{id}/reset-link', [UserController::class, 'sendLink'])->setName('admin.users.reset-link');
                     $admin->post('/{id}/2fa-reset', [UserController::class, 'resetTwoFactor'])->setName('admin.users.2fa-reset');
                 })->add($roleMiddleware('chief-editor'));
+                $authed->post('/users/{id}/impersonate', [UserController::class, 'impersonate'])
+                    ->setName('admin.users.impersonate')
+                    ->add($roleMiddleware('admin'));
 
                 $authed->get('/settings', [SettingsController::class, 'index'])
                     ->setName('admin.settings')
@@ -1842,6 +1901,7 @@ final class Bootstrap
             $app->post($loginPath . '/link', [MemberAuthController::class, 'requestLink'])->setName('member.link');
             $app->get($loginPath . '/link', [MemberAuthController::class, 'followLink']);
             $app->post($loginPath . '/password', [MemberAuthController::class, 'setPassword'])->setName('member.password');
+            $app->post($loginPath . '/delete', [MemberAuthController::class, 'deleteAccount'])->setName('member.delete');
             $app->post($loginPath . '/logout', [MemberAuthController::class, 'logout'])->setName('member.logout');
         }
 

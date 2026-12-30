@@ -1,4 +1,5 @@
 {% extends '@admin/layout.twig' %}
+{# The list only shows; what can be done to an account is on its own screen (users/edit.twig). #}
 {% block title %}{{ t.users_title }} · {{ app.name }}{% endblock %}
 {% block body %}
 {% import '@admin/_icons.twig' as icons %}
@@ -10,61 +11,47 @@
 {% if notice %}<p class="notice-ok" role="status">{{ notice }}</p>{% endif %}
 {% if roles|length > 2 %}
 <nav class="filter-pills" aria-label="{{ t.users_th_role }}">
-    <a href="{{ app.adminPath }}/users" {{ role == '' ? 'aria-current="true" class="active"' }}>{{ t.users_filter_all }}</a>
+    <a href="{{ app.adminPath }}/users" {{ role == '' and state == '' ? 'aria-current="true" class="active"' }}>{{ t.users_filter_all }}</a>
     {% for r in roles %}
         <a href="{{ app.adminPath }}/users?role={{ r }}" {{ role == r ? 'aria-current="true" class="active"' }}>{{ attribute(t, 'role_' ~ r) ?? r }}</a>
     {% endfor %}
+    {% if suspendedCount > 0 or state == 'suspended' %}
+        <a href="{{ app.adminPath }}/users?state=suspended" {{ state == 'suspended' ? 'aria-current="true" class="active"' }}>{{ t.users_filter_suspended }} ({{ suspendedCount|admin_number }})</a>
+    {% endif %}
 </nav>
 {% endif %}
+{% if users is empty %}
+<p class="list-empty">{{ t.users_none }}</p>
+{% else %}
 <div class="table-scroll">
 <table class="users">
     <thead><tr>
-        <th>{{ t.users_th_username }}</th>
-        <th>{{ t.users_th_email }}</th>
+        <th>{{ t.users_th_user }}</th>
         <th>{{ t.users_th_role }}</th>
-        <th>{{ t.users_th_created }}</th>
-        <th>{{ t.users_th_last_login }}</th>
         <th>{{ t.users_th_2fa }}</th>
+        <th>{{ t.users_th_last_login }}</th>
         <th></th>
     </tr></thead>
     <tbody>
     {% for u in users %}
-        <tr>
-            <td><span class="user-cell"><span class="avatar" aria-hidden="true">{{ (u.username ?: u.email)|first|upper }}</span>{{ u.username ?? '—' }}</span></td>
-            <td>{{ u.email }}</td>
+        {% set url = app.adminPath ~ '/users/' ~ u.id ~ '/edit' %}
+        {% set name = u.username ?: u.email %}
+        <tr{% if u.suspended %} class="is-suspended"{% endif %}>
+            <td><div class="user-cell"><span class="avatar" aria-hidden="true">{{ name|first|upper }}</span>
+                <div>
+                    <div>{% if u.editable %}<a href="{{ url }}">{{ name }}</a>{% else %}{{ name }}{% endif %}
+                        {% if u.self %}<span class="tag subtle">{{ t.users_you }}</span>{% endif %}
+                        {% if u.suspended %}<span class="tag gone">{{ t.users_suspended }}</span>{% endif %}</div>
+                    {% if u.username %}<div class="cell-sub">{{ u.email }}</div>{% endif %}
+                </div></div></td>
             <td>{% for r in u.roles %}<span class="tag subtle">{{ attribute(t, 'role_' ~ r) ?? r }}</span> {% endfor %}</td>
-            <td class="muted">{{ u.created_at|admin_date }}</td>
+            <td>{% if u.twoFactor %}<span class="tag ok" title="{{ t.users_2fa_on_title }}">2FA</span>{% else %}<span class="muted">—</span>{% endif %}</td>
             <td class="muted">{{ u.last_login ? u.last_login|admin_datetime : '—' }}</td>
-            <td>{% if u.twoFactor ?? false %}<span class="tag ok" title="{{ t.users_2fa_on_title }}">2FA</span>{% else %}<span class="muted">—</span>{% endif %}</td>
-            <td class="text-right row-links">
-                {% if u.twoFactorResettable ?? false %}
-                <form method="post" action="{{ app.adminPath }}/users/{{ u.id }}/2fa-reset"
-                      data-confirm="{{ t.users_2fa_reset_confirm|format(u.email) }}" class="inline">
-                    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
-                    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
-                    <button class="link" title="{{ t.users_2fa_reset_title }}">{{ t.users_2fa_reset }}</button>
-                </form>
-                {% endif %}
-                {% if u.linkKind ?? null %}
-                <form method="post" action="{{ app.adminPath }}/users/{{ u.id }}/reset-link"
-                      data-confirm="{{ (u.linkKind == 'member' ? t.users_send_signin_confirm : t.users_send_reset_confirm)|format(u.email) }}" class="inline">
-                    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
-                    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
-                    <button class="link" title="{{ u.linkKind == 'member' ? t.users_send_signin_title : t.users_send_reset_title }}">{{ t.users_send_link }}</button>
-                </form>
-                {% endif %}
-                {% if u.deletable ?? true %}
-                <form method="post" action="{{ app.adminPath }}/users/{{ u.id }}/delete"
-                      data-confirm="{{ ('Delete ' ~ u.email ~ '?') }}" class="inline">
-                    <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
-                    <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
-                    <button class="link danger">{{ t.users_delete }}</button>
-                </form>
-                {% endif %}
-            </td>
+            <td class="text-right row-links">{% if u.editable %}<a href="{{ url }}" aria-label="{{ t.users_edit }}: {{ name }}">{{ t.users_edit }}</a>{% endif %}</td>
         </tr>
     {% endfor %}
     </tbody>
 </table>
 </div>
+{% endif %}
 {% endblock %}

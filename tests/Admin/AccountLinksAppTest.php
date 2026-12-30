@@ -87,18 +87,18 @@ final class AccountLinksAppTest extends TestCase
     public function testAdminSendsAResetLinkThatSetsANewPassword(): void
     {
         $app = $this->app();
-        $list = (string) $this->get($app, '/admin/users')->getBody();
+        $list = (string) $this->get($app, '/admin/users/3/edit')->getBody();
         self::assertStringContainsString('/admin/users/3/reset-link', $list);
         self::assertStringContainsString('data-confirm="Send a password reset link to writer@example.com?"', $list);
 
         $res = $this->sendLink($app, 3);
         self::assertSame(303, $res->getStatusCode());
-        self::assertSame('/admin/users?sent=3', $res->getHeaderLine('Location'));
+        self::assertSame('/admin/users/3/edit?done=sent', $res->getHeaderLine('Location'));
         self::assertCount(1, $this->mails);
         self::assertSame('writer@example.com', $this->mails[0]['to']);
         self::assertSame('Set a new password – Station0', $this->mails[0]['subject']);
         self::assertStringContainsString('valid for 6 hours', $this->mails[0]['body']);
-        self::assertStringContainsString('Link sent to writer@example.com.', (string) $this->get($app, '/admin/users?sent=3')->getBody());
+        self::assertStringContainsString('Link sent to writer@example.com.', (string) $this->get($app, '/admin/users/3/edit?done=sent')->getBody());
 
         $expires = (int) $this->pdo->query('SELECT expires FROM users_resets WHERE user = 3')->fetchColumn();
         self::assertEqualsWithDelta(time() + AccountLinks::RESET_TTL, $expires, 5);
@@ -145,9 +145,8 @@ final class AccountLinksAppTest extends TestCase
     public function testChiefEditorCannotSendALinkToAnAdmin(): void
     {
         $app  = $this->app(Role::SUPER_EDITOR);
-        $list = (string) $this->get($app, '/admin/users')->getBody();
-        self::assertStringNotContainsString('/admin/users/2/reset-link', $list);
-        self::assertStringContainsString('/admin/users/3/reset-link', $list);
+        self::assertSame(403, $this->get($app, '/admin/users/2/edit')->getStatusCode());
+        self::assertStringContainsString('/admin/users/3/reset-link', (string) $this->get($app, '/admin/users/3/edit')->getBody());
 
         $res = $this->sendLink($app, 2);
         self::assertSame(403, $res->getStatusCode());
@@ -178,7 +177,7 @@ final class AccountLinksAppTest extends TestCase
     public function testMemberGetsASignInLinkOnTheSite(): void
     {
         $app  = $this->app(Role::ADMIN, ['access' => ['mode' => 'public', 'loginPath' => '/login']]);
-        $list = (string) $this->get($app, '/admin/users')->getBody();
+        $list = (string) $this->get($app, '/admin/users/4/edit')->getBody();
         self::assertStringContainsString('data-confirm="Send a one-time sign-in link to reader@example.com?"', $list);
 
         self::assertSame(303, $this->sendLink($app, 4)->getStatusCode());
@@ -197,7 +196,7 @@ final class AccountLinksAppTest extends TestCase
     public function testMemberWithoutASignInPageGetsNoLink(): void
     {
         $app  = $this->app();
-        $list = (string) $this->get($app, '/admin/users')->getBody();
+        $list = (string) $this->get($app, '/admin/users/4/edit')->getBody();
         self::assertStringNotContainsString('/admin/users/4/reset-link', $list);
         $res = $this->sendLink($app, 4);
         self::assertSame(422, $res->getStatusCode());
@@ -289,7 +288,7 @@ final class AccountLinksAppTest extends TestCase
         $res = $this->post($app, '/admin/users',
             ['username' => 'newbie', 'email' => 'new@example.com', 'role' => 'editor', 'invite' => '1'], '/admin/users/new');
         self::assertSame(303, $res->getStatusCode());
-        self::assertStringContainsString('invite_failed=', $res->getHeaderLine('Location'));
+        self::assertStringContainsString('done=invite_failed', $res->getHeaderLine('Location'));
         $page = (string) $this->get($app, $res->getHeaderLine('Location'))->getBody();
         self::assertStringContainsString('the invitation to new@example.com could not be sent', $page);
     }

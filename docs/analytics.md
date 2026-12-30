@@ -145,7 +145,7 @@ replaces it by an empty or partial file.
   that a repair by hand is needed.
 
 - **The repair could not be done**, for example because other processes kept
-  writing *(≥ 0.68)*: it is tried again by itself after 5 and then 30 minutes.
+  writing *(≥ 0.68.1)*: it is tried again by itself after 5 and then 30 minutes.
   After the third failure the Traffic page shows a notice, `app.log` has an
   ERROR line and page views are not counted for up to 24 hours. Then it
   starts over.
@@ -177,7 +177,7 @@ works over FTP:
    php vendor/bin/console sqlite:repair ~/Downloads/analytics.sqlite
    ```
 
-   *(≥ 0.68)* It works like the automatic repair: the file is replaced only when
+   *(≥ 0.68.1)* It works like the automatic repair: the file is replaced only when
    every table is proven sound and every row arrived, the file as it was stays next to
    it, and the rows per table are printed. When it says `NEOPRAVENO`, use
    `sqlite3 analytics.sqlite ".recover" | sqlite3 new.sqlite` and compare the rows

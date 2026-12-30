@@ -76,6 +76,10 @@ final class TaskRuns
     {
         $meta = $this->get($id);
         if ($meta !== null) {
+            // A deleted account's address was for the task, not for the archive.
+            if (isset($changes['finishedAt']) && ($meta['event']['event'] ?? '') === 'user.deleted') {
+                unset($meta['event']['email'], $meta['event']['username']);
+            }
             $this->write($id, array_merge($meta, $changes));
         }
     }

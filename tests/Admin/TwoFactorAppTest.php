@@ -406,17 +406,17 @@ final class TwoFactorAppTest extends TestCase
         $this->pdo->prepare('INSERT INTO users_2fa (user_id, mechanism, seed, created_at, expires_at) VALUES (?, 1, ?, ?, NULL)')
             ->execute([1, Otp::createSecret(), time()]);
 
-        $list = (string) $this->get($app, '/admin/users')->getBody();
-        self::assertStringContainsString('action="/admin/users/3/2fa-reset"', $list);
-        self::assertStringNotContainsString('action="/admin/users/1/2fa-reset"', $list, 'not for oneself');
-        self::assertStringNotContainsString('action="/admin/users/2/2fa-reset"', $list, 'only accounts with 2FA on');
+        $screen = fn (int $id): string => (string) $this->get($app, "/admin/users/{$id}/edit")->getBody();
+        self::assertStringContainsString('action="/admin/users/3/2fa-reset"', $screen(3));
+        self::assertStringNotContainsString('/2fa-reset"', $screen(1), 'not for oneself');
+        self::assertStringNotContainsString('/2fa-reset"', $screen(2), 'only accounts with 2FA on');
 
         $res = $this->post($app, '/admin/users/3/2fa-reset', [], '/admin/users');
         self::assertSame(303, $res->getStatusCode());
-        self::assertSame('/admin/users?reset2fa=3', $res->getHeaderLine('Location'));
+        self::assertSame('/admin/users/3/edit?done=reset2fa', $res->getHeaderLine('Location'));
         self::assertFalse($this->enabled(3));
         self::assertTrue($this->log->hasWarningThatContains('Two-factor sign-in turned off'));
-        self::assertStringContainsString('Two-factor sign-in turned off for writer@example.com.', (string) $this->get($app, '/admin/users?reset2fa=3')->getBody());
+        self::assertStringContainsString('Two-factor sign-in turned off for writer@example.com.', (string) $this->get($app, '/admin/users/3/edit?done=reset2fa')->getBody());
 
         self::assertSame(422, $this->post($app, '/admin/users/1/2fa-reset', [], '/admin/users')->getStatusCode());
         self::assertTrue($this->enabled(1));
@@ -429,7 +429,7 @@ final class TwoFactorAppTest extends TestCase
             ->execute([Otp::createSecret(), time()]);
         self::assertSame(403, $this->post($app, '/admin/users/2/2fa-reset', [], '/admin/users')->getStatusCode());
         self::assertTrue($this->enabled(2));
-        self::assertStringNotContainsString('/admin/users/2/2fa-reset', (string) $this->get($app, '/admin/users')->getBody());
+        self::assertSame(403, $this->get($app, '/admin/users/2/edit')->getStatusCode());
     }
 
     public function testStaffWithTwoFactorCannotUseThePublicMemberSignIn(): void

@@ -34,6 +34,43 @@ Nothing to do on update.
 - A file that is written to without a break is no longer copied or replaced: a write
   in the same second could have gone unnoticed.
 
+## [0.68.0] - 2026-12-30
+
+Suspend an account instead of deleting it, change its details, and sign in as
+another user.
+
+**On update:** a site with its own `login.twig` can offer members to delete
+their account: see README, "Members-only access". Nothing else to do.
+
+### Added
+- **Accounts can be suspended.** A suspended user keeps the account and everything
+  they wrote, but cannot sign in to the administration or the site and is signed out
+  everywhere at once. *Restore access* undoes it. The Users list marks and filters
+  suspended accounts; on the server there is `console user:suspend` and
+  `user:restore`.
+- **Name, e-mail and role of an account can be changed.** Until now a new role meant
+  deleting the account and making it again. Nobody can change their own role, and the
+  last admin stays an admin.
+- **An admin can sign in as another user** to check what they see or to look into a
+  problem: as an editor in the administration, as a member on the site (for up to an
+  hour). A bar says whose account it is and leads back. The user's password and
+  profile stay closed, and the log records who signed in as whom.
+- **Members can delete their own account** on the site (`access.deletePath`).
+- Event `user.deleted` for tasks and plugins that keep data about people.
+
+### Changed
+- **The Users list only shows the accounts;** sending a link, turning off two-factor
+  sign-in and deleting moved to the account's own screen, each with a line on what it
+  does.
+- A changed role, a suspension or a deletion takes effect with the user's next click,
+  not up to five minutes later.
+
+### Fixed
+- Deleting an account also removes its sign-in links, visitor passes, sign-in
+  history and rate limits, which used to stay in the database.
+- After a changed e-mail address, a member who stayed signed in on the site no longer
+  shows the old one.
+
 ## [0.67.1] - 2026-12-30
 
 How to keep the two-factor key out of Git on older sites.
@@ -3496,6 +3533,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.68.0]: https://github.com/lexislav/station0/compare/v0.67.1...v0.68.0
 [0.67.1]: https://github.com/lexislav/station0/compare/v0.67.0...v0.67.1
 [0.67.0]: https://github.com/lexislav/station0/compare/v0.66.1...v0.67.0
 [0.66.1]: https://github.com/lexislav/station0/compare/v0.66.0...v0.66.1

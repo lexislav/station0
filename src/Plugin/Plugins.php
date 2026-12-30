@@ -29,7 +29,7 @@ final class Plugins
 
     /** Core admin path segments — a plugin's admin routes live at {adminPath}/{name}. */
     public const RESERVED_NAMES = [
-        'assets', 'collection-groups', 'collections', 'dashboard', 'forgot-password', 'groups', 'login', 'logout', 'media-meta',
+        'assets', 'collection-groups', 'collections', 'dashboard', 'forgot-password', 'groups', 'impersonation', 'login', 'logout', 'media-meta',
         'pages', 'paste', 'profile', 'reset-password', 'search', 'search-log', 'settings', 'setup', 'tasks', 'upload', 'upload-collection', 'users',
     ];
 

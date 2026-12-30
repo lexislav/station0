@@ -26,6 +26,7 @@ use Station0\Support\Events;
  *   collection.item.saved    collection, slug, title, created (bool), previous_slug (after a rename)
  *   collection.item.deleted  collection, slug, title
  *   visibility.changed       pages, items whose scheduled moment passed (VisibilityHorizon)
+ *   user.deleted             user_id, email, username, roles, by (admin | self) — erase the site's own data about them
  *   page.submitted / .approved / .returned, collection.item.…  review steps (docs/admin-access.md)
  *
  * Multilingual sites: saves from a translation tab add `lang` and

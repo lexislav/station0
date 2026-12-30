@@ -3,6 +3,7 @@
 {% set siteName = app.name ?: 'station0' %}
 {% set groups = nav_groups() %}
 {% set pluginNav = plugin_nav() %}
+{% set _behind = admin_impersonator() %}
 {% set _htmlTheme = admin_theme() %}
 <!doctype html>
 {# data-theme = the user's stored choice; without it (System) the OS decides
@@ -83,7 +84,7 @@
                 {% if has_tasks() %}
                     <a data-nav="tasks" href="{{ app.adminPath }}/tasks" title="{{ t.nav_tasks }}">{{ icons.navIcon(null, 'tasks') }}<span class="nav-label">{{ t.nav_tasks }}</span></a>
                 {% endif %}
-                {% if _navChief %}
+                {% if _navChief and not _behind %}
                     <a data-nav="users" href="{{ app.adminPath }}/users" title="{{ t.nav_users }}">{{ icons.navIcon(null, 'users') }}<span class="nav-label">{{ t.nav_users }}</span></a>
                 {% endif %}
                 {% if _navAdmin %}
@@ -96,14 +97,14 @@
         <div class="sidebar-footer">
             {% if me.email ?? false %}
             <div class="sidebar-user">
-                <a class="sidebar-user-link{{ activeNav|default('') == 'profile' ? ' active' : '' }}" href="{{ app.adminPath }}/profile" title="{{ t.nav_profile }}"{% if activeNav|default('') == 'profile' %} aria-current="page"{% endif %}>
+                <{{ _behind ? 'span' : 'a' }} class="sidebar-user-link{{ activeNav|default('') == 'profile' ? ' active' : '' }}"{% if not _behind %} href="{{ app.adminPath }}/profile" title="{{ t.nav_profile }}"{% endif %}{% if activeNav|default('') == 'profile' %} aria-current="page"{% endif %}>
                     <span class="avatar" aria-hidden="true">{{ me.email|first|upper }}</span>
                     <span class="sidebar-user-text">
                         <span class="sidebar-user-email">{{ me.email }}</span>
                         {% set _role = me.role ?? null %}
                         {% if _role %}<span class="sidebar-user-role">{{ attribute(t, 'role_' ~ _role) }}</span>{% endif %}
                     </span>
-                </a>
+                </{{ _behind ? 'span' : 'a' }}>
                 {% if csrf is defined %}
                 <form method="post" action="{{ app.adminPath }}/logout" class="inline">
                     <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
@@ -118,6 +119,16 @@
     </aside>
 
     <main class="admin-main">
+        {% if _behind %}
+        <div class="as-bar" id="as-bar" role="status">
+            <span>{{ t.as_admin_bar|format(me.email) }}</span>
+            <form method="post" action="{{ app.adminPath }}/impersonation/stop">
+                <input type="hidden" name="{{ csrf.nameKey }}" value="{{ csrf.name }}">
+                <input type="hidden" name="{{ csrf.valueKey }}" value="{{ csrf.value }}">
+                <button type="submit" class="btn btn-sm">{{ t.as_stop }}</button>
+            </form>
+        </div>
+        {% endif %}
         {% block body %}{% endblock %}
     </main>
 </div>
