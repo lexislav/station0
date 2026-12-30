@@ -16,6 +16,7 @@ use Station0\Service\RateLimiter;
 use Station0\Support\PageTemplates;
 use Station0\Support\SqliteCheck;
 use Station0\Support\SqliteRepair;
+use Station0\Support\TimeLimit;
 
 /**
  * `{adminPath}/settings` (admins): environment, plugins, templates, and the
@@ -59,8 +60,13 @@ final class SettingsController
         if ($this->sqlite === null) {
             return $response->withStatus(404);
         }
-        @set_time_limit(120);
-        return $this->render($response, [], $this->sqlite->integrity(self::CHECK_BUDGET));
+        $limit = TimeLimit::start(120);
+        try {
+            $databases = $this->sqlite->integrity(self::CHECK_BUDGET);
+        } finally {
+            TimeLimit::restore($limit);
+        }
+        return $this->render($response, [], $databases);
     }
 
     /** Send a test e-mail (default: to the signed-in admin) and show the outcome. */

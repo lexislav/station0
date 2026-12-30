@@ -281,8 +281,7 @@ final class SqliteRepair
         if ($large || self::onHold($this->file) !== null) {
             return false;
         }
-        @set_time_limit(300);
-
+        $limit = TimeLimit::start(300);
         $state = SqliteIntegrity::OK;
         $next  = '';
         try {
@@ -308,6 +307,8 @@ final class SqliteRepair
             }
         } catch (Throwable $e) {
             $state = Sqlite::isCorrupt($e) ? SqliteIntegrity::DAMAGED : SqliteIntegrity::UNCHECKED;
+        } finally {
+            TimeLimit::restore($limit);
         }
         $this->write('check', ['state' => $state, 'next' => $next] + $note);
         $notes = $this->read('repairs');
@@ -355,6 +356,7 @@ final class SqliteRepair
             return self::BUSY;
         }
         $aborted = ignore_user_abort(true);
+        $limit   = null;
         try {
             // Someone may have finished between the look and the claim.
             if ($this->replacedSince($seen) || $this->finishedJustNow()) {
@@ -395,7 +397,7 @@ final class SqliteRepair
             $notes += ['attempts' => []];
             $slow = !empty($note['slow']) || ($this->network ?? SqliteCheck::mountOf(dirname($this->file))['network']);
             $note = $note === null ? null : $this->postpone(self::STALE, ['slow' => $slow] + $note);   // should this run die
-            @set_time_limit(600);
+            $limit = TimeLimit::start(600);
             if (!$paused) {
                 usleep($this->graceMs * 1000);
             }
@@ -436,6 +438,9 @@ final class SqliteRepair
             $this->release($claim);
             $this->tidy();
             ignore_user_abort((bool) $aborted);
+            if ($limit !== null) {
+                TimeLimit::restore($limit);
+            }
         }
     }
 

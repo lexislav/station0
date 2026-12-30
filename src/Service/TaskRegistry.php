@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Station0\Service;
 
 use Station0\Support\FieldSchema;
+use Station0\Support\TimeLimit;
 
 /**
  * Site tasks — the webdesigner's own scripts (imports, syncs, rebuilds…),
@@ -255,7 +256,7 @@ final class TaskRegistry
         }
         $this->runs->update($id, ['status' => 'running', 'pid' => getmypid()]);
 
-        @set_time_limit($task['timeout']);
+        $limit = TimeLimit::start($task['timeout']);
 
         // Capture plain `echo` output as lines, in order with $task->info().
         $pending = '';
@@ -283,6 +284,7 @@ final class TaskRegistry
             $exit    = 1;
             $failure = $e;
         } finally {
+            TimeLimit::restore($limit);
             $this->languages?->setCurrent($language);
             // Close buffers the task left open, then our own.
             while (ob_get_level() > $level) {
