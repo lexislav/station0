@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.8] - 2026-12-31
+
+Searching a common word is much faster on a site with many pages.
+
+Nothing to do on update.
+
 ### Changed
 - **Searching a common word is much faster**, on the site and in the admin (⌘K): the
   marked titles and snippets are made only for the results shown, not for up to 500
@@ -3632,6 +3638,7 @@ Sites without `languages` are unchanged. See `docs/multilingual.md`.
   relied on inline HTML.
 - Full i18n of controller messages (en/cs); removed dead code.
 
+[0.68.8]: https://github.com/lexislav/station0/compare/v0.68.7...v0.68.8
 [0.68.7]: https://github.com/lexislav/station0/compare/v0.68.6...v0.68.7
 [0.68.6]: https://github.com/lexislav/station0/compare/v0.68.5...v0.68.6
 [0.68.5]: https://github.com/lexislav/station0/compare/v0.68.4...v0.68.5

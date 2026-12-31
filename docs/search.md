@@ -63,8 +63,8 @@ file. They come back with the next search after the file is repaired.
 - Ranking: BM25, title × 10, path × 4, fields × 2, body × 1.
 - Of the best 500 matches, those the visitor may see are counted (`total`) and
   sliced to the page of results. The marked titles and snippets are the slow
-  part, so they are made last and only for that page: a small
-  `limit` keeps a search for a common word fast.
+  part, so they are made last and only for that page *(≥ 0.68.8)*: a
+  small `limit` keeps a search for a common word fast.
 
 ## Search on the site: `search()`
 
