@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Searching a common word is much faster**, on the site and in the admin (⌘K): the
+  marked titles and snippets are made only for the results shown, not for up to 500
+  matches. On a test index of 1,400 pages a word with about 480 results takes 10 ms
+  instead of 208. Results, order and marked text are the same; the index is not
+  made anew.
+
 ## [0.68.7] - 2026-12-31
 
 The public search no longer finds internal values of plugins, such as account names.

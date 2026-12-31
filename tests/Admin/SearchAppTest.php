@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Station0\Service\SearchIndex;
 use Station0\Tests\Plugin\BootsApp;
 use Station0\Tests\Plugin\TestSite;
+use Station0\Tests\Support\RecordedStatement;
 
 /**
  * Search through the full app: the admin ⌘K endpoint (JSON, drafts, group
@@ -107,6 +108,33 @@ final class SearchAppTest extends TestCase
         // Markdown is indexed as text: its inline HTML is dropped, the rest escaped.
         self::assertStringContainsString('[/blog/post|Žlutý kůň|Příliš <mark>žluťoučký</mark> kůň úpěl.]', $html);
         self::assertStringContainsString('public', $res->getHeaderLine('Cache-Control'), 'a search page needs no session');
+    }
+
+    public function testMarksAreMadeForTheResultsShownOnly(): void
+    {
+        $template = '{% set res = search(query.q ?? "", {limit: 3, offset: query.o ?? 0}) %}total={{ res.total }}'
+            . '{% for r in res.results %}[{{ r.url }}|{{ r.titleHtml }}|{{ r.snippet }}]{% endfor %}';
+        $many = function (TestSite $site): void {
+            foreach (range(10, 34) as $i) {
+                $site->write("site/content/pages/dance-{$i}/page.txt", "Title: Tanec {$i}\nStatus: published\n---\nText {$i} a tanec.\n");
+            }
+        };
+        $app = $this->boot([], null, $template, $many);
+        $log = RecordedStatement::on($this->container->get(SearchIndex::class));
+        $html = (string) $this->get($app, '/?q=tanec&o=3')->getBody();
+        self::assertStringContainsString('total=25', $html);
+        self::assertSame(3, preg_match_all('~\[(/dance-(\d+))\|<mark>Tanec</mark> \2\|Text \2 a <mark>tanec</mark>\.\]~', $html, $m));
+        self::assertSame(array_map(fn (string $url): string => "page:{$url}:", $m[1]), RecordedStatement::marked($log));
+
+        $app  = $this->reboot(Role::ADMIN);
+        $log  = RecordedStatement::on($this->container->get(SearchIndex::class));
+        $rows = $this->json($this->get($app, '/admin/search?q=tanec'))['results'];
+        self::assertCount(20, $rows);
+        foreach ($rows as $r) {
+            self::assertSame(str_replace('Tanec', '<mark>Tanec</mark>', $r['title']), $r['titleHtml']);
+            self::assertStringContainsString('<mark>tanec</mark>', $r['snippetHtml']);
+        }
+        self::assertSame(array_map(fn (array $r): string => "page:{$r['context']}:", $rows), RecordedStatement::marked($log));
     }
 
     public function testPublicSearchOfSignedInVisitorIncludesMembersPages(): void

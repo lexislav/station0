@@ -61,6 +61,10 @@ file. They come back with the next search after the file is repaired.
   words (letters and digits), each searched as a quoted prefix, the first
   eight words only. Operators, quotes and column filters are just text.
 - Ranking: BM25, title × 10, path × 4, fields × 2, body × 1.
+- Of the best 500 matches, those the visitor may see are counted (`total`) and
+  sliced to the page of results. The marked titles and snippets are the slow
+  part, so they are made last and only for that page: a small
+  `limit` keeps a search for a common word fast.
 
 ## Search on the site: `search()`
 
@@ -235,7 +239,9 @@ what is stored and catches up next time.
   error`; bursts on shared hosting): `search()` finds nothing for that
   request (one warning in `app.log`), the file is kept *(≥ 0.40)*. On
   network storage set `'sqlite' => ['journal' => 'delete']` — README →
-  "Shared hosting / network storage".
+  "Shared hosting / network storage". When only the marks cannot be read, or a
+  result's document has just been removed, the result has its plain title and
+  an empty `snippet`.
 - **A document that cannot be read** (broken YAML body…): logged as
   `Search: cannot index …` and skipped.
 - **A schema that cannot be read** (broken YAML in a block's

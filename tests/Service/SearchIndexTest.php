@@ -12,6 +12,7 @@ use Station0\Service\ContentRepository;
 use Station0\Service\ContentSearch;
 use Station0\Service\Languages;
 use Station0\Service\SearchIndex;
+use Station0\Tests\Support\RecordedStatement;
 
 /**
  * Full-text search: matching (diacritics, prefixes, blocks, fields), the
@@ -149,6 +150,111 @@ final class SearchIndexTest extends TestCase
     {
         $this->assertSame('a <mark>b</mark>', SearchIndex::markedHtml("a \x01b"));
         $this->assertSame('&lt;i&gt; <mark>x</mark>', SearchIndex::markedHtml("<i> \x01x\x02"));
+    }
+
+    // ─── Marks: only for the results returned ───
+
+    public function testMarksAreMadeOnlyForTheResultsReturned(): void
+    {
+        foreach (range(1, 6) as $i) {
+            $this->page('/blog/clanek-' . $i, 'Článek ' . $i, 'Opakovaný obsah.', $i === 1 ? "Status: draft\n" : '');
+        }
+        $keys   = fn (array $res): array => array_map(fn (array $r): string => 'page:' . $r['page']->urlPath . ':', $res['results']);
+        $search = $this->search();
+        $log    = RecordedStatement::on($search->index());
+
+        $res = $search->site('opakovaný', ['limit' => 2, 'offset' => 2]);
+        $this->assertSame(5, $res['total']);
+        $this->assertCount(2, $res['results']);
+        $this->assertCount(2, $log, 'one query for the matches, one for the marks');
+        $this->assertStringNotContainsString('snippet', $log[0][0]);
+        $this->assertSame($keys($res), RecordedStatement::marked($log));
+
+        $log->exchangeArray([]);
+        $this->assertSame([], $search->site('opakovaný', ['offset' => 50])['results']);
+        $this->assertCount(1, $log, 'nothing to mark behind the last page');
+
+        $log->exchangeArray([]);
+        $this->assertCount(3, $search->admin('opakovaný', null, 3));
+        $this->assertCount(3, RecordedStatement::marked($log) ?? []);
+    }
+
+    public function testEveryPageOfResultsHasItsOwnMarks(): void
+    {
+        foreach (range(1, 5) as $i) {
+            $this->page('/blog/clanek-' . $i, 'Článek ' . $i, "Opakovaný obsah číslo{$i}." . str_repeat(' slovo', $i * 3));
+        }
+        $this->item('products', 'desk', 'Opakovaný stůl', "Material: opakovaný dub\n", 'Psací.');
+        $rows = fn (array $res): array => array_map(
+            fn (array $r): array => [$r['kind'], $r['title'], $r['titleHtml'], $r['snippetHtml'], $r['score']], $res['results']);
+        $all = $this->site('opakovaný');
+        $this->assertSame(6, $all['total']);
+        $this->assertSame(
+            ['kind', 'title', 'url', 'page', 'item', 'collection', 'titleHtml', 'snippetHtml', 'score'],
+            array_keys($all['results'][0]),
+        );
+        $paged = [];
+        foreach ([0, 2, 4] as $offset) {
+            $paged = [...$paged, ...$rows($this->site('opakovaný', ['limit' => 2, 'offset' => $offset]))];
+        }
+        $this->assertSame($rows($all), $paged);
+
+        foreach ($all['results'] as $r) {
+            if ($r['kind'] === 'page') {
+                $this->assertSame($r['title'], $r['titleHtml']);
+                $this->assertStringContainsString('<mark>Opakovaný</mark> obsah číslo' . substr($r['title'], -1), $r['snippetHtml']);
+            }
+        }
+        $item = $this->site('opakovaný', ['kinds' => 'item', 'collections' => ['products']])['results'];
+        $this->assertSame([['<mark>Opakovaný</mark> stůl', '<mark>opakovaný</mark> dub']],
+            array_map(fn (array $r): array => [$r['titleHtml'], $r['snippetHtml']], $item), 'fields when the body has no match');
+    }
+
+    public function testMarksOfATranslationComeFromTheTranslation(): void
+    {
+        $this->languages = ['cs' => ['label' => 'Čeština'], 'en' => ['label' => 'English']];
+        file_put_contents($this->pages . '/o-nas/page.txt', "Title: Studio\n---\nStudio z Brna.\n");
+        file_put_contents($this->pages . '/o-nas/page.en.txt', "Title: Our studio\n---\nA small studio.\n");
+        $marks = fn (array $r): array => [$r['titleHtml'], $r['snippetHtml']];
+        $cs = ['<mark>Studio</mark>', '<mark>Studio</mark> z Brna.'];
+        $en = ['Our <mark>studio</mark>', 'A small <mark>studio</mark>.'];
+
+        $this->assertSame([$cs], array_map($marks, $this->site('studio')['results']));
+        $this->assertSame([$en], array_map($marks, $this->site('studio', [], false, 'en')['results']));
+        $admin = array_column($this->search()->admin('studio'), null, 'lang');
+        $this->assertSame($cs, $marks($admin['cs']));
+        $this->assertSame($en, $marks($admin['en']));
+    }
+
+    public function testAMatchGoneBeforeItsMarksKeepsAPlainTitle(): void
+    {
+        $this->page('/zz', 'Pštros <b>', 'Pštros běží.');
+        $this->search()->index()->sync();
+        $file = $this->cache . '/' . SearchIndex::FILE;
+        $id   = fn (string $path): mixed => (new \PDO('sqlite:' . $file))->query("SELECT id FROM docs WHERE path = '{$path}'")->fetchColumn();
+        $was  = $id('/zz');
+
+        // Between the two queries another request drops the document; a draft gets its row id.
+        $between = function () use ($file): bool {
+            $db = new \PDO('sqlite:' . $file);
+            $db->exec("UPDATE docs SET key = 'page:/tajne:', path = '/tajne', title = 'Tajné' WHERE path = '/zz'");
+            $db->exec("UPDATE fts SET title = 'Tajné', body = 'Tajný pštros' WHERE rowid = (SELECT id FROM docs WHERE path = '/tajne')");
+            return true;
+        };
+        $res = $this->search()->admin('pštros', null, 20, $between);
+        $this->assertSame($was, $id('/tajne'));
+        $this->assertSame([['Pštros &lt;b&gt;', '']], array_map(fn (array $r): array => [$r['titleHtml'], $r['snippetHtml']], $res));
+    }
+
+    public function testFailingMarksQueryStillGivesTheResults(): void
+    {
+        $file = $this->cache . '/' . SearchIndex::FILE;
+        $this->search()->index()->sync();
+        $res = $this->search()->admin('stránky', null, 20, function () use ($file): bool {
+            (new \PDO('sqlite:' . $file))->exec('DROP TABLE fts');
+            return true;
+        });
+        $this->assertSame([['Stránky bez databáze', '']], array_map(fn (array $r): array => [$r['titleHtml'], $r['snippetHtml']], $res));
     }
 
     // ─── Public rules ───

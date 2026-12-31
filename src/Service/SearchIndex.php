@@ -103,12 +103,13 @@ final class SearchIndex extends DocumentIndex
     }
 
     /**
-     * Ranked matches (best first), before visibility / access rules.
+     * Ranked matches (best first), before visibility / access rules. Without
+     * the marked text: marks() makes it for the matches that are shown.
      *
      * @param list<string>|null $langs document languages ('' = the content file); null = all
      * @param list<string>|null $kinds 'page' / 'item'; null = both
      * @return list<array{key: string, kind: string, lang: string, path: string, collection: string, slug: string,
-     *                    title: string, titleHtml: string, snippetHtml: string, score: float}>
+     *                    title: string, score: float}>
      */
     public function search(string $query, ?array $langs = null, ?array $kinds = null, int $limit = 200): array
     {
@@ -135,9 +136,6 @@ final class SearchIndex extends DocumentIndex
         }
         $params[] = $limit;
         $sql = 'SELECT d.key, d.kind, d.lang, d.path, d.collection, d.slug, d.title,'
-            . " highlight(fts, 0, char(1), char(2)) AS title_hl,"
-            . " snippet(fts, 3, char(1), char(2), '…', 16) AS body_snip,"
-            . " snippet(fts, 2, char(1), char(2), '…', 16) AS fields_snip,"
             . ' bm25(fts, ' . self::WEIGHTS . ') AS score'
             . ' FROM fts JOIN docs d ON d.id = fts.rowid WHERE ' . implode(' AND ', $where)
             . ' ORDER BY score LIMIT ?';
@@ -151,10 +149,6 @@ final class SearchIndex extends DocumentIndex
         }
         $out = [];
         foreach ($rows as $r) {
-            $snippet = (string) $r['body_snip'];
-            if (!str_contains($snippet, "\x01") && str_contains((string) $r['fields_snip'], "\x01")) {
-                $snippet = (string) $r['fields_snip'];
-            }
             $out[] = [
                 'key'         => (string) $r['key'],
                 'kind'        => (string) $r['kind'],
@@ -163,9 +157,63 @@ final class SearchIndex extends DocumentIndex
                 'collection'  => (string) $r['collection'],
                 'slug'        => (string) $r['slug'],
                 'title'       => (string) $r['title'],
+                'score'       => (float) $r['score'],
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Title and snippet with the words of the query marked, for matches of
+     * search(). Their cost grows with the text of each match, so ask only for
+     * the ones that are shown.
+     *
+     * Found by `key`, not by row id: another request may write the index in
+     * between, and an id can then belong to a different document. A match
+     * that is gone by now, or a query that fails, gives the plain title and
+     * an empty snippet.
+     *
+     * @param list<array{key: string, title: string, ...}> $hits
+     * @return array<string, array{titleHtml: string, snippetHtml: string}> by `key`, one for every hit
+     */
+    public function marks(string $query, array $hits): array
+    {
+        $out = [];
+        foreach ($hits as $hit) {
+            $out[$hit['key']] = ['titleHtml' => self::markedHtml($hit['title']), 'snippetHtml' => ''];
+        }
+        $match = self::matchExpression($query);
+        if ($match === null || $out === []) {
+            return $out;
+        }
+        $db = $this->db();
+        if ($db === null) {
+            return $out;
+        }
+        // CROSS JOIN = one pass over the matches; looked up one by one, each
+        // row would run the whole MATCH again.
+        $sql = 'SELECT d.key,'
+            . " highlight(fts, 0, char(1), char(2)) AS title_hl,"
+            . " snippet(fts, 3, char(1), char(2), '…', 16) AS body_snip,"
+            . " snippet(fts, 2, char(1), char(2), '…', 16) AS fields_snip"
+            . ' FROM fts CROSS JOIN docs d ON d.id = fts.rowid'
+            . ' WHERE fts MATCH ? AND d.key IN (' . implode(',', array_fill(0, count($out), '?')) . ')';
+        try {
+            $stmt = $db->prepare($sql);
+            $stmt->execute([$match, ...array_keys($out)]);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (\PDOException $e) {
+            $this->damaged($e);
+            return $out;
+        }
+        foreach ($rows as $r) {
+            $snippet = (string) $r['body_snip'];
+            if (!str_contains($snippet, "\x01") && str_contains((string) $r['fields_snip'], "\x01")) {
+                $snippet = (string) $r['fields_snip'];
+            }
+            $out[(string) $r['key']] = [
                 'titleHtml'   => self::markedHtml((string) $r['title_hl']),
                 'snippetHtml' => self::markedHtml($snippet),
-                'score'       => (float) $r['score'],
             ];
         }
         return $out;
