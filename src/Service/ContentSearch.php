@@ -7,7 +7,8 @@ namespace Station0\Service;
 /**
  * Search results for the public site (`search()` in Twig) and the admin
  * (⌘K): SearchIndex matches with the visibility, language and access rules
- * applied per result.
+ * applied per result. The marked titles and snippets are made last, for the
+ * results returned only.
  *
  * Public: live pages in the current language (with `languageFallback:
  * content`, untranslated pages in the default text), members-only pages only
@@ -65,6 +66,7 @@ final class ContentSearch
         $gateItems = !$authenticated && $this->access?->mode() === AccessPolicy::MEMBERS;
 
         $out  = [];
+        $hits = [];   // the match behind each result, same order
         $seen = [];
         $searchable = [];
         foreach ($this->index->search($query, $langs, $kinds, self::CANDIDATES) as $hit) {
@@ -107,11 +109,8 @@ final class ContentSearch
                 ];
             }
             $seen[$entity] = true;
-            $out[] = $result + [
-                'titleHtml'   => $hit['titleHtml'],
-                'snippetHtml' => $hit['snippetHtml'],
-                'score'       => $hit['score'],
-            ];
+            $out[]  = $result;
+            $hits[] = $hit;
         }
 
         if ($this->log !== null && $offset === 0 && ($options['log'] ?? true) !== false
@@ -119,11 +118,13 @@ final class ContentSearch
             $this->log->record($query, $default ? '' : $lang, count($out));
         }
 
-        return [
-            'query'   => $query,
-            'total'   => count($out),
-            'results' => array_slice($out, $offset, $limit),
-        ];
+        $hits    = array_slice($hits, $offset, $limit);
+        $marks   = $this->index->marks($query, $hits);
+        $results = [];
+        foreach (array_slice($out, $offset, $limit) as $i => $result) {
+            $results[] = $result + $marks[$hits[$i]['key']] + ['score' => $hits[$i]['score']];
+        }
+        return ['query' => $query, 'total' => count($out), 'results' => $results];
     }
 
     /**
@@ -137,11 +138,13 @@ final class ContentSearch
      */
     public function admin(string $query, ?\Closure $canCollection = null, int $limit = 20, ?\Closure $canPage = null, ?\Closure $visible = null): array
     {
+        $query   = trim($query);
         $out     = [];
+        $hits    = [];   // the match behind each result, same order
         $allowed = [];
         $labels  = [];
         $multi   = $this->languages?->enabled() ?? false;
-        foreach ($this->index->search(trim($query), null, null, self::CANDIDATES) as $hit) {
+        foreach ($this->index->search($query, null, null, self::CANDIDATES) as $hit) {
             $lang     = $hit['lang'];
             $langCode = $multi ? ($lang !== '' ? $lang : $this->languages->default()) : '';
             $langArg  = $lang !== '' ? '?lang=' . rawurlencode($lang) : '';
@@ -160,7 +163,8 @@ final class ContentSearch
                     'url'     => $this->adminPath . '/pages/' . self::encodePath($editKey) . '/edit' . $langArg,
                     'state'   => $page->state(),
                     'context' => $page->urlPath,
-                ] + $this->marks($hit, $langCode);
+                    'lang'    => $langCode,
+                ];
             } else {
                 $name = $hit['collection'];
                 $allowed[$name] ??= $canCollection === null || $canCollection($name);
@@ -179,19 +183,16 @@ final class ContentSearch
                     'url'     => $this->adminPath . '/collections/' . rawurlencode($name) . '/' . rawurlencode($item->slug) . '/edit' . $langArg,
                     'state'   => $item->state(),
                     'context' => $labels[$name],
-                ] + $this->marks($hit, $langCode);
+                    'lang'    => $langCode,
+                ];
             }
+            $hits[] = $hit;
             if (count($out) >= $limit) {
                 break;
             }
         }
-        return $out;
-    }
-
-    /** @return array{titleHtml: string, snippetHtml: string, lang: string} */
-    private function marks(array $hit, string $lang): array
-    {
-        return ['titleHtml' => $hit['titleHtml'], 'snippetHtml' => $hit['snippetHtml'], 'lang' => $lang];
+        $marks = $this->index->marks($query, $hits);
+        return array_map(fn (array $result, array $hit): array => $result + $marks[$hit['key']], $out, $hits);
     }
 
     private static function encodePath(string $path): string

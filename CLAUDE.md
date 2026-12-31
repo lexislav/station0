@@ -160,7 +160,11 @@ readable (`schemaText()`, 0.60.15: `BlockRegistry::unreadable()`,
 `TemplateBlocks::unreadable()`; `schema()` never throws, such a block renders
 as the error comment, tests `tests/Routing/BrokenSchemaAppTest.php`).
 `matchExpression()` = quoted prefix terms (no FTS syntax from
-input); `markedHtml()` = escaped + `<mark>`. `Service\ContentSearch`:
+input); `markedHtml()` = escaped + `<mark>`. `search()` = ranked matches without marks;
+`marks($query, $hits)` = `highlight()` / `snippet()` in a second query, called by
+`site()` / `admin()` for the returned rows only (cost grows with the text; by
+`docs.key`, never by row id: ids are reused, another document's text could show;
+gone / failed ⇒ plain title, '' snippet). `Service\ContentSearch`:
 `site()` (live, current language + content fallback, `AccessPolicy`, items
 only with `search: true` in `_collection.yaml`, gated in members mode) →
 Twig `search(q, {limit, offset, kinds, collections})`; `admin()` → `GET
